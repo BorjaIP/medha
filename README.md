@@ -13,6 +13,8 @@
 
 </div>
 
+**Version 0.2.0** · [what changed](CHANGELOG.md)
+
 ![The Medha board in Obsidian](docs/images/board.png)
 
 Medha keeps one Markdown note per project in your Obsidian vault. Each task records
@@ -95,6 +97,21 @@ bash install.sh --source . --obsidian /path/to/vault
 
 Then enable **Medha** in Settings → Community plugins and open it from the ribbon.
 
+## Try it
+
+[`examples/demo/`](examples/demo) is a ready-made vault: two projects, six and four tasks, a review queue and a done task with its receipt. Copy its `medha/` folder into an empty vault, or open the folder directly in Obsidian with the plugin enabled. Every project, task, path and name in it is fictional.
+
+## Check it, remove it
+
+```bash
+medha-status          # projects, tasks per state, stale logs, missing notes/, plugin version
+install.sh --uninstall --dry-run
+```
+
+`medha-status` exits `0` when the ledger is coherent and `1` when a project note cannot
+be read or the plugin manifest is not valid JSON. Uninstalling removes the skills and the
+scripts; the vault, `config.md` and the templates are left alone.
+
 ## Integrations
 
 | Agent | What works | Install |
@@ -120,6 +137,8 @@ Then enable **Medha** in Settings → Community plugins and open it from the rib
 | [workflow](docs/workflow.md) | the loop from request to archive |
 | [skills](docs/skills.md) | every skill and what it does |
 | [configuration](docs/configuration.md) | every setting and its default |
+| [changelog](CHANGELOG.md) | what changed in each version |
+| [releasing](RELEASING.md) | how a version is cut |
 
 ## Limits
 
