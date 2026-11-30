@@ -1,7 +1,7 @@
 {
   "id": "medha",
   "name": "Medha",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "minAppVersion": "1.4.0",
   "description": "A board for your Medha projects and tasks. Reads the project.md notes of your vault; everything stays Markdown.",
   "author": "BorjaIP",
