@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Tests scripts/mdn-trace.sh against throwaway git repositories.
+# Tests scripts/medha-trace.sh against throwaway git repositories.
 # Usage: bash tests/trace-test.sh
 set -u
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-trace="$root/scripts/mdn-trace.sh"
+trace="$root/scripts/medha-trace.sh"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 fail=0

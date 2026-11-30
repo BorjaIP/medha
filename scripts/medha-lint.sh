@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# mdn-lint.sh - validate Meridian project files against docs/protocol.md.
+# medha-lint.sh - validate Medha project files against docs/protocol.md.
 #
-# Usage: mdn-lint.sh <project.md> [<project.md> ...]
+# Usage: medha-lint.sh <project.md> [<project.md> ...]
 #
 # Prints one `file:line: message` diagnostic per problem and exits non-zero
 # if any file has a problem. Also prints `file:line: warning: message` for

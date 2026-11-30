@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Runs mdn-lint.sh against the fixtures and asserts the expected outcome.
+# Runs medha-lint.sh against the fixtures and asserts the expected outcome.
 # Usage: bash tests/run.sh
 set -u
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-lint="$root/scripts/mdn-lint.sh"
+lint="$root/scripts/medha-lint.sh"
 fx="$root/tests/fixtures"
 fail=0
 

@@ -13,7 +13,7 @@ let n = 0;
 const t = (name, fn) => { fn(); n++; console.log("ok   " + name); };
 
 const demo = fs.readFileSync(path.join(fx, "plugin/project.md"), "utf8");
-const atlas = parseProject(demo, "atlas", "meridian/atlas/project.md");
+const atlas = parseProject(demo, "atlas", "medha/atlas/project.md");
 
 t("frontmatter and description", () => {
   assert.strictEqual(atlas.name, "Atlas Notes");
@@ -154,9 +154,9 @@ t("addTask rejects an empty title", () => {
   assert.throws(() => addTask(base, { title: "   " }), /title/i);
 });
 
-t("the written note passes mdn-lint.sh", () => {
-  const lint = path.join(__dirname, "../scripts/mdn-lint.sh");
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "mdn-plugin-"));
+t("the written note passes medha-lint.sh", () => {
+  const lint = path.join(__dirname, "../scripts/medha-lint.sh");
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "medha-plugin-"));
   const f = path.join(tmp, "project.md");
   const doc = "---\ntitle: P\nproject: p\nstatus: active\nrepo: /x\ntags:\n  - project\n---\n# P\n\n> one line\n\n---\n\n## Tasks\n";
   const r = addTask(addTask(doc, { title: "First thing", priority: "low" }).text, { title: "Use <branch-name> now", description: "With <x>" });

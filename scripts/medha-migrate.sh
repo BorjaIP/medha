@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# mdn-migrate.sh - convert an OLD Meridian project layout to the single-file layout.
+# medha-migrate.sh - convert an OLD Medha project layout to the single-file layout.
 #
 # Usage:
-#   mdn-migrate.sh <project-dir> --dest <dir> [--repo <path>]   dry run on a copy
-#   mdn-migrate.sh <project-dir> --apply [--repo <path>] [--force-ignored]   in place
+#   medha-migrate.sh <project-dir> --dest <dir> [--repo <path>]   dry run on a copy
+#   medha-migrate.sh <project-dir> --apply [--repo <path>] [--force-ignored]   in place
 #
 # Dry run copies <project-dir> into <dir> (must not exist or be empty) and migrates
 # the copy; the source is never modified. --apply requires a clean git tree for
@@ -16,7 +16,7 @@
 set -u
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-lint="$here/mdn-lint.sh"
+lint="$here/medha-lint.sh"
 
 usage() {
   echo "usage: ${0##*/} <project-dir> --dest <dir> [--repo <path>]" >&2

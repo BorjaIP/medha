@@ -14,7 +14,7 @@ tags:
 
 ## Sources
 
-> Directories scanned by `/mdn-sync`.
+> Directories scanned by `/medha-sync`.
 
 - /home/user/.claude/plans/
 

@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Meridian task flow</title>
-  <!-- Style: project profile "meridian" (monochrome, derived from docs/images/icon-rounded.png).
-       Profile copy: docs/diagrams/style-profile-meridian.md. Font source: system (no web fonts).
+  <title>Medha task flow</title>
+  <!-- Style: project profile "medha" (monochrome, derived from docs/images/icon-rounded.png).
+       Profile copy: docs/diagrams/style-profile-medha.md. Font source: system (no web fonts).
        Regenerate the README image with:
-       python3 ~/.claude/skills/diagram-design/scripts/export_svg.py docs/diagrams/meridian-flow.html docs/images/meridian-flow.svg --system-fonts -->
+       python3 ~/.claude/skills/diagram-design/scripts/export_svg.py docs/diagrams/medha-flow.html docs/images/medha-flow.svg --system-fonts -->
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     :root {
@@ -67,13 +67,13 @@
 </head>
 <body>
   <div class="frame">
-    <p class="eyebrow">Swimlane · Meridian</p>
-    <h1>How a Meridian task flows</h1>
+    <p class="eyebrow">Swimlane · Medha</p>
+    <h1>How a Medha task flows</h1>
 
     <div class="diagram-container">
-      <svg viewBox="0 0 1040 620" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="meridian-flow-title meridian-flow-desc">
-  <title id="meridian-flow-title">How a Meridian task flows</title>
-  <desc id="meridian-flow-desc">Swimlane diagram: the human runs /mdn-run, Meridian records the task first in the Obsidian vault, gentle-ai ODD does the work in the repo and mirrors it to Engram, Meridian traces the run from git and moves it to review, the human closes it with /mdn-done, and /mdn-archive moves done tasks to the monthly log.</desc>
+      <svg viewBox="0 0 1040 620" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="medha-flow-title medha-flow-desc">
+  <title id="medha-flow-title">How a Medha task flows</title>
+  <desc id="medha-flow-desc">Swimlane diagram: the human runs /medha-run, Medha records the task first in the Obsidian vault, gentle-ai ODD does the work in the repo and mirrors it to Engram, Medha traces the run from git and moves it to review, the human closes it with /medha-done, and /medha-archive moves done tasks to the monthly log.</desc>
   <defs>
     <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#404040"/></marker>
   </defs>
@@ -116,7 +116,7 @@
   <rect x="168" y="56" width="152" height="64" rx="6" fill="#ffffff"/>
     <rect x="168" y="56" width="152" height="64" rx="6" fill="#0a0a0a" stroke="#0a0a0a" stroke-width="1"/>
     <text class="nm" x="244.0" y="82" fill="#ffffff" text-anchor="middle">Run a task</text>
-    <text class="sb" x="244.0" y="99" fill="#d9d9d9" text-anchor="middle">/mdn-run &quot;&lt;task&gt;&quot;</text>
+    <text class="sb" x="244.0" y="99" fill="#d9d9d9" text-anchor="middle">/medha-run &quot;&lt;task&gt;&quot;</text>
   <rect x="316" y="356" width="152" height="64" rx="6" fill="#ffffff"/>
     <rect x="316" y="356" width="152" height="64" rx="6" fill="#ffffff" stroke="#0a0a0a" stroke-width="1"/>
     <text class="nm" x="392.0" y="382" fill="#0a0a0a" text-anchor="middle">Record first</text>
@@ -128,15 +128,15 @@
   <rect x="640" y="356" width="152" height="64" rx="6" fill="#ffffff"/>
     <rect x="640" y="356" width="152" height="64" rx="6" fill="#ffffff" stroke="#0a0a0a" stroke-width="1"/>
     <text class="nm" x="716.0" y="382" fill="#0a0a0a" text-anchor="middle">Trace the run</text>
-    <text class="sb" x="716.0" y="399" fill="#595959" text-anchor="middle">mdn-trace.sh · git</text>
+    <text class="sb" x="716.0" y="399" fill="#595959" text-anchor="middle">medha-trace.sh · git</text>
   <rect x="824" y="56" width="152" height="64" rx="6" fill="#ffffff"/>
     <rect x="824" y="56" width="152" height="64" rx="6" fill="#0a0a0a" stroke="#0a0a0a" stroke-width="1"/>
     <text class="nm" x="900.0" y="82" fill="#ffffff" text-anchor="middle">Review</text>
-    <text class="sb" x="900.0" y="99" fill="#d9d9d9" text-anchor="middle">/mdn-done &lt;slug&gt;</text>
+    <text class="sb" x="900.0" y="99" fill="#d9d9d9" text-anchor="middle">/medha-done &lt;slug&gt;</text>
   <rect x="824" y="356" width="152" height="64" rx="6" fill="#ffffff"/>
     <rect x="824" y="356" width="152" height="64" rx="6" fill="#ffffff" stroke="#0a0a0a" stroke-width="1"/>
     <text class="nm" x="900.0" y="382" fill="#0a0a0a" text-anchor="middle">Archive</text>
-    <text class="sb" x="900.0" y="399" fill="#595959" text-anchor="middle">/mdn-archive</text>
+    <text class="sb" x="900.0" y="399" fill="#595959" text-anchor="middle">/medha-archive</text>
   <rect x="380" y="160" width="152" height="64" rx="6" fill="#ffffff"/>
     <rect x="380" y="160" width="152" height="64" rx="6" fill="#0a0a0a" fill-opacity="0.05" stroke="#404040" stroke-width="1"/>
     <text class="nm" x="456.0" y="186" fill="#0a0a0a" text-anchor="middle">Code repo</text>

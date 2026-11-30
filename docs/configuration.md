@@ -3,10 +3,10 @@
 ## Config file
 
 ```
-${XDG_CONFIG_HOME:-$HOME/.config}/meridian/config.md
+${XDG_CONFIG_HOME:-$HOME/.config}/medha/config.md
 ```
 
-Created by `/mdn-init` on first run (it asks for the vault path). Only the YAML frontmatter is read:
+Created by `/medha-init` on first run (it asks for the vault path). Only the YAML frontmatter is read:
 
 ```markdown
 ---
@@ -17,18 +17,18 @@ delivery:
 
 | Field | Required | Meaning |
 |---|---|---|
-| `vault` | yes | Absolute path of the vault root. Projects live in `<vault>/meridian/<slug>/project.md`. |
-| `delivery` | no | Free-text sentence that `/mdn-run` passes verbatim to ODD, for example `single PR; I accept size:exception`. Empty means ODD defaults. |
+| `vault` | yes | Absolute path of the vault root. Projects live in `<vault>/medha/<slug>/project.md`. |
+| `delivery` | no | Free-text sentence that `/medha-run` passes verbatim to ODD, for example `single PR; I accept size:exception`. Empty means ODD defaults. |
 
 ## Vault layout
 
 ```
-<vault>/meridian/<slug>/
+<vault>/medha/<slug>/
   project.md          the project note, with all tasks
   logs/YYYY-MM.md     append-only events and archived tasks, created on first write
 ```
 
-Project frontmatter: `title`, `project` (slug), `status` (`active|paused|done|archived`), optional `repo` (absolute path of the code repository, used to match the current directory to a project), `tags`. Only `active` projects appear in `/mdn-daily` and `/mdn-status`. The task line, blocks and rules are specified in [protocol.md](protocol.md); validate with `scripts/mdn-lint.sh <project.md>`.
+Project frontmatter: `title`, `project` (slug), `status` (`active|paused|done|archived`), optional `repo` (absolute path of the code repository, used to match the current directory to a project), `tags`. Only `active` projects appear in `/medha-daily` and `/medha-status`. The task line, blocks and rules are specified in [protocol.md](protocol.md); validate with `scripts/medha-lint.sh <project.md>`.
 
 ## Installed files
 
@@ -36,13 +36,13 @@ Project frontmatter: `title`, `project` (slug), `status` (`active|paused|done|ar
 
 | Path | Content |
 |---|---|
-| `~/.claude/skills/mdn-*/SKILL.md` | The seven skills (Claude Code). |
-| `~/.codex/skills/mdn-*/SKILL.md` | The same skills, when installed with `--tool codex` or `all`. |
-| `~/.config/meridian/scripts/` | `mdn-lint.sh`, `mdn-trace.sh`, `mdn-migrate.sh`, `mdn-log.sh`, `mdn-index.sh` (executable). |
-| `~/.config/meridian/templates/Project.md` | Template used by `/mdn-init`. Stale `Plan.md` and `Task.md` are moved to `retired-skills-<timestamp>/templates/` by the installer. |
-| `~/.config/meridian/retired-skills-<date>/` | Only when needed: skills from older versions and backups of overwritten skills. |
+| `~/.claude/skills/medha-*/SKILL.md` | The seven skills (Claude Code). |
+| `~/.codex/skills/medha-*/SKILL.md` | The same skills, when installed with `--tool codex` or `all`. |
+| `~/.config/medha/scripts/` | `medha-lint.sh`, `medha-trace.sh`, `medha-migrate.sh`, `medha-log.sh`, `medha-index.sh` (executable). |
+| `~/.config/medha/templates/Project.md` | Template used by `/medha-init`. Stale `Plan.md` and `Task.md` are moved to `retired-skills-<timestamp>/templates/` by the installer. |
+| `~/.config/medha/retired-skills-<date>/` | Only when needed: skills from older versions and backups of overwritten skills. |
 
-Skills look for helper scripts in `~/.config/meridian/scripts/` first, then in the `scripts/` folder of the Meridian repository, and skip the check (saying so) if neither exists.
+Skills look for helper scripts in `~/.config/medha/scripts/` first, then in the `scripts/` folder of the Medha repository, and skip the check (saying so) if neither exists.
 
 ## Model hints
 
@@ -62,4 +62,4 @@ The Codex defaults are not verified against current Codex model names; set them 
 
 ## Migrating from the old format
 
-Old projects (plans, approvals, several files) can be converted with `scripts/mdn-migrate.sh <project-dir> --dest <dir>` (dry run on a copy) and `--apply` once reviewed. Legacy files go to `archive-legacy/`. The mapping is in section 7 of [protocol.md](protocol.md). Take a backup first if the vault folder is git-ignored; the script refuses `--apply` there unless `--force-ignored` is given.
+Old projects (plans, approvals, several files) can be converted with `scripts/medha-migrate.sh <project-dir> --dest <dir>` (dry run on a copy) and `--apply` once reviewed. Legacy files go to `archive-legacy/`. The mapping is in section 7 of [protocol.md](protocol.md). Take a backup first if the vault folder is git-ignored; the script refuses `--apply` there unless `--force-ignored` is given.

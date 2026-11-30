@@ -22,26 +22,26 @@ run_install() {
 newhome() { local h; h="$(mktemp -d "$work/home.XXXXXX")"; echo "$h"; }
 sum() { (cd "$1" && find . -type f -o -type l | LC_ALL=C sort | xargs -r md5sum; find . | LC_ALL=C sort) | md5sum; }
 
-skills=(mdn-add mdn-archive mdn-daily mdn-done mdn-init mdn-run mdn-status)
+skills=(medha-add medha-archive medha-daily medha-done medha-init medha-run medha-status)
 
 # 1. Fresh claude install.
 h="$(newhome)"; run_install "$h"
 if [ "$rc" -eq 0 ]; then pass "fresh install exits 0"; else bad "fresh install exit $rc: $out"; fi
 ok=1; for s in "${skills[@]}"; do [ -s "$h/.claude/skills/$s/SKILL.md" ] || ok=0; done
 [ "$ok" -eq 1 ] && pass "7 skills installed for claude" || bad "missing skills under .claude/skills"
-ok=1; for s in mdn-lint.sh mdn-trace.sh mdn-migrate.sh mdn-log.sh mdn-index.sh; do [ -x "$h/.config/meridian/scripts/$s" ] || ok=0; done
-[ "$ok" -eq 1 ] && [ "$(ls "$h/.config/meridian/scripts" | wc -l)" -eq 5 ] && pass "5 scripts installed and executable" || bad "scripts missing or not executable"
-[ -s "$h/.config/meridian/templates/Project.md" ] && pass "template installed" || bad "template missing"
+ok=1; for s in medha-lint.sh medha-trace.sh medha-migrate.sh medha-log.sh medha-index.sh; do [ -x "$h/.config/medha/scripts/$s" ] || ok=0; done
+[ "$ok" -eq 1 ] && [ "$(ls "$h/.config/medha/scripts" | wc -l)" -eq 5 ] && pass "5 scripts installed and executable" || bad "scripts missing or not executable"
+[ -s "$h/.config/medha/templates/Project.md" ] && pass "template installed" || bad "template missing"
 [ ! -e "$h/.codex" ] && pass "claude install does not touch .codex" || bad ".codex created by claude install"
-if grep -q '^model: haiku' "$h/.claude/skills/mdn-add/SKILL.md" \
-   && grep -q '^model: sonnet' "$h/.claude/skills/mdn-run/SKILL.md"; then
+if grep -q '^model: haiku' "$h/.claude/skills/medha-add/SKILL.md" \
+   && grep -q '^model: sonnet' "$h/.claude/skills/medha-run/SKILL.md"; then
   pass "model hints rewritten for claude"
 else bad "model hints not rewritten"; fi
 
 # 2. Installed lint works from the installed path.
-if bash "$h/.config/meridian/scripts/mdn-lint.sh" "$root/tests/fixtures/valid.md" >/dev/null 2>&1; then
-  pass "installed mdn-lint.sh validates valid.md"
-else bad "installed mdn-lint.sh failed on valid.md"; fi
+if bash "$h/.config/medha/scripts/medha-lint.sh" "$root/tests/fixtures/valid.md" >/dev/null 2>&1; then
+  pass "installed medha-lint.sh validates valid.md"
+else bad "installed medha-lint.sh failed on valid.md"; fi
 
 # 3. Idempotent second run.
 before="$(sum "$h")"; run_install "$h"; after="$(sum "$h")"
@@ -50,44 +50,44 @@ else bad "second run changed the tree or failed (rc=$rc)"; fi
 
 # 4. Retired skills moved, differing skill backed up.
 h="$(newhome)"
-for r in mdn-plan mdn-approve mdn-reviewer mdn-checkpoint mdn-generator mdn-loop mdn-load mdn-sync; do
+for r in medha-plan medha-approve medha-reviewer medha-checkpoint medha-generator medha-loop medha-load medha-sync; do
   mkdir -p "$h/.claude/skills/$r"; echo "old $r" > "$h/.claude/skills/$r/SKILL.md"
 done
 mkdir -p "$h/.claude/skills/other-skill"; echo keep > "$h/.claude/skills/other-skill/SKILL.md"
-mkdir -p "$h/.claude/skills/mdn-add"; echo "custom edit" > "$h/.claude/skills/mdn-add/SKILL.md"
+mkdir -p "$h/.claude/skills/medha-add"; echo "custom edit" > "$h/.claude/skills/medha-add/SKILL.md"
 run_install "$h"
-ok=1; for r in mdn-plan mdn-approve mdn-reviewer mdn-checkpoint mdn-generator mdn-loop mdn-load mdn-sync; do
+ok=1; for r in medha-plan medha-approve medha-reviewer medha-checkpoint medha-generator medha-loop medha-load medha-sync; do
   [ ! -e "$h/.claude/skills/$r" ] || ok=0
 done
 [ "$ok" -eq 1 ] && pass "retired skills absent from skills dir" || bad "retired skills still installed"
-retired="$(ls -d "$h"/.config/meridian/retired-skills-* 2>/dev/null | head -1)"
-if [ -n "$retired" ] && [ -f "$retired/mdn-plan/SKILL.md" ] && [ -f "$retired/mdn-sync/SKILL.md" ]; then
+retired="$(ls -d "$h"/.config/medha/retired-skills-* 2>/dev/null | head -1)"
+if [ -n "$retired" ] && [ -f "$retired/medha-plan/SKILL.md" ] && [ -f "$retired/medha-sync/SKILL.md" ]; then
   pass "retired skills moved to retired dir"
 else bad "retired dir missing moved skills"; fi
-[ -n "$retired" ] && grep -q "custom edit" "$retired/mdn-add-backup-claude/SKILL.md" 2>/dev/null \
+[ -n "$retired" ] && grep -q "custom edit" "$retired/medha-add-backup-claude/SKILL.md" 2>/dev/null \
   && pass "differing existing skill backed up" || bad "differing skill not backed up"
 grep -q keep "$h/.claude/skills/other-skill/SKILL.md" && pass "unrelated skill untouched" || bad "unrelated skill touched"
-printf '%s' "$out" | grep -q "mdn-plan" && pass "output lists moved skills" || bad "output does not list moved skills"
-grep -q "^name: mdn-add" "$h/.claude/skills/mdn-add/SKILL.md" && pass "differing skill overwritten with new" || bad "skill not overwritten"
+printf '%s' "$out" | grep -q "medha-plan" && pass "output lists moved skills" || bad "output does not list moved skills"
+grep -q "^name: medha-add" "$h/.claude/skills/medha-add/SKILL.md" && pass "differing skill overwritten with new" || bad "skill not overwritten"
 
 # 4b. Stale templates are moved into the retired dir, never deleted.
-h="$(newhome)"; mkdir -p "$h/.config/meridian/templates"
-echo "old plan" > "$h/.config/meridian/templates/Plan.md"; echo "old task" > "$h/.config/meridian/templates/Task.md"
+h="$(newhome)"; mkdir -p "$h/.config/medha/templates"
+echo "old plan" > "$h/.config/medha/templates/Plan.md"; echo "old task" > "$h/.config/medha/templates/Task.md"
 run_install "$h"
-retired="$(ls -d "$h"/.config/meridian/retired-skills-* 2>/dev/null | head -1)"
-if [ ! -e "$h/.config/meridian/templates/Plan.md" ] && [ ! -e "$h/.config/meridian/templates/Task.md" ] \
+retired="$(ls -d "$h"/.config/medha/retired-skills-* 2>/dev/null | head -1)"
+if [ ! -e "$h/.config/medha/templates/Plan.md" ] && [ ! -e "$h/.config/medha/templates/Task.md" ] \
    && [ -n "$retired" ] && grep -q "old plan" "$retired/templates/Plan.md" && grep -q "old task" "$retired/templates/Task.md"; then
   pass "stale Plan.md and Task.md moved to retired dir"
 else bad "stale templates not moved"; fi
 printf '%s' "$out" | grep -q "Plan.md" && pass "output lists moved templates" || bad "output does not list moved templates"
 before="$(sum "$h")"; run_install "$h"; after="$(sum "$h")"
 [ "$rc" -eq 0 ] && [ "$before" = "$after" ] && pass "second run after template retirement is idempotent" || bad "second run changed the tree"
-h="$(newhome)"; mkdir -p "$h/.config/meridian/templates"; echo "old plan" > "$h/.config/meridian/templates/Plan.md"
+h="$(newhome)"; mkdir -p "$h/.config/medha/templates"; echo "old plan" > "$h/.config/medha/templates/Plan.md"
 before="$(sum "$h")"; run_install "$h" --dry-run; after="$(sum "$h")"
 [ "$rc" -eq 0 ] && [ "$before" = "$after" ] && pass "--dry-run leaves stale templates in place" || bad "--dry-run touched stale templates"
 
 # 5. Dry run changes nothing.
-h="$(newhome)"; mkdir -p "$h/.claude/skills/mdn-plan"; echo old > "$h/.claude/skills/mdn-plan/SKILL.md"
+h="$(newhome)"; mkdir -p "$h/.claude/skills/medha-plan"; echo old > "$h/.claude/skills/medha-plan/SKILL.md"
 before="$(sum "$h")"; run_install "$h" --dry-run; after="$(sum "$h")"
 if [ "$rc" -eq 0 ] && [ "$before" = "$after" ]; then pass "--dry-run changes nothing"
 else bad "--dry-run modified HOME or failed (rc=$rc)"; fi
@@ -98,7 +98,7 @@ h="$(newhome)"; run_install "$h" --tool codex
 ok=1; for s in "${skills[@]}"; do [ -s "$h/.codex/skills/$s/SKILL.md" ] || ok=0; done
 [ "$rc" -eq 0 ] && [ "$ok" -eq 1 ] && [ ! -e "$h/.claude" ] && pass "--tool codex writes only ~/.codex/skills" || bad "--tool codex wrong (rc=$rc)"
 h="$(newhome)"; run_install "$h" --tool all
-[ "$rc" -eq 0 ] && [ -s "$h/.claude/skills/mdn-run/SKILL.md" ] && [ -s "$h/.codex/skills/mdn-run/SKILL.md" ] \
+[ "$rc" -eq 0 ] && [ -s "$h/.claude/skills/medha-run/SKILL.md" ] && [ -s "$h/.codex/skills/medha-run/SKILL.md" ] \
   && pass "--tool all installs both" || bad "--tool all wrong (rc=$rc)"
 
 # 7. Errors.
@@ -114,14 +114,14 @@ h="$(newhome)"; run_install "$h"
 [ ! -e "$h/.obsidian" ] && pass "plain install installs no plugin" || bad "plain install touched an Obsidian folder"
 v="$work/vault"; mkdir -p "$v/.obsidian"
 h="$(newhome)"; run_install "$h" --obsidian "$v"
-ok=1; for f in manifest.json main.js styles.css; do [ -s "$v/.obsidian/plugins/meridian/$f" ] || ok=0; done
+ok=1; for f in manifest.json main.js styles.css; do [ -s "$v/.obsidian/plugins/medha/$f" ] || ok=0; done
 [ "$rc" -eq 0 ] && [ "$ok" -eq 1 ] && pass "--obsidian <vault> installs the plugin files" || bad "--obsidian <vault> wrong (rc=$rc): $out"
-cmp -s "$root/plugin/main.js" "$v/.obsidian/plugins/meridian/main.js" && pass "installed main.js matches the checkout" || bad "installed main.js differs"
+cmp -s "$root/plugin/main.js" "$v/.obsidian/plugins/medha/main.js" && pass "installed main.js matches the checkout" || bad "installed main.js differs"
 [ ! -e "$v/.obsidian/community-plugins.json" ] && pass "plugin is not enabled behind your back" || bad "community-plugins.json was written"
-h="$(newhome)"; mkdir -p "$h/.config/meridian"
-v2="$work/vault2"; mkdir -p "$v2/.obsidian"; printf -- '---\nvault: %s\n---\n' "$v2" > "$h/.config/meridian/config.md"
+h="$(newhome)"; mkdir -p "$h/.config/medha"
+v2="$work/vault2"; mkdir -p "$v2/.obsidian"; printf -- '---\nvault: %s\n---\n' "$v2" > "$h/.config/medha/config.md"
 run_install "$h" --obsidian
-[ "$rc" -eq 0 ] && [ -s "$v2/.obsidian/plugins/meridian/manifest.json" ] && pass "--obsidian without a path uses the config vault" || bad "--obsidian from config wrong (rc=$rc): $out"
+[ "$rc" -eq 0 ] && [ -s "$v2/.obsidian/plugins/medha/manifest.json" ] && pass "--obsidian without a path uses the config vault" || bad "--obsidian from config wrong (rc=$rc): $out"
 h="$(newhome)"; run_install "$h" --obsidian "$work/not-a-vault"
 [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -q "not an Obsidian vault" && pass "--obsidian refuses a folder without .obsidian" || bad "--obsidian accepted a non-vault"
 h="$(newhome)"; run_install "$h" --obsidian

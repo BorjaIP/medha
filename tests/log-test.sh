@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Tests scripts/mdn-log.sh against throwaway project directories.
+# Tests scripts/medha-log.sh against throwaway project directories.
 # Usage: bash tests/log-test.sh
 set -u
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-log="$root/scripts/mdn-log.sh"
-lint="bash $root/scripts/mdn-lint.sh"
+log="$root/scripts/medha-log.sh"
+lint="bash $root/scripts/medha-lint.sh"
 fx="$root/tests/fixtures"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT

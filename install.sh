@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# Meridian installer
+# Medha installer
 # Installs skills, scripts and templates from a git clone (default) or a local checkout.
 #
 # Usage:
-#   bash <(curl -fsSL https://raw.githubusercontent.com/BorjaIP/meridian/main/install.sh)
+#   bash <(curl -fsSL https://raw.githubusercontent.com/BorjaIP/medha/main/install.sh)
 #   bash install.sh [--tool claude|codex|all] [--source <dir>] [--obsidian [<vault>]] [--dry-run]
 #
 # Options:
 #   --tool <t>     claude (default), codex or all
 #   --source <dir> install from a local checkout; no network is used
-#   --obsidian [v] also install the Obsidian board plugin into <v>/.obsidian/plugins/meridian
-#                  (<v> defaults to `vault:` in the Meridian config); enable it in
+#   --obsidian [v] also install the Obsidian board plugin into <v>/.obsidian/plugins/medha
+#                  (<v> defaults to `vault:` in the Medha config); enable it in
 #                  Obsidian under Settings > Community plugins
 #   --dry-run      print what would happen, change nothing
 #
@@ -19,7 +19,7 @@
 
 set -euo pipefail
 
-REPO_URL="https://github.com/BorjaIP/meridian"
+REPO_URL="https://github.com/BorjaIP/medha"
 TOOL="claude"
 SOURCE=""
 OBSIDIAN=0
@@ -53,8 +53,8 @@ claude_medium="${MERIDIAN_CLAUDE_MEDIUM:-sonnet}"
 codex_low="${MERIDIAN_CODEX_LOW:-gpt-4o-mini}"
 codex_medium="${MERIDIAN_CODEX_MEDIUM:-gpt-4o}"
 
-CONFIG_DIR="${XDG_CONFIG_HOME:-${HOME}/.config}/meridian"
-RETIRED_SKILLS=(mdn-plan mdn-approve mdn-reviewer mdn-checkpoint mdn-generator mdn-loop mdn-load mdn-sync)
+CONFIG_DIR="${XDG_CONFIG_HOME:-${HOME}/.config}/medha"
+RETIRED_SKILLS=(medha-plan medha-approve medha-reviewer medha-checkpoint medha-generator medha-loop medha-load medha-sync)
 STAMP="$(date +%Y%m%d-%H%M)"
 RETIRED_DIR="${CONFIG_DIR}/retired-skills-${STAMP}"
 
@@ -74,13 +74,13 @@ if [[ -n "$SOURCE" ]]; then
   echo "Using local source: ${SRC}"
 else
   command -v git >/dev/null || die "git is required to clone ${REPO_URL}"
-  SRC="${SCRATCH}/meridian"
+  SRC="${SCRATCH}/medha"
   echo "Cloning ${REPO_URL}..."
   git clone --depth 1 --quiet "$REPO_URL" "$SRC"
 fi
 
 for d in skills scripts templates; do
-  [[ -d "${SRC}/${d}" ]] || die "not a Meridian checkout (missing ${d}/): ${SRC}"
+  [[ -d "${SRC}/${d}" ]] || die "not a Medha checkout (missing ${d}/): ${SRC}"
 done
 
 # ── Retired skills cleanup ───────────────────────────────────────────────────
@@ -186,21 +186,21 @@ done
 
 if [[ $OBSIDIAN -eq 1 ]]; then
   for f in manifest.json main.js styles.css; do
-    [[ -f "${SRC}/plugin/${f}" ]] || die "not a Meridian checkout (missing plugin/${f}): ${SRC}"
+    [[ -f "${SRC}/plugin/${f}" ]] || die "not a Medha checkout (missing plugin/${f}): ${SRC}"
   done
   if [[ -z "$OBSIDIAN_VAULT" && -f "${CONFIG_DIR}/config.md" ]]; then
     OBSIDIAN_VAULT="$(sed -n 's/^vault:[[:space:]]*//p' "${CONFIG_DIR}/config.md" | head -n 1)"
   fi
   [[ -n "$OBSIDIAN_VAULT" ]] || die "--obsidian needs a vault path (argument or 'vault:' in ${CONFIG_DIR}/config.md)"
   [[ -d "${OBSIDIAN_VAULT}/.obsidian" ]] || die "not an Obsidian vault (no .obsidian folder): ${OBSIDIAN_VAULT}"
-  PLUGIN_DST="${OBSIDIAN_VAULT}/.obsidian/plugins/meridian"
+  PLUGIN_DST="${OBSIDIAN_VAULT}/.obsidian/plugins/medha"
   echo "Installing the Obsidian plugin -> ${PLUGIN_DST}"
   act mkdir -p "$PLUGIN_DST"
   for f in manifest.json main.js styles.css; do
     act install -m 0644 "${SRC}/plugin/${f}" "${PLUGIN_DST}/${f}"
     echo "  + ${f}"
   done
-  echo "  Enable it in Obsidian: Settings > Community plugins > Meridian (reload the app first)."
+  echo "  Enable it in Obsidian: Settings > Community plugins > Medha (reload the app first)."
 fi
 
 # ── Done ─────────────────────────────────────────────────────────────────────
@@ -209,11 +209,11 @@ echo ""
 if [[ $DRY -eq 1 ]]; then
   echo "Dry run finished. Nothing was changed."
 else
-  echo "Meridian installed."
+  echo "Medha installed."
   echo ""
   echo "Next step: open a Claude Code session and run:"
-  echo "  /mdn-init name:<your-project-slug>"
+  echo "  /medha-init name:<your-project-slug>"
   echo ""
-  echo "On first run, mdn-init asks for your Obsidian vault path"
+  echo "On first run, medha-init asks for your Obsidian vault path"
   echo "and writes it to ${CONFIG_DIR}/config.md."
 fi

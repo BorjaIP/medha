@@ -1,6 +1,6 @@
 <!-- diagram-design-profile
-name: Meridian
-slug: meridian
+name: Medha
+slug: medha
 source-url: none
 created: 2026-10-10
 updated: 2026-10-10
@@ -10,7 +10,7 @@ notes: Derived from docs/images/icon-rounded.png
 
 **The single source of truth for colors, typography, and tokens.** Every diagram draws from this — not from hex values inlined in other reference files. If you want to change the visual skin of Diagram Design, change this file.
 
-Meridian skin: derived from the Meridian icon (`docs/images/icon-rounded.png`): a black rounded square, white hand-drawn line art and a geometric all-caps sans wordmark. It is strictly monochrome: white paper, near-black ink, neutral greys, and focal elements drawn as solid black blocks with white text, like the icon itself. The dark skin is the icon: near-black paper, white ink.
+Medha skin: derived from the Medha icon (`docs/images/icon-rounded.png`): a black rounded square, white hand-drawn line art and a geometric all-caps sans wordmark. It is strictly monochrome: white paper, near-black ink, neutral greys, and focal elements drawn as solid black blocks with white text, like the icon itself. The dark skin is the icon: near-black paper, white ink.
 
 To generate your own from a website URL, see [`onboarding.md`](onboarding.md).
 
@@ -36,7 +36,7 @@ Every token is referred to by **semantic role**, not by its hex value. Type refe
 | `accent-tint` | Faint fill for accent-bordered boxes | `rgba(10,10,10,0.06)` | `rgba(255,255,255,0.08)` |
 | `link` | HTTP/API calls, external arrows (a dark neutral grey, no hue) | `#525252` | `#cfcfcf` |
 
-> **Palette source:** the Meridian icon is black and white only. Every grey above is a neutral (R=G=B) derived from the icon black `#0a0a0a`; there is no hue anywhere in this skin. `muted`, `soft`, and `link` are dark greys chosen to clear 4.5:1 on `paper` (10.37, 7.00, and 7.81 measured), so grey stays legible as text and the focal blocks are separated from the rest by value (solid black versus white), not by colour.
+> **Palette source:** the Medha icon is black and white only. Every grey above is a neutral (R=G=B) derived from the icon black `#0a0a0a`; there is no hue anywhere in this skin. `muted`, `soft`, and `link` are dark greys chosen to clear 4.5:1 on `paper` (10.37, 7.00, and 7.81 measured), so grey stays legible as text and the focal blocks are separated from the rest by value (solid black versus white), not by colour.
 
 > **Note:** The pre-baked example HTML files in `assets/` were built under an earlier skin. Regenerating them against the current `style-guide.md` is a v5.1 task. New diagrams the skill produces will use the tokens above.
 
@@ -54,13 +54,13 @@ Every token must clear the threshold for each role it plays, against the backgro
 - **A token used in several roles must pass each one.** `accent` is a stroke in one place and a label in another, so it is held to 4.5:1, not the 3:1 its strokes alone would need. Don't assume a token is non-text because it usually is.
 - **Translucent colors are composited first.** An `rgba()` fill or stroke is blended over `paper` before its ratio is measured. A value that clears the bar at full strength can fail at 0.5 opacity.
 - **Surfaces other than `paper` cost contrast.** Inside an `accent-tint` box or on `paper-2` every ratio drops. Measure text placed there against that surface, not against `paper`.
-- **Current values (Meridian):** light `ink` 19.80:1, `accent` 19.80:1, `link` 7.81:1, `muted` 10.37:1, `soft` 7.00:1 on `#ffffff`; dark `ink` and `accent` 19.80:1, `link` 12.71:1, `muted` 10.54:1, `soft` 7.85:1 on `#0a0a0a`. Light text on the solid black `accent` block: `paper` 19.80:1; the lightest sublabel grey used on it (`#d9d9d9`) 14.03:1.
+- **Current values (Medha):** light `ink` 19.80:1, `accent` 19.80:1, `link` 7.81:1, `muted` 10.37:1, `soft` 7.00:1 on `#ffffff`; dark `ink` and `accent` 19.80:1, `link` 12.71:1, `muted` 10.54:1, `soft` 7.85:1 on `#0a0a0a`. Light text on the solid black `accent` block: `paper` 19.80:1; the lightest sublabel grey used on it (`#d9d9d9`) 14.03:1.
 
 ### Inversion rule (light → dark)
 
 Any `rgba(10,10,10, X)` in light becomes `rgba(255,255,255, X)` in dark. Same opacities, RGB flipped. The accent flips from black to white; the dark skin is the icon itself (white on black).
 
-### Series palette (multi-series chart types only; not used by Meridian diagrams)
+### Series palette (multi-series chart types only; not used by Medha diagrams)
 
 A small set of desaturated, editorial-tone colors for chart types that genuinely need to distinguish multiple overlapping entities (currently: **radar**). The "1-focal" rule still holds — `accent` is reserved for the focal series; the palette below covers the rest.
 
@@ -241,7 +241,7 @@ Four options:
 - **Contrast**: every text token (`ink`, `muted`, `soft`, `link`, and `accent`) must clear 4.5:1 on `paper`, in both skins. See the [contrast contract](#contrast-contract); `scripts/verify-contrast.py` checks it.
 - **One accent**: pick one color for `accent`. Two accents erases the focal signal.
 - **No rainbow palette**: if your brand ships 8 colors, pick 3 (paper, ink, accent). The rest become `muted` variants.
-- **Sans + mono (Meridian exception)**: the brand wordmark is a geometric sans, so there is no serif in this profile; two families, sans and mono. Hierarchy comes from weight, case, and tracking.
-- **Paper is pure white (Meridian exception)**: the icon is strictly black and white, so the default warm-neutral rule is intentionally waived for this profile. Do not add a tint of warmth.
+- **Sans + mono (Medha exception)**: the brand wordmark is a geometric sans, so there is no serif in this profile; two families, sans and mono. Hierarchy comes from weight, case, and tracking.
+- **Paper is pure white (Medha exception)**: the icon is strictly black and white, so the default warm-neutral rule is intentionally waived for this profile. Do not add a tint of warmth.
 - **Dot pattern is optional, not default**: the 22×22 dot pattern is an opt-in "dotted paper" variant (good for long-form editorial hero diagrams). The default background is a clean `paper` fill, no pattern. When the pattern is enabled, it should sit at ~10% opacity of `ink` on `paper` — visible but quiet.
 - **Container is clean by default**: the diagram sits directly on the page paper, no secondary container background or border. A framed variant (`paper-2` bg + `rule` border + 8px radius + padding) is available as an opt-in for card-heavy layouts, but don't reach for it by default — the extra chrome fights the figure.
