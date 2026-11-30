@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# mdn-trace.sh - deterministic metadata collector for /mdn-run.
+# medha-trace.sh - deterministic metadata collector for /medha-run.
 #
 # Usage:
-#   mdn-trace.sh start  <repo>
-#   mdn-trace.sh finish <repo> <base-sha> <start-output-file> [--slug <slug>] [--pr]
+#   medha-trace.sh start  <repo>
+#   medha-trace.sh finish <repo> <base-sha> <start-output-file> [--slug <slug>] [--pr]
 #
 # Prints key=value lines. Repeated keys (odd_snapshot, odd_doc, unc_link)
 # carry one item per line, so paths with spaces stay intact.
