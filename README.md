@@ -34,18 +34,6 @@ a trace, in the folder you already open.
   guarantee: the ledger cannot inflate itself.
 - **Agnostic by construction.** One Markdown file, read by any agent that can read a file.
 
-### How it compares
-
-| | What it stores | Where | Built for |
-|---|---|---|---|
-| [Cognee](https://github.com/topoteretes/cognee) | knowledge, as a graph | Python server (~1 GB) or their cloud | the agent |
-| [Mnemosyne](https://github.com/mnemosyne-oss/mnemosyne) | memory, in SQLite | local | the agent |
-| [ReMe](https://github.com/agentscope-ai/ReMe) | memory, in Markdown | a local service on `:2333` | the agent |
-| **Medha** | **what an agent did, and the proof** | **your vault** | **you** |
-
-Cognee, Mnemosyne and ReMe give your agent a memory. Medha gives *you* the receipt. Full
-comparison, including what was borrowed from each: [docs/comparison.md](docs/comparison.md).
-
 ## How it works
 
 A task in `medha/<project>/project.md`:
@@ -132,7 +120,6 @@ Then enable **Medha** in Settings → Community plugins and open it from the rib
 | [workflow](docs/workflow.md) | the loop from request to archive |
 | [skills](docs/skills.md) | every skill and what it does |
 | [configuration](docs/configuration.md) | every setting and its default |
-| [comparison](docs/comparison.md) | Medha next to Cognee, Mnemosyne and ReMe |
 
 ## Limits
 
@@ -145,4 +132,4 @@ Then enable **Medha** in Settings → Community plugins and open it from the rib
 
 ## License
 
-MIT. The Hermes illustrations in `assets/` are original artwork made for this project.
+MIT.
