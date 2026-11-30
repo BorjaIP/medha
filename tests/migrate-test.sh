@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Tests scripts/mdn-migrate.sh against the synthetic old-format fixture.
+# Tests scripts/medha-migrate.sh against the synthetic old-format fixture.
 # Usage: bash tests/migrate-test.sh
 set -u
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-mig="$root/scripts/mdn-migrate.sh"
+mig="$root/scripts/medha-migrate.sh"
 fx="$root/tests/fixtures/old-project"
 golden="$root/tests/fixtures/old-project.expected.md"
 tmp="$(mktemp -d)"
@@ -26,7 +26,7 @@ check "dry-run exits 0" "$rc"
 diff -u "$golden" "$dest/project.md" >"$tmp/diff.txt" 2>&1
 check "dry-run project.md matches golden" "$?"
 [ "$(sum "$fx")" = "$before" ]; check "dry-run leaves source untouched (checksum)" "$?"
-bash "$root/scripts/mdn-lint.sh" "$dest/project.md" >/dev/null 2>&1
+bash "$root/scripts/medha-lint.sh" "$dest/project.md" >/dev/null 2>&1
 check "migrated project.md passes lint" "$?"
 printf '%s\n' "$out" | grep -q 'Tasks converted: 6'; check "report counts tasks" "$?"
 printf '%s\n' "$out" | grep -q 'fix-login-redirect-2'; check "report lists collision slug" "$?"

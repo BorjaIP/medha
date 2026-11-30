@@ -8,7 +8,7 @@ tags:
 ---
 # Atlas Notes
 
-> Synthetic project for the Meridian demo canvas. Everything here is invented.
+> Synthetic project for the Medha demo canvas. Everything here is invented.
 
 ---
 

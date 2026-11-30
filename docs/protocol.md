@@ -1,10 +1,10 @@
 # Protocol Specification
 
-> This document is **agent-agnostic**. Any agent or script can implement a Meridian adapter by following this contract alone. No Obsidian plugin, HTTP API, or shared runtime is required.
+> This document is **agent-agnostic**. Any agent or script can implement a Medha adapter by following this contract alone. No Obsidian plugin, HTTP API, or shared runtime is required.
 
-Meridian is the human traceability ledger. Execution is owned by the ODD workflow of the coding agent (task documents live in the repository under `odd/`), and agent memory is owned by Engram. A Meridian project file records **what was asked, when it ran, and where the evidence is**.
+Medha is the human traceability ledger. Execution is owned by the ODD workflow of the coding agent (task documents live in the repository under `odd/`), and agent memory is owned by Engram. A Medha project file records **what was asked, when it ran, and where the evidence is**.
 
-Validate any project file with `scripts/mdn-lint.sh <project.md>`. Read a digest with `scripts/mdn-index.sh <project.md>`; write logs with `scripts/mdn-log.sh` (sections 8 and 9).
+Validate any project file with `scripts/medha-lint.sh <project.md>`. Read a digest with `scripts/medha-index.sh <project.md>`; write logs with `scripts/medha-log.sh` (sections 8 and 9).
 
 ---
 
@@ -12,7 +12,7 @@ Validate any project file with `scripts/mdn-lint.sh <project.md>`. Read a digest
 
 Before any operation, an adapter must resolve the vault path:
 
-1. Read `${XDG_CONFIG_HOME:-$HOME/.config}/meridian/config.md`.
+1. Read `${XDG_CONFIG_HOME:-$HOME/.config}/medha/config.md`.
 2. Parse the `vault` field from the YAML frontmatter.
 3. Use that path as the vault root for all subsequent file operations.
 
@@ -22,7 +22,7 @@ If the config file does not exist, run first-time setup: ask the user for the va
 
 ## 2. Project File
 
-Each project is **one file**: `<vault>/meridian/<slug>/project.md`.
+Each project is **one file**: `<vault>/medha/<slug>/project.md`.
 
 ```markdown
 ---
@@ -46,7 +46,7 @@ tags:
   **Description:** Fix typos and broken links.
 ```
 
-A file is a Meridian project if its frontmatter has `project:` and `status:`. The filename is not canonical; the `project` field is. Everything below `## Tasks` is task lines and their indented blocks. There are no other required sections and no other files per project.
+A file is a Medha project if its frontmatter has `project:` and `status:`. The filename is not canonical; the `project` field is. Everything below `## Tasks` is task lines and their indented blocks. There are no other required sections and no other files per project.
 
 ---
 
@@ -158,7 +158,7 @@ Add a `**Note:**` line to a task when `blocked` to record why.
 A client needs these primitives plus config resolution:
 
 ```
-CONFIG  read vault path from ${XDG_CONFIG_HOME:-$HOME/.config}/meridian/config.md
+CONFIG  read vault path from ${XDG_CONFIG_HOME:-$HOME/.config}/medha/config.md
 READ    project file by frontmatter field  (project: <slug>)
 GREP    task lines  /^- \[.\] #task/  filtered by inline fields
 EDIT    inline field value in place  (status::X -> status::Y) and the checkbox
@@ -172,7 +172,7 @@ No plugin. No API. No shared runtime.
 
 ## 7. Migration from the old format
 
-Earlier versions of Meridian used a larger model. Tools that read old vaults need this mapping.
+Earlier versions of Medha used a larger model. Tools that read old vaults need this mapping.
 
 | Retired concept | Old meaning | New format |
 |---|---|---|
@@ -193,24 +193,24 @@ Conversion rules for a legacy project:
 2. Convert every task to the new line. Add a `slug` (kebab-case from the title, made unique), and `priority::medium` when missing.
 3. Map states as above. Existing `review` tasks with an `**Artifact:**` stay `review` and gain a `**Trace:**` link when one can be derived.
 4. Move legacy files to `archive-legacy/` instead of deleting them.
-5. Run `scripts/mdn-lint.sh` on the result.
+5. Run `scripts/medha-lint.sh` on the result.
 
 ---
 
 ## 8. Logs
 
-Cold storage lives next to the project note: `<vault>/meridian/<slug>/logs/YYYY-MM.md`, one file per month, **append-only**. It replaces `TASK_HISTORY.md`. `project.md` stays the hot working set; logs hold what is closed or old.
+Cold storage lives next to the project note: `<vault>/medha/<slug>/logs/YYYY-MM.md`, one file per month, **append-only**. It replaces `TASK_HISTORY.md`. `project.md` stays the hot working set; logs hold what is closed or old.
 
 Each month file starts with `# Log YYYY-MM` and holds two kinds of entries, every one timestamped `YYYY-MM-DD HH:MM` (local time, taken from the clock by the script):
 
 - **Lifecycle event**, one line: `- <timestamp> · <event> · <slug>[ · <text>]`. `slug` is `-` for project-level events. Events: `init`, `created`, `run-started`, `run-finished`, `blocked`, `review`, `done`, `reopened`, `archived`, `migrated`.
 - **Archived task**, a section: `## <timestamp> · archived · <slug>` followed by the complete task block (task line plus Title, Description, Run, Trace, Note) copied verbatim, indentation preserved.
 
-Entries are only written through `scripts/mdn-log.sh`, never hand-formatted:
+Entries are only written through `scripts/medha-log.sh`, never hand-formatted:
 
 ```
-mdn-log.sh event   <project-dir> <event> <slug> [text...]
-mdn-log.sh archive <project-dir> <project.md> <slug>
+medha-log.sh event   <project-dir> <event> <slug> [text...]
+medha-log.sh archive <project-dir> <project.md> <slug>
 ```
 
 `archive` moves the block out of `project.md` (and one trailing blank line) into the month file. Both writes go through temp files and are moved into place only when the task is found, so a failure changes nothing. Exit codes: `2` bad arguments or event, `3` slug missing or task not done, `4` that slug is already archived in that month. `MDN_NOW="YYYY-MM-DD HH:MM"` overrides the clock for tests.
@@ -221,7 +221,7 @@ Daily, status and the digest never read `logs/`; they are for history and audit.
 
 ## 9. Digest and warnings
 
-`scripts/mdn-index.sh <project.md> [--now "YYYY-MM-DD HH:MM"] [--stale-hours 24] [--done-hint 20]` computes what the status and daily reports need, so clients read its output instead of the whole note. It reads only the given file. Output is `key=value` lines, repeated keys carry one item per line with tab-separated fields:
+`scripts/medha-index.sh <project.md> [--now "YYYY-MM-DD HH:MM"] [--stale-hours 24] [--done-hint 20]` computes what the status and daily reports need, so clients read its output instead of the whole note. It reads only the given file. Output is `key=value` lines, repeated keys carry one item per line with tab-separated fields:
 
 | Line | Meaning |
 |---|---|
@@ -235,7 +235,7 @@ Daily, status and the digest never read `logs/`; they are for history and audit.
 | `done_count=<n>` | Number of done tasks. |
 | `archive_hint=yes` | Printed only when `done_count` is greater than `--done-hint`; suggest archiving. |
 
-`mdn-lint.sh` also prints **warnings**, as `file:line: warning: ...`, that never change the exit status. Today there is one: a task description over 600 characters (continuation lines included). Keep the description short and move the detail to the `odd/` task document.
+`medha-lint.sh` also prints **warnings**, as `file:line: warning: ...`, that never change the exit status. Today there is one: a task description over 600 characters (continuation lines included). Keep the description short and move the detail to the `odd/` task document.
 
 ---
 
@@ -247,5 +247,5 @@ A **tag-like token** is `<`, an optional `/`, an ASCII letter, any of `A-Z a-z 0
 
 - **Rewritten:** every tag-like token outside inline code is wrapped in backticks: `<branch-name>` becomes `` `<branch-name>` ``. Inline code is the text between matching backticks; with an odd number of backticks the text after the last one is left as is. Applying the rule twice changes nothing more.
 - **Left alone:** text already in backticks, `a < b`, `x <3` (a `<` followed by a space or digit), autolinks (`<https://example.com>`, `<user@example.com>`), Templater `<% x %>`, link destinations such as `](<odd/tasks/x y.md>)`, and HTML comments.
-- **Enforced:** the skills that write free text (`mdn-add`, `mdn-run`, `mdn-done`, `mdn-init`) instruct the model to apply the rule; `mdn-log.sh event` applies it to the log text automatically; `mdn-lint.sh` reports any remaining token in the body of `project.md` as an error (not in the frontmatter, not in fenced code blocks, not in inline code).
-- **Verbatim copies:** `mdn-archive` and `mdn-migrate` copy text as it is and do not rewrite it, so the lint is their safety net.
+- **Enforced:** the skills that write free text (`medha-add`, `medha-run`, `medha-done`, `medha-init`) instruct the model to apply the rule; `medha-log.sh event` applies it to the log text automatically; `medha-lint.sh` reports any remaining token in the body of `project.md` as an error (not in the frontmatter, not in fenced code blocks, not in inline code).
+- **Verbatim copies:** `medha-archive` and `medha-migrate` copy text as it is and do not rewrite it, so the lint is their safety net.

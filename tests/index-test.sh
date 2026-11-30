@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Tests scripts/mdn-index.sh.
+# Tests scripts/medha-index.sh.
 # Usage: bash tests/index-test.sh
 set -u
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-idx="$root/scripts/mdn-index.sh"
+idx="$root/scripts/medha-index.sh"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 fail=0
