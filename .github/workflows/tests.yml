@@ -1,0 +1,25 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  suite:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Shell and plugin tests
+        run: bash tests/run.sh
+
+      - name: Lint a fixture vault
+        run: |
+          mkdir -p fixture/demo
+          printf -- '---\ntitle: Demo\nproject: demo\nstatus: active\ntags:\n  - project\n---\n# Demo\n\n## Tasks\n\n- [ ] #task owner::agent status::backlog priority::low type::chore slug::smoke\n  **Title:** Smoke test\n  **Acceptance:** the lint accepts this file.\n' > fixture/demo/project.md
+          bash scripts/medha-lint.sh fixture/demo/project.md
