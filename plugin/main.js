@@ -9,9 +9,9 @@ try {
 }
 const { Plugin, ItemView, PluginSettingTab, Setting, Modal, Notice, addIcon, setIcon } = obsidian;
 
-const VIEW_TYPE = "meridian-board";
-const ICON_ID = "meridian";
-// Globe, tilted meridian axis and flow arcs, drawn after the Meridian icon (viewBox 0 0 100 100).
+const VIEW_TYPE = "medha-board";
+const ICON_ID = "medha";
+// Globe, tilted medha axis and flow arcs, drawn after the Medha icon (viewBox 0 0 100 100).
 const ICON_SVG =
   '<g fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round">' +
   '<circle cx="50" cy="52" r="19"/><ellipse cx="50" cy="52" rx="8" ry="19"/>' +
@@ -21,7 +21,7 @@ const ICON_SVG =
 const STATUSES = ["review", "in-progress", "backlog", "blocked", "done"];
 const STATUS_LABEL = { review: "Review", "in-progress": "In progress", backlog: "Backlog", blocked: "Blocked", done: "Done" };
 const PRIORITY_RANK = { high: 0, medium: 1, low: 2 };
-const DEFAULTS = { root: "meridian", userName: "", owner: "agent", tab: "review", project: "all" };
+const DEFAULTS = { root: "medha", userName: "", owner: "agent", tab: "review", project: "all" };
 
 // ---------------------------------------------------------------- parsing
 
@@ -153,7 +153,7 @@ function ago(s, now) {
   return Math.round(mins / 1440) + "d ago";
 }
 
-// Splits free text into plain and inline-code parts. Meridian wraps tag-like text in backticks,
+// Splits free text into plain and inline-code parts. Medha wraps tag-like text in backticks,
 // so the board shows those parts as code instead of printing the backticks.
 function splitCode(text) {
   const parts = [];
@@ -188,7 +188,7 @@ const PRIORITIES = ["high", "medium", "low"];
 const TYPES = ["feature", "fix", "research", "chore"];
 const TAG_LIKE = /<\/?[A-Za-z][A-Za-z0-9._:-]*(?:\s[^<>`]*)?\/?>/g;
 
-// Same rule as the skills and mdn-log.sh: a bare tag-like token breaks Obsidian's rendering,
+// Same rule as the skills and medha-log.sh: a bare tag-like token breaks Obsidian's rendering,
 // so it is wrapped in backticks unless it is already inside inline code.
 function safeText(text) {
   return text
@@ -253,14 +253,14 @@ function addTask(text, input) {
 
 // ---------------------------------------------------------------- plugin
 
-class MeridianPlugin extends Plugin {
+class MedhaPlugin extends Plugin {
   async onload() {
     this.settings = Object.assign({}, DEFAULTS, await this.loadData());
     addIcon(ICON_ID, ICON_SVG);
     this.registerView(VIEW_TYPE, (leaf) => new BoardView(leaf, this));
-    this.addRibbonIcon(ICON_ID, "Open Meridian board", () => this.activate());
+    this.addRibbonIcon(ICON_ID, "Open Medha board", () => this.activate());
     this.addCommand({ id: "open-board", name: "Open board", callback: () => this.activate() });
-    this.addSettingTab(new MeridianSettings(this.app, this));
+    this.addSettingTab(new MedhaSettings(this.app, this));
 
     let timer = null;
     const touch = (file) => {
@@ -317,11 +317,11 @@ class BoardView extends ItemView {
     this.query = "";
   }
   getViewType() { return VIEW_TYPE; }
-  getDisplayText() { return "Meridian"; }
+  getDisplayText() { return "Medha"; }
   getIcon() { return ICON_ID; }
 
   async onOpen() {
-    this.contentEl.addClass("mdn-root");
+    this.contentEl.addClass("medha-root");
     await this.refresh();
   }
 
@@ -339,7 +339,7 @@ class BoardView extends ItemView {
   render() {
     const el = this.contentEl;
     const scroll = el.scrollTop;
-    const focus = el.querySelector(".mdn-search input:focus");
+    const focus = el.querySelector(".medha-search input:focus");
     const caret = focus ? focus.selectionStart : 0;
     el.empty();
     const s = this.plugin.settings;
@@ -350,12 +350,12 @@ class BoardView extends ItemView {
     const scoped = this.projects.filter((p) => s.project === "all" || p.slug === s.project);
     const stats = summarize(scoped.map((p) => Object.assign({}, p, { tasks: filterTasks(p.tasks, { owner: s.owner, project: "all", query: "" }) })));
 
-    const page = el.createDiv({ cls: "mdn-page" });
+    const page = el.createDiv({ cls: "medha-page" });
     this.header(page, now);
     this.statCards(page, stats);
-    const grid = page.createDiv({ cls: "mdn-grid" });
-    const main = grid.createDiv({ cls: "mdn-main" });
-    const side = grid.createDiv({ cls: "mdn-side" });
+    const grid = page.createDiv({ cls: "medha-grid" });
+    const main = grid.createDiv({ cls: "medha-main" });
+    const side = grid.createDiv({ cls: "medha-side" });
     this.taskCard(main, tasks);
     this.progressCard(main);
     this.reviewCard(side, filterTasks(all, { owner: "all", project: s.project, query: "" }));
@@ -363,7 +363,7 @@ class BoardView extends ItemView {
 
     el.scrollTop = scroll;
     if (focus) {
-      const input = el.querySelector(".mdn-search input");
+      const input = el.querySelector(".medha-search input");
       input.focus();
       input.setSelectionRange(caret, caret);
     }
@@ -371,43 +371,43 @@ class BoardView extends ItemView {
 
   header(parent, now) {
     const s = this.plugin.settings;
-    const h = parent.createDiv({ cls: "mdn-header" });
-    const left = h.createDiv({ cls: "mdn-header-left" });
+    const h = parent.createDiv({ cls: "medha-header" });
+    const left = h.createDiv({ cls: "medha-header-left" });
     const hour = now.getHours();
     const greet = hour < 12 ? "Good morning" : hour < 20 ? "Good afternoon" : "Good evening";
     left.createEl("h1", { text: s.userName ? greet + ", " + s.userName : greet });
     const date = now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
-    left.createDiv({ cls: "mdn-sub", text: date + " · here is what is happening across your Meridian projects" });
+    left.createDiv({ cls: "medha-sub", text: date + " · here is what is happening across your Medha projects" });
 
-    const right = h.createDiv({ cls: "mdn-controls" });
-    const sel = right.createEl("select", { cls: "dropdown mdn-select" });
+    const right = h.createDiv({ cls: "medha-controls" });
+    const sel = right.createEl("select", { cls: "dropdown medha-select" });
     sel.createEl("option", { value: "all", text: "All projects" });
     for (const p of this.projects) sel.createEl("option", { value: p.slug, text: p.name });
     sel.value = s.project;
     sel.onchange = () => this.set("project", sel.value);
 
-    const seg = right.createDiv({ cls: "mdn-seg" });
+    const seg = right.createDiv({ cls: "medha-seg" });
     for (const [v, label] of [["agent", "Agent"], ["me", "Me"], ["all", "All"]]) {
       const b = seg.createEl("button", { text: label, cls: s.owner === v ? "is-on" : "" });
       b.onclick = () => this.set("owner", v);
     }
-    const search = right.createDiv({ cls: "mdn-search" });
-    setIcon(search.createSpan({ cls: "mdn-search-icon" }), "search");
+    const search = right.createDiv({ cls: "medha-search" });
+    setIcon(search.createSpan({ cls: "medha-search-icon" }), "search");
     const input = search.createEl("input", { type: "search", placeholder: "Search tasks…" });
     input.value = this.query;
     input.oninput = () => { this.query = input.value; this.render(); };
-    const add = right.createEl("button", { cls: "mod-cta mdn-add" });
+    const add = right.createEl("button", { cls: "mod-cta medha-add" });
     setIcon(add.createSpan(), "plus");
     add.createSpan({ text: "Add task" });
     add.onclick = () => this.addTask();
-    const refresh = right.createEl("button", { cls: "mdn-icon-btn", attr: { "aria-label": "Refresh" } });
+    const refresh = right.createEl("button", { cls: "medha-icon-btn", attr: { "aria-label": "Refresh" } });
     setIcon(refresh, "refresh-cw");
     refresh.onclick = () => this.refresh();
   }
 
   addTask() {
     if (!this.projects.length) {
-      new Notice("No Meridian project found under “" + this.plugin.settings.root + "/”.");
+      new Notice("No Medha project found under “" + this.plugin.settings.root + "/”.");
       return;
     }
     const current = this.plugin.settings.project;
@@ -430,14 +430,14 @@ class BoardView extends ItemView {
   }
 
   statCards(parent, stats) {
-    const row = parent.createDiv({ cls: "mdn-stats" });
+    const row = parent.createDiv({ cls: "medha-stats" });
     const card = (label, value, sub, tone, icon) => {
-      const c = row.createDiv({ cls: "mdn-stat" });
-      const l = c.createDiv({ cls: "mdn-stat-label" });
+      const c = row.createDiv({ cls: "medha-stat" });
+      const l = c.createDiv({ cls: "medha-stat-label" });
       setIcon(l.createSpan(), icon);
       l.createSpan({ text: label });
-      c.createDiv({ cls: "mdn-stat-value " + (tone || ""), text: String(value) });
-      c.createDiv({ cls: "mdn-stat-sub " + (tone || ""), text: sub });
+      c.createDiv({ cls: "medha-stat-value " + (tone || ""), text: String(value) });
+      c.createDiv({ cls: "medha-stat-sub " + (tone || ""), text: sub });
     };
     const b = stats.byStatus;
     card("Active projects", stats.projects, this.projects.length - stats.projects + " paused", "", "folder-kanban");
@@ -448,52 +448,52 @@ class BoardView extends ItemView {
 
   taskCard(parent, tasks) {
     const s = this.plugin.settings;
-    const card = parent.createDiv({ cls: "mdn-card" });
-    const head = card.createDiv({ cls: "mdn-card-head" });
+    const card = parent.createDiv({ cls: "medha-card" });
+    const head = card.createDiv({ cls: "medha-card-head" });
     head.createEl("h2", { text: s.owner === "all" ? "Tasks" : s.owner === "me" ? "My tasks" : "Agent tasks" });
-    const tabs = head.createDiv({ cls: "mdn-tabs" });
+    const tabs = head.createDiv({ cls: "medha-tabs" });
     for (const st of STATUSES) {
       const n = tasks.filter((t) => t.status === st).length;
       const b = tabs.createEl("button", { cls: s.tab === st ? "is-on" : "" });
       b.createSpan({ text: STATUS_LABEL[st] });
-      b.createSpan({ cls: "mdn-count", text: String(n) });
+      b.createSpan({ cls: "medha-count", text: String(n) });
       b.onclick = () => this.set("tab", st);
     }
-    const list = card.createDiv({ cls: "mdn-list" });
+    const list = card.createDiv({ cls: "medha-list" });
     const rows = sortTasks(tasks.filter((t) => t.status === s.tab), s.tab);
-    if (!rows.length) list.createDiv({ cls: "mdn-empty", text: "Nothing in " + STATUS_LABEL[s.tab].toLowerCase() + "." });
+    if (!rows.length) list.createDiv({ cls: "medha-empty", text: "Nothing in " + STATUS_LABEL[s.tab].toLowerCase() + "." });
     for (const t of rows) this.taskRow(list, t, true);
   }
 
   taskRow(parent, t, showProject) {
     const key = t.path + "#" + t.slug;
-    const row = parent.createDiv({ cls: "mdn-row" + (this.expanded.has(key) ? " is-open" : "") });
-    const line = row.createDiv({ cls: "mdn-row-line" });
-    line.createSpan({ cls: "mdn-status is-" + t.status });
-    richText(line.createSpan({ cls: "mdn-title" }), t.title);
-    if (t.type) line.createSpan({ cls: "mdn-chip", text: t.type });
-    if (t.owner === "me") line.createSpan({ cls: "mdn-chip is-me", text: "me" });
-    const meta = line.createDiv({ cls: "mdn-meta" });
+    const row = parent.createDiv({ cls: "medha-row" + (this.expanded.has(key) ? " is-open" : "") });
+    const line = row.createDiv({ cls: "medha-row-line" });
+    line.createSpan({ cls: "medha-status is-" + t.status });
+    richText(line.createSpan({ cls: "medha-title" }), t.title);
+    if (t.type) line.createSpan({ cls: "medha-chip", text: t.type });
+    if (t.owner === "me") line.createSpan({ cls: "medha-chip is-me", text: "me" });
+    const meta = line.createDiv({ cls: "medha-meta" });
     if (showProject) {
-      const p = meta.createSpan({ cls: "mdn-proj" });
-      p.createSpan({ cls: "mdn-dot", attr: { style: "background:hsl(" + hue(t.project) + " 60% 55%)" } });
+      const p = meta.createSpan({ cls: "medha-proj" });
+      p.createSpan({ cls: "medha-dot", attr: { style: "background:hsl(" + hue(t.project) + " 60% 55%)" } });
       p.createSpan({ text: t.project });
     }
-    const bars = meta.createSpan({ cls: "mdn-prio", attr: { "aria-label": t.priority } });
+    const bars = meta.createSpan({ cls: "medha-prio", attr: { "aria-label": t.priority } });
     const lvl = { high: 3, medium: 2, low: 1 }[t.priority] || 2;
     for (let i = 1; i <= 3; i++) bars.createSpan({ cls: i <= lvl ? "on" : "" });
-    meta.createSpan({ cls: "mdn-when", text: ago(t.run.ended || t.run.started, new Date()) || "—" });
+    meta.createSpan({ cls: "medha-when", text: ago(t.run.ended || t.run.started, new Date()) || "—" });
     line.onclick = () => {
       this.expanded.has(key) ? this.expanded.delete(key) : this.expanded.add(key);
       row.toggleClass("is-open", this.expanded.has(key));
     };
 
-    const d = row.createDiv({ cls: "mdn-detail" });
+    const d = row.createDiv({ cls: "medha-detail" });
     const field = (label, text) => {
       if (!text) return;
-      const f = d.createDiv({ cls: "mdn-field" });
-      f.createDiv({ cls: "mdn-field-label", text: label });
-      richText(f.createDiv({ cls: "mdn-field-text" }), text);
+      const f = d.createDiv({ cls: "medha-field" });
+      f.createDiv({ cls: "medha-field-label", text: label });
+      richText(f.createDiv({ cls: "medha-field-text" }), text);
     };
     field("Description", t.description);
     field("Acceptance", t.acceptance);
@@ -504,8 +504,8 @@ class BoardView extends ItemView {
     if (t.run.ended) facts.push("ended " + t.run.ended);
     if (t.trace.commits.length) facts.push(t.trace.commits.length + " commits");
     if (t.trace.pr) facts.push("PR #" + t.trace.pr);
-    if (facts.length) d.createDiv({ cls: "mdn-facts", text: facts.join(" · ") });
-    const open = d.createEl("button", { cls: "mdn-open", text: "Open in note" });
+    if (facts.length) d.createDiv({ cls: "medha-facts", text: facts.join(" · ") });
+    const open = d.createEl("button", { cls: "medha-open", text: "Open in note" });
     open.onclick = async (e) => {
       e.stopPropagation();
       const file = this.app.vault.getAbstractFileByPath(t.path);
@@ -515,72 +515,72 @@ class BoardView extends ItemView {
 
   progressCard(parent) {
     const s = this.plugin.settings;
-    const card = parent.createDiv({ cls: "mdn-card" });
-    const head = card.createDiv({ cls: "mdn-card-head" });
+    const card = parent.createDiv({ cls: "medha-card" });
+    const head = card.createDiv({ cls: "medha-card-head" });
     head.createEl("h2", { text: "Project progress" });
     if (s.project !== "all") {
-      const b = head.createEl("button", { cls: "mdn-link", text: "All projects" });
+      const b = head.createEl("button", { cls: "medha-link", text: "All projects" });
       b.onclick = () => this.set("project", "all");
     }
-    const table = card.createDiv({ cls: "mdn-table" });
-    const hd = table.createDiv({ cls: "mdn-tr is-head" });
+    const table = card.createDiv({ cls: "medha-table" });
+    const hd = table.createDiv({ cls: "medha-tr is-head" });
     for (const c of ["Project", "Status", "Progress", "Review", "Open"]) hd.createDiv({ text: c });
     for (const p of this.projects) {
       const done = p.tasks.filter((t) => t.status === "done").length;
       const pct = p.tasks.length ? Math.round((100 * done) / p.tasks.length) : 0;
-      const tr = table.createDiv({ cls: "mdn-tr is-click" + (s.project === p.slug ? " is-on" : "") });
-      const name = tr.createDiv({ cls: "mdn-td-name" });
-      name.createSpan({ cls: "mdn-dot", attr: { style: "background:hsl(" + hue(p.slug) + " 60% 55%)" } });
+      const tr = table.createDiv({ cls: "medha-tr is-click" + (s.project === p.slug ? " is-on" : "") });
+      const name = tr.createDiv({ cls: "medha-td-name" });
+      name.createSpan({ cls: "medha-dot", attr: { style: "background:hsl(" + hue(p.slug) + " 60% 55%)" } });
       name.createSpan({ text: p.name });
-      tr.createDiv().createSpan({ cls: "mdn-pill", text: p.status });
-      const bar = tr.createDiv({ cls: "mdn-bar-cell" });
-      bar.createDiv({ cls: "mdn-bar" }).createDiv({ cls: "mdn-bar-fill", attr: { style: "width:" + pct + "%" } });
+      tr.createDiv().createSpan({ cls: "medha-pill", text: p.status });
+      const bar = tr.createDiv({ cls: "medha-bar-cell" });
+      bar.createDiv({ cls: "medha-bar" }).createDiv({ cls: "medha-bar-fill", attr: { style: "width:" + pct + "%" } });
       bar.createSpan({ text: pct + "%" });
       tr.createDiv({ text: String(p.tasks.filter((t) => t.status === "review").length) });
       tr.createDiv({ text: String(p.tasks.filter((t) => t.status !== "done").length) });
       tr.onclick = () => this.set("project", s.project === p.slug ? "all" : p.slug);
     }
-    if (!this.projects.length) table.createDiv({ cls: "mdn-empty", text: "No project.md found under “" + s.root + "/”." });
+    if (!this.projects.length) table.createDiv({ cls: "medha-empty", text: "No project.md found under “" + s.root + "/”." });
   }
 
   reviewCard(parent, tasks) {
-    const card = parent.createDiv({ cls: "mdn-card" });
-    const head = card.createDiv({ cls: "mdn-card-head" });
+    const card = parent.createDiv({ cls: "medha-card" });
+    const head = card.createDiv({ cls: "medha-card-head" });
     head.createEl("h2", { text: "Waiting for your review" });
     const rows = sortTasks(tasks.filter((t) => t.status === "review"), "review");
-    head.createSpan({ cls: "mdn-count", text: String(rows.length) });
-    const list = card.createDiv({ cls: "mdn-side-list" });
-    if (!rows.length) list.createDiv({ cls: "mdn-empty", text: "Nothing to review." });
+    head.createSpan({ cls: "medha-count", text: String(rows.length) });
+    const list = card.createDiv({ cls: "medha-side-list" });
+    if (!rows.length) list.createDiv({ cls: "medha-empty", text: "Nothing to review." });
     for (const t of rows.slice(0, 8)) {
-      const r = list.createDiv({ cls: "mdn-side-row" });
-      r.createSpan({ cls: "mdn-dot", attr: { style: "background:hsl(" + hue(t.project) + " 60% 55%)" } });
-      richText(r.createSpan({ cls: "mdn-side-title" }), t.title);
-      r.createSpan({ cls: "mdn-when", text: ago(t.run.ended, new Date()) });
+      const r = list.createDiv({ cls: "medha-side-row" });
+      r.createSpan({ cls: "medha-dot", attr: { style: "background:hsl(" + hue(t.project) + " 60% 55%)" } });
+      richText(r.createSpan({ cls: "medha-side-title" }), t.title);
+      r.createSpan({ cls: "medha-when", text: ago(t.run.ended, new Date()) });
       r.onclick = async () => {
         const file = this.app.vault.getAbstractFileByPath(t.path);
         if (file) await this.app.workspace.getLeaf("tab").openFile(file, { eState: { line: t.line } });
       };
     }
-    if (rows.length > 8) list.createDiv({ cls: "mdn-more", text: "+" + (rows.length - 8) + " more" });
+    if (rows.length > 8) list.createDiv({ cls: "medha-more", text: "+" + (rows.length - 8) + " more" });
   }
 
   activityCard(parent, tasks, now) {
-    const card = parent.createDiv({ cls: "mdn-card" });
-    card.createDiv({ cls: "mdn-card-head" }).createEl("h2", { text: "Recent activity" });
+    const card = parent.createDiv({ cls: "medha-card" });
+    card.createDiv({ cls: "medha-card-head" }).createEl("h2", { text: "Recent activity" });
     const events = [];
     for (const t of tasks) {
       if (t.run.ended) events.push({ at: t.run.ended, verb: "finished", t });
       else if (t.run.started) events.push({ at: t.run.started, verb: "started", t });
     }
     events.sort((a, b) => b.at.localeCompare(a.at));
-    const list = card.createDiv({ cls: "mdn-side-list" });
-    if (!events.length) list.createDiv({ cls: "mdn-empty", text: "No runs recorded yet." });
+    const list = card.createDiv({ cls: "medha-side-list" });
+    if (!events.length) list.createDiv({ cls: "medha-empty", text: "No runs recorded yet." });
     for (const e of events.slice(0, 6)) {
-      const r = list.createDiv({ cls: "mdn-side-row is-activity" });
-      const text = r.createDiv({ cls: "mdn-side-title" });
-      text.createSpan({ cls: "mdn-verb", text: "Agent " + e.verb + " " });
+      const r = list.createDiv({ cls: "medha-side-row is-activity" });
+      const text = r.createDiv({ cls: "medha-side-title" });
+      text.createSpan({ cls: "medha-verb", text: "Agent " + e.verb + " " });
       richText(text.createSpan(), e.t.title);
-      r.createSpan({ cls: "mdn-when", text: ago(e.at, now) });
+      r.createSpan({ cls: "medha-when", text: ago(e.at, now) });
     }
   }
 }
@@ -597,9 +597,9 @@ class AddTaskModal extends Modal {
 
   onOpen() {
     const { contentEl } = this;
-    contentEl.addClass("mdn-modal");
+    contentEl.addClass("medha-modal");
     contentEl.createEl("h2", { text: "Add a task for yourself" });
-    contentEl.createDiv({ cls: "mdn-modal-hint", text: "It is written to the project note as your own backlog task. No AI involved." });
+    contentEl.createDiv({ cls: "medha-modal-hint", text: "It is written to the project note as your own backlog task. No AI involved." });
 
     new Setting(contentEl).setName("Title").addText((t) => {
       t.setPlaceholder("What do you need to do?").onChange((v) => (this.values.title = v));
@@ -624,7 +624,7 @@ class AddTaskModal extends Modal {
       d.setValue(this.values.type).onChange((v) => (this.values.type = v));
     });
 
-    this.error = contentEl.createDiv({ cls: "mdn-modal-error" });
+    this.error = contentEl.createDiv({ cls: "medha-modal-error" });
     const row = contentEl.createDiv({ cls: "modal-button-container" });
     const ok = row.createEl("button", { cls: "mod-cta", text: "Add task" });
     ok.onclick = () => this.submit();
@@ -653,7 +653,7 @@ class AddTaskModal extends Modal {
 
 // ---------------------------------------------------------------- settings
 
-class MeridianSettings extends PluginSettingTab {
+class MedhaSettings extends PluginSettingTab {
   constructor(app, plugin) {
     super(app, plugin);
     this.plugin = plugin;
@@ -662,7 +662,7 @@ class MeridianSettings extends PluginSettingTab {
     const { containerEl } = this;
     containerEl.empty();
     new Setting(containerEl)
-      .setName("Meridian folder")
+      .setName("Medha folder")
       .setDesc("Vault folder that holds one subfolder per project, each with a project.md.")
       .addText((t) => t.setValue(this.plugin.settings.root).onChange(async (v) => {
         this.plugin.settings.root = v.trim() || DEFAULTS.root;
@@ -680,5 +680,5 @@ class MeridianSettings extends PluginSettingTab {
   }
 }
 
-module.exports = MeridianPlugin;
-Object.assign(module.exports, { default: MeridianPlugin, parseProject, summarize, filterTasks, sortTasks, ago, splitCode, slugify, uniqueSlug, safeText, buildTaskBlock, addTask });
+module.exports = MedhaPlugin;
+Object.assign(module.exports, { default: MedhaPlugin, parseProject, summarize, filterTasks, sortTasks, ago, splitCode, slugify, uniqueSlug, safeText, buildTaskBlock, addTask });

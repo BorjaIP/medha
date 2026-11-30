@@ -1,69 +1,69 @@
 # Skills
 
-Seven commands. All of them except `/mdn-init` first check that Meridian is initialized (config with a vault, project resolved, `project.md` exists); if not, they say so, run init in auto mode (asking only for the vault path when the config is missing) and then continue. The project is the `project:` argument, otherwise the one whose `repo:` matches the current git repository.
+Seven commands. All of them except `/medha-init` first check that Medha is initialized (config with a vault, project resolved, `project.md` exists); if not, they say so, run init in auto mode (asking only for the vault path when the config is missing) and then continue. The project is the `project:` argument, otherwise the one whose `repo:` matches the current git repository.
 
 Skills are instructions for a model: they are structurally tested (`tests/skills-test.sh`) but their behavior depends on the model that follows them. Notes written to the vault are in English. File format: [protocol.md](protocol.md).
 
-## /mdn-init
+## /medha-init
 
 ```
-/mdn-init [name:<slug>] [title:"..."] [description:"..."] [repo:<path>]
+/medha-init [name:<slug>] [title:"..."] [description:"..."] [repo:<path>]
 ```
 
-Creates `<vault>/meridian/<slug>/project.md` from the template. First run asks for the vault path and writes the config. The one-line description comes from the `description` argument or is derived from the repository (README, manifests, `CLAUDE.md`/`AGENTS.md`); if the evidence is insufficient it keeps a `TODO` placeholder and says why. Re-running only fills a placeholder description and changes nothing else.
+Creates `<vault>/medha/<slug>/project.md` from the template. First run asks for the vault path and writes the config. The one-line description comes from the `description` argument or is derived from the repository (README, manifests, `CLAUDE.md`/`AGENTS.md`); if the evidence is insufficient it keeps a `TODO` placeholder and says why. Re-running only fills a placeholder description and changes nothing else.
 
-## /mdn-add
+## /medha-add
 
 ```
-/mdn-add "<title or description>" [project:<slug>] [owner:me|agent] [type:...] [priority:...] [acceptance:"..."]
-/mdn-add "Update the deploy docs" priority:low
+/medha-add "<title or description>" [project:<slug>] [owner:me|agent] [type:...] [priority:...] [acceptance:"..."]
+/medha-add "Update the deploy docs" priority:low
 ```
 
 Records a `backlog` task and nothing else. Defaults: `owner::agent`, `priority::medium`, type inferred. Generates a unique kebab-case slug.
 
-## /mdn-run
+## /medha-run
 
 ```
-/mdn-run "<description>" [project:<slug>] [priority:...] [type:...]
-/mdn-run task:<slug>
-/mdn-run next
+/medha-run "<description>" [project:<slug>] [priority:...] [type:...]
+/medha-run task:<slug>
+/medha-run next
 ```
 
-The single trigger of the flow. Writes the task as `in-progress` with a `**Run:**` block first, runs the work through ODD in the main thread (slug as the ODD feature name, `delivery` from the config), then fills the Run end and the `**Trace:**` block from git and `gh` via `mdn-trace.sh` and sets `review`. `task:<slug>` starts a backlog task or resumes an interrupted `in-progress` one (keeping the original start and base); `next` takes the first agent task in `backlog`. It never sets `done`, never toggles receipt-driven development, and does not push. Needs git and, for the work itself, Claude Code with gentle-ai ODD.
+The single trigger of the flow. Writes the task as `in-progress` with a `**Run:**` block first, runs the work through ODD in the main thread (slug as the ODD feature name, `delivery` from the config), then fills the Run end and the `**Trace:**` block from git and `gh` via `medha-trace.sh` and sets `review`. `task:<slug>` starts a backlog task or resumes an interrupted `in-progress` one (keeping the original start and base); `next` takes the first agent task in `backlog`. It never sets `done`, never toggles receipt-driven development, and does not push. Needs git and, for the work itself, Claude Code with gentle-ai ODD.
 
-## /mdn-done
-
-```
-/mdn-done <slug> [note:"review comment"]
-/mdn-done <slug> reopen:"reason"
-```
-
-Your decision after reviewing. Moves a `review` task to `done` (agent tasks need a Trace block) and adds your note if given. `reopen` sends it back to `in-progress` with the reason, keeping Run and Trace so `/mdn-run task:<slug>` resumes it.
-
-## /mdn-daily
+## /medha-done
 
 ```
-/mdn-daily
+/medha-done <slug> [note:"review comment"]
+/medha-done <slug> reopen:"reason"
+```
+
+Your decision after reviewing. Moves a `review` task to `done` (agent tasks need a Trace block) and adds your note if given. `reopen` sends it back to `in-progress` with the reason, keeping Run and Trace so `/medha-run task:<slug>` resumes it.
+
+## /medha-daily
+
+```
+/medha-daily
 ```
 
 Read-only. Across active projects: tasks in `review`, your own `backlog`/`in-progress` tasks, and `blocked` tasks, with the trace link of each review item and the command to act on it.
 
-## /mdn-status
+## /medha-status
 
 ```
-/mdn-status [project:<slug>]
+/medha-status [project:<slug>]
 ```
 
 Read-only. A table of counts by status and owner per active project plus totals. Flags `in-progress` tasks started more than 24 hours ago as possibly stale (interrupted session).
 
-## /mdn-archive
+## /medha-archive
 
 ```
-/mdn-archive [project:<slug>]
+/medha-archive [project:<slug>]
 ```
 
-For every `done` task runs `mdn-log.sh archive`, which moves the block verbatim into the project's `logs/YYYY-MM.md` under a timestamped heading and removes it from `project.md` in one step. Problems (task missing, not done, already archived) are reported and that task is skipped. Nothing is deleted.
+For every `done` task runs `medha-log.sh archive`, which moves the block verbatim into the project's `logs/YYYY-MM.md` under a timestamped heading and removes it from `project.md` in one step. Problems (task missing, not done, already archived) are reported and that task is skipped. Nothing is deleted.
 
 ## Logs and digest
 
-`/mdn-add`, `/mdn-run`, `/mdn-done` and `/mdn-init` append one-line lifecycle events through `mdn-log.sh`; a missing or failing script only prints a warning. `/mdn-daily` and `/mdn-status` build their report from `mdn-index.sh` output instead of reading whole notes and never read `logs/`; `/mdn-status` suggests `/mdn-archive` past about 20 done tasks.
+`/medha-add`, `/medha-run`, `/medha-done` and `/medha-init` append one-line lifecycle events through `medha-log.sh`; a missing or failing script only prints a warning. `/medha-daily` and `/medha-status` build their report from `medha-index.sh` output instead of reading whole notes and never read `logs/`; `/medha-status` suggests `/medha-archive` past about 20 done tasks.

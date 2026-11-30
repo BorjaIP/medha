@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# mdn-index.sh - deterministic digest of a Meridian project note.
+# medha-index.sh - deterministic digest of a Medha project note.
 #
-# Usage: mdn-index.sh <project.md> [--now "YYYY-MM-DD HH:MM"] [--stale-hours 24] [--done-hint 20]
+# Usage: medha-index.sh <project.md> [--now "YYYY-MM-DD HH:MM"] [--stale-hours 24] [--done-hint 20]
 #
 # Prints key=value lines (repeated keys carry one item per line, tab-separated
 # fields), in this order:

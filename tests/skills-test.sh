@@ -30,15 +30,15 @@ for s in "${skills[@]}"; do
   fi
 done
 
-# Every skill except mdn-init carries the identical init guard.
+# Every skill except medha-init carries the identical init guard.
 guard_ref=""
 for s in "${skills[@]}"; do
-  [ "$s" = "mdn-init" ] && continue
+  [ "$s" = "medha-init" ] && continue
   f="$sk/$s/SKILL.md"
-  if has "$f" '## Init guard' && has "$f" 'running /mdn-init first'; then
+  if has "$f" '## Init guard' && has "$f" 'running /medha-init first'; then
     pass "$s: has Init guard"
   else
-    bad "$s: missing '## Init guard' section or 'running /mdn-init first'"
+    bad "$s: missing '## Init guard' section or 'running /medha-init first'"
     continue
   fi
   # The block (heading to next heading) must be identical across skills.
@@ -48,44 +48,44 @@ for s in "${skills[@]}"; do
   else bad "$s: Init guard text differs from the other skills"; fi
 done
 
-# mdn-init: description derivation, 140 limit, auto mode, never invent.
-f="$sk/mdn-init/SKILL.md"
-has "$f" '## Description derivation' && pass "mdn-init: description derivation section" || bad "mdn-init: missing '## Description derivation'"
-has "$f" '140' && pass "mdn-init: 140 character limit" || bad "mdn-init: missing 140 limit"
-has "$f" '## Auto mode' && pass "mdn-init: auto mode section" || bad "mdn-init: missing '## Auto mode'"
-has "$f" 'never invent' && pass "mdn-init: never invent rule" || bad "mdn-init: missing 'never invent'"
-has "$f" 'already initialized' && pass "mdn-init: idempotent re-run message" || bad "mdn-init: missing 'already initialized'"
+# medha-init: description derivation, 140 limit, auto mode, never invent.
+f="$sk/medha-init/SKILL.md"
+has "$f" '## Description derivation' && pass "medha-init: description derivation section" || bad "medha-init: missing '## Description derivation'"
+has "$f" '140' && pass "medha-init: 140 character limit" || bad "medha-init: missing 140 limit"
+has "$f" '## Auto mode' && pass "medha-init: auto mode section" || bad "medha-init: missing '## Auto mode'"
+has "$f" 'never invent' && pass "medha-init: never invent rule" || bad "medha-init: missing 'never invent'"
+has "$f" 'already initialized' && pass "medha-init: idempotent re-run message" || bad "medha-init: missing 'already initialized'"
 
 # No skill references retired terms.
 for s in "${skills[@]}"; do
-  if grep -nEi 'planning|approved|mdn-plan|mdn-approve|mdn-reviewer|mdn-checkpoint|mdn-generator|mdn-loop|mdn-load|mdn-sync' "$sk/$s/SKILL.md" >/dev/null; then
-    bad "$s: references a retired term: $(grep -noEi 'planning|approved|mdn-plan|mdn-approve|mdn-reviewer|mdn-checkpoint|mdn-generator|mdn-loop|mdn-load|mdn-sync' "$sk/$s/SKILL.md" | head -3 | tr '\n' ' ')"
+  if grep -nEi 'planning|approved|medha-plan|medha-approve|medha-reviewer|medha-checkpoint|medha-generator|medha-loop|medha-load|medha-sync' "$sk/$s/SKILL.md" >/dev/null; then
+    bad "$s: references a retired term: $(grep -noEi 'planning|approved|medha-plan|medha-approve|medha-reviewer|medha-checkpoint|medha-generator|medha-loop|medha-load|medha-sync' "$sk/$s/SKILL.md" | head -3 | tr '\n' ' ')"
   else
     pass "$s: no retired terms"
   fi
 done
 
 # Logs and digest wiring (structure only: checks phrases, not model behavior).
-has "$sk/mdn-archive/SKILL.md" 'mdn-log.sh archive' && pass "mdn-archive: uses mdn-log.sh archive" || bad "mdn-archive: missing 'mdn-log.sh archive'"
-for s in mdn-add mdn-run mdn-done mdn-init; do
-  has "$sk/$s/SKILL.md" 'mdn-log.sh event' && pass "$s: logs with mdn-log.sh event" || bad "$s: missing 'mdn-log.sh event'"
+has "$sk/medha-archive/SKILL.md" 'medha-log.sh archive' && pass "medha-archive: uses medha-log.sh archive" || bad "medha-archive: missing 'medha-log.sh archive'"
+for s in medha-add medha-run medha-done medha-init; do
+  has "$sk/$s/SKILL.md" 'medha-log.sh event' && pass "$s: logs with medha-log.sh event" || bad "$s: missing 'medha-log.sh event'"
   has "$sk/$s/SKILL.md" 'never fail or block' && pass "$s: logging never blocks" || bad "$s: missing 'never fail or block' logging rule"
 done
-for ev in 'created' ; do has "$sk/mdn-add/SKILL.md" "$ev <slug>" && pass "mdn-add: logs created" || bad "mdn-add: missing created event"; done
+for ev in 'created' ; do has "$sk/medha-add/SKILL.md" "$ev <slug>" && pass "medha-add: logs created" || bad "medha-add: missing created event"; done
 for ev in run-started run-finished blocked; do
-  has "$sk/mdn-run/SKILL.md" "$ev" && pass "mdn-run: logs $ev" || bad "mdn-run: missing $ev event"
+  has "$sk/medha-run/SKILL.md" "$ev" && pass "medha-run: logs $ev" || bad "medha-run: missing $ev event"
 done
-has "$sk/mdn-done/SKILL.md" 'reopened' && has "$sk/mdn-done/SKILL.md" 'done <slug>' && pass "mdn-done: logs done and reopened" || bad "mdn-done: missing done/reopened events"
-has "$sk/mdn-init/SKILL.md" 'init - ' && pass "mdn-init: logs init" || bad "mdn-init: missing init event"
-for s in mdn-daily mdn-status; do
-  has "$sk/$s/SKILL.md" 'mdn-index.sh' && pass "$s: uses mdn-index.sh" || bad "$s: missing mdn-index.sh"
+has "$sk/medha-done/SKILL.md" 'reopened' && has "$sk/medha-done/SKILL.md" 'done <slug>' && pass "medha-done: logs done and reopened" || bad "medha-done: missing done/reopened events"
+has "$sk/medha-init/SKILL.md" 'init - ' && pass "medha-init: logs init" || bad "medha-init: missing init event"
+for s in medha-daily medha-status; do
+  has "$sk/$s/SKILL.md" 'medha-index.sh' && pass "$s: uses medha-index.sh" || bad "$s: missing medha-index.sh"
   has "$sk/$s/SKILL.md" 'Never read `logs/`' && pass "$s: never reads logs" || bad "$s: missing 'Never read logs/' rule"
 done
-has "$sk/mdn-status/SKILL.md" '/mdn-archive' && has "$sk/mdn-status/SKILL.md" 'archive_hint' && pass "mdn-status: archive hint" || bad "mdn-status: missing archive_hint"
+has "$sk/medha-status/SKILL.md" '/medha-archive' && has "$sk/medha-status/SKILL.md" 'archive_hint' && pass "medha-status: archive hint" || bad "medha-status: missing archive_hint"
 if grep -rqiE 'dashboard|dataview' "$sk" "$root/templates"; then bad "skills or templates still mention a dashboard"; else pass "no skill or template mentions a dashboard"; fi
 
 # Text safety: skills that write free text carry the backtick rule.
-for s in mdn-add mdn-run mdn-done mdn-init; do
+for s in medha-add medha-run medha-done medha-init; do
   has "$sk/$s/SKILL.md" 'Text safety' && has "$sk/$s/SKILL.md" 'backticks' \
     && pass "$s: carries the Text safety rule" || bad "$s: missing 'Text safety' rule about backticks"
 done

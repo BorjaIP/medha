@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# mdn-log.sh - append-only monthly logs for a Meridian project (docs/protocol.md, "Logs").
+# medha-log.sh - append-only monthly logs for a Medha project (docs/protocol.md, "Logs").
 #
 # Usage:
-#   mdn-log.sh event   <project-dir> <event> <slug> [text...]
-#   mdn-log.sh archive <project-dir> <project.md> <slug>
+#   medha-log.sh event   <project-dir> <event> <slug> [text...]
+#   medha-log.sh archive <project-dir> <project.md> <slug>
 #
 # event    appends `- <YYYY-MM-DD HH:MM> · <event> · <slug>[ · <text>]` to
 #          <project-dir>/logs/<YYYY-MM>.md, creating the directory and the file
@@ -97,9 +97,9 @@ case "$cmd" in
       die "already archived in $month: $slug" 4
     fi
 
-    tb="$(mktemp "$dir/.mdn-block.XXXXXX")" || die "cannot create temp file"
-    tr_="$(mktemp "$dir/.mdn-rest.XXXXXX")" || { rm -f "$tb"; die "cannot create temp file"; }
-    tl="$(mktemp "$dir/.mdn-log.XXXXXX")" || { rm -f "$tb" "$tr_"; die "cannot create temp file"; }
+    tb="$(mktemp "$dir/.medha-block.XXXXXX")" || die "cannot create temp file"
+    tr_="$(mktemp "$dir/.medha-rest.XXXXXX")" || { rm -f "$tb"; die "cannot create temp file"; }
+    tl="$(mktemp "$dir/.medha-log.XXXXXX")" || { rm -f "$tb" "$tr_"; die "cannot create temp file"; }
     cleanup() { rm -f "$tb" "$tr_" "$tl"; }
 
     # Split project.md into the task block and the rest.
