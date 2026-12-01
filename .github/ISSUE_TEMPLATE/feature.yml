@@ -1,0 +1,58 @@
+name: Feature request
+description: Propose a change in behaviour, a command or the note format.
+title: "feat: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Medha is deliberately small. The strongest proposals say what they remove or keep
+        out, not only what they add.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you cannot do today, and how often it bites you.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: The proposal
+      description: The smallest version that solves it. A command, a field, a line in the format.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternative
+    attributes:
+      label: Alternatives considered
+      description: The workaround you already use, and why it is not enough.
+    validations:
+      required: false
+
+  - type: dropdown
+    id: markdown-truth
+    attributes:
+      label: Does it break the rule that Markdown is the single source of truth?
+      description: >
+        The rule is in `docs/concepts.md`: the notes are the ledger, with no service,
+        database or side index to reconcile.
+      options:
+        - No — it only reads and writes the notes
+        - No — it adds tooling around the notes
+        - Yes — and the next answer explains why that is unavoidable
+    validations:
+      required: true
+
+  - type: textarea
+    id: markdown-truth-detail
+    attributes:
+      label: How the rule holds (or why it cannot)
+      description: >
+        State where the state lives after the change. If it introduces a second store, a
+        migration or a new field, say how the notes stay authoritative.
+    validations:
+      required: true

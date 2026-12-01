@@ -8,6 +8,8 @@ log="$root/scripts/medha-log.sh"
 lint="bash $root/scripts/medha-lint.sh"
 fx="$root/tests/fixtures"
 tmp="$(mktemp -d)"
+# Keep lock dirs out of the real home.
+export XDG_STATE_HOME="$tmp/state"
 trap 'rm -rf "$tmp"' EXIT
 fail=0
 

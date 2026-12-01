@@ -13,6 +13,8 @@
 
 </div>
 
+**Version 0.2.0** · [what changed](CHANGELOG.md)
+
 ![The Medha board in Obsidian](docs/images/board.png)
 
 Medha keeps one Markdown note per project in your Obsidian vault. Each task records
@@ -82,6 +84,17 @@ Open a new agent session afterwards: a running session keeps the skills it loade
 /medha-done add-rate-limiting    # accept the result after reviewing it
 ```
 
+## Use it from Hermes
+
+The agent side ships as a Hermes plugin in [`hermes/`](hermes): `medha_list`, `medha_add`,
+`medha_done` and `medha_status` read the same notes, with `vault:` taken from
+`~/.config/medha/config.md`, and touch nothing else.
+
+```bash
+hermes plugins install BorjaIP/medha#hermes --enable   # the plugin lives in hermes/
+hermes plugins validate ./hermes --install-deps        # the check the catalog runs
+```
+
 ## The board
 
 An optional Obsidian plugin reads the `project.md` notes and shows every project: totals,
@@ -95,13 +108,28 @@ bash install.sh --source . --obsidian /path/to/vault
 
 Then enable **Medha** in Settings → Community plugins and open it from the ribbon.
 
+## Try it
+
+[`examples/demo/`](examples/demo) is a ready-made vault: two projects, six and four tasks, a review queue and a done task with its receipt. Copy its `medha/` folder into an empty vault, or open the folder directly in Obsidian with the plugin enabled. Every project, task, path and name in it is fictional.
+
+## Check it, remove it
+
+```bash
+medha-status          # projects, tasks per state, stale logs, missing notes/, plugin version
+install.sh --uninstall --dry-run
+```
+
+`medha-status` exits `0` when the ledger is coherent and `1` when a project note cannot
+be read or the plugin manifest is not valid JSON. Uninstalling removes the skills and the
+scripts; the vault, `config.md` and the templates are left alone.
+
 ## Integrations
 
 | Agent | What works | Install |
 |---|---|---|
 | **Claude Code** | the full loop: `/medha-init`, `/medha-run`, `/medha-done`, `/medha-daily` | `install.sh` (default) |
 | **Codex** | skills and scripts; you drive the run yourself | `install.sh --tool codex` |
-| **Hermes** | reads and writes the same notes through its file tools; no service to run | nothing to install |
+| **Hermes** | the four board tools, as a plugin | `hermes plugins install BorjaIP/medha#hermes` |
 | **Any other** | a CLI and a Markdown folder | `medha-*.sh` from `scripts/` |
 
 ## Design rules
@@ -120,6 +148,8 @@ Then enable **Medha** in Settings → Community plugins and open it from the rib
 | [workflow](docs/workflow.md) | the loop from request to archive |
 | [skills](docs/skills.md) | every skill and what it does |
 | [configuration](docs/configuration.md) | every setting and its default |
+| [changelog](CHANGELOG.md) | what changed in each version |
+| [releasing](RELEASING.md) | how a version is cut |
 
 ## Limits
 
