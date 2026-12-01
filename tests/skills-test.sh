@@ -74,7 +74,9 @@ done
 
 # Logs and digest wiring (structure only: checks phrases, not model behavior).
 has "$sk/medha-archive/SKILL.md" 'medha-log.sh archive' && pass "medha-archive: uses medha-log.sh archive" || bad "medha-archive: missing 'medha-log.sh archive'"
-for s in medha-add medha-run medha-done medha-init; do
+has "$sk/medha-note/SKILL.md" 'One subject, one file' && pass "medha-note: one note per subject" || bad "medha-note: missing the one-file rule"
+has "$sk/medha-note/SKILL.md" 'notes/' && pass "medha-note: writes under notes/" || bad "medha-note: does not name notes/"
+for s in medha-add medha-run medha-done medha-init medha-note; do
   has "$sk/$s/SKILL.md" 'medha-log.sh event' && pass "$s: logs with medha-log.sh event" || bad "$s: missing 'medha-log.sh event'"
   has "$sk/$s/SKILL.md" 'never fail or block' && pass "$s: logging never blocks" || bad "$s: missing 'never fail or block' logging rule"
 done
