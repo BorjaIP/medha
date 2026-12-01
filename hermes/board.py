@@ -204,11 +204,84 @@ def _find_project(root: Path, project: str) -> tuple[Path, dict[str, str], str]:
 # ─── Public operations ───────────────────────────────────────────────────────
 
 
-def list_tasks(project: str | None = None, status: str | None = None) -> list[dict]:
-    """Tasks of one project or of the whole vault, optionally filtered by status."""
+def project_for_repo(repo: str) -> str | None:
+    """The project whose frontmatter ``repo:`` matches ``owner/name``, if any.
+
+    The slug travels between machines, an absolute path does not: the same board
+    is read from Arch (``/home/borja/projects/medha``) and from Lilith
+    (``/home/bis/work/medha``), so a path cannot be the key.
+    """
+    root = vault_root()
+    want = repo.strip().lower().rstrip("/")
+    if want.endswith(".git"):
+        want = want[:-4]
+    for path, frontmatter, _ in _project_entries(root):
+        declared = (frontmatter.get("repo") or "").strip().lower().rstrip("/")
+        if declared.endswith(".git"):
+            declared = declared[:-4]
+        if not declared:
+            continue
+        if declared == want:
+            return _project_slug(path, frontmatter)
+        # A board written before the slug rule may carry an absolute path.
+        if want.endswith("/" + "/".join(declared.split("/")[-2:])):
+            return _project_slug(path, frontmatter)
+        if declared.endswith("/" + "/".join(want.split("/")[-2:])):
+            return _project_slug(path, frontmatter)
+    return None
+
+
+def repo_of(path: str) -> str:
+    """``owner/name`` of the git repository at ``path``, read from its remote.
+
+    Accepts a file path (its own repository) and returns '' when there is none,
+    so a caller can pass its working directory and get the project for free.
+    """
+    import subprocess
+    target = Path(path)
+    if target.is_file():
+        target = target.parent
+    if not target.is_dir():
+        return ""
+    try:
+        url = subprocess.run(
+            ["git", "-C", str(target), "remote", "get-url", "origin"],
+            capture_output=True, text=True, timeout=5).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    if not url:
+        return ""
+    url = url.rstrip("/")
+    if url.endswith(".git"):
+        url = url[:-4]
+    for sep in ("://", ":"):
+        if sep in url:
+            tail = url.split(sep, 1)[1]
+            parts = [x for x in tail.split("/") if x]
+            if len(parts) >= 3:  # host/owner/name
+                return f"{parts[-2]}/{parts[-1]}"
+            if sep == ":" and len(parts) >= 2:  # user@host:owner/name
+                return f"{parts[-2]}/{parts[-1]}"
+    parts = [x for x in url.split("/") if x]
+    return f"{parts[-2]}/{parts[-1]}" if len(parts) >= 2 else ""
+
+
+def list_tasks(project: str | None = None, status: str | None = None,
+               repo: str | None = None) -> list[dict]:
+    """Tasks of one project or of the whole vault, optionally filtered by status.
+
+    ``repo`` narrows to the project whose frontmatter links that repository, so
+    an agent can ask "what am I working on" with its own cwd.
+    """
     root = vault_root()
     if status is not None and status not in STATUSES:
         raise MedhaError(f"unknown status '{status}' (expected one of: {', '.join(STATUSES)})")
+    if repo and project is None:
+        project = project_for_repo(repo)
+        if project is None:
+            raise MedhaError(
+                f"no project in {root / 'medha'} declares repo: {repo} "
+                f"(add 'repo: {repo}' to its project.md frontmatter)")
     entries = [_find_project(root, project)] if project is not None else _project_entries(root)
     out: list[dict] = []
     for path, frontmatter, text in entries:

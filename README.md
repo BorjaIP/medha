@@ -90,6 +90,11 @@ The agent side ships as a Hermes plugin in [`hermes/`](hermes): `medha_list`, `m
 `medha_done` and `medha_status` read the same notes, with `vault:` taken from
 `~/.config/medha/config.md`, and touch nothing else.
 
+A project declares the repository it belongs to (`repo: owner/name` in its frontmatter), so
+`medha_list` can be asked for "what am I working on" with the working directory instead of a
+project name — the same board is read from more than one machine, where the clone lives
+elsewhere.
+
 ```bash
 hermes plugins install BorjaIP/medha#hermes --enable   # the plugin lives in hermes/
 hermes plugins validate ./hermes --install-deps        # the check the catalog runs

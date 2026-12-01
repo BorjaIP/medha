@@ -187,6 +187,23 @@ def main() -> int:
         else:
             check("closing an unknown slug lists the ones that exist", False, "no exception")
 
+    # The board is scoped by repository, not by absolute path: the same vault is
+    # read from Arch and from Lilith, where the clone lives elsewhere.
+    vault = make_vault(Path(tmp))  # an earlier case deletes the project folder
+    project = board.project_for_repo("someone/atlas")
+    check("a project is found by its repo slug", project == "atlas", repr(project))
+    tasks = board.list_tasks(repo="someone/atlas", status="backlog")
+    check("listing by repo returns that project's tasks", len(tasks) > 0, str(len(tasks)))
+    try:
+        board.list_tasks(repo="someone/elsewhere")
+        check("an unknown repo is refused", False, "no exception")
+    except board.MedhaError as err:
+        check("an unknown repo is refused", "declares repo" in str(err), str(err))
+    check("repo_of returns a slug for a real repository", board.repo_of(str(REPO)) == "BorjaIP/medha",
+          repr(board.repo_of(str(REPO))))
+    check("repo_of returns nothing for a plain directory", board.repo_of(str(Path(tmp))) == "",
+          repr(board.repo_of(str(Path(tmp)))))
+
     print()
     if failures:
         print(f"{len(failures)} check(s) failed")

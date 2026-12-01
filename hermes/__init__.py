@@ -8,6 +8,7 @@ database, no telemetry. The Markdown format and its rules live in ``../docs/prot
 from __future__ import annotations
 
 import json
+import os
 
 from . import board
 
@@ -25,7 +26,17 @@ _LIST_SCHEMA = {
                     "Reads every medha/*/project.md in the vault unless a project is given."),
     "parameters": {
         "type": "object",
-        "properties": {"project": _PROJECT, "status": _STATUS},
+        "properties": {
+            "project": _PROJECT,
+            "status": _STATUS,
+            "repo": {
+                "type": "string",
+                "description": (
+                    "owner/name of the repository you are working in, e.g. "
+                    "BorjaIP/medha, or a path inside it. Answers \"what should I do "
+                    "in this repo\" without naming the project."),
+            },
+        },
     },
 }
 
@@ -93,7 +104,12 @@ def _call(function, **kwargs):
 
 
 def handle_list(args):
-    return _call(board.list_tasks, project=args.get("project"), status=args.get("status"))
+    repo = args.get("repo") or ""
+    # A path is accepted too, so an agent can pass its own working directory.
+    if repo and os.path.isdir(os.path.expanduser(repo)):
+        repo = board.repo_of(repo) or ""
+    return _call(board.list_tasks, project=args.get("project"),
+                 status=args.get("status"), repo=repo or None)
 
 
 def handle_add(args):
