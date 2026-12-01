@@ -42,7 +42,7 @@ writer() { # writer <slug> <title> <sleep>
     printf "%s\n" "  **Description:** $slug." >> "$p/project.md"
     sleep "$d"
     MDN_NOW="2026-11-20 10:00" "$log" event "$p" created "$slug"
-  ' _ "$proj" "$1" "$2" "$3" "$log"
+  ' _ "$proj" "$1" "$2" "$3" "$log" 2>"$tmp/w-$1.err"
 }
 writer writer-one "Writer one" 0.2 & w1=$!
 writer writer-two "Writer two" 0.2 & w2=$!
@@ -51,7 +51,8 @@ wait "$w2"; r2=$?
 [ "$r1" = 0 ] && [ "$r2" = 0 ]; check "parallel: both writers exit 0 (got $r1, $r2)" "$?"
 
 [ "$(grep -c 'slug::writer-' "$proj/project.md")" = 2 ]; check "parallel: both tasks are in project.md" "$?"
-[ "$(grep -c "^- 2026-11-20 10:00 · created · writer-" "$proj/logs/2026-11.md")" = 2 ]; check "parallel: both log lines are in the month log" "$?"
+[ -f "$proj/logs/2026-11.md" ] || bad "parallel: no month log at logs/2026-11.md (found: $(cd "$proj" && ls -R . | tr '\n' ' '))"
+[ "$(grep -c "^- 2026-11-20 10:00 · created · writer-" "$proj/logs/2026-11.md" 2>/dev/null)" = 2 ]; check "parallel: both log lines are in the month log" "$?"
 
 printf '%s\n' \
   "- [ ] #task owner::agent status::backlog priority::low type::chore slug::writer-one" \
@@ -67,14 +68,14 @@ tail -n 6 "$proj/project.md" > "$tmp/got"
 if cmp -s "$tmp/got" "$tmp/order-ab" || cmp -s "$tmp/got" "$tmp/order-ba"; then
   pass "parallel: each block stays contiguous (no interleaving)"
 else
-  bad "parallel: block lines interleaved: $(tr '\n' '|' < "$tmp/got")"
+  bad "parallel: block lines interleaved: $(tr '\n' '|' < "$tmp/got") | files: $(cd "$proj" && ls -R . | tr '\n' ' ') | w1: $(tail -3 "$tmp/w-writer-one.err" | tr '\n' '|') | w2: $(tail -3 "$tmp/w-writer-two.err" | tr '\n' '|')"
 fi
 
 # B. A held lock makes the next writer fail with exit 3 and the lock path.
 mkdir -p "$held"
 printf '%s\n' "$$" > "$held/pid"
 printf '%s\n' "$(date +%s)" > "$held/started"
-before="$(cksum < "$proj/logs/2026-11.md")"
+before="$( [ -f "$proj/logs/2026-11.md" ] && cksum < "$proj/logs/2026-11.md" || echo absent)"
 start="$(date +%s)"
 out="$(MEDHA_LOCK_TIMEOUT=1 bash "$log" event "$proj" done writer-one 2>"$tmp/err")"; rc=$?
 elapsed=$(( $(date +%s) - start ))
@@ -83,7 +84,7 @@ err="$(cat "$tmp/err")"
 check "held lock: exit 3 within the timeout, message on stderr (rc=$rc, ${elapsed}s)" "$?"
 printf '%s\n' "$err" | grep -qF "$held" && printf '%s\n' "$err" | grep -q 'timed out'
 check "held lock: message names the lock path" "$?"
-[ "$before" = "$(cksum < "$proj/logs/2026-11.md")" ]; check "held lock: nothing was written" "$?"
+[ "$before" = "$( [ -f "$proj/logs/2026-11.md" ] && cksum < "$proj/logs/2026-11.md" || echo absent )" ]; check "held lock: nothing was written" "$?"
 MEDHA_LOCK_TIMEOUT=1 bash "$lock" run "$proj" -- true >/dev/null 2>&1; rc=$?
 [ "$rc" = 3 ]; check "held lock: run exits 3 too (rc=$rc)" "$?"
 rm -rf "$held"
