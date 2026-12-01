@@ -5,8 +5,11 @@
 # Usage:
 #   bash <(curl -fsSL https://raw.githubusercontent.com/BorjaIP/medha/main/install.sh)
 #   bash install.sh [--tool claude|codex|all] [--source <dir>] [--obsidian [<vault>]] [--dry-run]
+#   bash install.sh --uninstall [--tool claude|codex|all] [--dry-run]
 #
 # Options:
+#   --uninstall    remove the skills and scripts this installer wrote. The vault, the
+#                  config and the templates are left alone.
 #   --tool <t>     claude (default), codex or all
 #   --source <dir> install from a local checkout; no network is used
 #   --obsidian [v] also install the Obsidian board plugin into <v>/.obsidian/plugins/medha
@@ -15,7 +18,8 @@
 #   --dry-run      print what would happen, change nothing
 #
 # Environment (optional model names written into the `model:` frontmatter hints):
-#   MERIDIAN_CLAUDE_LOW, MERIDIAN_CLAUDE_MEDIUM, MERIDIAN_CODEX_LOW, MERIDIAN_CODEX_MEDIUM
+#   MEDHA_CLAUDE_LOW, MEDHA_CLAUDE_MEDIUM, MEDHA_CODEX_LOW, MEDHA_CODEX_MEDIUM
+#   The old MERIDIAN_* names still work as a fallback and are deprecated.
 
 set -euo pipefail
 
@@ -25,8 +29,9 @@ SOURCE=""
 OBSIDIAN=0
 OBSIDIAN_VAULT=""
 DRY=0
+UNINSTALL=0
 
-usage() { echo "Usage: $0 [--tool claude|codex|all] [--source <dir>] [--obsidian [<vault>]] [--dry-run]"; }
+usage() { echo "Usage: $0 [--tool claude|codex|all] [--source <dir>] [--obsidian [<vault>]] [--uninstall] [--dry-run]"; }
 die()   { echo "error: $*" >&2; exit 1; }
 
 while [[ $# -gt 0 ]]; do
@@ -37,6 +42,7 @@ while [[ $# -gt 0 ]]; do
       OBSIDIAN=1; shift
       if [[ $# -gt 0 && "$1" != --* ]]; then OBSIDIAN_VAULT="$1"; shift; fi ;;
     --dry-run) DRY=1; shift ;;
+    --uninstall) UNINSTALL=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Unknown argument: $1" >&2; usage >&2; exit 1 ;;
   esac
@@ -47,11 +53,43 @@ case "$TOOL" in
   *) die "unknown tool: $TOOL (valid: claude, codex, all)" ;;
 esac
 
+CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/medha"
+
+if [[ $UNINSTALL -eq 1 ]]; then
+  echo "Removing Medha skills and scripts. The vault, config.md and templates stay."
+  case "$TOOL" in
+    claude) TOOLS=(claude) ;;
+    codex)  TOOLS=(codex) ;;
+    all)    TOOLS=(claude codex) ;;
+  esac
+  for t in "${TOOLS[@]}"; do
+    case "$t" in
+      claude) dst="${HOME}/.claude/skills" ;;
+      codex)  dst="${HOME}/.codex/skills" ;;
+    esac
+    [[ -d "$dst" ]] || continue
+    for s in "$dst"/medha-*; do
+      [[ -e "$s" ]] || continue
+      if [[ $DRY -eq 1 ]]; then echo "  [dry-run] rm -rf $s"; else rm -rf "$s"; echo "  - ${s#"$HOME"/}"; fi
+    done
+  done
+  if [[ -d "${CONFIG_DIR}/scripts" ]]; then
+    for f in "${CONFIG_DIR}"/scripts/medha-*.sh; do
+      [[ -e "$f" ]] || continue
+      if [[ $DRY -eq 1 ]]; then echo "  [dry-run] rm -f $f"; else rm -f "$f"; echo "  - ${f#"$HOME"/}"; fi
+    done
+    rmdir "${CONFIG_DIR}/scripts" 2>/dev/null || true
+  fi
+  echo ""
+  if [[ $DRY -eq 1 ]]; then echo "Dry run finished. Nothing was changed."; else echo "Medha uninstalled. Your notes were not touched."; fi
+  exit 0
+fi
+
 # Model hints: skills carry `model: low|medium`; map them per tool.
-claude_low="${MERIDIAN_CLAUDE_LOW:-haiku}"
-claude_medium="${MERIDIAN_CLAUDE_MEDIUM:-sonnet}"
-codex_low="${MERIDIAN_CODEX_LOW:-gpt-4o-mini}"
-codex_medium="${MERIDIAN_CODEX_MEDIUM:-gpt-4o}"
+claude_low="${MEDHA_CLAUDE_LOW:-${MERIDIAN_CLAUDE_LOW:-haiku}}"
+claude_medium="${MEDHA_CLAUDE_MEDIUM:-${MERIDIAN_CLAUDE_MEDIUM:-sonnet}}"
+codex_low="${MEDHA_CODEX_LOW:-${MERIDIAN_CODEX_LOW:-gpt-4o-mini}}"
+codex_medium="${MEDHA_CODEX_MEDIUM:-${MERIDIAN_CODEX_MEDIUM:-gpt-4o}}"
 
 CONFIG_DIR="${XDG_CONFIG_HOME:-${HOME}/.config}/medha"
 RETIRED_SKILLS=(medha-plan medha-approve medha-reviewer medha-checkpoint medha-generator medha-loop medha-load medha-sync)

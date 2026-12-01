@@ -49,8 +49,8 @@ Skills look for helper scripts in `~/.config/medha/scripts/` first, then in the 
 Each skill has a `model: low|medium` frontmatter hint. The installer rewrites it per tool: defaults `haiku`/`sonnet` for Claude, `gpt-4o-mini`/`gpt-4o` for Codex. Override at install time:
 
 ```bash
-MERIDIAN_CLAUDE_LOW=haiku MERIDIAN_CLAUDE_MEDIUM=sonnet \
-MERIDIAN_CODEX_LOW=<model> MERIDIAN_CODEX_MEDIUM=<model> \
+MEDHA_CLAUDE_LOW=haiku MEDHA_CLAUDE_MEDIUM=sonnet \
+MEDHA_CODEX_LOW=<model> MEDHA_CODEX_MEDIUM=<model> \
   bash install.sh --source .
 ```
 
@@ -59,6 +59,29 @@ The Codex defaults are not verified against current Codex model names; set them 
 ## Installer options
 
 `--tool claude|codex|all` (default `claude`), `--source <dir>` (install from a local checkout, no network), `--dry-run` (print actions, change nothing). The installer is idempotent: a second run changes nothing.
+
+## Checking the ledger
+
+```bash
+medha-status            # human report
+medha-status --no-color # for logs or CI
+```
+
+Reads `vault:` from the config and reports: projects and their tasks per status, the
+totals, logs whose last dated entry is older than 31 days, projects without a `notes/`
+folder, and the installed plugin version. Exit status: `0` coherent, `1` a project note
+cannot be read or the plugin manifest is not valid JSON, `2` usage error.
+
+## Uninstalling
+
+```bash
+bash install.sh --uninstall --dry-run
+bash install.sh --uninstall
+```
+
+Removes the `medha-*` skills from `~/.claude/skills` and `~/.codex/skills` and the
+`medha-*.sh` scripts from `~/.config/medha/scripts`. It never touches the vault,
+`config.md` or the templates, and it is safe to run twice.
 
 ## Migrating from the old format
 
