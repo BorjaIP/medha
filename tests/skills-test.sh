@@ -55,6 +55,7 @@ has "$f" '140' && pass "medha-init: 140 character limit" || bad "medha-init: mis
 has "$f" '## Auto mode' && pass "medha-init: auto mode section" || bad "medha-init: missing '## Auto mode'"
 has "$f" 'never invent' && pass "medha-init: never invent rule" || bad "medha-init: missing 'never invent'"
 has "$f" 'already initialized' && pass "medha-init: idempotent re-run message" || bad "medha-init: missing 'already initialized'"
+has "$f" 'notes/' && has "$f" 'medha-init.sh' && pass "medha-init: creates notes/ through medha-init.sh" || bad "medha-init: missing the notes/ folder step"
 
 # No skill references retired terms.
 for s in "${skills[@]}"; do

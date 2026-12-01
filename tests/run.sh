@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Runs medha-lint.sh against the fixtures and asserts the expected outcome.
+# Runs medha-lint.sh against the fixtures, medha-init.sh against a temp folder
+# and asserts the expected outcome.
 # Usage: bash tests/run.sh
 set -u
 
@@ -72,6 +73,40 @@ if [ "$rc" -eq 0 ] \
   pass "warn-long-description.md warns and exits 0"
 else
   bad "warn-long-description.md: expected 2 warnings and exit 0; rc=$rc out=$out"
+fi
+
+# notes/: defined by the protocol (section 9), created by init, checked by lint
+# as a warning so vaults created before the folder existed keep working.
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+
+out="$(bash "$root/scripts/medha-init.sh" "$tmp/proj" 2>&1)"; rc=$?
+if [ "$rc" -eq 0 ] && [ -d "$tmp/proj/notes" ]; then
+  pass "medha-init.sh creates the project folder with notes/"
+else
+  bad "medha-init.sh: expected $tmp/proj/notes; rc=$rc out=$out"
+fi
+out="$(bash "$root/scripts/medha-init.sh" "$tmp/proj" 2>&1)"; rc=$?
+if [ "$rc" -eq 0 ] && [ -d "$tmp/proj/notes" ]; then
+  pass "medha-init.sh is idempotent"
+else
+  bad "medha-init.sh second run: rc=$rc out=$out"
+fi
+
+out="$(bash "$lint" "$fx/no-notes/project.md" 2>&1)"; rc=$?
+if [ "$rc" -eq 0 ] \
+  && printf '%s\n' "$out" | grep -qE '^[^:]+/project\.md:0: warning: project folder has no notes/ \(one note per subject' \
+  && [ "$(printf '%s\n' "$out" | grep -c 'warning:')" -eq 1 ]; then
+  pass "no-notes/project.md warns about notes/ and exits 0"
+else
+  bad "no-notes/project.md: expected one notes/ warning and exit 0; rc=$rc out=$out"
+fi
+
+out="$(bash "$lint" "$fx/with-notes/project.md" 2>&1)"; rc=$?
+if [ "$rc" -eq 0 ] && [ -z "$out" ]; then
+  pass "with-notes/project.md passes silently"
+else
+  bad "with-notes/project.md: expected exit 0 and no output; rc=$rc out=$out"
 fi
 
 # Text safety: a bare tag-like token in the body is an error (Obsidian reads it

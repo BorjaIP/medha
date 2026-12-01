@@ -218,6 +218,7 @@ t("removeTask rejects an unknown slug", () => {
 t("the written note passes medha-lint.sh", () => {
   const lint = path.join(__dirname, "../scripts/medha-lint.sh");
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "medha-plugin-"));
+  fs.mkdirSync(path.join(tmp, "notes"));
   const f = path.join(tmp, "project.md");
   const doc = "---\ntitle: P\nproject: p\nstatus: active\nrepo: /x\ntags:\n  - project\n---\n# P\n\n> one line\n\n---\n\n## Tasks\n";
   const r = addTask(addTask(doc, { title: "First thing", priority: "low" }).text, { title: "Use <branch-name> now", description: "With <x>" });

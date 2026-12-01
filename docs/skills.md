@@ -10,7 +10,7 @@ Skills are instructions for a model: they are structurally tested (`tests/skills
 /medha-init [name:<slug>] [title:"..."] [description:"..."] [repo:<path>]
 ```
 
-Creates `<vault>/medha/<slug>/project.md` from the template. First run asks for the vault path and writes the config. The one-line description comes from the `description` argument or is derived from the repository (README, manifests, `CLAUDE.md`/`AGENTS.md`); if the evidence is insufficient it keeps a `TODO` placeholder and says why. Re-running only fills a placeholder description and changes nothing else.
+Creates `<vault>/medha/<slug>/project.md` from the template, plus an empty `notes/` folder for the project's durable notes, and the config on first run. The one-line description comes from the `description` argument or is derived from the repository (README, manifests, `CLAUDE.md`/`AGENTS.md`); if the evidence is insufficient it keeps a `TODO` placeholder and says why. Re-running only fills a placeholder description and changes nothing else.
 
 ## /medha-add
 
