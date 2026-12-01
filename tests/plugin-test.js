@@ -11,6 +11,25 @@ const os = require("os");
 const fx = path.join(__dirname, "fixtures");
 let n = 0;
 const t = (name, fn) => { fn(); n++; console.log("ok   " + name); };
+// The community directory reads manifest.json from the repository root, while the
+// installer copies the one inside plugin/. They must never disagree.
+t("the two manifests are identical", () => {
+  const a = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "manifest.json"), "utf8"));
+  const b = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "plugin", "manifest.json"), "utf8"));
+  assert.deepStrictEqual(a, b);
+});
+
+// What the directory enforces before a plugin can be installed from within Obsidian.
+t("the manifest is acceptable to the community directory", () => {
+  const m = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "manifest.json"), "utf8"));
+  assert.match(m.id, /^[a-z0-9-]+$/);
+  assert.ok(!m.id.includes("obsidian") && !m.name.toLowerCase().includes("obsidian"));
+  assert.match(m.version, /^\d+\.\d+\.\d+$/);
+  assert.ok(m.description.length > 0 && m.description.length <= 250);
+  assert.ok(m.author && m.minAppVersion);
+  assert.strictEqual(m.isDesktopOnly, false);
+});
+
 
 const demo = fs.readFileSync(path.join(fx, "plugin/project.md"), "utf8");
 const atlas = parseProject(demo, "atlas", "medha/atlas/project.md");
