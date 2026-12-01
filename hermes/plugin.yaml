@@ -1,0 +1,24 @@
+name: medha
+version: 0.2.0
+description: >
+  Medha's agent side: read the task board that lives in an Obsidian vault as plain
+  Markdown. Lists, adds and closes tasks in medha/<project>/project.md and reports the
+  ledger's health, with no service, database or network. Disclosure - it reads and writes
+  the medha/ folder of the vault named in ~/.config/medha/config.md and nothing else.
+manifest_version: 2
+requires_hermes: ">=0.21"
+author: Borja Irigoyen
+license: MIT
+homepage: https://github.com/BorjaIP/medha
+tags: [tasks, obsidian, ledger, markdown]
+
+# provides_tools is the list the loader and `hermes plugins validate` diff against the
+# tools register() actually registers, so it must stay exact. `capabilities:` is a
+# different field: consent for trust grants (tools.override, llm.*). Medha asks for none.
+capabilities: []
+provides_tools:
+  - medha_list
+  - medha_add
+  - medha_done
+  - medha_status
+provides_hooks: []

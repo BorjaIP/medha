@@ -84,6 +84,17 @@ Open a new agent session afterwards: a running session keeps the skills it loade
 /medha-done add-rate-limiting    # accept the result after reviewing it
 ```
 
+## Use it from Hermes
+
+The agent side ships as a Hermes plugin in [`hermes/`](hermes): `medha_list`, `medha_add`,
+`medha_done` and `medha_status` read the same notes, with `vault:` taken from
+`~/.config/medha/config.md`, and touch nothing else.
+
+```bash
+hermes plugins install BorjaIP/medha#hermes --enable   # the plugin lives in hermes/
+hermes plugins validate ./hermes --install-deps        # the check the catalog runs
+```
+
 ## The board
 
 An optional Obsidian plugin reads the `project.md` notes and shows every project: totals,
@@ -118,7 +129,7 @@ scripts; the vault, `config.md` and the templates are left alone.
 |---|---|---|
 | **Claude Code** | the full loop: `/medha-init`, `/medha-run`, `/medha-done`, `/medha-daily` | `install.sh` (default) |
 | **Codex** | skills and scripts; you drive the run yourself | `install.sh --tool codex` |
-| **Hermes** | reads and writes the same notes through its file tools; no service to run | nothing to install |
+| **Hermes** | the four board tools, as a plugin | `hermes plugins install BorjaIP/medha#hermes` |
 | **Any other** | a CLI and a Markdown folder | `medha-*.sh` from `scripts/` |
 
 ## Design rules
