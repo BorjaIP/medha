@@ -1,0 +1,199 @@
+#!/usr/bin/env python3
+"""Tests for the Medha Hermes plugin. Standard library only, no pytest:
+
+    python3 hermes/tests/test_tools.py
+
+They build a throwaway vault from ``tests/fixtures/plugin/project.md`` and drive the same
+JSON handlers Hermes calls, plus the board functions directly for the error paths.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+
+PLUGIN_DIR = Path(__file__).resolve().parent.parent
+REPO = PLUGIN_DIR.parent
+FIXTURE = REPO / "tests" / "fixtures" / "plugin" / "project.md"
+
+failures: list[str] = []
+
+
+def check(label: str, condition: bool, detail: str = "") -> None:
+    if condition:
+        print(f"ok   {label}")
+        return
+    print(f"FAIL {label}" + (f": {detail}" if detail else ""))
+    failures.append(label)
+
+
+def load_plugin():
+    """Import the package the way the Hermes loader does: by path, under a private name."""
+    spec = importlib.util.spec_from_file_location(
+        "medha_hermes_plugin", PLUGIN_DIR / "__init__.py",
+        submodule_search_locations=[str(PLUGIN_DIR)])
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"cannot import the plugin from {PLUGIN_DIR}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+class RecordingContext:
+    """Minimal stand-in for the plugin context: records what register() registers."""
+
+    def __init__(self):
+        self.tools: list[str] = []
+
+    def register_tool(self, name, *args, **kwargs):
+        self.tools.append(name)
+
+
+def make_vault(root: Path) -> Path:
+    """A vault with one project copied from the shared fixture, and nothing else."""
+    vault = root / "vault"
+    project = vault / "medha" / "atlas"
+    project.mkdir(parents=True)
+    shutil.copyfile(FIXTURE, project / "project.md")
+    config = root / "config" / "medha" / "config.md"
+    config.parent.mkdir(parents=True)
+    config.write_text(f"---\nvault: {vault}\ndelivery:\n---\n", encoding="utf-8")
+    os.environ["XDG_CONFIG_HOME"] = str(root / "config")
+    return vault
+
+
+def call(handler, **args) -> dict:
+    payload = json.loads(handler(args))
+    return payload
+
+
+def main() -> int:
+    plugin = load_plugin()
+    board = plugin.board
+
+    ctx = RecordingContext()
+    plugin.register(ctx)
+    check("register() declares the four tools",
+          sorted(ctx.tools) == ["medha_add", "medha_done", "medha_list", "medha_status"],
+          str(ctx.tools))
+
+    with tempfile.TemporaryDirectory(prefix="medha-plugin-test-") as tmp:
+        vault = make_vault(Path(tmp))
+        note = vault / "medha" / "atlas" / "project.md"
+
+        # ── status matches the fixture ───────────────────────────────────────
+        report = call(plugin.handle_status)["result"]
+        check("status counts match the fixture",
+              report["counts"] == {"backlog": 1, "in-progress": 4, "review": 4,
+                                   "done": 2, "blocked": 3}, str(report["counts"]))
+        check("status totals 14 tasks", report["total"] == 14, str(report["total"]))
+        check("status reports the project and its project-level status",
+              [(p["project"], p["status"]) for p in report["projects"]] == [("atlas", "active")],
+              str(report["projects"]))
+        check("status lists the project without notes/",
+              report["projects_without_notes"] == ["atlas"],
+              str(report["projects_without_notes"]))
+        check("status finds no stale logs", report["stale_logs"] == [], str(report["stale_logs"]))
+
+        # ── add, then list ──────────────────────────────────────────────────
+        before = len(call(plugin.handle_list)["result"])
+        added = call(plugin.handle_add, project="atlas", title="Add a CSV export",
+                     description="Export the board as CSV.",
+                     acceptance="the file opens in a spreadsheet")
+        check("add succeeds", added.get("ok") is True, str(added))
+        check("add derives a kebab-case slug", added["result"]["slug"] == "add-a-csv-export",
+              str(added["result"]))
+
+        text = note.read_text(encoding="utf-8")
+        expected_line = ("- [ ] #task owner::agent status::backlog priority::medium "
+                         "type::chore slug::add-a-csv-export")
+        check("add writes a well-formed task line", expected_line in text)
+        check("add writes the title and acceptance blocks",
+              "  **Title:** Add a CSV export" in text
+              and "  **Acceptance:** the file opens in a spreadsheet" in text)
+
+        listed = call(plugin.handle_list, project="atlas")["result"]
+        check("list has one more task", len(listed) == before + 1, f"{before} -> {len(listed)}")
+        entry = next((t for t in listed if t["slug"] == "add-a-csv-export"), None)
+        check("list returns the new task", entry is not None and set(entry) == {
+            "project", "slug", "status", "priority", "title"}, str(entry))
+        check("the new task starts in backlog",
+              entry is not None and entry["status"] == "backlog", str(entry))
+        check("list filters by status",
+              all(t["status"] == "review" for t in call(plugin.handle_list, status="review")["result"]))
+
+        duplicate = call(plugin.handle_add, project="atlas", title="Again",
+                         slug="add-a-csv-export")
+        check("add refuses a duplicate slug", duplicate.get("ok") is False
+              and "already exists" in duplicate["error"], str(duplicate))
+
+        # ── close it ────────────────────────────────────────────────────────
+        closed = call(plugin.handle_done, project="atlas", slug="add-a-csv-export",
+                      trace="commit 18dbffe · tests/run.sh passed",
+                      run="started 2026-12-01 10:00 · ended 2026-12-01 10:40 · repo /demo/atlas")
+        check("done succeeds", closed.get("ok") is True and closed["result"]["changed"] is True,
+              str(closed))
+        text = note.read_text(encoding="utf-8")
+        done_line = expected_line.replace("- [ ]", "- [x]").replace("status::backlog",
+                                                                    "status::done")
+        check("done flips the checkbox and the status", done_line in text)
+        check("done writes the Trace and the Run blocks",
+              "  **Trace:** commit 18dbffe · tests/run.sh passed" in text
+              and "  **Run:** started 2026-12-01 10:00" in text)
+        check("Run precedes Trace in the block",
+              text.index("**Run:** started") < text.index("**Trace:** commit 18dbffe"))
+        after = call(plugin.handle_list, project="atlas", status="done")["result"]
+        check("the closed task is listed as done",
+              [t["slug"] for t in after].count("add-a-csv-export") == 1, str(after))
+        again = call(plugin.handle_done, project="atlas", slug="add-a-csv-export",
+                     trace="commit 18dbffe · tests/run.sh passed")
+        check("done is idempotent", again.get("ok") is True
+              and again["result"]["changed"] is False, str(again))
+
+        counts = call(plugin.handle_status)["result"]["counts"]
+        check("status counts follow the add and the close",
+              counts["done"] == 3 and counts["backlog"] == 1, str(counts))
+
+        # ── the error paths ─────────────────────────────────────────────────
+        missing = call(plugin.handle_list, project="nope")
+        check("a missing project is an error", missing.get("ok") is False, str(missing))
+        check("the missing-project error names the vault and the projects it has",
+              "nope" in missing["error"] and "atlas" in missing["error"], missing["error"])
+        try:
+            board.add_task("nope", "Anything")
+        except board.MedhaError as exc:
+            check("add to a missing project raises MedhaError", "not found" in str(exc), str(exc))
+        else:
+            check("add to a missing project raises MedhaError", False, "no exception")
+
+        try:
+            board.add_task("atlas", "Bad slug", slug="Not_A_Slug")
+        except board.MedhaError as exc:
+            check("a non-kebab slug is refused", "kebab-case" in str(exc), str(exc))
+        else:
+            check("a non-kebab slug is refused", False, "no exception")
+
+        try:
+            board.done_task("atlas", "no-such-task", "commit abc1234")
+        except board.MedhaError as exc:
+            check("closing an unknown slug lists the ones that exist",
+                  "not found" in str(exc) and "reminders" in str(exc), str(exc))
+        else:
+            check("closing an unknown slug lists the ones that exist", False, "no exception")
+
+    print()
+    if failures:
+        print(f"{len(failures)} check(s) failed")
+        return 1
+    print("all checks passed")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
