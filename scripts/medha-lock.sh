@@ -125,7 +125,7 @@ medha_lock_reclaim() {
 }
 
 medha_lock_acquire() {
-  local dir="$1" lock timeout start now
+  local dir="$1" lock timeout start now token
   lock="$(medha_lock_path "$dir")" || { medha_lock_msg "not a directory: $dir"; return 2; }
   # A command started by `run` may call another medha script (append the task
   # block, then medha-log.sh event). That child inherits MEDHA_LOCK_HELD and must
@@ -145,15 +145,26 @@ medha_lock_acquire() {
   start="$(date +%s)"
   while :; do
     if mkdir "$lock" 2>/dev/null; then
+      token="$$.$RANDOM.$(date +%s)"
       printf '%s\n' "$$" > "$lock/pid" 2>/dev/null
       printf '%s\n' "$(date +%s)" > "$lock/started" 2>/dev/null
+      printf '%s\n' "$token" > "$lock/owner" 2>/dev/null
       medha_lock_vault "$dir" > "$lock/vault" 2>/dev/null
+      # The directory is ours only if it still carries the token we just wrote.
+      # An unknown filesystem or a replaced directory must stop the write here
+      # instead of letting two commands share one lock.
+      if [ "$(cat "$lock/owner" 2>/dev/null)" != "$token" ]; then
+        medha_lock_msg "lost the lock immediately after taking it: $lock"
+        sleep 0.1 2>/dev/null || sleep 1
+        continue
+      fi
       MEDHA_LOCK_HELD="$lock"
       MEDHA_LOCK_PID="$$"
-      export MEDHA_LOCK_HELD MEDHA_LOCK_PID
+      MEDHA_LOCK_TOKEN="$token"
+      export MEDHA_LOCK_HELD MEDHA_LOCK_PID MEDHA_LOCK_TOKEN
       trap 'medha_lock_release' EXIT
       trap 'exit 130' INT TERM HUP
-      [ "${MEDHA_LOCK_DEBUG:-0}" = 1 ] && medha_lock_msg "acquired $lock"
+      [ "${MEDHA_LOCK_DEBUG:-0}" = 1 ] && medha_lock_msg "acquired $lock (token $token)"
       return 0
     fi
     if medha_lock_is_stale "$lock"; then
@@ -180,6 +191,7 @@ medha_lock_release() {
   fi
   MEDHA_LOCK_HELD=""
   MEDHA_LOCK_PID=""
+  MEDHA_LOCK_TOKEN=""
   [ "${MEDHA_LOCK_DEBUG:-0}" = 1 ] && medha_lock_msg "released $lock"
   return 0
 }
@@ -191,6 +203,12 @@ medha_lock_run() {
   [ "$1" = "--" ] && shift
   [ "$#" -ge 1 ] || medha_lock_usage
   medha_lock_acquire "$dir" || return $?
+  # Belt and braces: the command only runs while the lock still names us.
+  if [ -n "${MEDHA_LOCK_TOKEN:-}" ] \
+     && [ "$(cat "$MEDHA_LOCK_HELD/owner" 2>/dev/null)" != "$MEDHA_LOCK_TOKEN" ]; then
+    medha_lock_msg "refusing to run without a lock: ${MEDHA_LOCK_HELD} is owned by someone else"
+    return 4
+  fi
   "$@"
   rc=$?
   medha_lock_release
