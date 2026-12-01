@@ -660,7 +660,12 @@ def status_report() -> dict:
 
 
 def _slugify(title: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:48].strip("-")
+    """A readable slug: at most 48 characters, cut at a word, never mid-word."""
+    slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")
+    if len(slug) <= 48:
+        return slug
+    cut = slug[:48].rsplit("-", 1)[0].strip("-")
+    return cut or slug[:48].strip("-")
 
 
 def _safe_text(value: str) -> str:

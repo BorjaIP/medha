@@ -187,6 +187,13 @@ def main() -> int:
         else:
             check("closing an unknown slug lists the ones that exist", False, "no exception")
 
+    # A long title must not be cut mid-word: the slug is read by humans.
+    long_slug = board._slugify("A vault argument, so one agent can work on two vaults")
+    check("a long title is cut at a word, not mid-word",
+          len(long_slug) <= 48 and not long_slug.endswith("-")
+          and long_slug in "a-vault-argument-so-one-agent-can-work-on-two-vaults",
+          long_slug)
+
     # ── a task is in-progress while it is being worked on ──────────────────
     # earlier cases close tasks, delete the project folder and remove the config:
     # restore both so this case starts from the fixture and not from their litter.
