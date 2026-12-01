@@ -5,8 +5,9 @@
 #
 # Prints one `file:line: message` diagnostic per problem and exits non-zero
 # if any file has a problem. Also prints `file:line: warning: message` for
-# soft issues (description over 600 chars); warnings never change the exit
-# status. Silent and exit 0 when every file is valid and clean.
+# soft issues (a description over 600 chars, a project folder without notes/);
+# warnings never change the exit status. Silent and exit 0 when every file is
+# valid and clean.
 # Requires only bash and awk.
 
 set -u
@@ -22,6 +23,14 @@ for f in "$@"; do
     echo "$f:0: cannot read file"
     status=1
     continue
+  fi
+  # A project folder is a directory that holds a project.md. Warn, never fail:
+  # vaults created before notes/ existed stay valid.
+  dir="${f%/*}"
+  [ "$dir" = "$f" ] && dir="."
+  if [ "$dir" = "." ]; then pm="project.md"; else pm="${dir}/project.md"; fi
+  if [ -f "$pm" ] && [ ! -d "${dir}/notes" ]; then
+    echo "$pm:0: warning: project folder has no notes/ (one note per subject; see docs/protocol.md section 9)"
   fi
   awk -v file="$f" '
     function err(line, msg) { printf "%s:%d: %s\n", file, line, msg; bad = 1 }

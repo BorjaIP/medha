@@ -13,7 +13,7 @@ trap 'rm -rf "$work"' EXIT
 home="$work/home"
 vault="$work/vault"
 cfg="$home/.config/medha"
-mkdir -p "$home" "$vault/.obsidian" "$vault/medha/atlas"
+mkdir -p "$home" "$vault/.obsidian" "$vault/medha/atlas/notes"
 
 fail=0
 pass() { printf 'ok   %s\n' "$1"; }

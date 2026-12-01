@@ -4,7 +4,7 @@
 
 Medha is the human traceability ledger. Execution is owned by the ODD workflow of the coding agent (task documents live in the repository under `odd/`), and agent memory is owned by Engram. A Medha project file records **what was asked, when it ran, and where the evidence is**.
 
-Validate any project file with `scripts/medha-lint.sh <project.md>`. Read a digest with `scripts/medha-index.sh <project.md>`; write logs with `scripts/medha-log.sh` (sections 8 and 9).
+Validate any project file with `scripts/medha-lint.sh <project.md>`. Read a digest with `scripts/medha-index.sh <project.md>`; write logs with `scripts/medha-log.sh` (sections 8 and 10).
 
 ---
 
@@ -22,7 +22,7 @@ If the config file does not exist, run first-time setup: ask the user for the va
 
 ## 2. Project File
 
-Each project is **one file**: `<vault>/medha/<slug>/project.md`.
+Each project has **one ledger file**: `<vault>/medha/<slug>/project.md`.
 
 ```markdown
 ---
@@ -46,7 +46,9 @@ tags:
   **Description:** Fix typos and broken links.
 ```
 
-A file is a Medha project if its frontmatter has `project:` and `status:`. The filename is not canonical; the `project` field is. Everything below `## Tasks` is task lines and their indented blocks. There are no other required sections and no other files per project.
+A file is a Medha project if its frontmatter has `project:` and `status:`. The filename is not canonical; the `project` field is. Everything below `## Tasks` is task lines and their indented blocks. There are no other required sections.
+
+The ledger is that one file. Its folder also holds two optional subfolders: `logs/` for receipts by date (section 8) and `notes/` for knowledge by subject (section 9). Neither is required for a project to be valid.
 
 ---
 
@@ -219,7 +221,24 @@ Daily, status and the digest never read `logs/`; they are for history and audit.
 
 ---
 
-## 9. Digest and warnings
+## 9. Notes
+
+`<vault>/medha/<slug>/notes/` holds what the project learned: decisions and their reasons, findings, measurements, anything still useful months later. One note per subject, Markdown only, named after the subject (`notes/auth-token-lifecycle.md`). Link a note from the task or the project note when it matters; a note nobody links to is still readable.
+
+It is never a database: no index table, no schema, no generated file, and nothing an agent has to keep in sync. Append to the note that already covers the subject instead of starting a second one on the same topic.
+
+Logs and notes answer different questions:
+
+| Folder | Holds | Ordered by | Written by |
+|---|---|---|---|
+| `logs/YYYY-MM.md` | receipts: lifecycle events and archived tasks | date, append-only | `medha-log.sh` |
+| `notes/` | knowledge: decisions, findings, measurements | subject, one file each | whoever learned it |
+
+Use a log when the question is "what happened, and when"; use a note when it is "what do we know about this". A run that leaves nothing durable writes neither; `/medha-init` creates an empty `notes/` and `medha-lint.sh` warns, without failing, when a project folder has none.
+
+---
+
+## 10. Digest and warnings
 
 `scripts/medha-index.sh <project.md> [--now "YYYY-MM-DD HH:MM"] [--stale-hours 24] [--done-hint 20]` computes what the status and daily reports need, so clients read its output instead of the whole note. It reads only the given file. Output is `key=value` lines, repeated keys carry one item per line with tab-separated fields:
 
@@ -235,11 +254,11 @@ Daily, status and the digest never read `logs/`; they are for history and audit.
 | `done_count=<n>` | Number of done tasks. |
 | `archive_hint=yes` | Printed only when `done_count` is greater than `--done-hint`; suggest archiving. |
 
-`medha-lint.sh` also prints **warnings**, as `file:line: warning: ...`, that never change the exit status. Today there is one: a task description over 600 characters (continuation lines included). Keep the description short and move the detail to the `odd/` task document.
+`medha-lint.sh` also prints **warnings**, as `file:line: warning: ...`, that never change the exit status. Today there are two: a task description over 600 characters (continuation lines included), and a project folder with no `notes/` folder (section 9). Keep the description short and move the detail to the `odd/` task document.
 
 ---
 
-## 10. Text safety
+## 11. Text safety
 
 Obsidian's editor reads a bare `<word>` as an unclosed HTML tag and stops rendering Markdown below it. Free text (title, description, acceptance, note, reason, log text) must therefore never contain a tag-like token outside backticks.
 

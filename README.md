@@ -17,9 +17,11 @@
 
 ![The Medha board in Obsidian](docs/images/board.png)
 
-Medha keeps one Markdown note per project in your Obsidian vault. Each task records
-what was asked, when it ran (repository, branch, base commit) and a trace that points to
-the evidence. **No service, no port, no database** — the vault is the ledger.
+Medha keeps one Markdown note per project in your Obsidian vault. Each project is a folder:
+`project.md` is the ledger, `logs/` keeps the receipts by date and `notes/` the durable
+knowledge by subject. Each task records what was asked, when it ran (repository, branch,
+base commit) and a trace that points to the evidence. **No service, no port, no database**
+— the vault is the ledger.
 
 ## Why
 

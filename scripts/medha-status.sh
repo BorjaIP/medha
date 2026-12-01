@@ -357,7 +357,7 @@ for slug in ${projects[@]+"${projects[@]}"}; do
   pdir="${MEDHA_DIR}/${slug}"
   [ -f "${pdir}/project.md" ] || continue
   if [ ! -d "${pdir}/notes" ]; then
-    printf '  %s\n' "$slug"
+    printf '  %-*s  %sno notes/ folder%s\n' "$width" "$slug" "$C_DIM" "$C_RESET"
     missing_notes=$((missing_notes + 1))
   fi
 done

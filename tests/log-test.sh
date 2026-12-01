@@ -71,7 +71,7 @@ env -u MDN_NOW "$log" event "$r" init -
 grep -qE "^- [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}${SEP}init${SEP}-$" "$r"/logs/*.md; check "event: real clock timestamp format" "$?"
 
 # 7. Archive moves the block and removes it from project.md.
-a="$tmp/arch"; mkdir -p "$a"; cp "$fx/valid.md" "$a/project.md"
+a="$tmp/arch"; mkdir -p "$a/notes"; cp "$fx/valid.md" "$a/project.md"
 MDN_NOW="2026-10-12 08:15" "$log" archive "$a" "$a/project.md" compare-parsers; rc=$?
 check "archive: exit 0" "$rc"
 same "$a/logs/2026-10.md" "# Log 2026-10
@@ -107,7 +107,7 @@ MDN_NOW="2026-10-20 09:00" "$log" archive "$a" "$a/project.md" compare-parsers >
 [ "$rc" = 4 ] && [ "$sum" = "$(cksum < "$a/project.md")" ] && [ "$lsum" = "$(cksum < "$a/logs/2026-10.md")" ]; check "archive: duplicate slug exits 4, unchanged" "$?"
 
 # 10. Archive after events: sections separated by a blank line; last task in file.
-b="$tmp/mixed"; mkdir -p "$b"
+b="$tmp/mixed"; mkdir -p "$b/notes"
 cat > "$b/project.md" <<'MD'
 ---
 title: T

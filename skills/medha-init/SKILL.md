@@ -70,7 +70,7 @@ If the folder exists without a `project.md`, warn and ask whether to continue (i
 
 ### 4. Create the project note
 
-Create `<vault>/medha/` if needed, then WRITE `<vault>/medha/<slug>/project.md` from `templates/Project.md` (installed copy: `~/.config/medha/templates/Project.md`). Replace the Templater expressions with literal values:
+Create `<vault>/medha/` if needed, then create the project folder and its empty `notes/` folder with `scripts/medha-init.sh <vault>/medha/<slug>` (installed copy: `~/.config/medha/scripts/medha-init.sh`; when neither is available, `mkdir -p <vault>/medha/<slug>/notes` does the same). Then WRITE `<vault>/medha/<slug>/project.md` from `templates/Project.md` (installed copy: `~/.config/medha/templates/Project.md`). Replace the Templater expressions with literal values:
 
 - `title`: the title; `project`: the slug; `status: active`.
 - `repo`: the path when known, otherwise remove the line.
@@ -78,7 +78,7 @@ Create `<vault>/medha/` if needed, then WRITE `<vault>/medha/<slug>/project.md` 
 
 **Text safety.** Before writing any title, description, acceptance, note or reason into a vault note or log, wrap every tag-like placeholder such as `<branch-name>`, `<name>` or `</x>` in backticks, unless it is already inside backticks. Obsidian reads a bare `<word>` as an unclosed HTML tag and stops rendering everything below it. Plain text like `a < b` needs no change. `medha-log.sh` applies this rule to log text by itself; `medha-lint.sh` reports any that slipped through. A derived description already has backticks and HTML stripped (see "Description derivation"); this rule covers a `description` argument given as is.
 
-The `logs/` folder appears later, when the first event or `/medha-archive` writes to it.
+`notes/` starts empty and stays optional: it holds the project's durable knowledge, one note per subject (decisions, findings, measurements) and never a database, so a run that leaves nothing worth keeping writes nothing there. The `logs/` folder appears later, when the first event or `/medha-archive` writes to it.
 
 Run `scripts/medha-lint.sh <project.md>` (look in `~/.config/medha/scripts/` first, then the repository's `scripts/`; if not found, say the check was skipped). A note with no tasks is valid.
 
