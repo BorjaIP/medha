@@ -59,6 +59,23 @@ _ADD_SCHEMA = {
     },
 }
 
+_START_SCHEMA = {
+    "name": "medha_start",
+    "description": ("Mark a Medha task as in-progress before working on it, so the board "
+                    "reflects what is happening while it happens instead of only afterwards."),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "project": _PROJECT,
+            "slug": _SLUG,
+            "run": {"type": "string",
+                    "description": ("**Run:** body to stamp, e.g. 'started 2026-12-01 10:00 · "
+                                    "repo BorjaIP/medha'. Ignored when the task already has one.")},
+        },
+        "required": ["project", "slug"],
+    },
+}
+
 _DONE_SCHEMA = {
     "name": "medha_done",
     "description": ("Close a Medha task: flips the checkbox, sets status::done and writes the "
@@ -89,6 +106,7 @@ _STATUS_SCHEMA = {
 _TOOLS = (
     ("medha_list", _LIST_SCHEMA),
     ("medha_add", _ADD_SCHEMA),
+    ("medha_start", _START_SCHEMA),
     ("medha_done", _DONE_SCHEMA),
     ("medha_status", _STATUS_SCHEMA),
 )
@@ -119,6 +137,11 @@ def handle_add(args):
                  acceptance=args.get("acceptance") or "")
 
 
+def handle_start(args):
+    return _call(board.start_task, project=args.get("project", ""), slug=args.get("slug", ""),
+                 run=args.get("run", ""))
+
+
 def handle_done(args):
     return _call(board.done_task, project=args.get("project", ""), slug=args.get("slug", ""),
                  trace=args.get("trace", ""), run=args.get("run") or "")
@@ -131,6 +154,7 @@ def handle_status(args):  # noqa: ARG001 - the tool takes no arguments
 _HANDLERS = {
     "medha_list": handle_list,
     "medha_add": handle_add,
+    "medha_start": handle_start,
     "medha_done": handle_done,
     "medha_status": handle_status,
 }

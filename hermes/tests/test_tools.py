@@ -79,8 +79,8 @@ def main() -> int:
 
     ctx = RecordingContext()
     plugin.register(ctx)
-    check("register() declares the four tools",
-          sorted(ctx.tools) == ["medha_add", "medha_done", "medha_list", "medha_status"],
+    check("register() declares the five tools",
+          sorted(ctx.tools) == ["medha_add", "medha_done", "medha_list", "medha_start", "medha_status"],
           str(ctx.tools))
 
     with tempfile.TemporaryDirectory(prefix="medha-plugin-test-") as tmp:
@@ -187,9 +187,35 @@ def main() -> int:
         else:
             check("closing an unknown slug lists the ones that exist", False, "no exception")
 
+    # ── a task is in-progress while it is being worked on ──────────────────
+    # earlier cases close tasks, delete the project folder and remove the config:
+    # restore both so this case starts from the fixture and not from their litter.
+    note.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(FIXTURE, note)
+    cfg_dir = Path(os.environ["XDG_CONFIG_HOME"]) / "medha"
+    cfg_dir.mkdir(parents=True, exist_ok=True)
+    (cfg_dir / "config.md").write_text(
+        f"---\nvault: {note.parents[2]}\ndelivery:\n---\n", encoding="utf-8")
+    started = call(plugin.handle_start, **{"project": "atlas", "slug": "reminders",
+                                         "run": "started 2026-12-01 09:00 · repo someone/atlas"})
+    check("start reports in-progress", started["result"]["status"] == "in-progress",
+          repr(started.get("result")))
+    tasks = board.list_tasks(project="atlas", status="in-progress")
+    check("start moves the task into in-progress",
+          "reminders" in [t["slug"] for t in tasks], str([t["slug"] for t in tasks]))
+    check("start stamps the Run line", "started 2026-12-01 09:00" in
+          note.read_text(encoding="utf-8"), "no run line")
+    check("start is idempotent",
+          call(plugin.handle_start, **{"project": "atlas", "slug": "reminders"})["result"]["changed"] is False,
+          "second start changed the file")
+    refused = call(plugin.handle_start, **{"project": "atlas", "slug": "login-timeout"})
+    check("a done task cannot be started",
+          refused.get("ok") is False and "already done" in refused.get("error", ""), str(refused))
+
     # The board is scoped by repository, not by absolute path: the same vault is
     # read from Arch and from Lilith, where the clone lives elsewhere.
-    vault = make_vault(Path(tmp))  # an earlier case deletes the project folder
+    note.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(FIXTURE, note)
     project = board.project_for_repo("someone/atlas")
     check("a project is found by its repo slug", project == "atlas", repr(project))
     tasks = board.list_tasks(repo="someone/atlas", status="backlog")

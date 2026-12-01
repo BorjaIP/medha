@@ -135,6 +135,7 @@ suite "index-test.sh" bash "$root/tests/index-test.sh"
 suite "log-test.sh" bash "$root/tests/log-test.sh"
 
 # Vault write lock tests.
+suite "start-test.sh" bash "$root/tests/start-test.sh"
 suite "lock-test.sh" bash "$root/tests/lock-test.sh"
 
 # Migration converter tests.

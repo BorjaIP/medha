@@ -151,6 +151,11 @@ stateDiagram-v2
 
 `owner::me` tasks may be `review` or `done` without a `**Trace:**` block; when present, their `commits` may be empty. For `owner::agent` tasks the linter requires the block to exist.
 
+`backlog -> in-progress` is a write, not a promise: `scripts/medha-start.sh <project.md> <slug> [run-body]`
+(or `medha_start` in the Hermes plugin) sets the status and stamps `started` before the work
+begins. Without it the board keeps saying `backlog` for the whole execution and a stuck task
+looks exactly like an untouched one.
+
 Add a `**Note:**` line to a task when `blocked` to record why.
 
 ---
