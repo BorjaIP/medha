@@ -2,7 +2,7 @@
 title: Atlas Notes
 project: atlas            # kebab-case
 status: active
-repo: /demo/atlas
+repo: someone/atlas
 tags:
   - project
 ---
