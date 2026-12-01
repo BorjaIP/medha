@@ -8,6 +8,8 @@ mig="$root/scripts/medha-migrate.sh"
 fx="$root/tests/fixtures/old-project"
 golden="$root/tests/fixtures/old-project.expected.md"
 tmp="$(mktemp -d)"
+# Keep lock dirs out of the real home.
+export XDG_STATE_HOME="$tmp/state"
 trap 'rm -rf "$tmp"' EXIT
 fail=0
 

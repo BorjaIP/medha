@@ -11,11 +11,18 @@
 # <project-dir>/archive-legacy/, never deleted. If <project-dir> is git-ignored the
 # clean-tree guard is vacuous and git cannot undo the change, so --apply refuses
 # unless --force-ignored is given (take a tarball backup first). See docs/protocol.md section 7.
-# Requires only bash, awk, sed, grep and coreutils.
+# Requires only bash, awk, sed, grep, coreutils and medha-lock.sh. --apply writes
+# under the vault lock, so a concurrent log append cannot be clobbered.
 
 set -u
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [ ! -r "$here/medha-lock.sh" ]; then
+  echo "${0##*/}: cannot load $here/medha-lock.sh; reinstall Medha" >&2
+  exit 2
+fi
+# shellcheck source=medha-lock.sh
+. "$here/medha-lock.sh"
 lint="$here/medha-lint.sh"
 
 usage() {
@@ -78,8 +85,13 @@ else
   echo "Dry run: migrated copy at $dest (source untouched)"
 fi
 
+# Only an in-place run writes to the vault; a dry run works on its own copy.
+if [ "$apply" -eq 1 ]; then
+  medha_lock_acquire "$src" || exit $?
+fi
+
 scratch="$(mktemp -d)"
-trap 'rm -rf "$scratch"' EXIT
+trap 'rm -rf "$scratch"; medha_lock_release' EXIT
 newmd="$scratch/new.md"; rep="$scratch/report.tsv"
 
 # Convert project.md -> new.md; report lines go to rep (tab separated).

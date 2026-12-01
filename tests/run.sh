@@ -11,6 +11,19 @@ fail=0
 pass() { printf 'ok   %s\n' "$1"; }
 bad()  { printf 'FAIL %s\n' "$1"; fail=$((fail + 1)); }
 
+# A failing suite must say why in CI, where nothing else can be inspected:
+# stdout is captured and the tail is printed on failure.
+suite() {
+  local name="$1"; shift
+  local out
+  if out="$("$@" 2>&1)"; then
+    pass "$name passes"
+  else
+    bad "$name failed"
+    printf '%s\n' "$out" | tail -20 | sed 's/^/     | /'
+  fi
+}
+
 # The valid fixture must exit 0 with no output.
 if out="$(bash "$lint" "$fx/valid.md" 2>&1)" && [ -z "$out" ]; then
   pass "valid.md passes"
@@ -78,52 +91,30 @@ else
 fi
 
 # Trace collector tests.
-if bash "$root/tests/trace-test.sh" >/dev/null 2>&1; then
-  pass "trace-test.sh passes"
-else
-  bad "trace-test.sh failed (run it directly for details)"
-fi
+suite "trace-test.sh" bash "$root/tests/trace-test.sh"
 
 # Digest tests.
-if bash "$root/tests/index-test.sh" >/dev/null 2>&1; then
-  pass "index-test.sh passes"
-else
-  bad "index-test.sh failed (run it directly for details)"
-fi
+suite "index-test.sh" bash "$root/tests/index-test.sh"
 
 # Log writer tests.
-if bash "$root/tests/log-test.sh" >/dev/null 2>&1; then
-  pass "log-test.sh passes"
-else
-  bad "log-test.sh failed (run it directly for details)"
-fi
+suite "log-test.sh" bash "$root/tests/log-test.sh"
+
+# Vault write lock tests.
+suite "lock-test.sh" bash "$root/tests/lock-test.sh"
 
 # Migration converter tests.
-if bash "$root/tests/migrate-test.sh" >/dev/null 2>&1; then
-  pass "migrate-test.sh passes"
-else
-  bad "migrate-test.sh failed (run it directly for details)"
-fi
+suite "migrate-test.sh" bash "$root/tests/migrate-test.sh"
 
 # Skill structure tests (structure only, not model behavior).
-if bash "$root/tests/skills-test.sh" >/dev/null 2>&1; then
-  pass "skills-test.sh passes"
-else
-  bad "skills-test.sh failed (run it directly for details)"
-fi
+suite "skills-test.sh" bash "$root/tests/skills-test.sh"
 
 # Installer tests (temp HOME, local source).
-if bash "$root/tests/install-test.sh" >/dev/null 2>&1; then
-  pass "install-test.sh passes"
-else
-  bad "install-test.sh failed (run it directly for details)"
-fi
+suite "install-test.sh" bash "$root/tests/install-test.sh"
+
+# End to end: install, read a project, uninstall, in a sandbox HOME.
+suite "install-e2e.sh" bash "$root/tests/install-e2e.sh"
 
 # Obsidian plugin: pure parsing and filtering functions.
-if node "$root/tests/plugin-test.js" >/dev/null 2>&1; then
-  pass "plugin-test.js passes"
-else
-  bad "plugin-test.js failed (run it directly for details)"
-fi
+suite "plugin-test.js" node "$root/tests/plugin-test.js"
 
 if [ "$fail" -eq 0 ]; then echo "all tests passed"; else echo "$fail test(s) failed"; exit 1; fi

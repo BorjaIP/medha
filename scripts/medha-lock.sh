@@ -1,0 +1,208 @@
+#!/usr/bin/env bash
+# medha-lock.sh - one write lock per Medha vault, built on mkdir.
+#
+# Usage:
+#   medha-lock.sh run  <project-dir> -- <command> [args...]
+#   medha-lock.sh path <project-dir>
+#
+# run   takes the lock of the vault that holds <project-dir>, runs the command
+#       while holding it, and releases it on exit (including on failure or a
+#       signal).
+# path  prints the lock directory for <project-dir>.
+#
+# Sourced API (used by the other scripts):
+#   medha_lock_acquire <project-dir>   sets MEDHA_LOCK_HELD, traps EXIT
+#   medha_lock_release                 removes the lock if this process owns it
+#
+# mkdir is used as the primitive because creating a directory fails atomically
+# when it exists on every local filesystem, with no flock, which macOS (no
+# flock by default) and WSL agree on. One lock covers the whole vault, not one
+# file, so an append to project.md and the log line for the same event are
+# written under the same lock.
+#
+# The lock lives in the state directory, not in the vault: Syncthing replicates
+# the vault, and a lock directory inside it would travel to the other machine
+# and block a writer there for no reason. The directory name is the cksum of
+# the absolute vault path, so every project of one vault shares a lock and two
+# different vaults do not.
+#
+# Environment:
+#   MEDHA_LOCK_TIMEOUT  seconds to wait for the lock before failing (default 10)
+#   MEDHA_LOCK_DIR      directory that holds the lock dirs
+#                       (default ${XDG_STATE_HOME:-$HOME/.local/state}/medha/locks)
+#   MEDHA_LOCK_DEBUG=1  print acquire and release lines on stderr
+#
+# A lock older than 300 seconds whose owner pid is gone is stale: it is moved
+# aside, removed, reported on stderr, and the wait continues. The move keeps a
+# second waiter from deleting a fresh lock that replaced the stale one.
+#
+# Exit status: 0 ok, 2 usage or environment error, 3 lock timeout.
+# Requires bash, mkdir, cksum, date, kill, mv, rm, sleep.
+
+set -u
+
+MEDHA_LOCK_STALE_SECONDS=300
+# Keep an inherited lock (a child script called under `run`): it must see that
+# the vault is already held instead of waiting on its parent.
+MEDHA_LOCK_HELD="${MEDHA_LOCK_HELD:-}"
+MEDHA_LOCK_OWNER=""
+MEDHA_LOCK_AGE=0
+
+medha_lock_msg() { echo "${0##*/}: $*" >&2; }
+
+medha_lock_usage() {
+  echo "usage: ${0##*/} run <project-dir> -- <command> [args...]" >&2
+  echo "       ${0##*/} path <project-dir>" >&2
+  exit 2
+}
+
+# Absolute path of the vault that owns <project-dir>. A project sits at
+# <vault>/medha/<project>; anything else is its own vault, which keeps the
+# helper usable on plain directories (tests) without a config file.
+medha_lock_vault() {
+  local d parent
+  d="$(cd "$1" 2>/dev/null && pwd -P)" || return 1
+  parent="$(dirname "$d")"
+  # The last two components decide, not the first occurrence of the name: a
+  # checkout at .../work/medha/medha/... would otherwise be read as the vault.
+  case "$parent" in
+    */medha) printf '%s\n' "$(dirname "$parent")" ;;
+    *)       printf '%s\n' "$d" ;;
+  esac
+}
+
+medha_lock_state_dir() {
+  printf '%s\n' "${MEDHA_LOCK_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/medha/locks}"
+}
+
+# cksum is POSIX and stable across macOS and Linux, unlike a hash tool.
+medha_lock_path() {
+  local vault sum
+  vault="$(medha_lock_vault "$1")" || return 1
+  sum="$(printf '%s' "$vault" | cksum)"
+  sum="${sum%% *}"
+  printf '%s/%s.lock\n' "$(medha_lock_state_dir)" "$sum"
+}
+
+# mtime in epoch seconds; GNU stat first, then BSD/macOS stat.
+medha_lock_mtime() {
+  stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null
+}
+
+# set: MEDHA_LOCK_OWNER (pid, may be empty) and MEDHA_LOCK_AGE.
+# True when the lock is old enough and its owner is not running. A lock with no
+# recorded pid counts as ownerless: the writer died between mkdir and the pid
+# write, and nothing live can still be holding it.
+medha_lock_is_stale() {
+  local lock="$1" pid started now
+  pid="$(cat "$lock/pid" 2>/dev/null)"
+  case "$pid" in ''|*[!0-9]*) pid="" ;; esac
+  started="$(cat "$lock/started" 2>/dev/null)"
+  case "$started" in ''|*[!0-9]*) started="$(medha_lock_mtime "$lock")" ;; esac
+  case "$started" in ''|*[!0-9]*) return 1 ;; esac
+  now="$(date +%s)"
+  MEDHA_LOCK_OWNER="$pid"
+  MEDHA_LOCK_AGE=$((now - started))
+  [ "$MEDHA_LOCK_AGE" -ge "$MEDHA_LOCK_STALE_SECONDS" ] || return 1
+  [ -z "$pid" ] && return 0
+  kill -0 "$pid" 2>/dev/null && return 1
+  return 0
+}
+
+# Only reclaim what was inspected: re-read the pid and give up if the lock was
+# replaced meanwhile, so a live writer is never moved aside.
+medha_lock_reclaim() {
+  local lock="$1" pid age aside
+  pid="$(cat "$lock/pid" 2>/dev/null)"
+  case "$pid" in ''|*[!0-9]*) pid="" ;; esac
+  [ "$pid" = "$MEDHA_LOCK_OWNER" ] || return 1
+  age="$MEDHA_LOCK_AGE"
+  aside="$lock.stale.$$.$RANDOM"
+  mv "$lock" "$aside" 2>/dev/null || return 1
+  rm -rf "$aside"
+  medha_lock_msg "reclaimed stale lock $lock (pid ${MEDHA_LOCK_OWNER:-unknown} is gone, age ${age}s)"
+  return 0
+}
+
+medha_lock_acquire() {
+  local dir="$1" lock timeout start now
+  lock="$(medha_lock_path "$dir")" || { medha_lock_msg "not a directory: $dir"; return 2; }
+  # A command started by `run` may call another medha script (append the task
+  # block, then medha-log.sh event). That child inherits MEDHA_LOCK_HELD and must
+  # not wait for the lock its parent already holds; release is pid-guarded, so
+  # the child can never remove a lock it does not own.
+  # A child may skip only the lock its own ancestor still owns: the pid is
+  # exported alongside the path, so an inherited variable from a dead or
+  # unrelated process cannot turn into a write without a lock.
+  if [ "${MEDHA_LOCK_HELD:-}" = "$lock" ] && [ -n "${MEDHA_LOCK_PID:-}" ] \
+     && [ "$(cat "$lock/pid" 2>/dev/null)" = "$MEDHA_LOCK_PID" ]; then
+    return 0
+  fi
+  timeout="${MEDHA_LOCK_TIMEOUT:-10}"
+  case "$timeout" in ''|*[!0-9]*) medha_lock_msg "invalid MEDHA_LOCK_TIMEOUT: $timeout"; return 2 ;; esac
+  mkdir -p "$(medha_lock_state_dir)" || { medha_lock_msg "cannot create $(medha_lock_state_dir)"; return 2; }
+
+  start="$(date +%s)"
+  while :; do
+    if mkdir "$lock" 2>/dev/null; then
+      printf '%s\n' "$$" > "$lock/pid" 2>/dev/null
+      printf '%s\n' "$(date +%s)" > "$lock/started" 2>/dev/null
+      medha_lock_vault "$dir" > "$lock/vault" 2>/dev/null
+      MEDHA_LOCK_HELD="$lock"
+      MEDHA_LOCK_PID="$$"
+      export MEDHA_LOCK_HELD MEDHA_LOCK_PID
+      trap 'medha_lock_release' EXIT
+      trap 'exit 130' INT TERM HUP
+      [ "${MEDHA_LOCK_DEBUG:-0}" = 1 ] && medha_lock_msg "acquired $lock"
+      return 0
+    fi
+    if medha_lock_is_stale "$lock"; then
+      medha_lock_reclaim "$lock"
+    fi
+    now="$(date +%s)"
+    if [ $((now - start)) -ge "$timeout" ]; then
+      medha_lock_msg "lock timed out after ${timeout}s: $lock (held by pid $(cat "$lock/pid" 2>/dev/null || echo unknown); remove the directory if that process is gone, or raise MEDHA_LOCK_TIMEOUT)"
+      return 3
+    fi
+    sleep 0.1 2>/dev/null || sleep 1
+  done
+}
+
+medha_lock_release() {
+  local lock="${MEDHA_LOCK_HELD:-}"
+  [ -n "$lock" ] || return 0
+  # Another writer may have reclaimed this lock and taken a new one at the same
+  # path; only remove a lock that still names this process.
+  # mv is atomic: the name leaves the namespace in one step, so a writer that
+  # is about to mkdir the same path cannot have its fresh lock deleted here.
+  if [ "$(cat "$lock/pid" 2>/dev/null)" = "$$" ]; then
+    mv "$lock" "$lock.released.$$" 2>/dev/null && rm -rf "$lock.released.$$"
+  fi
+  MEDHA_LOCK_HELD=""
+  MEDHA_LOCK_PID=""
+  [ "${MEDHA_LOCK_DEBUG:-0}" = 1 ] && medha_lock_msg "released $lock"
+  return 0
+}
+
+medha_lock_run() {
+  local dir rc
+  [ "$#" -ge 2 ] || medha_lock_usage
+  dir="$1"; shift
+  [ "$1" = "--" ] && shift
+  [ "$#" -ge 1 ] || medha_lock_usage
+  medha_lock_acquire "$dir" || return $?
+  "$@"
+  rc=$?
+  medha_lock_release
+  return "$rc"
+}
+
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+  [ "$#" -ge 1 ] || medha_lock_usage
+  cmd="$1"; shift
+  case "$cmd" in
+    path)   [ "$#" -eq 1 ] || medha_lock_usage; medha_lock_path "$1" ;;
+    run)    medha_lock_run "$@" ;;
+    *)      medha_lock_usage ;;
+  esac
+fi
