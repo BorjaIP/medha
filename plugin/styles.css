@@ -83,6 +83,8 @@
 .medha-side-row.is-activity { cursor: default; align-items: flex-start; }
 .medha-side-row.is-activity:hover { background: transparent; }
 .medha-side-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.medha-note-icon { display: inline-flex; color: var(--text-faint); flex-shrink: 0; }
+.medha-note-icon svg { width: 14px; height: 14px; }
 .medha-side-row.is-activity .medha-side-title { white-space: normal; color: var(--text-muted); }
 .medha-verb { color: var(--text-faint); }
 

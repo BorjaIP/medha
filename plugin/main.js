@@ -176,6 +176,32 @@ function richText(el, text) {
   }
 }
 
+// ---------------------------------------------------------------- project notes
+
+// A note's name becomes its title, so `auth-token-lifecycle.md` reads as
+// "Auth token lifecycle" without opening the file.
+function noteTitle(name) {
+  const stem = String(name || "").replace(/\.md$/i, "").replace(/[-_]+/g, " ").trim();
+  return stem ? stem.charAt(0).toUpperCase() + stem.slice(1) : "";
+}
+
+// Turns note paths into the rows the board renders. `prefix` is the project's
+// notes folder (`<root>/<slug>/notes`); a note below it keeps its subpath so two
+// notes called the same stay distinguishable.
+function noteRows(paths, prefix) {
+  const base = String(prefix || "").replace(/\/+$/, "") + "/";
+  const rows = [];
+  for (const p of paths || []) {
+    if (typeof p !== "string" || !p.startsWith(base) || !/\.md$/i.test(p)) continue;
+    const rel = p.slice(base.length);
+    const cut = rel.lastIndexOf("/");
+    const row = { path: p, title: noteTitle(rel.slice(cut + 1)), folder: cut < 0 ? "" : rel.slice(0, cut) };
+    if (row.title) rows.push(row);
+  }
+  rows.sort((a, b) => a.folder.localeCompare(b.folder) || a.title.localeCompare(b.title));
+  return rows;
+}
+
 function hue(slug) {
   let h = 0;
   for (const c of slug) h = (h * 31 + c.charCodeAt(0)) % 360;
@@ -316,11 +342,16 @@ class MedhaPlugin extends Plugin {
 
   async loadProjects() {
     const root = this.settings.root.replace(/\/+$/, "");
-    const files = this.app.vault.getMarkdownFiles().filter((f) => new RegExp("^" + root.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "/[^/]+/project\\.md$").test(f.path));
+    const files = this.app.vault.getMarkdownFiles();
+    const notes = files.map((f) => f.path).filter((p) => /\/notes\/.+\.md$/.test(p));
+    const projectFiles = files.filter((f) => new RegExp("^" + root.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "/[^/]+/project\\.md$").test(f.path));
     const projects = [];
-    for (const f of files) {
+    for (const f of projectFiles) {
       const slug = f.path.split("/")[root.split("/").length];
-      projects.push(parseProject(await this.app.vault.read(f), slug, f.path));
+      const project = parseProject(await this.app.vault.read(f), slug, f.path);
+      // Section 9 of the protocol: one note per subject under the project's notes/.
+      project.notes = noteRows(notes, root + "/" + slug + "/notes");
+      projects.push(project);
     }
     projects.sort((a, b) => a.name.localeCompare(b.name));
     return projects;
@@ -380,6 +411,7 @@ class BoardView extends ItemView {
     this.taskCard(main, tasks);
     this.progressCard(main);
     this.reviewCard(side, filterTasks(all, { owner: "all", project: s.project, query: "" }));
+    this.notesCard(side, this.projects.find((p) => p.slug === s.project));
     this.activityCard(side, filterTasks(all, { owner: "all", project: s.project, query: "" }), now);
 
     el.scrollTop = scroll;
@@ -618,6 +650,28 @@ class BoardView extends ItemView {
     if (rows.length > 8) list.createDiv({ cls: "medha-more", text: "+" + (rows.length - 8) + " more" });
   }
 
+  notesCard(parent, project) {
+    if (!project) return;
+    const rows = project.notes || [];
+    const card = parent.createDiv({ cls: "medha-card" });
+    const head = card.createDiv({ cls: "medha-card-head" });
+    head.createEl("h2", { text: "Project notes" });
+    head.createSpan({ cls: "medha-count", text: String(rows.length) });
+    const list = card.createDiv({ cls: "medha-side-list" });
+    if (!rows.length) list.createDiv({ cls: "medha-empty", text: "No notes yet. A run writes them under notes/." });
+    for (const r of rows) {
+      const row = list.createDiv({ cls: "medha-side-row" });
+      const icon = row.createSpan({ cls: "medha-note-icon" });
+      setIcon(icon, "file-text");
+      row.createSpan({ cls: "medha-side-title", text: r.title });
+      if (r.folder) row.createSpan({ cls: "medha-chip", text: r.folder });
+      row.onclick = async () => {
+        const file = this.app.vault.getAbstractFileByPath(r.path);
+        if (file) await this.app.workspace.getLeaf("tab").openFile(file);
+      };
+    }
+  }
+
   activityCard(parent, tasks, now) {
     const card = parent.createDiv({ cls: "medha-card" });
     card.createDiv({ cls: "medha-card-head" }).createEl("h2", { text: "Recent activity" });
@@ -767,4 +821,4 @@ class MedhaSettings extends PluginSettingTab {
 }
 
 module.exports = MedhaPlugin;
-Object.assign(module.exports, { default: MedhaPlugin, parseProject, summarize, filterTasks, sortTasks, ago, splitCode, slugify, uniqueSlug, safeText, buildTaskBlock, addTask, removeTask, runCommand });
+Object.assign(module.exports, { default: MedhaPlugin, parseProject, summarize, filterTasks, sortTasks, ago, splitCode, slugify, uniqueSlug, safeText, buildTaskBlock, addTask, removeTask, runCommand, noteTitle, noteRows });

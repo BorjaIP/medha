@@ -4,7 +4,7 @@
 const assert = require("assert");
 const fs = require("fs");
 const path = require("path");
-const { parseProject, summarize, filterTasks, splitCode, slugify, uniqueSlug, safeText, buildTaskBlock, addTask, removeTask, runCommand } = require("../plugin/main.js");
+const { parseProject, summarize, filterTasks, splitCode, slugify, uniqueSlug, safeText, buildTaskBlock, addTask, removeTask, runCommand, noteRows, noteTitle } = require("../plugin/main.js");
 const { execFileSync, spawnSync } = require("child_process");
 const os = require("os");
 
@@ -227,6 +227,34 @@ t("the written note passes medha-lint.sh", () => {
   assert.strictEqual(out.status, 0, out.stdout + out.stderr);
   assert.strictEqual((out.stdout + out.stderr).trim(), "");
   fs.rmSync(tmp, { recursive: true });
+});
+
+// ---- a project's notes (protocol section 9)
+
+const NOTES = "medha/atlas/notes";
+
+t("noteRows lists a note with its title taken from the file name", () => {
+  const rows = noteRows([NOTES + "/auth-token-lifecycle.md"], NOTES);
+  assert.deepStrictEqual(rows, [{ path: NOTES + "/auth-token-lifecycle.md", title: "Auth token lifecycle", folder: "" }]);
+  assert.strictEqual(noteTitle("sync_engine.md"), "Sync engine");
+});
+
+t("noteRows shows a nested note by its folder, sorted under the flat ones", () => {
+  const rows = noteRows([NOTES + "/adr/change-log.md", NOTES + "/glossary.md"], NOTES);
+  assert.deepStrictEqual(rows.map((r) => [r.title, r.folder]), [["Glossary", ""], ["Change log", "adr"]]);
+  assert.strictEqual(rows[1].path, NOTES + "/adr/change-log.md", "the row keeps the path the board opens");
+});
+
+t("noteRows renders nothing for an empty folder or files outside it", () => {
+  assert.deepStrictEqual(noteRows([], NOTES), []);
+  assert.deepStrictEqual(noteRows(["medha/atlas/project.md", "medha/other/notes/x.md", NOTES + "/raw.txt"], NOTES), []);
+  assert.deepStrictEqual(noteRows(["medha/atlas/notes-archive/old.md"], NOTES), [], "a sibling folder with a shared prefix is not notes/");
+});
+
+t("noteRows only keeps the project the prefix belongs to", () => {
+  const rows = noteRows([NOTES + "/a.md", "medha/zeus/notes/b.md", "medha/zeus/notes/deep/c.md"], "medha/zeus/notes/");
+  assert.deepStrictEqual(rows.map((r) => r.title), ["B", "C"]);
+  assert.strictEqual(rows[1].folder, "deep");
 });
 
 console.log("plugin tests passed (" + n + ")");
