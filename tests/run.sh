@@ -119,6 +119,13 @@ else
   bad "install-test.sh failed (run it directly for details)"
 fi
 
+# End to end: install, read a project, uninstall, in a sandbox HOME.
+if bash "$root/tests/install-e2e.sh" >/dev/null 2>&1; then
+  pass "install-e2e.sh passes"
+else
+  bad "install-e2e.sh failed (run it directly for details)"
+fi
+
 # Obsidian plugin: pure parsing and filtering functions.
 if node "$root/tests/plugin-test.js" >/dev/null 2>&1; then
   pass "plugin-test.js passes"
