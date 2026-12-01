@@ -19,7 +19,7 @@ description: >
 ## Rules
 
 - Move, never delete: `medha-log.sh archive` writes the block to `logs/YYYY-MM.md` and removes it from `project.md` in one step. Never edit `project.md` or the logs by hand for this.
-- Blocks are archived verbatim, including `**Run:**`, `**Trace:**` and `**Note:**`.
+- Blocks are archived verbatim, including `**Run:**`, `**Trace:**` and `**Note:**`. The only rewrite is a secret: `medha-log.sh archive` replaces a credential-shaped token with `[redacted]` and warns on stderr, so never paste a token into a task block expecting it to survive.
 - Only `- [x]` tasks with `status::done` are moved. Review, blocked and open tasks are never touched.
 
 ## Init guard

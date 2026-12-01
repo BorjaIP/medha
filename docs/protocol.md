@@ -222,6 +222,16 @@ medha-log.sh archive <project-dir> <project.md> <slug>
 
 `archive` moves the block out of `project.md` (and one trailing blank line) into the month file. Both writes go through temp files and are moved into place only when the task is found, so a failure changes nothing. Every write takes a per-vault lock (`scripts/medha-lock.sh`, built on `mkdir`), so two agents writing at once cannot interleave a task block with its log line; a writer waits up to `MEDHA_LOCK_TIMEOUT` seconds (default 10) and then exits `3` naming the lock path, and a lock older than 300 seconds whose owner process is gone is reclaimed automatically. Exit codes: `2` bad arguments or event, `3` lock timeout or slug missing or task not done, `4` that slug is already archived in that month. `MDN_NOW="YYYY-MM-DD HH:MM"` overrides the clock for tests.
 
+### Secrets in logs
+
+The log is plain text in a vault that gets replicated and exported, so `medha-log.sh` is where a credential stops. Three rules apply to the text of an event, and the third one also to archived blocks:
+
+- **Refused:** an event whose text names a credential is not recorded at all — no line, no month file created. The refused shapes are a credential file (`.env`, `id_rsa`, `id_ed25519`, `credentials.json`, `*.pem`, `*.key`, `.netrc`, `secrets.yml`/`secrets.json`) and a secret-bearing value (`Bearer <token>`, `sk-…`, `ghp_…`, `github_pat_…`, `xox?-…`, `AKIA…`, a `-----BEGIN … PRIVATE KEY-----` header, a JWT, or an `UPPER_CASE` assignment such as `HASS_TOKEN=…` or `DB_PASSWORD=…`).
+- **Visible:** logging never blocks the caller, so a refusal exits `0` and prints one line on stderr naming what was dropped: `medha-log.sh: warning: not logged: text names a credential (.env); refusing to record "blocked · fix-login", nothing appended`.
+- **Redacted:** a secret inside text that *is* recorded is replaced, so the receipt survives and the value does not. A long opaque token (20+ characters mixing letters and digits, not a hex hash, a path or a timestamp) becomes `[redacted]`; an `X=value` pair keeps the key and loses the value (`api_key=7f3Kq9Pp` becomes `api_key=[redacted]`, `DB_HOST=localhost` stays). Each redaction prints one warning line, and archived blocks are redacted line by line while every other line stays verbatim.
+
+Why refuse instead of redact: a line that names `.env` or `id_rsa` is a note about a secret being handled, and the surrounding sentence usually carries the useful detail anyway; the value that would have been logged is exactly the one worth keeping out. Why redact instead of refuse the rest: an event with one pasted token is still a real receipt, and losing it would push the agent to keep the fact outside the log.
+
 Daily, status and the digest never read `logs/`; they are for history and audit.
 
 ---
@@ -272,4 +282,4 @@ A **tag-like token** is `<`, an optional `/`, an ASCII letter, any of `A-Z a-z 0
 - **Rewritten:** every tag-like token outside inline code is wrapped in backticks: `<branch-name>` becomes `` `<branch-name>` ``. Inline code is the text between matching backticks; with an odd number of backticks the text after the last one is left as is. Applying the rule twice changes nothing more.
 - **Left alone:** text already in backticks, `a < b`, `x <3` (a `<` followed by a space or digit), autolinks (`<https://example.com>`, `<user@example.com>`), Templater `<% x %>`, link destinations such as `](<odd/tasks/x y.md>)`, and HTML comments.
 - **Enforced:** the skills that write free text (`medha-add`, `medha-run`, `medha-done`, `medha-init`) instruct the model to apply the rule; `medha-log.sh event` applies it to the log text automatically; `medha-lint.sh` reports any remaining token in the body of `project.md` as an error (not in the frontmatter, not in fenced code blocks, not in inline code).
-- **Verbatim copies:** `medha-archive` and `medha-migrate` copy text as it is and do not rewrite it, so the lint is their safety net.
+- **Verbatim copies:** `medha-archive` and `medha-migrate` copy text as it is and do not rewrite it, so the lint is their safety net. The one exception is a secret: `medha-log.sh archive` redacts a token inside the block it moves (section 8, "Secrets in logs"), and the block is otherwise untouched.

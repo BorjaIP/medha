@@ -78,7 +78,7 @@ Read-only. A table of counts by status and owner per active project plus totals.
 /medha-archive [project:<slug>]
 ```
 
-For every `done` task runs `medha-log.sh archive`, which moves the block verbatim into the project's `logs/YYYY-MM.md` under a timestamped heading and removes it from `project.md` in one step. Problems (task missing, not done, already archived) are reported and that task is skipped. Nothing is deleted.
+For every `done` task runs `medha-log.sh archive`, which moves the block verbatim into the project's `logs/YYYY-MM.md` under a timestamped heading and removes it from `project.md` in one step. Problems (task missing, not done, already archived) are reported and that task is skipped. Nothing is deleted. Secrets are the one exception to verbatim: a credential-shaped token inside the block is written as `[redacted]`.
 
 ## Logs and digest
 
