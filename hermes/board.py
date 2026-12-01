@@ -197,7 +197,7 @@ def _locked(function):
     """Run a mutating board function under the vault write lock."""
     @wraps(function)
     def wrapper(*args, **kwargs):
-        root = kwargs.pop("_vault", None) or vault_root()
+        root = vault_root(kwargs.get("vault"))
         with vault_lock(root):
             return function(*args, **kwargs)
     return wrapper
@@ -220,8 +220,18 @@ def _clean_value(raw: str) -> str:
     return value.strip()
 
 
-def vault_root() -> Path:
-    """The vault read from ``vault:`` in the config file; raises MedhaError when unusable."""
+def vault_root(explicit: str | Path | None = None) -> Path:
+    """The vault: ``explicit`` when given, otherwise ``vault:`` from the config file.
+
+    An explicit path wins over the config so one session can touch two vaults; the config
+    stays the default, because a tool that guesses which vault you meant is worse than one
+    that names the path it expected.
+    """
+    if explicit is not None:
+        root = Path(os.path.expanduser(str(explicit)))
+        if not root.is_dir():
+            raise MedhaError(f"vault not found: {root} (from the vault argument)")
+        return root
     path = config_path()
     if not path.is_file():
         raise MedhaError(
@@ -361,14 +371,14 @@ def _find_project(root: Path, project: str) -> tuple[Path, dict[str, str], str]:
 # ─── Public operations ───────────────────────────────────────────────────────
 
 
-def project_for_repo(repo: str) -> str | None:
+def project_for_repo(repo: str, vault: str | Path | None = None) -> str | None:
     """The project whose frontmatter ``repo:`` matches ``owner/name``, if any.
 
     The slug travels between machines, an absolute path does not: the same board
     is read from Arch (``/home/borja/projects/medha``) and from Lilith
     (``/home/bis/work/medha``), so a path cannot be the key.
     """
-    root = vault_root()
+    root = vault_root(vault)
     want = repo.strip().lower().rstrip("/")
     if want.endswith(".git"):
         want = want[:-4]
@@ -424,13 +434,14 @@ def repo_of(path: str) -> str:
 
 
 def list_tasks(project: str | None = None, status: str | None = None,
-               repo: str | None = None) -> list[dict]:
+               repo: str | None = None,
+               vault: str | Path | None = None) -> list[dict]:
     """Tasks of one project or of the whole vault, optionally filtered by status.
 
     ``repo`` narrows to the project whose frontmatter links that repository, so
     an agent can ask "what am I working on" with its own cwd.
     """
-    root = vault_root()
+    root = vault_root(vault)
     if status is not None and status not in STATUSES:
         raise MedhaError(f"unknown status '{status}' (expected one of: {', '.join(STATUSES)})")
     if repo and project is None:
@@ -465,6 +476,7 @@ def add_task(
     type: str = "chore",
     description: str = "",
     acceptance: str = "",
+    vault: str | Path | None = None,
 ) -> dict:
     """Append a backlog task owned by the agent to the project note."""
     raw_title = " ".join(str(title).split())
@@ -481,7 +493,7 @@ def add_task(
         raise MedhaError(
             f"slug '{slug}' is not kebab-case (pattern: ^[a-z0-9]+(-[a-z0-9]+)*$)")
 
-    root = vault_root()
+    root = vault_root(vault)
     path, frontmatter, text = _find_project(root, project)
     project_slug = _project_slug(path, frontmatter)
     tasks = parse_tasks(text)
@@ -521,14 +533,15 @@ def add_task(
 
 
 @_locked
-def done_task(project: str, slug: str, trace: str, run: str = "") -> dict:
+def done_task(project: str, slug: str, trace: str, run: str = "",
+              vault: str | Path | None = None) -> dict:
     """Close a task: checkbox, ``status::done``, and the Run/Trace receipt."""
     trace = _safe_text(trace)
     if not trace:
         raise MedhaError("trace is required: point at the evidence (a commit, a diffstat, a test run)")
     run = _safe_text(run)
 
-    root = vault_root()
+    root = vault_root(vault)
     path, frontmatter, text = _find_project(root, project)
     project_slug = _project_slug(path, frontmatter)
     tasks = parse_tasks(text)
@@ -566,7 +579,8 @@ def done_task(project: str, slug: str, trace: str, run: str = "") -> dict:
 
 
 @_locked
-def start_task(project: str, slug: str, run: str = "") -> dict:
+def start_task(project: str, slug: str, run: str = "",
+               vault: str | Path | None = None) -> dict:
     """Move a task to ``in-progress`` and stamp when the work started.
 
     A task that is being worked on and still says ``backlog`` makes the board lie
@@ -575,7 +589,7 @@ def start_task(project: str, slug: str, run: str = "") -> dict:
     """
     run = _safe_text(run)
 
-    root = vault_root()
+    root = vault_root(vault)
     path, frontmatter, text = _find_project(root, project)
     project_slug = _project_slug(path, frontmatter)
     tasks = parse_tasks(text)
@@ -613,9 +627,9 @@ def start_task(project: str, slug: str, run: str = "") -> dict:
     }
 
 
-def status_report() -> dict:
+def status_report(vault: str | Path | None = None) -> dict:
     """Counts per status, projects without ``notes/``, logs idle for more than a month."""
-    root = vault_root()
+    root = vault_root(vault)
     counts = {status: 0 for status in STATUSES}
     projects: list[dict] = []
     problems: list[str] = []
