@@ -2,13 +2,13 @@
 name: medha-run
 model: medium
 description: >
-  Medha execution skill and the single trigger of the ODD flow. Records a task in the
-  Medha project note before work starts, runs the work through the gentle-ai ODD
-  workflow in the main thread, then completes the Run and Trace metadata from git/gh and
-  moves the task to review. Accepts a free-text description, `task:<slug>` to run or
-  resume an existing task, or `next` for the first agent backlog task. Use when the user
-  says "run this", "implement this and track it", "run the next task", "resume the task",
-  "retoma la feature", or runs `/medha-run`.
+  Medha execution skill: runs one task or a batch of them with whatever flow the harness
+  provides (ODD, a review skill, TDD), records the task as in-progress before the first
+  write, and closes the Run and Trace metadata from git and gh when the work ends. Accepts
+  a free-text description, `task:<slug>` to run or resume an existing task, `next` for the
+  first agent backlog task, or a comma-separated list of slugs to run as a batch. Use when
+  the user says "run this", "implement this and track it", "run the next task", "run these
+  five", "retoma la feature", or runs `/medha-run`.
 ---
 
 ## Invocation
@@ -17,6 +17,7 @@ description: >
 /medha-run "<description>" [project:<slug>] [priority:high|medium|low] [type:feature|fix|research|chore]
 /medha-run task:<slug> [project:<slug>]
 /medha-run next [project:<slug>]
+/medha-run tasks:<slug>,<slug>,<slug> [project:<slug>]
 ```
 
 | Form | Meaning |
@@ -24,13 +25,19 @@ description: >
 | `"<description>"` | Create a new task and run it. Defaults: `priority::medium`, `type` inferred. |
 | `task:<slug>` | Run an existing `owner::agent` task in `backlog`, or resume one `in-progress`. |
 | `next` | First `owner::agent status::backlog` task in the project. |
+| `tasks:a,b,c` | A batch: split it into waves, then run it with the harness. |
 
 The format of the project note and its blocks is defined in `docs/protocol.md`. Primitives used below: READ, GREP, EDIT (inline field or checkbox), INSERT (block after a line), WRITE.
 
 ## Rules
 
-- Run in the main thread. Never run this skill as a subagent, and never launch gentle-ai as a subagent. ODD may delegate on its own; that is its decision.
-- Never run `gentle-ai review mode` or any receipt-driven development toggle.
+- Medha does not execute and does not decide how: the harness does. If it can run two tasks
+  at once (Hermes subagents, Claude Code worktrees), that is its call. Medha asks for exactly
+  three things: a task is `in-progress` before its first write, one board write at a time
+  (`medha-start.sh` and `medha_log` take the lock themselves), and every closed task carries
+  its Run/Trace.
+- Use the flow the harness already has (ODD, a `/review` skill, TDD) instead of inventing one,
+  and never reimplement a review or a test loop inside Medha.
 - Never set `status::done`. Only the human does that, from `review`.
 - Metadata (dates, branch, commits, diffstat, PR, odd documents) comes from `medha-trace.sh`, never from your own recollection.
 - All text written to the vault is in English.
@@ -77,16 +84,32 @@ An `in-progress` task with a `**Run:**` block is a **resume**: keep its original
 4. READ the note back and confirm the line and the Run block are there. Run `medha-lint.sh <project.md>`; fix any diagnostic before continuing.
 5. Log: for a new task first `created <slug> "agent/<type>"`; then `run-started <slug>` (on a resume `run-started <slug> resumed`).
 
-### 4. Execute with ODD
+### 4. Execute with the harness
 
-Do the work in this thread. The gentle-ai ODD workflow applies automatically; treat the request as an explicit implementation request. Build the working prompt from the Title, Description and Acceptance, and add:
+Hand the work to the harness with the Title, Description and Acceptance as the brief:
 
-- "Use `<slug>` as the ODD feature name (`odd/tasks/<slug>.md`)."
-- The `delivery:` sentence from the config, verbatim, when present.
+- **This harness runs one thing at a time**: do it in this thread.
+- **This harness can fan out** (subagents, worktrees): one task per worker, and the workers
+  must not share a file. Two workers touching the same file is a lost write, not a speedup.
+- **A flow is already installed** (ODD, a review skill, a test loop): follow it, and add
+  "Use `<slug>` as the feature name" plus the `delivery:` sentence from the config, verbatim,
+  when present. Medha ships no flow of its own.
+- Do not push or open a pull request unless the user or the flow's delivery strategy says so.
+- If the flow asks the user a question, wait. Never answer for the user.
 
-Follow ODD as it dictates (exploration, task document, tests, work-unit commits). Do not push or open a pull request unless the user or ODD's delivery strategy says so.
+#### Splitting a batch
 
-If ODD asks the user a question, wait for the answer. Never answer for the user.
+With `tasks:a,b,c`, write the split **before** the first write and show it in the reply:
+
+| Wave | Tasks | Why |
+|---|---|---|
+| 1 (parallel) | the ones whose files do not intersect | no shared file, no shared lock wait |
+| 2 (after wave 1) | everything that touches a file wave 1 touched | |
+
+Check the intersection from the task's own description and acceptance, and from
+`git log --name-only` of the files each task names. When in doubt, serialise: a batch that
+takes longer is cheap, a lost write is not. A task that edits `project.md` itself is never
+parallel with another one.
 
 ### 5. Finish: complete the metadata
 
@@ -112,10 +135,10 @@ Reply briefly: task title and slug, final status, what changed in one or two lin
 
 | Case | Handling |
 |---|---|
-| ODD created no document | Trace has commits and diffstat only; no engram topic. |
+| The flow created no document | Trace has commits and diffstat only; no engram topic. |
 | Model ignored the slug | Use the changed odd document `finish` reports and record its real name. |
 | Session interrupted | The task stays `in-progress` with its Run block. `/medha-run task:<slug>` resumes it and keeps the original `started` and `base`. |
-| ODD asks a question | Wait for the user; do not answer or assume. |
+| The flow asks a question | Wait for the user; do not answer or assume. |
 | Dirty tree at start | Note it; never stash, reset or clean. |
 | Repository unknown | Ask once, then stop until answered. |
 | `finish` reports no commits and no changes | Still move to `review`, with a Trace that says `commits` and a `**Note:**` that nothing changed. |

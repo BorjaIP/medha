@@ -57,6 +57,12 @@ has "$f" 'never invent' && pass "medha-init: never invent rule" || bad "medha-in
 has "$f" 'already initialized' && pass "medha-init: idempotent re-run message" || bad "medha-init: missing 'already initialized'"
 has "$f" 'notes/' && has "$f" 'medha-init.sh' && pass "medha-init: creates notes/ through medha-init.sh" || bad "medha-init: missing the notes/ folder step"
 
+# The run skill hands execution to the harness and only asks Medha's three things.
+has "$sk/medha-run/SKILL.md" 'the harness does' && pass "medha-run: execution belongs to the harness" || bad "medha-run: does not say who executes"
+has "$sk/medha-run/SKILL.md" 'medha-start.sh' && pass "medha-run: starts the task through medha-start.sh" || bad "medha-run: never mentions medha-start.sh"
+has "$sk/medha-run/SKILL.md" 'Splitting a batch' && pass "medha-run: says how a batch is split" || bad "medha-run: no batch section"
+has "$sk/medha-run/SKILL.md" 'share a file' && pass "medha-run: forbids two workers on one file" || bad "medha-run: no shared-file rule"
+
 # No skill references retired terms.
 for s in "${skills[@]}"; do
   if grep -nEi 'planning|approved|medha-plan|medha-approve|medha-reviewer|medha-checkpoint|medha-generator|medha-loop|medha-load|medha-sync' "$sk/$s/SKILL.md" >/dev/null; then
