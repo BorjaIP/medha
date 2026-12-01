@@ -210,3 +210,14 @@ t("the written note passes medha-lint.sh", () => {
 });
 
 console.log("plugin tests passed (" + n + ")");
+
+t("the ribbon icon is the Medha mark, not the old globe", () => {
+  const js = fs.readFileSync(path.join(__dirname, "../plugin/main.js"), "utf8");
+  const svgLine = js.slice(js.indexOf("const ICON_SVG"), js.indexOf("const ICON_SVG") + 400);
+  assert.match(svgLine, /M24 24V78/, "keeps the left stem of the M");
+  assert.match(svgLine, /M76 24 50 50/, "keeps the right stroke");
+  assert.ok(!/ellipse/.test(svgLine), "the globe arcs are gone");
+  const svg = fs.readFileSync(path.join(__dirname, "../assets/medha.svg"), "utf8");
+  const geo = (s) => ((s.match(/d="M[^"]+"/g) || []).join("").match(/\d+/g) || []).join(",");
+  assert.ok(geo(svg).startsWith(geo(svgLine)), "the logo file uses the same geometry");
+});
