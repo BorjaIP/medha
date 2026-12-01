@@ -170,4 +170,90 @@ first="$(sed -n '3p' "$d/logs/2026-10.md" | sed "s/^.*x${SEP}//")"
 MDN_NOW="2026-10-13 10:01" "$log" event "$d" created x "$first"
 [ "$(sed -n '4p' "$d/logs/2026-10.md" | sed "s/^.*x${SEP}//")" = "$first" ]; check "text safety: idempotent on sanitized text" "$?"
 
+# 13. Secrets: redaction of what is logged, refusal of what names a credential.
+# refused <label> <text> <fragment the warning must name>: an event refused keeps
+# exit 0, prints exactly one warning line, and leaves the month log untouched.
+refused() {
+  local d before rc err
+  d="$(mktemp -d "$tmp/ref.XXXXXX")"
+  MDN_NOW="2026-10-14 10:00" "$log" event "$d" created x "Created by me"
+  before="$(cksum < "$d/logs/2026-10.md")"
+  MDN_NOW="2026-10-14 10:05" "$log" event "$d" run-started x "$2" >/dev/null 2>"$d/.err"; rc=$?
+  err="$(cat "$d/.err")"
+  [ "$rc" = 0 ] || { printf '     refused %s: exit %s\n' "$1" "$rc" >&2; return 1; }
+  [ "$before" = "$(cksum < "$d/logs/2026-10.md")" ] || { printf '     refused %s: log changed\n' "$1" >&2; return 1; }
+  case "$err" in *$'\n'*) printf '     refused %s: more than one warning line\n' "$1" >&2; return 1 ;; esac
+  case "$err" in *"warning: not logged"*"$3"*"nothing appended"*) ;; *)
+    printf '     refused %s: warning was %s\n' "$1" "$err" >&2; return 1 ;; esac
+  [ -z "$(ls -A "$d" | grep -v -e '^logs$' -e '^project.md$' -e '^\.err$')" ] || {
+    printf '     refused %s: stray file left\n' "$1" >&2; return 1; }
+  return 0
+}
+
+w="$tmp/secrets"; mkdir -p "$w"
+MDN_NOW="2026-10-14 09:00" "$log" event "$w" blocked fix-login "deploy key 4f9aQ2wE7rT1yU6iO3pA8sD5 rejected" 2>"$w/.err1"
+rc=$?
+grep -qxF -- "- 2026-10-14 09:00${SEP}blocked${SEP}fix-login${SEP}deploy key [redacted] rejected" "$w/logs/2026-10.md"
+check "secrets: long opaque token redacted" "$?"
+grep -q 'warning: redacted' "$w/.err1"; check "secrets: redaction is reported on stderr" "$?"
+
+MDN_NOW="2026-10-14 09:01" "$log" event "$w" review fix-login "api_key=7f3Kq9Pp stored" 2>/dev/null
+grep -qxF -- "- 2026-10-14 09:01${SEP}review${SEP}fix-login${SEP}api_key=[redacted] stored" "$w/logs/2026-10.md"
+check "secrets: X=value keeps the key, drops the value" "$?"
+
+MDN_NOW="2026-10-14 09:02" "$log" event "$w" done fix-login "merged as 3f2a9b1 after CI" 2>"$w/.err3"
+err="$(cat "$w/.err3")"
+[ -z "$err" ] && grep -qxF -- "- 2026-10-14 09:02${SEP}done${SEP}fix-login${SEP}merged as 3f2a9b1 after CI" "$w/logs/2026-10.md"
+check "secrets: a normal line is recorded untouched and silently" "$?"
+
+refused "a .env reference" "read the .env before deploying" ".env"
+check "secrets: .env refused, one warning, nothing appended" "$?"
+refused "an id_rsa path" "copied ~/.ssh/id_rsa to the box" "id_rsa"
+check "secrets: id_rsa refused" "$?"
+refused "a credentials.json path" "loaded credentials.json at boot" "credentials.json"
+check "secrets: credentials.json refused" "$?"
+refused "a *.pem path" "cert /etc/ssl/site.pem expired" "site.pem"
+check "secrets: *.pem refused" "$?"
+refused "a HASS_TOKEN assignment" "exported HASS_TOKEN=abc123def" "HASS_TOKEN="
+check "secrets: HASS_TOKEN= refused" "$?"
+
+# The same refusal must apply when the month file does not exist yet.
+z="$(mktemp -d "$tmp/refnew.XXXXXX")"
+MDN_NOW="2026-10-14 11:00" "$log" event "$z" created x "see .env" >/dev/null 2>"$tmp/refnew.err"; rc=$?
+[ "$rc" = 0 ] && [ ! -e "$z/logs" ] && [ -s "$tmp/refnew.err" ]
+check "secrets: refusal creates no logs/ and no file" "$?"
+
+# A redacted or refused month log still satisfies the protocol and the lint.
+v="$tmp/secretslint"; mkdir -p "$v/notes"; cp "$fx/valid.md" "$v/project.md"
+MDN_NOW="2026-10-14 12:00" "$log" event "$v" init -
+MDN_NOW="2026-10-14 12:01" "$log" event "$v" blocked fix-login "token 4f9aQ2wE7rT1yU6iO3pA8sD5 expired" 2>/dev/null
+MDN_NOW="2026-10-14 12:02" "$log" event "$v" review fix-login "read the .env" 2>/dev/null
+out="$($lint "$v/project.md" 2>&1)"; rc=$?
+[ "$rc" = 0 ] && [ -z "$out" ]; check "secrets: medha-lint.sh still passes after redaction and refusal" "$?"
+! grep -vE '^(# Log [0-9]{4}-[0-9]{2}$|$|- [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2} · (init|created|run-started|run-finished|blocked|review|done|reopened|archived|migrated) · )' "$v/logs/2026-10.md" >/dev/null
+check "secrets: log lines keep the documented shape" "$?"
+! grep -q '4f9aQ2wE' "$v/logs/2026-10.md"; check "secrets: no fragment of the token survives" "$?"
+
+# An archived block is redacted line by line; everything else stays verbatim.
+ar="$tmp/archsecret"; mkdir -p "$ar"
+cat > "$ar/project.md" <<'MD'
+---
+title: S
+project: s
+status: active
+---
+# S
+
+## Tasks
+
+- [x] #task owner::agent status::done priority::low type::chore slug::leaky
+  **Title:** Leaky
+  **Trace:** token 4f9aQ2wE7rT1yU6iO3pA8sD5 in the run
+MD
+MDN_NOW="2026-10-14 13:00" "$log" archive "$ar" "$ar/project.md" leaky 2>"$tmp/archsecret.err"; rc=$?
+[ "$rc" = 0 ] && grep -qxF '  **Trace:** token [redacted] in the run' "$ar/logs/2026-10.md" \
+  && grep -qxF '  **Title:** Leaky' "$ar/logs/2026-10.md" \
+  && grep -q 'warning: redacted a secret in the archived block' "$tmp/archsecret.err"
+check "secrets: archive block redacted, other lines verbatim" "$?"
+
 if [ "$fail" -eq 0 ]; then echo "all tests passed"; else echo "$fail test(s) failed"; exit 1; fi

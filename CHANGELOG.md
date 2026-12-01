@@ -5,6 +5,21 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Secret hygiene in `scripts/medha-log.sh`, so the log is not a place where a
+  credential can land. An event whose text names a credential is not recorded at
+  all — a credential file (`.env`, `id_rsa`, `credentials.json`, `*.pem`, `*.key`,
+  `.netrc`, `secrets.yml`) or a secret-bearing value (`Bearer …`, `sk-…`,
+  `ghp_…`, `AKIA…`, a PEM header, a JWT, `HASS_TOKEN=…`) — and the refusal exits
+  `0` with one warning line on stderr naming what was dropped. A secret inside
+  text that is recorded is redacted in place: a long opaque token becomes
+  `[redacted]`, an `X=value` pair keeps the key and loses the value. `archive`
+  redacts the block it moves and leaves every other line verbatim.
+  `docs/protocol.md` section 8, "Secrets in logs".
+
 ## [0.3.0] - 2026-12-01
 
 ### Added

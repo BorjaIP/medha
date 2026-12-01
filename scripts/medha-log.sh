@@ -18,6 +18,21 @@
 # MDN_NOW="YYYY-MM-DD HH:MM" overrides the clock (tests).
 # Every write runs under the vault lock from medha-lock.sh, so two agents cannot
 # interleave a task block with its log line.
+#
+# Secret hygiene (docs/protocol.md, "Secrets"). The log is plain text in a vault
+# that may be replicated or exported, so medha-log.sh is the one place where a
+# credential can be stopped:
+#   - refused: an event whose text names a credential file (.env, id_rsa,
+#     credentials.json, *.pem, *.key, .netrc, secrets.yml) or carries a
+#     secret-bearing value (Bearer <token>, sk-..., ghp_..., xox?-..., AKIA...,
+#     a PEM private key header, a JWT, or an UPPER_CASE assignment such as
+#     HASS_TOKEN=...). Nothing is appended, the caller still gets exit 0, and one
+#     warning line on stderr names what was dropped.
+#   - redacted: a secret inside text that is logged, so the receipt survives and
+#     the value does not. A long opaque token becomes [redacted]; an `X=value`
+#     pair keeps the key and loses the value (api_key=... -> api_key=[redacted]).
+#     Archive blocks are redacted line by line and otherwise stay verbatim.
+#
 # Exit status: 0 ok, 2 usage/argument error, 3 lock timeout or task missing or
 #              not done, 4 already archived in that month.
 # Requires bash, awk, date, mv, mktemp and medha-lock.sh.
@@ -76,6 +91,131 @@ safe_text() {
 
 valid_slug() { [ "$1" = "-" ] || printf '%s' "$1" | grep -Eq '^[a-z0-9]+(-[a-z0-9]+)*$'; }
 
+# Secret hygiene (docs/protocol.md, "Secrets"). One awk program, two modes:
+# MDN_MODE=line reads MDN_TXT and prints `OK <text>` with the secrets redacted,
+# or `REFUSE <what>` when the text names a credential at all; MDN_MODE=file
+# redacts MDN_FILE line by line. No dependency beyond awk.
+MDN_AWK='
+function trunc(s,   n) {
+  n = 48
+  if (length(s) > n) return substr(s, 1, n) "..."
+  return s
+}
+
+function clean(s) {
+  sub(/^[ \t]+/, "", s)
+  sub(/[ \t]+$/, "", s)
+  return trunc(s)
+}
+
+# Return the offending substring when s names a credential, "" otherwise.
+function refusal(s,   m) {
+  # A credential file, by name or by path.
+  if (match(s, /(^|[^A-Za-z0-9._-])\.env([^A-Za-z0-9_-]|$)/))                     return clean(substr(s, RSTART, RLENGTH))
+  if (match(s, /(^|[^A-Za-z0-9_-])id_(rsa|dsa|ecdsa|ed25519)([^A-Za-z0-9_-]|$)/))  return clean(substr(s, RSTART, RLENGTH))
+  if (match(s, /(^|[^A-Za-z0-9_-])credentials\.json([^A-Za-z0-9_-]|$)/))           return clean(substr(s, RSTART, RLENGTH))
+  if (match(s, /[A-Za-z0-9._\/-]*\.(pem|key|p12|pfx)([^A-Za-z0-9_-]|$)/))          return clean(substr(s, RSTART, RLENGTH))
+  if (match(s, /(^|[^A-Za-z0-9_-])(\.netrc|\.pgpass|\.npmrc)([^A-Za-z0-9_-]|$)/))  return clean(substr(s, RSTART, RLENGTH))
+  if (match(s, /(^|[^A-Za-z0-9_-])secrets?\.(ya?ml|json|toml)/))                   return clean(substr(s, RSTART, RLENGTH))
+  # A provider-shaped credential value.
+  if (match(s, /[Bb]earer[ \t]+[A-Za-z0-9._~+\/-]{8,}/))                           return clean(substr(s, RSTART, RLENGTH))
+  if (match(s, /sk-[A-Za-z0-9_-]{16,}/))                                           return clean(substr(s, RSTART, RLENGTH))
+  if (match(s, /gh[pousr]_[A-Za-z0-9]{16,}/))                                      return clean(substr(s, RSTART, RLENGTH))
+  if (match(s, /github_pat_[A-Za-z0-9_]{20,}/))                                    return clean(substr(s, RSTART, RLENGTH))
+  if (match(s, /xox[abprs]-[A-Za-z0-9-]{10,}/))                                    return clean(substr(s, RSTART, RLENGTH))
+  if (match(s, /AKIA[0-9A-Z]{16}/))                                                return clean(substr(s, RSTART, RLENGTH))
+  if (match(s, /-----BEGIN[A-Z ]*PRIVATE KEY-----/))                               return clean(substr(s, RSTART, RLENGTH))
+  if (match(s, /eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/))                          return clean(substr(s, RSTART, RLENGTH))
+  # A shell-style assignment to a secret-shaped name (HASS_TOKEN=, DB_PASSWORD=).
+  if (match(s, /(^|[^A-Za-z0-9_])[A-Z][A-Z0-9_]*(TOKEN|SECRET|PASSWORD|PASSWD|API_KEY|ACCESS_KEY|PRIVATE_KEY)=[^ \t`]+/)) return clean(substr(s, RSTART, RLENGTH))
+  return ""
+}
+
+# Replace the value of one `key=value` token, or return it unchanged.
+function kv(tok,   eq, key, val, lk) {
+  eq = index(tok, "=")
+  if (eq <= 1) return tok
+  key = substr(tok, 1, eq - 1)
+  val = substr(tok, eq + 1)
+  if (val == "") return tok
+  if (val ~ /[\\<>"`@]/) return tok
+  # A secret-shaped name keeps the key and loses the value, whatever the shape.
+  lk = tolower(key)
+  if (lk ~ /(token|secret|pass|pwd|key|auth|cookie|session|credential)/ && length(val) >= 4)
+    return key "=[redacted]"
+  # Paths, URLs, numbers, ranges and commit hashes are not secrets.
+  if (val ~ /[\/\\]/) return tok
+  if (val ~ /^[0-9.,:%-]+$/) return tok
+  if (val ~ /^[0-9a-fA-F]+$/) return tok
+  if (length(val) >= 12 && val ~ /[A-Za-z]/ && val ~ /[0-9]/)
+    return key "=[redacted]"
+  return tok
+}
+
+# A long opaque word is a token; a hex hash, a timestamp, a path or a word with
+# no digits is not.
+function opaque(tok,   t) {
+  t = tok
+  sub(/^[._+=+-]+/, "", t)
+  sub(/[._+=+-]+$/, "", t)
+  if (length(t) < 20) return tok
+  if (t !~ /[0-9]/ || t !~ /[A-Za-z]/) return tok
+  if (t ~ /^[0-9a-fA-F]+$/) return tok
+  if (t ~ /^[0-9]{4}-[0-9]{2}-[0-9]{2}/) return tok
+  return "[redacted]"
+}
+
+function redact(s,   out, pre, tok) {
+  out = ""
+  while (match(s, /[A-Za-z_][A-Za-z0-9_.-]*=[^ \t`]+/)) {
+    pre = substr(s, 1, RSTART - 1)
+    tok = substr(s, RSTART, RLENGTH)
+    s = substr(s, RSTART + RLENGTH)
+    out = out pre kv(tok)
+  }
+  s = out s
+  out = ""
+  while (match(s, /[A-Za-z0-9][A-Za-z0-9+_=.-]{19,}/)) {
+    pre = substr(s, 1, RSTART - 1)
+    tok = substr(s, RSTART, RLENGTH)
+    s = substr(s, RSTART + RLENGTH)
+    out = out pre opaque(tok)
+  }
+  return out s
+}
+
+BEGIN {
+  if (ENVIRON["MDN_MODE"] == "file") {
+    file = ENVIRON["MDN_FILE"]
+    while ((getline ln < file) > 0) print redact(ln)
+    close(file)
+    exit 0
+  }
+  s = ENVIRON["MDN_TXT"]
+  bad = refusal(s)
+  if (bad != "") { printf "REFUSE %s", bad; exit 0 }
+  printf "OK %s", redact(s)
+  exit 0
+}
+'
+
+# filter_text <text>: sets MDN_TEXT_OK (redacted) and returns 0, or sets
+# MDN_REFUSAL and returns 1 when the text names a credential.
+filter_text() {
+  local res
+  res="$(MDN_MODE=line MDN_TXT="$1" awk "$MDN_AWK")"
+  case "$res" in
+    "REFUSE "*) MDN_REFUSAL="${res#REFUSE }"; return 1 ;;
+    "OK "*)     MDN_TEXT_OK="${res#OK }";     return 0 ;;
+  esac
+  # awk failed: keep the text rather than lose the receipt.
+  MDN_TEXT_OK="$1"
+  return 0
+}
+
+# redact_file <file>: the same redaction, one line at a time, on stdout.
+redact_file() { MDN_MODE=file MDN_FILE="$1" awk "$MDN_AWK"; }
+
 [ "$#" -ge 1 ] || usage
 cmd="$1"; shift
 
@@ -87,7 +227,20 @@ case "$cmd" in
     case "$EVENTS" in *" $ev "*) ;; *) die "invalid event \"$ev\"" ;; esac
     valid_slug "$slug" || die "invalid slug \"$slug\""
     line="- $now · $ev · $slug"
-    [ "$#" -gt 0 ] && line="$line · $(safe_text "$*")"
+    if [ "$#" -gt 0 ]; then
+      text="$*"
+      # A credential named in the text refuses the whole event: the receipt is
+      # not worth the leak. Logging never blocks the caller, so this is exit 0
+      # with the reason on stderr, before the lock and before anything is written.
+      if ! filter_text "$text"; then
+        echo "${0##*/}: warning: not logged: text names a credential ($MDN_REFUSAL); refusing to record \"$ev · $slug\", nothing appended" >&2
+        exit 0
+      fi
+      if [ "$MDN_TEXT_OK" != "$text" ]; then
+        echo "${0##*/}: warning: redacted a secret in the text of \"$ev · $slug\"" >&2
+      fi
+      line="$line · $(safe_text "$MDN_TEXT_OK")"
+    fi
     # Take the lock only after the arguments are valid, so a bad call never
     # touches the vault. The EXIT trap in medha_lock_acquire releases it.
     medha_lock_acquire "$dir" || exit $?
@@ -114,7 +267,8 @@ case "$cmd" in
     tb="$(mktemp "$dir/.medha-block.XXXXXX")" || die "cannot create temp file"
     tr_="$(mktemp "$dir/.medha-rest.XXXXXX")" || { rm -f "$tb"; die "cannot create temp file"; }
     tl="$(mktemp "$dir/.medha-log.XXXXXX")" || { rm -f "$tb" "$tr_"; die "cannot create temp file"; }
-    cleanup() { rm -f "$tb" "$tr_" "$tl"; }
+    trd="$(mktemp "$dir/.medha-red.XXXXXX")" || { rm -f "$tb" "$tr_" "$tl"; die "cannot create temp file"; }
+    cleanup() { rm -f "$tb" "$tr_" "$tl" "$trd"; }
     # Keep both cleanups on the one EXIT trap: temp files on an abort, and the
     # vault lock (medha_lock_release is a no-op when it was already released).
     trap 'cleanup; medha_lock_release' EXIT
@@ -162,6 +316,14 @@ case "$cmd" in
     fi
 
     # Build the new month log: existing content (or header) + section.
+    # Secrets inside the moved block are redacted line by line; every other line
+    # stays verbatim. A redaction is reported, never silent.
+    sum_before="$(cksum < "$tb")"
+    redact_file "$tb" > "$trd" || { cleanup; die "cannot read $tb" 3; }
+    if [ "$sum_before" != "$(cksum < "$trd")" ]; then
+      echo "${0##*/}: warning: redacted a secret in the archived block of \"$slug\"" >&2
+    fi
+    mv "$trd" "$tb" || { cleanup; die "cannot write $tb" 3; }
     if [ -s "$f" ]; then cat "$f" > "$tl"; else printf '# Log %s\n\n' "$month" > "$tl"; fi
     if [ -n "$(tail -n 1 "$tl")" ]; then printf '\n' >> "$tl"; fi
     { printf '%s\n' "$heading"; cat "$tb"; printf '\n'; } >> "$tl"
