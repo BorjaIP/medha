@@ -2,7 +2,7 @@ name: medha
 version: 0.2.0
 description: >
   Medha's agent side: read the task board that lives in an Obsidian vault as plain
-  Markdown. Lists, adds and closes tasks in medha/<project>/project.md and reports the
+  Markdown. Lists, adds, starts and closes tasks in medha/<project>/project.md and reports the
   ledger's health, with no service, database or network. Disclosure - it reads and writes
   the medha/ folder of the vault named in ~/.config/medha/config.md and nothing else.
 manifest_version: 2
@@ -19,6 +19,7 @@ capabilities: []
 provides_tools:
   - medha_list
   - medha_add
+  - medha_start
   - medha_done
   - medha_status
 provides_hooks: []

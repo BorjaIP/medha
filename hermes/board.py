@@ -406,6 +406,53 @@ def done_task(project: str, slug: str, trace: str, run: str = "") -> dict:
     }
 
 
+def start_task(project: str, slug: str, run: str = "") -> dict:
+    """Move a task to ``in-progress`` and stamp when the work started.
+
+    A task that is being worked on and still says ``backlog`` makes the board lie
+    for as long as the work lasts, and a stale ``in-progress`` is only detectable
+    if the start was written down.
+    """
+    run = _safe_text(run)
+
+    root = vault_root()
+    path, frontmatter, text = _find_project(root, project)
+    project_slug = _project_slug(path, frontmatter)
+    tasks = parse_tasks(text)
+    task = next((t for t in tasks if t["slug"] == slug), None)
+    if task is None:
+        known = ", ".join(t["slug"] for t in tasks) or "none"
+        raise MedhaError(f"task '{slug}' not found in project '{project_slug}' (tasks: {known})")
+    if task["status"] == "done":
+        raise MedhaError(f"task '{slug}' is already done; reopen it before starting it again")
+
+    lines = text.splitlines()
+    start, end = task["line"], task["block_end"]
+    before = "\n".join(lines[start:end + 1])
+    head = lines[start]
+    if "status::" not in head:
+        raise MedhaError(f"task '{slug}' has no status:: field, so it cannot be started")
+    head = _STATUS_FIELD_RE.sub("status::in-progress", head, count=1)
+
+    block = lines[start + 1:end + 1]
+    existing = "\n".join(block)
+    if "**Run:**" not in existing and run:
+        block = _set_block_line(block, "Run", run)
+    region = [head, *block]
+    lines[start:end + 1] = region
+    if "\n".join(region) != before:
+        _write_note(path, lines, text.endswith("\n") or not text)
+
+    return {
+        "project": project_slug,
+        "slug": slug,
+        "status": "in-progress",
+        "title": task["title"],
+        "path": str(path),
+        "changed": "\n".join(region) != before,
+    }
+
+
 def status_report() -> dict:
     """Counts per status, projects without ``notes/``, logs idle for more than a month."""
     root = vault_root()
