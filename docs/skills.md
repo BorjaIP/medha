@@ -48,6 +48,22 @@ Your decision after reviewing. Moves a `review` task to `done` (agent tasks need
 
 Read-only. Across active projects: tasks in `review`, your own `backlog`/`in-progress` tasks, and `blocked` tasks, with the trace link of each review item and the command to act on it.
 
+## /medha-note
+
+```
+/medha-note <topic> [project:<slug>] [from:<source>]
+```
+
+Writes durable knowledge by subject: one note under `notes/`, extended in place when the
+subject already has one. A note answers "what do we know", a log line answers "what
+happened" — if the material is an event, it is not a note.
+
+| Argument | Meaning |
+|---|---|
+| `<topic>` | The subject, kebab-case: `mobile-auth-flow`. |
+| `project` | Defaults to the project whose `repo:` matches the working directory. |
+| `from` | Defaults to the conversation and the files the session touched. |
+
 ## /medha-status
 
 ```
