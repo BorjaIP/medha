@@ -4,7 +4,7 @@
 const assert = require("assert");
 const fs = require("fs");
 const path = require("path");
-const { parseProject, summarize, filterTasks, splitCode, slugify, uniqueSlug, safeText, buildTaskBlock, addTask } = require("../plugin/main.js");
+const { parseProject, summarize, filterTasks, splitCode, slugify, uniqueSlug, safeText, buildTaskBlock, addTask, removeTask, runCommand } = require("../plugin/main.js");
 const { execFileSync, spawnSync } = require("child_process");
 const os = require("os");
 
@@ -154,6 +154,48 @@ t("addTask rejects an empty title", () => {
   assert.throws(() => addTask(base, { title: "   " }), /title/i);
 });
 
+// ---- running and deleting tasks from the board
+
+t("runCommand gives a copyable skill command for backlog and in-progress tasks", () => {
+  const bySlug = (s) => atlas.tasks.find((x) => x.slug === s);
+  assert.strictEqual(runCommand(bySlug("reminders")), "/medha-run task:reminders project:atlas");
+  assert.strictEqual(runCommand(bySlug("dark-mode-polish")), "/medha-run task:dark-mode-polish project:atlas");
+  assert.strictEqual(runCommand(bySlug("sync-engine-rewrite")), "", "a review task has nothing to launch");
+  assert.strictEqual(runCommand(bySlug("rename-assets")), "", "a done task has nothing to launch");
+});
+
+t("runCommand leaves the parsed project untouched", () => {
+  const before = parseProject(demo, "atlas", "medha/atlas/project.md");
+  const snapshot = JSON.stringify(before.tasks.map((x) => [x.slug, x.status, x.owner]));
+  for (const x of before.tasks) runCommand(x);
+  const after = parseProject(demo, "atlas", "medha/atlas/project.md");
+  assert.strictEqual(after.tasks.length, before.tasks.length);
+  assert.strictEqual(JSON.stringify(after.tasks.map((x) => [x.slug, x.status, x.owner])), snapshot);
+});
+
+t("removeTask refuses a task owned by the agent", () => {
+  assert.throws(() => removeTask(demo, "reminders"), /Only your own tasks can be deleted/);
+  assert.throws(() => removeTask(demo, "conflict-ui"), /Only your own tasks can be deleted/);
+});
+
+t("removeTask refuses a task that is in progress", () => {
+  assert.throws(() => removeTask(demo, "dark-mode-polish"), /A task in progress cannot be deleted/);
+});
+
+t("removeTask removes one of your own tasks and keeps the rest intact", () => {
+  const before = parseProject(demo, "atlas", "medha/atlas/project.md");
+  const text = removeTask(demo, "ios-share-sheet");
+  assert.ok(!/slug::ios-share-sheet/.test(text), "the task line is gone");
+  assert.ok(!/design files have not been delivered/.test(text), "its blocks are gone");
+  const after = parseProject(text, "atlas", "medha/atlas/project.md");
+  assert.strictEqual(after.tasks.length, before.tasks.length - 1);
+  assert.ok(after.tasks.some((x) => x.slug === "dark-mode-polish"), "other personal tasks stay");
+});
+
+t("removeTask rejects an unknown slug", () => {
+  assert.throws(() => removeTask(demo, "no-such-task"), /Task not found/);
+});
+
 t("the written note passes medha-lint.sh", () => {
   const lint = path.join(__dirname, "../scripts/medha-lint.sh");
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "medha-plugin-"));
@@ -168,3 +210,14 @@ t("the written note passes medha-lint.sh", () => {
 });
 
 console.log("plugin tests passed (" + n + ")");
+
+t("the ribbon icon is the Medha mark, not the old globe", () => {
+  const js = fs.readFileSync(path.join(__dirname, "../plugin/main.js"), "utf8");
+  const svgLine = js.slice(js.indexOf("const ICON_SVG"), js.indexOf("const ICON_SVG") + 400);
+  assert.match(svgLine, /M24 24V78/, "keeps the left stem of the M");
+  assert.match(svgLine, /M76 24 50 50/, "keeps the right stroke");
+  assert.ok(!/ellipse/.test(svgLine), "the globe arcs are gone");
+  const svg = fs.readFileSync(path.join(__dirname, "../assets/medha.svg"), "utf8");
+  const geo = (s) => ((s.match(/d="M[^"]+"/g) || []).join("").match(/\d+/g) || []).join(",");
+  assert.ok(geo(svg).startsWith(geo(svgLine)), "the logo file uses the same geometry");
+});
