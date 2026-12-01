@@ -1,0 +1,75 @@
+name: Bug report
+description: Something behaved differently from the documented format or flow.
+title: "bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Before you file: remove vault paths, note contents, tokens and anything personal.
+        If this is a security problem, do not open an issue — use the Security tab
+        (see `SECURITY.md`).
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+      description: The documented behaviour, with the page that says so if you have it.
+      placeholder: "docs/protocol.md says a `review` task keeps its **Trace:** block when reopened."
+    validations:
+      required: true
+
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+      description: What you got instead. The exact message, not a paraphrase.
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to reproduce it
+      description: >
+        The shortest sequence that shows it: the command, the agent, and a redacted
+        `project.md` when the note matters. A fixture-sized note is usually enough.
+      placeholder: |
+        1. bash install.sh --source . --tool codex
+        2. /medha-run "add rate limiting"
+        3. task stays `in-progress` after the run ends
+      render: shell
+    validations:
+      required: true
+
+  - type: textarea
+    id: status
+    attributes:
+      label: Output of medha-status
+      description: >
+        If Medha is initialized, paste the output of `bash scripts/medha-status.sh`
+        (or `/medha-status` inside the agent). Redact vault paths. Leave it empty when no
+        vault is configured.
+      render: text
+    validations:
+      required: false
+
+  - type: input
+    id: version
+    attributes:
+      label: Plugin version
+      description: >
+        From the Medha entry in Settings → Community plugins, or `plugin/manifest.json`.
+        Write "skills only" if you installed the scripts without the board.
+      placeholder: "0.1.0"
+    validations:
+      required: true
+
+  - type: input
+    id: system
+    attributes:
+      label: System
+      description: OS and version, shell, agent and its version, Obsidian version if the board is involved.
+      placeholder: "macOS 15.1 · zsh · Claude Code 2.x · Obsidian 1.7"
+    validations:
+      required: true
