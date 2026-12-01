@@ -60,11 +60,14 @@ medha_lock_usage() {
 # <vault>/medha/<project>; anything else is its own vault, which keeps the
 # helper usable on plain directories (tests) without a config file.
 medha_lock_vault() {
-  local d
+  local d parent
   d="$(cd "$1" 2>/dev/null && pwd -P)" || return 1
-  case "$d" in
-    */medha/*) printf '%s\n' "${d%%/medha/*}" ;;
-    *) printf '%s\n' "$d" ;;
+  parent="$(dirname "$d")"
+  # The last two components decide, not the first occurrence of the name: a
+  # checkout at .../work/medha/medha/... would otherwise be read as the vault.
+  case "$parent" in
+    */medha) printf '%s\n' "$(dirname "$parent")" ;;
+    *)       printf '%s\n' "$d" ;;
   esac
 }
 
@@ -128,7 +131,11 @@ medha_lock_acquire() {
   # block, then medha-log.sh event). That child inherits MEDHA_LOCK_HELD and must
   # not wait for the lock its parent already holds; release is pid-guarded, so
   # the child can never remove a lock it does not own.
-  if [ "${MEDHA_LOCK_HELD:-}" = "$lock" ] && [ -d "$lock" ]; then
+  # A child may skip only the lock its own ancestor still owns: the pid is
+  # exported alongside the path, so an inherited variable from a dead or
+  # unrelated process cannot turn into a write without a lock.
+  if [ "${MEDHA_LOCK_HELD:-}" = "$lock" ] && [ -n "${MEDHA_LOCK_PID:-}" ] \
+     && [ "$(cat "$lock/pid" 2>/dev/null)" = "$MEDHA_LOCK_PID" ]; then
     return 0
   fi
   timeout="${MEDHA_LOCK_TIMEOUT:-10}"
@@ -142,7 +149,8 @@ medha_lock_acquire() {
       printf '%s\n' "$(date +%s)" > "$lock/started" 2>/dev/null
       medha_lock_vault "$dir" > "$lock/vault" 2>/dev/null
       MEDHA_LOCK_HELD="$lock"
-      export MEDHA_LOCK_HELD
+      MEDHA_LOCK_PID="$$"
+      export MEDHA_LOCK_HELD MEDHA_LOCK_PID
       trap 'medha_lock_release' EXIT
       trap 'exit 130' INT TERM HUP
       [ "${MEDHA_LOCK_DEBUG:-0}" = 1 ] && medha_lock_msg "acquired $lock"
@@ -165,10 +173,13 @@ medha_lock_release() {
   [ -n "$lock" ] || return 0
   # Another writer may have reclaimed this lock and taken a new one at the same
   # path; only remove a lock that still names this process.
+  # mv is atomic: the name leaves the namespace in one step, so a writer that
+  # is about to mkdir the same path cannot have its fresh lock deleted here.
   if [ "$(cat "$lock/pid" 2>/dev/null)" = "$$" ]; then
-    rm -rf "$lock"
+    mv "$lock" "$lock.released.$$" 2>/dev/null && rm -rf "$lock.released.$$"
   fi
   MEDHA_LOCK_HELD=""
+  MEDHA_LOCK_PID=""
   [ "${MEDHA_LOCK_DEBUG:-0}" = 1 ] && medha_lock_msg "released $lock"
   return 0
 }
