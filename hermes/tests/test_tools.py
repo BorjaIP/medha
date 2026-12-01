@@ -194,6 +194,26 @@ def main() -> int:
           and long_slug in "a-vault-argument-so-one-agent-can-work-on-two-vaults",
           long_slug)
 
+    # ── a vault argument: one session, two vaults ──────────────────────────
+    note.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(FIXTURE, note)  # an earlier case may have removed the project
+    other = Path(tmp) / "other"
+    (other / "medha" / "atlas").mkdir(parents=True)
+    shutil.copyfile(FIXTURE, other / "medha" / "atlas" / "project.md")
+    added = call(plugin.handle_add, project="atlas", title="written in the other vault",
+                 priority="low", type="chore", vault=str(other))
+    check("a vault argument sends the write there", added.get("ok") is True, str(added))
+    check("the other vault got the task",
+          "written in the other vault" in (other / "medha" / "atlas" / "project.md").read_text(encoding="utf-8"),
+          "not written")
+    check("the default vault is untouched",
+          "written in the other vault" not in note.read_text(encoding="utf-8"), "leaked")
+    check("the lock follows the vault that was used",
+          board.lock_path(other) != board.lock_path(note.parents[2]), "same lock")
+    check("a vault that does not exist is refused",
+          call(plugin.handle_list, project="atlas", vault=str(Path(tmp) / "nope")).get("ok") is False,
+          "accepted a missing vault")
+
     # ── a task is in-progress while it is being worked on ──────────────────
     # earlier cases close tasks, delete the project folder and remove the config:
     # restore both so this case starts from the fixture and not from their litter.

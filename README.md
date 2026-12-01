@@ -89,8 +89,10 @@ Open a new agent session afterwards: a running session keeps the skills it loade
 ## Use it from Hermes
 
 The agent side ships as a Hermes plugin in [`hermes/`](hermes): `medha_list`, `medha_add`,
-`medha_done` and `medha_status` read the same notes, with `vault:` taken from
-`~/.config/medha/config.md`, and touch nothing else.
+`medha_start`, `medha_done` and `medha_status` read the same notes, with `vault:` taken from
+`~/.config/medha/config.md`, and touch nothing else. A call may pass `vault=<path>` instead:
+the config is the default, not the ceiling, and the write lock follows whichever vault was
+used.
 
 A project declares the repository it belongs to (`repo: owner/name` in its frontmatter), so
 `medha_list` can be asked for "what am I working on" with the working directory instead of a

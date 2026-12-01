@@ -19,6 +19,11 @@ _STATUS = {"type": "string", "enum": list(board.STATUSES), "description": "Filte
 _SLUG = {"type": "string", "description": "Kebab-case task slug, unique within the project."}
 _PRIORITY = {"type": "string", "enum": list(board.PRIORITIES)}
 _TYPE = {"type": "string", "enum": list(board.TYPES)}
+# The config names the default vault; a call may name another one, so a session that
+# touches two vaults does not have to rewrite the config under the other one's feet.
+_VAULT = {"type": "string",
+          "description": ("Vault path, when it is not the one in ~/.config/medha/config.md. "
+                          "The write lock follows it.")}
 
 _LIST_SCHEMA = {
     "name": "medha_list",
@@ -28,6 +33,8 @@ _LIST_SCHEMA = {
         "type": "object",
         "properties": {
             "project": _PROJECT,
+            "vault": _VAULT,
+            "vault": _VAULT,
             "status": _STATUS,
             "repo": {
                 "type": "string",
@@ -48,6 +55,7 @@ _ADD_SCHEMA = {
         "type": "object",
         "properties": {
             "project": _PROJECT,
+            "vault": _VAULT,
             "title": {"type": "string", "description": "Imperative one-line title."},
             "slug": _SLUG,
             "priority": _PRIORITY,
@@ -67,6 +75,7 @@ _START_SCHEMA = {
         "type": "object",
         "properties": {
             "project": _PROJECT,
+            "vault": _VAULT,
             "slug": _SLUG,
             "run": {"type": "string",
                     "description": ("**Run:** body to stamp, e.g. 'started 2026-12-01 10:00 · "
@@ -84,6 +93,7 @@ _DONE_SCHEMA = {
         "type": "object",
         "properties": {
             "project": _PROJECT,
+            "vault": _VAULT,
             "slug": _SLUG,
             "trace": {"type": "string",
                       "description": "Evidence: commit, diffstat, test run or task document."},
@@ -127,28 +137,30 @@ def handle_list(args):
     if repo and os.path.isdir(os.path.expanduser(repo)):
         repo = board.repo_of(repo) or ""
     return _call(board.list_tasks, project=args.get("project"),
-                 status=args.get("status"), repo=repo or None)
+                 status=args.get("status"), repo=repo or None,
+                 vault=args.get("vault") or None)
 
 
 def handle_add(args):
     return _call(board.add_task, project=args.get("project", ""), title=args.get("title", ""),
                  slug=args.get("slug") or None, priority=args.get("priority") or "medium",
                  type=args.get("type") or "chore", description=args.get("description") or "",
-                 acceptance=args.get("acceptance") or "")
+                 acceptance=args.get("acceptance") or "", vault=args.get("vault") or None)
 
 
 def handle_start(args):
     return _call(board.start_task, project=args.get("project", ""), slug=args.get("slug", ""),
-                 run=args.get("run", ""))
+                 run=args.get("run", ""), vault=args.get("vault") or None)
 
 
 def handle_done(args):
     return _call(board.done_task, project=args.get("project", ""), slug=args.get("slug", ""),
-                 trace=args.get("trace", ""), run=args.get("run") or "")
+                 trace=args.get("trace", ""), run=args.get("run") or "",
+                 vault=args.get("vault") or None)
 
 
-def handle_status(args):  # noqa: ARG001 - the tool takes no arguments
-    return _call(board.status_report)
+def handle_status(args):
+    return _call(board.status_report, vault=args.get("vault") or None)
 
 
 _HANDLERS = {
