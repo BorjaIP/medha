@@ -1,0 +1,76 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: The tag, the manifest and versions.json agree
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          version="$(python3 -c "import json;print(json.load(open('plugin/manifest.json'))['version'])")"
+          if [ "$tag" != "$version" ]; then
+            echo "tag v$tag does not match plugin/manifest.json version $version"; exit 1
+          fi
+          if ! grep -q "\"$tag\"" versions.json; then
+            echo "versions.json has no entry for $tag"; exit 1
+          fi
+          echo "version $tag confirmed"
+
+      - name: Shell and plugin tests
+        run: bash tests/run.sh
+
+      - name: Collect the three files Obsidian downloads
+        run: |
+          mkdir -p dist
+          cp plugin/main.js plugin/manifest.json plugin/styles.css dist/
+          ls -l dist
+
+      - name: Publish the release with those assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$GITHUB_REF_NAME"
+          version="${tag#v}"
+          # The changelog section for this version is the body; without it the
+          # release still publishes, so a missing section never blocks a fix.
+          awk -v v="$version" '
+            $0 ~ "^## \\[" v "\\]" { inside = 1; next }
+            inside && /^## \[/ { exit }
+            inside { print }
+          ' CHANGELOG.md > notes.md
+          if [ ! -s notes.md ]; then
+            printf 'Medha %s\n' "$version" > notes.md
+            echo "::warning::CHANGELOG.md has no section for $version"
+          fi
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" dist/main.js dist/manifest.json dist/styles.css --clobber
+          else
+            gh release create "$tag" dist/main.js dist/manifest.json dist/styles.css \
+              --title "Medha $tag" --notes-file notes.md --verify-tag
+          fi
+
+      - name: Fail if the assets are not downloadable
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$GITHUB_REF_NAME"
+          for f in main.js manifest.json styles.css; do
+            url="$(gh release view "$tag" --json assets \
+              -q ".assets[] | select(.name == \"$f\") | .url")"
+            if [ -z "$url" ]; then echo "asset $f missing from $tag"; exit 1; fi
+            curl -fsSL -o /dev/null "$url"
+            echo "ok $f"
+          done

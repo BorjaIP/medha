@@ -5,7 +5,7 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.2.0] - 2026-11-30
+## [0.2.0] - 2026-12-01
 
 ### Added
 
@@ -17,6 +17,21 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A capture of the board (`docs/images/board.png`) in the README.
 - Issue forms (bug, feature) and a pull request template under `.github/`, so reports
   carry the version and the reproduction instead of a paragraph of prose.
+- `scripts/medha-lock.sh`: one writer per vault, taken with `mkdir` so it works on macOS
+  and Linux without `flock`, with the state kept outside the vault so it is not synced
+  between machines.
+- `scripts/medha-status.sh`: says whether the vault, the skills and the config agree, and
+  exits non-zero when they do not.
+- `install.sh --uninstall` and `--dry-run`, and an end-to-end test that installs, uses and
+  uninstalls in a throwaway HOME.
+- `hermes/`: the system's four operations as a Hermes plugin (`medha_list`, `medha_add`,
+  `medha_done`, `medha_status`), declaring the same vault and nothing else.
+- `medha_list` can be scoped by repository (`repo: owner/name` in a project's frontmatter)
+  or by any path inside the clone, so an agent can ask what to do next without naming the
+  project.
+- `versions.json` and `.github/workflows/release.yml`: a tag publishes the release and
+  attaches `main.js`, `manifest.json` and `styles.css`, which is what an Obsidian install
+  and the community catalogue download.
 
 ### Changed
 
