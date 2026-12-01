@@ -40,23 +40,23 @@ anywhere else: no package registry, no store listing.
    git push origin vX.Y.Z
    ```
 
-5. **Publish the release** with the changelog section as the body:
-
-   ```bash
-   gh release create vX.Y.Z --title "Medha vX.Y.Z" --notes-file <(sed -n '/^## \[X\.Y\.Z\]/,/^## \[/p' CHANGELOG.md | sed '$d')
-   ```
-
-   Leave the assets empty: the release is the repository at that tag. The Obsidian plugin
-   is installed from the vault (`install.sh --obsidian`), not downloaded from the release.
+5. **Let the tag publish itself.** Pushing `vX.Y.Z` starts
+   [`.github/workflows/release.yml`](.github/workflows/release.yml), which checks that the
+   tag, `plugin/manifest.json` and `versions.json` agree, runs the suite, and creates the
+   release with `main.js`, `manifest.json` and `styles.css` attached — the three files
+   Obsidian downloads and the ones the community catalogue expects. Do not upload assets
+   by hand and do not create the release before pushing the tag.
 
 6. **Verify** rather than assume:
 
    ```bash
    git tag --points-at HEAD
-   gh release view vX.Y.Z --json tagName,url,isDraft,isPrerelease
+   gh release view vX.Y.Z --json tagName,isDraft,assets
    ```
 
-   The tag must point at the release commit and `isDraft` must be `false`.
+   The tag must point at the release commit, `isDraft` must be `false` and the three assets
+   must be listed. The last step of the workflow downloads them, so a green run is proof
+   they are reachable without a token.
 
 ## Versioning rules
 
