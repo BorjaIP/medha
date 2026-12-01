@@ -5,6 +5,33 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-01
+
+### Added
+
+- `medha_start` (Hermes plugin) and `scripts/medha-start.sh`: a task says
+  `in-progress` while it is being worked on and stamps when the work began. Before this,
+  work went `backlog -> done` and the board stayed wrong for as long as it lasted, which
+  also made a stuck task indistinguishable from an untouched one.
+- `docs/protocol.md` section 9: what a note under `notes/` is for, against logs as
+  receipts by date.
+- `scripts/medha-init.sh`: creates the project folder and its `notes/`.
+
+### Changed
+
+- The plugin takes the vault write lock itself (`vault_lock()` in `hermes/board.py`), with
+  the same directory name and protocol as `scripts/medha-lock.sh`. Installing the plugin
+  is now enough: two agents writing at once no longer interleave, and nobody has to
+  install the shell scripts for the lock to hold. `tests/lock-cross-test.sh` proves the
+  two implementations exclude each other in both directions.
+- The plugin description reads as an action, the way the Obsidian directory asks for.
+
+### Fixed
+
+- `medha-lock.sh`: a lock is only released or reclaimed by the process that owns it, and
+  the vault is identified by the last two path components (a checkout at
+  `.../medha/medha/` was read as the vault).
+
 ## [0.2.0] - 2026-12-01
 
 ### Added

@@ -9,9 +9,13 @@ plugin needs no service, database or network.
 from __future__ import annotations
 
 import os
+import random
 import re
 import tempfile
+import time
+from contextlib import contextmanager
 from datetime import date
+from functools import wraps
 from pathlib import Path
 
 STATUSES = ("backlog", "in-progress", "review", "done", "blocked")
@@ -44,6 +48,159 @@ class MedhaError(Exception):
 
 
 # ─── Configuration ───────────────────────────────────────────────────────────
+
+
+# ── the write lock ────────────────────────────────────────────────────────────
+# Two agents appending to project.md at once interleave their blocks and one of
+# them silently wins. scripts/medha-lock.sh serialises the shell scripts with a
+# mkdir lock named after the cksum of the vault path; this is the same lock, in
+# Python, so a plugin write and a script write exclude each other. The name must
+# stay byte-identical to the shell one: a second namespace would mean a second
+# lock.
+MEDHA_LOCK_STALE_SECONDS = 300
+
+_CKSUM_TABLE = []
+for _i in range(256):
+    _c = _i << 24
+    for _ in range(8):
+        _c = ((_c << 1) ^ 0x04C11DB7) & 0xFFFFFFFF if _c & 0x80000000 else (_c << 1) & 0xFFFFFFFF
+    _CKSUM_TABLE.append(_c)
+
+
+def cksum(data: bytes) -> int:
+    """POSIX cksum: the CRC the shell lock uses in the lock directory name."""
+    crc = 0
+    for byte in data:
+        crc = ((crc << 8) & 0xFFFFFFFF) ^ _CKSUM_TABLE[((crc >> 24) ^ byte) & 0xFF]
+    length = len(data)
+    while length:
+        crc = ((crc << 8) & 0xFFFFFFFF) ^ _CKSUM_TABLE[((crc >> 24) ^ (length & 0xFF)) & 0xFF]
+        length >>= 8
+    return ~crc & 0xFFFFFFFF
+
+
+def lock_dir() -> Path:
+    explicit = os.environ.get("MEDHA_LOCK_DIR")
+    if explicit:
+        return Path(explicit)
+    state = os.environ.get("XDG_STATE_HOME") or str(Path.home() / ".local" / "state")
+    return Path(state) / "medha" / "locks"
+
+
+def lock_path(vault: Path) -> Path:
+    return lock_dir() / f"{cksum(str(Path(vault).resolve()).encode())}.lock"
+
+
+_held: dict[str, str] = {}
+
+
+def _stale(lock: Path) -> bool:
+    """Old enough and its owner is gone: nobody live can still be holding it."""
+    try:
+        pid = (lock / "pid").read_text().strip()
+        started = int((lock / "started").read_text().strip())
+    except (OSError, ValueError):
+        try:
+            started = int(lock.stat().st_mtime)
+        except OSError:
+            return False
+        pid = ""
+    if not pid.isdigit():
+        pid = ""
+    if time.time() - started < MEDHA_LOCK_STALE_SECONDS:
+        return False
+    if not pid:
+        return True
+    try:
+        os.kill(int(pid), 0)
+    except ProcessLookupError:
+        return True
+    except PermissionError:
+        return False
+    return False
+
+
+def _reclaim(lock: Path, seen_pid: str) -> bool:
+    """Move aside only the lock that was inspected: a live one may have replaced it."""
+    try:
+        if (lock / "pid").read_text().strip() != seen_pid:
+            return False
+        aside = lock.with_name(f"{lock.name}.stale.{os.getpid()}.{random.randrange(100000)}")
+        lock.rename(aside)
+        for child in aside.iterdir():
+            child.unlink()
+        aside.rmdir()
+        return True
+    except OSError:
+        return False
+
+
+@contextmanager
+def vault_lock(vault: Path | None = None, timeout: float | None = None):
+    """Hold the vault write lock for the duration of the block."""
+    vault = Path(vault or vault_root()).resolve()
+    lock = lock_path(vault)
+    key = str(lock)
+    if key in _held:  # this process already holds it: nesting must not deadlock
+        yield
+        return
+    limit = timeout if timeout is not None else float(os.environ.get("MEDHA_LOCK_TIMEOUT", "10"))
+    token = f"{os.getpid()}.{random.randrange(100000)}.{int(time.time())}"
+    deadline = time.monotonic() + limit
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    while True:
+        try:
+            lock.mkdir()
+        except FileExistsError:
+            try:
+                pid = (lock / "pid").read_text().strip()
+            except OSError:
+                pid = ""
+            if _stale(lock):
+                _reclaim(lock, pid)
+                continue
+            if time.monotonic() >= deadline:
+                raise MedhaError(
+                    f"lock timed out after {int(limit)}s: {lock} "
+                    f"(held by pid {pid or 'unknown'}); remove the directory if that process is gone, "
+                    f"or raise MEDHA_LOCK_TIMEOUT")
+            time.sleep(0.1)
+            continue
+        (lock / "pid").write_text(f"{os.getpid()}\n")
+        (lock / "started").write_text(f"{int(time.time())}\n")
+        (lock / "owner").write_text(token + "\n")
+        (lock / "vault").write_text(str(vault) + "\n")
+        try:
+            owned = (lock / "owner").read_text().strip() == token
+        except OSError:
+            owned = False
+        if owned:
+            break
+        time.sleep(0.1)
+    _held[key] = token
+    try:
+        yield
+    finally:
+        _held.pop(key, None)
+        try:
+            if (lock / "pid").read_text().strip() == str(os.getpid()):
+                aside = lock.with_name(f"{lock.name}.released.{os.getpid()}")
+                lock.rename(aside)
+                for child in aside.iterdir():
+                    child.unlink()
+                aside.rmdir()
+        except OSError:
+            pass
+
+
+def _locked(function):
+    """Run a mutating board function under the vault write lock."""
+    @wraps(function)
+    def wrapper(*args, **kwargs):
+        root = kwargs.pop("_vault", None) or vault_root()
+        with vault_lock(root):
+            return function(*args, **kwargs)
+    return wrapper
 
 
 def config_path() -> Path:
@@ -299,6 +456,7 @@ def list_tasks(project: str | None = None, status: str | None = None,
     return out
 
 
+@_locked
 def add_task(
     project: str,
     title: str,
@@ -362,6 +520,7 @@ def add_task(
     }
 
 
+@_locked
 def done_task(project: str, slug: str, trace: str, run: str = "") -> dict:
     """Close a task: checkbox, ``status::done``, and the Run/Trace receipt."""
     trace = _safe_text(trace)
@@ -406,6 +565,7 @@ def done_task(project: str, slug: str, trace: str, run: str = "") -> dict:
     }
 
 
+@_locked
 def start_task(project: str, slug: str, run: str = "") -> dict:
     """Move a task to ``in-progress`` and stamp when the work started.
 
