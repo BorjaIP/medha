@@ -11,12 +11,12 @@ const { Plugin, ItemView, PluginSettingTab, Setting, Modal, Notice, addIcon, set
 
 const VIEW_TYPE = "medha-board";
 const ICON_ID = "medha";
-// Globe, tilted medha axis and flow arcs, drawn after the Medha icon (viewBox 0 0 100 100).
+// Three-stroke M with a full stop: the Medha mark (viewBox 0 0 100 100).
+// Same geometry as assets/medha.svg so the ribbon icon and the logo cannot drift.
 const ICON_SVG =
-  '<g fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round">' +
-  '<circle cx="50" cy="52" r="19"/><ellipse cx="50" cy="52" rx="8" ry="19"/>' +
-  '<path d="M31 52h38M34 42h32M34 62h32"/><path d="M60 8 41 94"/>' +
-  '<path d="M26 30C12 44 12 62 28 78M74 30c14 14 14 32-2 48"/></g>';
+  '<g fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">' +
+  '<path d="M24 24V78M24 24 50 50M76 24 50 50M76 24V78M50 50V68"/></g>' +
+  '<circle cx="50" cy="76" r="7" fill="currentColor"/>';
 
 const STATUSES = ["review", "in-progress", "backlog", "blocked", "done"];
 const STATUS_LABEL = { review: "Review", "in-progress": "In progress", backlog: "Backlog", blocked: "Blocked", done: "Done" };
