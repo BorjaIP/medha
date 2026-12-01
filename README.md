@@ -64,6 +64,19 @@ Four ownership classes, and only one of them is the agent's:
 | unchecked checkbox | you, anywhere in the vault | you |
 | ticket elsewhere (Jira) | the agent, as a pointer | the system of record |
 
+## How Medha uses gentle-ai
+
+gentle-ai brings the flow; Medha keeps the receipt. Its ODD turns the task into
+`odd/tasks/<slug>.md`, does the work as commits and runs the review, and Medha records none
+of that twice: one task line, one `**Run:**` written before the first write, one `**Trace:**`
+read from git, a log line per event and a note per subject.
+
+That flow is a default, not a dependency. ODD, a review skill or plain TDD all work, and
+Claude Code, Codex and Hermes are examples of harnesses, not requirements: the contract is
+Markdown in the vault, so any agent that can write a file can keep the ledger.
+
+![Left, what the agent harness produces; right, what Medha records](assets/flow.svg)
+
 ## Install
 
 ```bash

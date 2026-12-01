@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 440" width="800" height="440" role="img" aria-labelledby="flow-title flow-desc">
+  <title id="flow-title">What the agent harness produces and what Medha records</title>
+  <desc id="flow-desc">Two columns. On the left the harness takes the brief, does the work and commits, and runs the review. On the right Medha records the task line and Run before the first write, the Trace from git, and a log line and a note.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#4A4A4A"/>
+    </marker>
+  </defs>
+  <style>
+    .eyebrow { font-family: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace; font-size: 9.5px; font-weight: 500; letter-spacing: 0.16em; }
+    .name { font-family: 'Avenir Next', 'Century Gothic', Futura, 'Trebuchet MS', system-ui, sans-serif; font-size: 13px; font-weight: 600; }
+    .sub { font-family: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace; font-size: 10px; font-weight: 400; }
+    .arrow-label { font-family: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace; font-size: 8.5px; font-weight: 400; letter-spacing: 0.1em; }
+    .foot { font-family: 'Avenir Next', 'Century Gothic', Futura, 'Trebuchet MS', system-ui, sans-serif; font-size: 11.5px; font-style: italic; }
+  </style>
+  <rect width="800" height="440" fill="#FFFFFF"/>
+
+  <text class="eyebrow" x="100" y="44" fill="#6B6B6B">THE HARNESS</text>
+  <text class="eyebrow" x="460" y="44" fill="#6B6B6B">MEDHA RECORDS</text>
+
+  <text class="eyebrow" x="20" y="98" fill="#6B6B6B">START</text>
+  <text class="eyebrow" x="20" y="210" fill="#6B6B6B">WORK</text>
+  <text class="eyebrow" x="20" y="322" fill="#6B6B6B">REVIEW</text>
+
+  <rect x="100" y="70" width="240" height="72" rx="6" fill="#F5F5F5" stroke="#A8A8A8" stroke-width="1"/>
+  <text class="name" x="116" y="102" fill="#1F1F1F">The brief</text>
+  <text class="sub" x="116" y="122" fill="#4A4A4A">title · acceptance</text>
+
+  <rect x="460" y="70" width="150" height="72" rx="6" fill="#FFFFFF" stroke="#1F1F1F" stroke-width="1"/>
+  <text class="name" x="474" y="102" fill="#1F1F1F">Task line</text>
+  <text class="sub" x="474" y="122" fill="#4A4A4A">status::in-progress</text>
+
+  <rect x="618" y="70" width="162" height="72" rx="6" fill="#FFFFFF" stroke="#1F1F1F" stroke-width="1"/>
+  <text class="name" x="632" y="102" fill="#1F1F1F">Run</text>
+  <text class="sub" x="632" y="122" fill="#4A4A4A">started · repo · base</text>
+
+  <rect x="100" y="182" width="240" height="72" rx="6" fill="#F5F5F5" stroke="#A8A8A8" stroke-width="1"/>
+  <text class="name" x="116" y="214" fill="#1F1F1F">Work and commits</text>
+  <text class="sub" x="116" y="234" fill="#4A4A4A">odd doc · branch · diffstat</text>
+
+  <rect x="460" y="182" width="320" height="72" rx="6" fill="#1F1F1F" stroke="#1F1F1F" stroke-width="1"/>
+  <text class="name" x="476" y="214" fill="#FFFFFF">Trace</text>
+  <text class="sub" x="476" y="234" fill="#D9D9D9">odd doc · commits · PR</text>
+
+  <rect x="100" y="294" width="240" height="72" rx="6" fill="#F5F5F5" stroke="#A8A8A8" stroke-width="1"/>
+  <text class="name" x="116" y="326" fill="#1F1F1F">Review</text>
+  <text class="sub" x="116" y="346" fill="#4A4A4A">you read the result</text>
+
+  <rect x="460" y="294" width="320" height="72" rx="6" fill="#FFFFFF" stroke="#1F1F1F" stroke-width="1"/>
+  <text class="name" x="476" y="326" fill="#1F1F1F">Log line and note</text>
+  <text class="sub" x="476" y="346" fill="#4A4A4A">every event · one note per subject</text>
+
+  <line x1="344" y1="106" x2="450" y2="106" stroke="#4A4A4A" stroke-width="1.2" marker-end="url(#arrow)"/>
+  <text class="arrow-label" x="400" y="96" fill="#4A4A4A" text-anchor="middle">RECORDED FIRST</text>
+
+  <line x1="344" y1="218" x2="450" y2="218" stroke="#4A4A4A" stroke-width="1.2" marker-end="url(#arrow)"/>
+  <text class="arrow-label" x="400" y="208" fill="#4A4A4A" text-anchor="middle">READ FROM GIT</text>
+
+  <line x1="344" y1="330" x2="450" y2="330" stroke="#4A4A4A" stroke-width="1.2" marker-end="url(#arrow)"/>
+  <text class="arrow-label" x="400" y="320" fill="#4A4A4A" text-anchor="middle">YOUR DECISION</text>
+
+  <line x1="20" y1="392" x2="780" y2="392" stroke="#1F1F1F" stroke-opacity="0.14" stroke-width="1"/>
+  <text class="foot" x="400" y="416" fill="#4A4A4A" text-anchor="middle">The harness owns the work. Medha owns the receipt.</text>
+</svg>

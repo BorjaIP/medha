@@ -125,6 +125,24 @@ else
   bad "valid-angle.md should pass; got: $out"
 fi
 
+# The README embeds the flow diagram. A missing, malformed or oversized SVG breaks
+# the page quietly, so it is checked here: file, XML, size and the embed in the README.
+flow="$root/assets/flow.svg"
+if [ ! -f "$flow" ]; then
+  bad "assets/flow.svg is missing"
+elif ! python3 -c 'import sys, xml.etree.ElementTree as ET; ET.parse(sys.argv[1])' "$flow" 2>/dev/null; then
+  bad "assets/flow.svg is not valid XML"
+else
+  size=$(wc -c < "$flow")
+  if [ "$size" -ge 20480 ]; then
+    bad "assets/flow.svg is $size bytes, over the 20 KB limit"
+  elif ! grep -q 'assets/flow.svg' "$root/README.md"; then
+    bad "README.md does not embed assets/flow.svg"
+  else
+    pass "assets/flow.svg parses as XML, is $size bytes and is embedded in README.md"
+  fi
+fi
+
 # Trace collector tests.
 suite "trace-test.sh" bash "$root/tests/trace-test.sh"
 
