@@ -1,0 +1,130 @@
+"""Medha for Hermes: the board's four tools over the vault's ``project.md`` notes.
+
+The board is for the human; these tools are the agent's side of the same ledger. They read
+``vault:`` from ``~/.config/medha/config.md`` and touch nothing outside it: no network, no
+database, no telemetry. The Markdown format and its rules live in ``../docs/protocol.md``.
+"""
+
+from __future__ import annotations
+
+import json
+
+from . import board
+
+TOOLSET = "medha"
+
+_PROJECT = {"type": "string", "description": "Project slug, as in the project: field of project.md."}
+_STATUS = {"type": "string", "enum": list(board.STATUSES), "description": "Filter by task status."}
+_SLUG = {"type": "string", "description": "Kebab-case task slug, unique within the project."}
+_PRIORITY = {"type": "string", "enum": list(board.PRIORITIES)}
+_TYPE = {"type": "string", "enum": list(board.TYPES)}
+
+_LIST_SCHEMA = {
+    "name": "medha_list",
+    "description": ("List tasks of the Medha board: project, slug, status, priority and title. "
+                    "Reads every medha/*/project.md in the vault unless a project is given."),
+    "parameters": {
+        "type": "object",
+        "properties": {"project": _PROJECT, "status": _STATUS},
+    },
+}
+
+_ADD_SCHEMA = {
+    "name": "medha_add",
+    "description": ("Add a task to a Medha project note as owner::agent, status::backlog. "
+                    "The slug defaults to a kebab-case form of the title and must be unique."),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "project": _PROJECT,
+            "title": {"type": "string", "description": "Imperative one-line title."},
+            "slug": _SLUG,
+            "priority": _PRIORITY,
+            "type": _TYPE,
+            "description": {"type": "string", "description": "What the task is, in one or two sentences."},
+            "acceptance": {"type": "string", "description": "Definition of done."},
+        },
+        "required": ["project", "title"],
+    },
+}
+
+_DONE_SCHEMA = {
+    "name": "medha_done",
+    "description": ("Close a Medha task: flips the checkbox, sets status::done and writes the "
+                    "**Trace:** receipt (and **Run:** when one is given)."),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "project": _PROJECT,
+            "slug": _SLUG,
+            "trace": {"type": "string",
+                      "description": "Evidence: commit, diffstat, test run or task document."},
+            "run": {"type": "string",
+                    "description": ("**Run:** body, e.g. 'started 2026-12-01 10:00 · ended "
+                                    "2026-12-01 10:40 · repo /path · branch feat/x'. Kept as is "
+                                    "when omitted and the task already has one.")},
+        },
+        "required": ["project", "slug", "trace"],
+    },
+}
+
+_STATUS_SCHEMA = {
+    "name": "medha_status",
+    "description": ("Health of the Medha vault: tasks per status, projects without a notes/ "
+                    "folder, logs with no entry for more than 31 days."),
+    "parameters": {"type": "object", "properties": {}},
+}
+
+_TOOLS = (
+    ("medha_list", _LIST_SCHEMA),
+    ("medha_add", _ADD_SCHEMA),
+    ("medha_done", _DONE_SCHEMA),
+    ("medha_status", _STATUS_SCHEMA),
+)
+
+
+def _call(function, **kwargs):
+    """Run one board function and answer as JSON: tools return text, never exceptions."""
+    try:
+        result = function(**kwargs)
+    except board.MedhaError as exc:
+        return json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False)
+    return json.dumps({"ok": True, "result": result}, ensure_ascii=False)
+
+
+def handle_list(args):
+    return _call(board.list_tasks, project=args.get("project"), status=args.get("status"))
+
+
+def handle_add(args):
+    return _call(board.add_task, project=args.get("project", ""), title=args.get("title", ""),
+                 slug=args.get("slug") or None, priority=args.get("priority") or "medium",
+                 type=args.get("type") or "chore", description=args.get("description") or "",
+                 acceptance=args.get("acceptance") or "")
+
+
+def handle_done(args):
+    return _call(board.done_task, project=args.get("project", ""), slug=args.get("slug", ""),
+                 trace=args.get("trace", ""), run=args.get("run") or "")
+
+
+def handle_status(args):  # noqa: ARG001 - the tool takes no arguments
+    return _call(board.status_report)
+
+
+_HANDLERS = {
+    "medha_list": handle_list,
+    "medha_add": handle_add,
+    "medha_done": handle_done,
+    "medha_status": handle_status,
+}
+
+
+def register(ctx) -> None:
+    """Register the four board tools (called once by the Hermes plugin loader)."""
+    for name, schema in _TOOLS:
+        ctx.register_tool(name=name, toolset=TOOLSET, schema=schema,
+                          handler=_HANDLERS[name], description=schema["description"])
+
+
+__all__ = ["register", "handle_add", "handle_done", "handle_list", "handle_status"]

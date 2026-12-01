@@ -213,7 +213,7 @@ medha-log.sh event   <project-dir> <event> <slug> [text...]
 medha-log.sh archive <project-dir> <project.md> <slug>
 ```
 
-`archive` moves the block out of `project.md` (and one trailing blank line) into the month file. Both writes go through temp files and are moved into place only when the task is found, so a failure changes nothing. Exit codes: `2` bad arguments or event, `3` slug missing or task not done, `4` that slug is already archived in that month. `MDN_NOW="YYYY-MM-DD HH:MM"` overrides the clock for tests.
+`archive` moves the block out of `project.md` (and one trailing blank line) into the month file. Both writes go through temp files and are moved into place only when the task is found, so a failure changes nothing. Every write takes a per-vault lock (`scripts/medha-lock.sh`, built on `mkdir`), so two agents writing at once cannot interleave a task block with its log line; a writer waits up to `MEDHA_LOCK_TIMEOUT` seconds (default 10) and then exits `3` naming the lock path, and a lock older than 300 seconds whose owner process is gone is reclaimed automatically. Exit codes: `2` bad arguments or event, `3` lock timeout or slug missing or task not done, `4` that slug is already archived in that month. `MDN_NOW="YYYY-MM-DD HH:MM"` overrides the clock for tests.
 
 Daily, status and the digest never read `logs/`; they are for history and audit.
 
