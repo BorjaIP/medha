@@ -16,11 +16,21 @@
 #          written to temp files first and moved into place only on success.
 #
 # MDN_NOW="YYYY-MM-DD HH:MM" overrides the clock (tests).
-# Exit status: 0 ok, 2 usage/argument error, 3 task missing or not done,
-#              4 already archived in that month.
-# Requires bash, awk, date, mv, mktemp.
+# Every write runs under the vault lock from medha-lock.sh, so two agents cannot
+# interleave a task block with its log line.
+# Exit status: 0 ok, 2 usage/argument error, 3 lock timeout or task missing or
+#              not done, 4 already archived in that month.
+# Requires bash, awk, date, mv, mktemp and medha-lock.sh.
 
 set -u
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [ ! -r "$here/medha-lock.sh" ]; then
+  echo "${0##*/}: cannot load $here/medha-lock.sh; reinstall Medha" >&2
+  exit 2
+fi
+# shellcheck source=medha-lock.sh
+. "$here/medha-lock.sh"
 
 die() { echo "${0##*/}: $*" >&2; exit "${2:-2}"; }
 
@@ -78,6 +88,9 @@ case "$cmd" in
     valid_slug "$slug" || die "invalid slug \"$slug\""
     line="- $now · $ev · $slug"
     [ "$#" -gt 0 ] && line="$line · $(safe_text "$*")"
+    # Take the lock only after the arguments are valid, so a bad call never
+    # touches the vault. The EXIT trap in medha_lock_acquire releases it.
+    medha_lock_acquire "$dir" || exit $?
     mkdir -p "$dir/logs" || die "cannot create $dir/logs"
     f="$dir/logs/$month.md"
     [ -e "$f" ] || printf '# Log %s\n\n' "$month" > "$f" || die "cannot write $f"
@@ -90,6 +103,7 @@ case "$cmd" in
     [ -d "$dir" ] || die "not a directory: $dir"
     [ -r "$proj" ] || die "cannot read $proj"
     valid_slug "$slug" && [ "$slug" != "-" ] || die "invalid slug \"$slug\""
+    medha_lock_acquire "$dir" || exit $?
     f="$dir/logs/$month.md"
     heading="## $now · archived · $slug"
     # Same slug already archived this month (any day/time).
@@ -101,6 +115,9 @@ case "$cmd" in
     tr_="$(mktemp "$dir/.medha-rest.XXXXXX")" || { rm -f "$tb"; die "cannot create temp file"; }
     tl="$(mktemp "$dir/.medha-log.XXXXXX")" || { rm -f "$tb" "$tr_"; die "cannot create temp file"; }
     cleanup() { rm -f "$tb" "$tr_" "$tl"; }
+    # Keep both cleanups on the one EXIT trap: temp files on an abort, and the
+    # vault lock (medha_lock_release is a no-op when it was already released).
+    trap 'cleanup; medha_lock_release' EXIT
 
     # Split project.md into the task block and the rest.
     awk -v slug="$slug" -v blk="$tb" -v rest="$tr_" '
