@@ -1,0 +1,24 @@
+# Medha for Hermes
+
+The agent's side of the [Medha](../README.md) ledger: five tools over the same
+`<vault>/medha/<project>/project.md` notes the board reads, in plain Markdown.
+
+| Tool | What it does |
+|---|---|
+| `medha_list` | Tasks with project, slug, status, priority and title; filter by `project`, `status` or `repo` (an `owner/name`, or a path to your checkout). |
+| `medha_add` | Appends an `owner::agent status::backlog` task; the slug defaults to a kebab-case form of the title. |
+| `medha_start` | Moves a task to `in-progress` and stamps its `**Run:**` block before any work starts. |
+| `medha_done` | Flips the checkbox, sets `status::done` and writes the `**Trace:**` receipt. |
+| `medha_status` | Health: tasks per status, projects without `notes/`, logs idle over 31 days. |
+
+`vault:` comes from `~/.config/medha/config.md`. Any call may pass `vault=<path>`
+instead, so one session can read two vaults without rewriting the config under the other
+one's feet, and the write lock follows the vault that was used.
+
+The lock is one `mkdir` directory per vault, named after the `cksum` of the vault path,
+under `${XDG_STATE_HOME:-$HOME/.local/state}/medha/locks/` (`MEDHA_LOCK_DIR` overrides
+it) — outside the vault on purpose, because the vault gets replicated between machines.
+
+No network, no database, no telemetry, standard library only: the vault is the store.
+
+Install, the skills and the full loop: [`../README.md`](../README.md).
