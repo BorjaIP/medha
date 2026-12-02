@@ -1,9 +1,9 @@
 {
   "id": "medha",
   "name": "Medha",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "minAppVersion": "1.4.0",
-  "description": "Keep your project tasks in plain Markdown inside your vault, with a board that works in Obsidian and in any other editor.",
+  "description": "Keep your project tasks in plain Markdown inside your vault, with a board that works in the app and in any other editor.",
   "author": "BorjaIP",
   "isDesktopOnly": false
 }

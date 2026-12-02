@@ -7,6 +7,15 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-02
+
+### Fixed
+
+- The manifest description no longer names the app the plugin lives in. The community
+  directory's submission check reads that name as redundant and rejects the entry, so the
+  sentence is rewritten and `tests/plugin-test.js` now fails if the name ever comes back.
+  Same plugin, same behaviour.
+
 ## [0.4.0] - 2026-12-02
 
 ### Added

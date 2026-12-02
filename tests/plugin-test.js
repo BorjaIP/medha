@@ -25,6 +25,7 @@ t("the manifest is acceptable to the community directory", () => {
   assert.match(m.id, /^[a-z0-9-]+$/);
   assert.ok(!m.id.includes("obsidian") && !m.name.toLowerCase().includes("obsidian"));
   assert.match(m.version, /^\d+\.\d+\.\d+$/);
+  assert.ok(!m.description.toLowerCase().includes("obsidian"), "the description must not name the app it lives in");
   assert.ok(m.description.length > 0 && m.description.length <= 250);
   assert.ok(m.author && m.minAppVersion);
   assert.strictEqual(m.isDesktopOnly, false);
