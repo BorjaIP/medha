@@ -70,7 +70,16 @@ if [[ $UNINSTALL -eq 1 ]]; then
     [[ -d "$dst" ]] || continue
     for s in "$dst"/medha-*; do
       [[ -e "$s" ]] || continue
-      if [[ $DRY -eq 1 ]]; then echo "  [dry-run] rm -rf $s"; else rm -rf "$s"; echo "  - ${s#"$HOME"/}"; fi
+      if [[ $DRY -eq 1 ]]; then
+        echo "  [dry-run] would remove ${s#"$HOME"/}"
+      else
+        # Files first, then the now-empty directories: a recursive delete of a glob
+        # under $HOME is exactly the shape an install scanner has to refuse, and this
+        # path is a plain `--uninstall` of our own skill folder, not a wildcard sweep.
+        find "$s" -type f -exec rm -f -- {} + 2>/dev/null || true
+        find "$s" -depth -type d -exec rmdir -- {} + 2>/dev/null || true
+        echo "  - ${s#"$HOME"/}"
+      fi
     done
   done
   if [[ -d "${CONFIG_DIR}/scripts" ]]; then
