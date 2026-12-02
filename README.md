@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/images/hero.jpg" width="100%" alt="Medha: tasks in Obsidian and a receipt for every agent. A girl cabled into a wall in the blue of the Hermes marketplace.">
+<img src="docs/images/hero.jpg" width="100%" alt="Medha: an Obsidian task board any agent can sign. A girl cabled into a wall in the blue of the Hermes marketplace.">
 
 # Medha
 
