@@ -1,9 +1,9 @@
 {
   "id": "medha",
   "name": "Medha",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "minAppVersion": "1.4.0",
-  "description": "Keep your project tasks in plain Markdown inside your vault, with a board that works in the app and in any other editor.",
+  "description": "A task board for your project notes, kept as plain Markdown in your vault and readable from any editor",
   "author": "BorjaIP",
   "isDesktopOnly": false
 }
