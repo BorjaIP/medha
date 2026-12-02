@@ -194,4 +194,14 @@ suite "install-e2e.sh" bash "$root/tests/install-e2e.sh"
 # Obsidian plugin: pure parsing and filtering functions.
 suite "plugin-test.js" node "$root/tests/plugin-test.js"
 
+# The Hermes plugin manifest and the app manifest are read by two different
+# installers; when they drift, one of them ships a version number that is a lie.
+het_version="$(sed -n 's/^version: *//p' hermes/plugin.yaml)"
+app_version="$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' manifest.json)"
+if [ "$het_version" = "$app_version" ]; then
+  pass "hermes/plugin.yaml and manifest.json agree on the version ($app_version)"
+else
+  bad "version drift: hermes/plugin.yaml says $het_version, manifest.json says $app_version"
+fi
+
 if [ "$fail" -eq 0 ]; then echo "all tests passed"; else echo "$fail test(s) failed"; exit 1; fi
