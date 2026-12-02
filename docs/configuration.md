@@ -42,7 +42,7 @@ Project frontmatter: `title`, `project` (slug), `status` (`active|paused|done|ar
 | `~/.config/medha/templates/Project.md` | Template used by `/medha-init`. Stale `Plan.md` and `Task.md` are moved to `retired-skills-<timestamp>/templates/` by the installer. |
 | `~/.config/medha/retired-skills-<date>/` | Only when needed: skills from older versions and backups of overwritten skills. |
 
-Skills look for helper scripts in `~/.config/medha/scripts/` first, then in the `scripts/` folder of the Medha repository, and skip the check (saying so) if neither exists.
+Skills look for helper scripts in `~/.config/medha/scripts/` first, then in the `scripts/` folder of the Medha repository and skip the check (saying so) if neither exists.
 
 ## Model hints
 
@@ -69,7 +69,7 @@ medha-status --no-color # for logs or CI
 
 Reads `vault:` from the config and reports: projects and their tasks per status, the
 totals, logs whose last dated entry is older than 31 days, projects without a `notes/`
-folder, and the installed plugin version. Exit status: `0` coherent, `1` a project note
+folder and the installed plugin version. Exit status: `0` coherent, `1` a project note
 cannot be read or the plugin manifest is not valid JSON, `2` usage error.
 
 ## Uninstalling
@@ -81,7 +81,7 @@ bash install.sh --uninstall
 
 Removes the `medha-*` skills from `~/.claude/skills` and `~/.codex/skills` and the
 `medha-*.sh` scripts from `~/.config/medha/scripts`. It never touches the vault,
-`config.md` or the templates, and it is safe to run twice.
+`config.md` or the templates and it is safe to run twice.
 
 ## Migrating from the old format
 

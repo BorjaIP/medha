@@ -4,7 +4,7 @@ model: low
 description: >
   Medha daily review skill. Read-only. Surfaces what needs the human today across all
   active projects: tasks in review (the agent finished and is waiting for you), your own
-  tasks in backlog or in progress, and blocked tasks. Use when the user says "what do I
+  tasks in backlog or in progress and blocked tasks. Use when the user says "what do I
   need to do today", "show my tasks", "what is waiting for my review", "daily medha",
   or runs `/medha-daily`.
 ---

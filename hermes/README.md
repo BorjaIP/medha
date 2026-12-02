@@ -13,7 +13,7 @@ The agent's side of the [Medha](../README.md) ledger: five tools over the same
 
 `vault:` comes from `~/.config/medha/config.md`. Any call may pass `vault=<path>`
 instead, so one session can read two vaults without rewriting the config under the other
-one's feet, and the write lock follows the vault that was used.
+one's feet and the write lock follows the vault that was used.
 
 The lock is one `mkdir` directory per vault, named after the `cksum` of the vault path,
 under `${XDG_STATE_HOME:-$HOME/.local/state}/medha/locks/` (`MEDHA_LOCK_DIR` overrides

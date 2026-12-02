@@ -35,7 +35,7 @@ or queue it and run later:
 
 1. Starts `medha-trace.sh` to snapshot the branch and base commit.
 2. Writes the task to `project.md` as `in-progress` with a `**Run:**` block, before any work.
-3. Hands the request to ODD in the same session. ODD explores, writes `odd/tasks/<slug>.md` when the work is substantial, and makes work-unit commits.
+3. Hands the request to ODD in the same session. ODD explores, writes `odd/tasks/<slug>.md` when the work is substantial and makes work-unit commits.
 4. Runs `medha-trace.sh finish` to collect the end time, commits, diff stat, pull request and the changed `odd/` documents from git/gh.
 5. Writes the `**Trace:**` block and sets `review`.
 
@@ -44,7 +44,7 @@ If the session is interrupted, the task stays `in-progress`; `/medha-run task:<s
 ## 4. Review and close
 
 ```
-/medha-daily                          # lists tasks in review, yours, and blocked
+/medha-daily                          # lists tasks in review, yours and blocked
 /medha-done add-login-rate-limit      # accept, optionally note:"looks good"
 /medha-done add-login-rate-limit reopen:"also cover the API route"
 ```

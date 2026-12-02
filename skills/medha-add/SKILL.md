@@ -27,10 +27,10 @@ The task format is defined in `docs/protocol.md`. Primitives used: READ, GREP, I
 
 ## Rules
 
-- This skill only records a task. It never executes it, never creates other files, and never changes the state of existing tasks.
+- This skill only records a task. It never executes it, never creates other files and never changes the state of existing tasks.
 - A new task always starts as `status::backlog` with a `[ ]` checkbox, for both owners.
 - All text written to the vault is in English, regardless of the language of the input.
-- Ask at most one question, and only when the project cannot be resolved.
+- Ask at most one question and only when the project cannot be resolved.
 
 ## Init guard
 

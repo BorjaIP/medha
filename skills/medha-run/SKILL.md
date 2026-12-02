@@ -4,7 +4,7 @@ model: medium
 description: >
   Medha execution skill: runs one task or a batch of them with whatever flow the harness
   provides (ODD, a review skill, TDD), records the task as in-progress before the first
-  write, and closes the Run and Trace metadata from git and gh when the work ends. Accepts
+  write and closes the Run and Trace metadata from git and gh when the work ends. Accepts
   a free-text description, `task:<slug>` to run or resume an existing task, `next` for the
   first agent backlog task, or a comma-separated list of slugs to run as a batch. Use when
   the user says "run this", "implement this and track it", "run the next task", "run these
@@ -34,7 +34,7 @@ The format of the project note and its blocks is defined in `docs/protocol.md`. 
 - Medha does not execute and does not decide how: the harness does. If it can run two tasks
   at once (Hermes subagents, Claude Code worktrees), that is its call. Medha asks for exactly
   three things: a task is `in-progress` before its first write, one board write at a time
-  (`medha-start.sh` and `medha_log` take the lock themselves), and every closed task carries
+  (`medha-start.sh` and `medha_log` take the lock themselves) and every closed task carries
   its Run/Trace.
 - Use the flow the harness already has (ODD, a `/review` skill, TDD) instead of inventing one,
   and never reimplement a review or a test loop inside Medha.
@@ -45,18 +45,18 @@ The format of the project note and its blocks is defined in `docs/protocol.md`. 
 ## What the harness brings, what Medha requires
 
 Medha ships no flow: the harness decides how the work happens, Medha records that it did.
-The last column is the same for every row on purpose — that is the whole contract, and it
+The last column is the same for every row on purpose — that is the whole contract and it
 does not change when the harness does.
 
 | Harness | What it does | What Medha asks of it (same everywhere) |
 |---|---|---|
 | **Hermes** | runs the work in this thread or fans it out to subagents; can hold the board as a plugin (`medha_list`, `medha_add`, `medha_start`, `medha_done`, `medha_status`) | `in-progress` before the first write · one writer at a time · Run/Trace from git |
-| **Claude Code** | loads the skills from `~/.claude/skills/`, fans out with subagents or git worktrees, and usually has a flow installed already (gentle-ai ODD, `/review`, TDD) | `in-progress` before the first write · one writer at a time · Run/Trace from git |
+| **Claude Code** | loads the skills from `~/.claude/skills/`, fans out with subagents or git worktrees and usually has a flow installed already (gentle-ai ODD, `/review`, TDD) | `in-progress` before the first write · one writer at a time · Run/Trace from git |
 | **Codex** | one thread with its own sandbox and confirmation loop; `install.sh --tool codex` writes the same skills to `~/.codex/skills/` | `in-progress` before the first write · one writer at a time · Run/Trace from git |
 | **OpenCode** | terminal agent with subagents and custom commands, no Medha support in this repository (not verified) | `in-progress` before the first write · one writer at a time · Run/Trace from git |
 
 What "one writer at a time" means in practice: `medha-start.sh` and `medha-log.sh` take the
-vault lock themselves, and two workers must never touch the same file. What it does not mean:
+vault lock themselves and two workers must never touch the same file. What it does not mean:
 the harness has to serialise everything. It may run as much in parallel as it can keep apart.
 
 ## Init guard
@@ -82,11 +82,11 @@ Cross-project commands (`/medha-daily`, `/medha-status`) only require the config
 
 ### 2. Select the task
 
-- **New description:** derive a kebab-case slug (2 to 5 words, `^[a-z0-9]+(-[a-z0-9]+)*$`) and make it unique: GREP `slug::<slug>` in the note, and check that `<repo>/odd/tasks/<slug>.md` does not exist; on collision append `-2`, `-3`.
+- **New description:** derive a kebab-case slug (2 to 5 words, `^[a-z0-9]+(-[a-z0-9]+)*$`) and make it unique: GREP `slug::<slug>` in the note and check that `<repo>/odd/tasks/<slug>.md` does not exist; on collision append `-2`, `-3`.
 - **`task:<slug>`:** GREP the task line. It must be `owner::agent` and `backlog` or `in-progress`. Otherwise report its state and stop.
 - **`next`:** first `owner::agent status::backlog` line. If none, report that and stop.
 
-An `in-progress` task with a `**Run:**` block is a **resume**: keep its original `started` and `base`, skip step 3 except its log item (`run-started <slug> resumed`), and tell ODD to resume the feature `<slug>` ("retoma la feature <slug>").
+An `in-progress` task with a `**Run:**` block is a **resume**: keep its original `started` and `base`, skip step 3 except its log item (`run-started <slug> resumed`) and tell ODD to resume the feature `<slug>` ("retoma la feature <slug>").
 
 ### 3. Start: record before executing
 
@@ -106,9 +106,9 @@ An `in-progress` task with a `**Run:**` block is a **resume**: keep its original
 Hand the work to the harness with the Title, Description and Acceptance as the brief:
 
 - **This harness runs one thing at a time**: do it in this thread.
-- **This harness can fan out** (subagents, worktrees): one task per worker, and the workers
+- **This harness can fan out** (subagents, worktrees): one task per worker and the workers
   must not share a file. Two workers touching the same file is a lost write, not a speedup.
-- **A flow is already installed** (ODD, a review skill, a test loop): follow it, and add
+- **A flow is already installed** (ODD, a review skill, a test loop): follow it and add
   "Use `<slug>` as the feature name" plus the `delivery:` sentence from the config, verbatim,
   when present. Medha ships no flow of its own.
 - Do not push or open a pull request unless the user or the flow's delivery strategy says so.
@@ -123,7 +123,7 @@ With `tasks:a,b,c`, write the split **before** the first write and show it in th
 | 1 (parallel) | the ones whose files do not intersect | no shared file, no shared lock wait |
 | 2 (after wave 1) | everything that touches a file wave 1 touched | |
 
-Check the intersection from the task's own description and acceptance, and from
+Check the intersection from the task's own description and acceptance and from
 `git log --name-only` of the files each task names. When in doubt, serialise: a batch that
 takes longer is cheap, a lost write is not. A task that edits `project.md` itself is never
 parallel with another one.
@@ -140,14 +140,14 @@ Run `medha-trace.sh finish <repo> <base> <snapshot-file> --slug <slug> --pr` (us
    - `PR <value>` when `pr` is non-empty.
    - When no odd document was created (small task): omit the link and engram segments and add `diffstat <diffstat_committed>`; add the uncommitted diffstat when non-empty.
 3. EDIT `status::in-progress` to `status::review`. Keep the checkbox `[ ]`.
-4. If ODD stopped on an unresolved question or a failure instead: set `status::blocked`, still write `ended` and the Trace with whatever exists, and add `  **Note:** <one-line reason>`.
+4. If ODD stopped on an unresolved question or a failure instead: set `status::blocked`, still write `ended` and the Trace with whatever exists and add `  **Note:** <one-line reason>`.
 5. READ back and run `medha-lint.sh <project.md>`.
 6. Log: `run-finished <slug> review "commits <n>"` when the task moved to review; `blocked <slug> "<reason>"` when it was blocked.
 7. If the run decided something lasting — a constraint, a trade-off, a format the next session will need — run `/medha-note <topic>` with that subject before reporting; a decision that lives only in this conversation is lost.
 
 ### 6. Report
 
-Reply briefly: task title and slug, final status, what changed in one or two lines, and the trace (odd document path, commits, diffstat, PR). Say that the task is waiting for the human review and that `/medha-done` (or editing the note) closes it.
+Reply briefly: task title and slug, final status, what changed in one or two lines and the trace (odd document path, commits, diffstat, PR). Say that the task is waiting for the human review and that `/medha-done` (or editing the note) closes it.
 
 ## Edge cases
 

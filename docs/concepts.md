@@ -2,7 +2,7 @@
 
 ## What Medha is
 
-Medha is a **human traceability ledger** over agent work. It answers three questions about every task: what was asked, when did it run, and where is the evidence.
+Medha is a **human traceability ledger** over agent work. It answers three questions about every task: what was asked, when did it run and where is the evidence.
 
 It deliberately does not plan, schedule or execute. Those jobs belong to other tools:
 
@@ -12,7 +12,7 @@ It deliberately does not plan, schedule or execute. Those jobs belong to other t
 | Agent memory | Engram |
 | Human record: request, run, evidence, review | **Medha** (a Markdown note in your vault) |
 
-There are no gentle-ai workflow commands to learn. You describe the work; ODD handles it; Medha records it. What each side produces is in the README section [How Medha uses gentle-ai](../README.md#how-medha-uses-gentle-ai), and the flow is drawn in [workflow.md](workflow.md).
+There are no gentle-ai workflow commands to learn. You describe the work; ODD handles it; Medha records it. What each side produces is in the README section [How Medha uses gentle-ai](../README.md#how-medha-uses-gentle-ai) and the flow is drawn in [workflow.md](workflow.md).
 
 ## The vault and the repository
 
@@ -46,7 +46,7 @@ There is no approval gate before execution. The human checkpoint is `review`, af
 
 ## Agent-agnostic scope
 
-The note format and its state machine are plain Markdown and can be read or written by any tool; [protocol.md](protocol.md) is the contract. The skills and installers are not agent-agnostic: they exist for Claude Code and Codex, `/medha-run` assumes the gentle-ai ODD workflow, and skills are instructions whose behavior depends on the model that follows them.
+The note format and its state machine are plain Markdown and can be read or written by any tool; [protocol.md](protocol.md) is the contract. The skills and installers are not agent-agnostic: they exist for Claude Code and Codex, `/medha-run` assumes the gentle-ai ODD workflow and skills are instructions whose behavior depends on the model that follows them.
 
 ## Why "Medha"
 

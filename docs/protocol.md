@@ -2,7 +2,7 @@
 
 > This document is **agent-agnostic**. Any agent or script can implement a Medha adapter by following this contract alone. No Obsidian plugin, HTTP API, or shared runtime is required.
 
-Medha is the human traceability ledger. Execution is owned by the ODD workflow of the coding agent (task documents live in the repository under `odd/`), and agent memory is owned by Engram. A Medha project file records **what was asked, when it ran, and where the evidence is**.
+Medha is the human traceability ledger. Execution is owned by the ODD workflow of the coding agent (task documents live in the repository under `odd/`) and agent memory is owned by Engram. A Medha project file records **what was asked, when it ran and where the evidence is**.
 
 Validate any project file with `scripts/medha-lint.sh <project.md>`. Read a digest with `scripts/medha-index.sh <project.md>`; write logs with `scripts/medha-log.sh` (sections 8 and 10).
 
@@ -197,7 +197,7 @@ Earlier versions of Medha used a larger model. Tools that read old vaults need t
 Conversion rules for a legacy project:
 
 1. Keep the frontmatter; drop the `## Sources`, `## Plans` sections and the Tasks table; add `repo:` when known.
-2. Convert every task to the new line. Add a `slug` (kebab-case from the title, made unique), and `priority::medium` when missing.
+2. Convert every task to the new line. Add a `slug` (kebab-case from the title, made unique) and `priority::medium` when missing.
 3. Map states as above. Existing `review` tasks with an `**Artifact:**` stay `review` and gain a `**Trace:**` link when one can be derived.
 4. Move legacy files to `archive-legacy/` instead of deleting them.
 5. Run `scripts/medha-lint.sh` on the result.
@@ -220,17 +220,17 @@ medha-log.sh event   <project-dir> <event> <slug> [text...]
 medha-log.sh archive <project-dir> <project.md> <slug>
 ```
 
-`archive` moves the block out of `project.md` (and one trailing blank line) into the month file. Both writes go through temp files and are moved into place only when the task is found, so a failure changes nothing. Every write takes a per-vault lock (`scripts/medha-lock.sh`, built on `mkdir`), so two agents writing at once cannot interleave a task block with its log line; a writer waits up to `MEDHA_LOCK_TIMEOUT` seconds (default 10) and then exits `3` naming the lock path, and a lock older than 300 seconds whose owner process is gone is reclaimed automatically. Exit codes: `2` bad arguments or event, `3` lock timeout or slug missing or task not done, `4` that slug is already archived in that month. `MDN_NOW="YYYY-MM-DD HH:MM"` overrides the clock for tests.
+`archive` moves the block out of `project.md` (and one trailing blank line) into the month file. Both writes go through temp files and are moved into place only when the task is found, so a failure changes nothing. Every write takes a per-vault lock (`scripts/medha-lock.sh`, built on `mkdir`), so two agents writing at once cannot interleave a task block with its log line; a writer waits up to `MEDHA_LOCK_TIMEOUT` seconds (default 10) and then exits `3` naming the lock path and a lock older than 300 seconds whose owner process is gone is reclaimed automatically. Exit codes: `2` bad arguments or event, `3` lock timeout or slug missing or task not done, `4` that slug is already archived in that month. `MDN_NOW="YYYY-MM-DD HH:MM"` overrides the clock for tests.
 
 ### Secrets in logs
 
-The log is plain text in a vault that gets replicated and exported, so `medha-log.sh` is where a credential stops. Three rules apply to the text of an event, and the third one also to archived blocks:
+The log is plain text in a vault that gets replicated and exported, so `medha-log.sh` is where a credential stops. Three rules apply to the text of an event and the third one also to archived blocks:
 
 - **Refused:** an event whose text names a credential is not recorded at all — no line, no month file created. The refused shapes are a credential file (`.env`, `id_rsa`, `id_ed25519`, `credentials.json`, `*.pem`, `*.key`, `.netrc`, `secrets.yml`/`secrets.json`) and a secret-bearing value (`Bearer <token>`, `sk-…`, `ghp_…`, `github_pat_…`, `xox?-…`, `AKIA…`, a `-----BEGIN … PRIVATE KEY-----` header, a JWT, or an `UPPER_CASE` assignment such as `HASS_TOKEN=…` or `DB_PASSWORD=…`).
 - **Visible:** logging never blocks the caller, so a refusal exits `0` and prints one line on stderr naming what was dropped: `medha-log.sh: warning: not logged: text names a credential (.env); refusing to record "blocked · fix-login", nothing appended`.
-- **Redacted:** a secret inside text that *is* recorded is replaced, so the receipt survives and the value does not. A long opaque token (20+ characters mixing letters and digits, not a hex hash, a path or a timestamp) becomes `[redacted]`; an `X=value` pair keeps the key and loses the value (`api_key=7f3Kq9Pp` becomes `api_key=[redacted]`, `DB_HOST=localhost` stays). Each redaction prints one warning line, and archived blocks are redacted line by line while every other line stays verbatim.
+- **Redacted:** a secret inside text that *is* recorded is replaced, so the receipt survives and the value does not. A long opaque token (20+ characters mixing letters and digits, not a hex hash, a path or a timestamp) becomes `[redacted]`; an `X=value` pair keeps the key and loses the value (`api_key=7f3Kq9Pp` becomes `api_key=[redacted]`, `DB_HOST=localhost` stays). Each redaction prints one warning line and archived blocks are redacted line by line while every other line stays verbatim.
 
-Why refuse instead of redact: a line that names `.env` or `id_rsa` is a note about a secret being handled, and the surrounding sentence usually carries the useful detail anyway; the value that would have been logged is exactly the one worth keeping out. Why redact instead of refuse the rest: an event with one pasted token is still a real receipt, and losing it would push the agent to keep the fact outside the log.
+Why refuse instead of redact: a line that names `.env` or `id_rsa` is a note about a secret being handled and the surrounding sentence usually carries the useful detail anyway; the value that would have been logged is exactly the one worth keeping out. Why redact instead of refuse the rest: an event with one pasted token is still a real receipt and losing it would push the agent to keep the fact outside the log.
 
 Daily, status and the digest never read `logs/`; they are for history and audit.
 
@@ -240,7 +240,7 @@ Daily, status and the digest never read `logs/`; they are for history and audit.
 
 `<vault>/medha/<slug>/notes/` holds what the project learned: decisions and their reasons, findings, measurements, anything still useful months later. One note per subject, Markdown only, named after the subject (`notes/auth-token-lifecycle.md`). Link a note from the task or the project note when it matters; a note nobody links to is still readable.
 
-It is never a database: no index table, no schema, no generated file, and nothing an agent has to keep in sync. Append to the note that already covers the subject instead of starting a second one on the same topic.
+It is never a database: no index table, no schema, no generated file and nothing an agent has to keep in sync. Append to the note that already covers the subject instead of starting a second one on the same topic.
 
 Logs and notes answer different questions:
 
@@ -249,7 +249,7 @@ Logs and notes answer different questions:
 | `logs/YYYY-MM.md` | receipts: lifecycle events and archived tasks | date, append-only | `medha-log.sh` |
 | `notes/` | knowledge: decisions, findings, measurements | subject, one file each | whoever learned it |
 
-Use a log when the question is "what happened, and when"; use a note when it is "what do we know about this". A run that leaves nothing durable writes neither; `/medha-init` creates an empty `notes/` and `medha-lint.sh` warns, without failing, when a project folder has none.
+Use a log when the question is "what happened and when"; use a note when it is "what do we know about this". A run that leaves nothing durable writes neither; `/medha-init` creates an empty `notes/` and `medha-lint.sh` warns, without failing, when a project folder has none.
 
 ---
 
@@ -269,7 +269,7 @@ Use a log when the question is "what happened, and when"; use a note when it is 
 | `done_count=<n>` | Number of done tasks. |
 | `archive_hint=yes` | Printed only when `done_count` is greater than `--done-hint`; suggest archiving. |
 
-`medha-lint.sh` also prints **warnings**, as `file:line: warning: ...`, that never change the exit status. Today there are two: a task description over 600 characters (continuation lines included), and a project folder with no `notes/` folder (section 9). Keep the description short and move the detail to the `odd/` task document.
+`medha-lint.sh` also prints **warnings**, as `file:line: warning: ...`, that never change the exit status. Today there are two: a task description over 600 characters (continuation lines included) and a project folder with no `notes/` folder (section 9). Keep the description short and move the detail to the `odd/` task document.
 
 ---
 
@@ -277,9 +277,9 @@ Use a log when the question is "what happened, and when"; use a note when it is 
 
 Obsidian's editor reads a bare `<word>` as an unclosed HTML tag and stops rendering Markdown below it. Free text (title, description, acceptance, note, reason, log text) must therefore never contain a tag-like token outside backticks.
 
-A **tag-like token** is `<`, an optional `/`, an ASCII letter, any of `A-Z a-z 0-9 . _ : -`, optionally whitespace and attributes (anything except `<`, `>` and a backtick), an optional `/`, and `>`. Examples: `<branch-name>`, `</x>`, `<a href="x">`, `<br/>`.
+A **tag-like token** is `<`, an optional `/`, an ASCII letter, any of `A-Z a-z 0-9 . _ : -`, optionally whitespace and attributes (anything except `<`, `>` and a backtick), an optional `/` and `>`. Examples: `<branch-name>`, `</x>`, `<a href="x">`, `<br/>`.
 
 - **Rewritten:** every tag-like token outside inline code is wrapped in backticks: `<branch-name>` becomes `` `<branch-name>` ``. Inline code is the text between matching backticks; with an odd number of backticks the text after the last one is left as is. Applying the rule twice changes nothing more.
-- **Left alone:** text already in backticks, `a < b`, `x <3` (a `<` followed by a space or digit), autolinks (`<https://example.com>`, `<user@example.com>`), Templater `<% x %>`, link destinations such as `](<odd/tasks/x y.md>)`, and HTML comments.
+- **Left alone:** text already in backticks, `a < b`, `x <3` (a `<` followed by a space or digit), autolinks (`<https://example.com>`, `<user@example.com>`), Templater `<% x %>`, link destinations such as `](<odd/tasks/x y.md>)` and HTML comments.
 - **Enforced:** the skills that write free text (`medha-add`, `medha-run`, `medha-done`, `medha-init`) instruct the model to apply the rule; `medha-log.sh event` applies it to the log text automatically; `medha-lint.sh` reports any remaining token in the body of `project.md` as an error (not in the frontmatter, not in fenced code blocks, not in inline code).
-- **Verbatim copies:** `medha-archive` and `medha-migrate` copy text as it is and do not rewrite it, so the lint is their safety net. The one exception is a secret: `medha-log.sh archive` redacts a token inside the block it moves (section 8, "Secrets in logs"), and the block is otherwise untouched.
+- **Verbatim copies:** `medha-archive` and `medha-migrate` copy text as it is and do not rewrite it, so the lint is their safety net. The one exception is a secret: `medha-log.sh archive` redacts a token inside the block it moves (section 8, "Secrets in logs") and the block is otherwise untouched.

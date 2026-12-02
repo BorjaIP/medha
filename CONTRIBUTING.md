@@ -13,7 +13,7 @@ installer (in a temporary `HOME`) and the plugin's parsing functions with `node`
 `bash` and Node 20+. No network, no vault of your own: fixtures live in `tests/fixtures/`
 and are synthetic. CI runs the same command on push to `main` and on every pull request.
 
-Run the suite before you open a pull request, and paste its last lines in the
+Run the suite before you open a pull request and paste its last lines in the
 "How it was verified" section.
 
 ## Commits

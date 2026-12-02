@@ -44,7 +44,7 @@ anywhere else: no package registry, no store listing.
 
 5. **Let the tag publish itself.** Pushing `X.Y.Z` starts
    [`.github/workflows/release.yml`](.github/workflows/release.yml), which checks that the
-   tag, `plugin/manifest.json` and `versions.json` agree, runs the suite, and creates the
+   tag, `plugin/manifest.json` and `versions.json` agree, runs the suite and creates the
    release with `main.js`, `manifest.json` and `styles.css` attached — the three files
    Obsidian downloads and the ones the community catalogue expects. Do not upload assets
    by hand and do not create the release before pushing the tag.

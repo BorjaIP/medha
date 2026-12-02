@@ -99,7 +99,7 @@ Next:
 
 ## Description derivation
 
-Runs when creating a project without a `description` argument, and on a re-run whose description is still the `> TODO:` placeholder.
+Runs when creating a project without a `description` argument and on a re-run whose description is still the `> TODO:` placeholder.
 
 **Repo:** the `repo:` frontmatter value or argument; otherwise the git toplevel of the current directory (`git rev-parse --show-toplevel`). With no repo, keep the placeholder and tell the user in one line: `Description left as placeholder: no repository found.`
 
