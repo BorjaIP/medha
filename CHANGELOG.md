@@ -7,6 +7,18 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.4.9] - 2026-12-03
+
+### Changed
+
+- The README opens with the hero illustration instead of the logo. The catalog image is the same
+  artwork without the wordmark, because the marketplace page prints the name and the sentence over
+  the left of the picture and type inside type collides.
+- One line describes the product everywhere: **A task board any agent can sign.** Obsidian is the
+  tool these notes live in, not a requirement: the vault is plain Markdown and any agent or editor
+  reads it.
+- No comma before "and" anywhere in the prose.
+
 ## [0.4.8] - 2026-12-02
 
 ### Fixed
