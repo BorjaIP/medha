@@ -2,7 +2,9 @@ name: release
 
 on:
   push:
-    tags: ["v*"]
+    # The tag is the version, with no "v": Obsidian downloads
+    # releases/download/<version>/main.js and never rewrites the tag.
+    tags: ["[0-9]*"]
 
 permissions:
   contents: write
