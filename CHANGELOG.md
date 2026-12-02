@@ -7,6 +7,17 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-02
+
+### Fixed
+
+- The manifest description now says what the plugin does: `A task board for your project
+  notes, kept as plain Markdown in your vault and readable from any editor`. The 0.4.1
+  sentence leaned on "the app", which asks the reader to guess which app — a guess that is
+  never in doubt in the directory the entry is read in. `tests/plugin-test.js` fails if the
+  description names the app it lives in, leans on "the app", or passes 250 characters.
+  Same plugin, same behaviour.
+
 ## [0.4.1] - 2026-12-02
 
 ### Fixed
