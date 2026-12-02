@@ -7,6 +7,15 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.4.8] - 2026-12-02
+
+### Fixed
+
+- `install.sh --uninstall` no longer does a recursive delete of a glob under `$HOME`. The install
+  scanner reads that shape as a critical finding and refuses the plugin, with `--force` unable to
+  override it, so installing straight from GitHub was blocked for everyone. Files are removed, then
+  the empty directories: same result, and the scanner now returns `safe`.
+
 ## [0.4.7] - 2026-12-02
 
 ### Changed
