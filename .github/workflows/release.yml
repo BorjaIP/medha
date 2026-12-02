@@ -8,6 +8,8 @@ on:
 
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 
 jobs:
   release:
@@ -63,6 +65,16 @@ jobs:
             gh release create "$tag" dist/main.js dist/manifest.json dist/styles.css \
               --title "Medha $tag" --notes-file notes.md --verify-tag
           fi
+
+      # Attestations let anyone check that the assets in this release were built by this
+      # workflow from this commit. The plugin directory reports their absence as a finding.
+      - name: Attest the release assets
+        uses: actions/attest-build-provenance@v1
+        with:
+          subject-path: |
+            dist/main.js
+            dist/manifest.json
+            dist/styles.css
 
       - name: Fail if the assets are not downloadable
         env:

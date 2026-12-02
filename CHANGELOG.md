@@ -7,6 +7,17 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.4.4] - 2026-12-02
+
+### Changed
+
+- The board walks its own folder instead of the vault: `loadProjects()` called
+  `vault.getMarkdownFiles()`, which hands the plugin every path in the vault, and then kept
+  the handful under `medha/`. It now reads `medha/` and nothing outside it, which is both
+  narrower and faster. A test fails if the plugin ever asks for the whole vault again.
+- Releases carry GitHub artifact attestations, so the origin of `main.js` and `styles.css`
+  can be verified against the workflow and commit that produced them.
+
 ## [0.4.3] - 2026-12-02
 
 ### Changed
