@@ -340,15 +340,31 @@ class MedhaPlugin extends Plugin {
     for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)) leaf.view.refresh && leaf.view.refresh();
   }
 
+  // Paths of the markdown files under `dir`, and nothing outside it. A missing folder is an
+  // empty board, not an error: a vault that never used Medha has no medha/ yet.
+  walk(dir, out = []) {
+    const folder = this.app.vault.getAbstractFileByPath(dir);
+    if (!folder || !folder.children) return out;
+    for (const child of folder.children) {
+      if (child.children) this.walk(child.path, out);
+      else if (child.path.endsWith(".md")) out.push(child.path);
+    }
+    return out;
+  }
+
   async loadProjects() {
     const root = this.settings.root.replace(/\/+$/, "");
-    const files = this.app.vault.getMarkdownFiles();
-    const notes = files.map((f) => f.path).filter((p) => /\/notes\/.+\.md$/.test(p));
-    const projectFiles = files.filter((f) => new RegExp("^" + root.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "/[^/]+/project\\.md$").test(f.path));
+    // Walk the board folder, not the vault. getMarkdownFiles() returns every file in the
+    // vault and then throws away all but a handful: the plugin then holds paths it has no
+    // business knowing, and the directory flags it as vault enumeration. Medha only ever
+    // reads medha/<project>/project.md and medha/<project>/notes/.
+    const files = this.walk(root);
+    const notes = files.filter((p) => /\/notes\/.+\.md$/.test(p));
+    const projectFiles = files.filter((p) => new RegExp("^" + root.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "/[^/]+/project\\.md$").test(p));
     const projects = [];
-    for (const f of projectFiles) {
-      const slug = f.path.split("/")[root.split("/").length];
-      const project = parseProject(await this.app.vault.read(f), slug, f.path);
+    for (const filePath of projectFiles) {
+      const slug = filePath.split("/")[root.split("/").length];
+      const project = parseProject(await this.app.vault.read(filePath), slug, filePath);
       // Section 9 of the protocol: one note per subject under the project's notes/.
       project.notes = noteRows(notes, root + "/" + slug + "/notes");
       projects.push(project);

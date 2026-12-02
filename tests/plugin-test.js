@@ -41,6 +41,14 @@ t("the description says what the plugin does, not where it lives", () => {
 });
 
 
+// The directory flags any plugin that calls getFiles/getMarkdownFiles as enumerating the
+// vault, because it hands the plugin every path in it. The board only walks its own folder.
+t("the board never enumerates the whole vault", () => {
+  const src = fs.readFileSync(path.join(__dirname, "..", "plugin", "main.js"), "utf8");
+  assert.ok(!/vault\.getMarkdownFiles\s*\(/.test(src), "getMarkdownFiles() returns the whole vault");
+  assert.ok(!/vault\.getFiles\s*\(/.test(src), "getFiles() returns the whole vault");
+});
+
 const demo = fs.readFileSync(path.join(fx, "plugin/project.md"), "utf8");
 const atlas = parseProject(demo, "atlas", "medha/atlas/project.md");
 
