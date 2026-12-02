@@ -63,6 +63,22 @@ has "$sk/medha-run/SKILL.md" 'medha-start.sh' && pass "medha-run: starts the tas
 has "$sk/medha-run/SKILL.md" 'Splitting a batch' && pass "medha-run: says how a batch is split" || bad "medha-run: no batch section"
 has "$sk/medha-run/SKILL.md" 'share a file' && pass "medha-run: forbids two workers on one file" || bad "medha-run: no shared-file rule"
 
+# The harness table says what each harness brings and which three things Medha asks
+# of it; fewer than three harnesses would make it a single-tool note.
+run_skill="$sk/medha-run/SKILL.md"
+harnesses=0
+for h in Hermes "Claude Code" Codex OpenCode; do
+  grep -qE "^\| \*\*$h\*\*" "$run_skill" && harnesses=$((harnesses + 1))
+done
+if has "$run_skill" '## What the harness brings, what Medha requires' && [ "$harnesses" -ge 3 ]; then
+  pass "medha-run: harness table names $harnesses harnesses"
+else
+  bad "medha-run: missing '## What the harness brings, what Medha requires' or fewer than 3 harness rows ($harnesses)"
+fi
+
+# A durable decision belongs in a note, not only in the conversation.
+has "$run_skill" '/medha-note <topic>' && pass "medha-run: sends durable decisions to /medha-note" || bad "medha-run: missing the /medha-note step after the run"
+
 # No skill references retired terms.
 for s in "${skills[@]}"; do
   if grep -nEi 'planning|approved|medha-plan|medha-approve|medha-reviewer|medha-checkpoint|medha-generator|medha-loop|medha-load|medha-sync' "$sk/$s/SKILL.md" >/dev/null; then

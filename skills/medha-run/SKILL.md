@@ -42,6 +42,23 @@ The format of the project note and its blocks is defined in `docs/protocol.md`. 
 - Metadata (dates, branch, commits, diffstat, PR, odd documents) comes from `medha-trace.sh`, never from your own recollection.
 - All text written to the vault is in English.
 
+## What the harness brings, what Medha requires
+
+Medha ships no flow: the harness decides how the work happens, Medha records that it did.
+The last column is the same for every row on purpose — that is the whole contract, and it
+does not change when the harness does.
+
+| Harness | What it does | What Medha asks of it (same everywhere) |
+|---|---|---|
+| **Hermes** | runs the work in this thread or fans it out to subagents; can hold the board as a plugin (`medha_list`, `medha_add`, `medha_start`, `medha_done`, `medha_status`) | `in-progress` before the first write · one writer at a time · Run/Trace from git |
+| **Claude Code** | loads the skills from `~/.claude/skills/`, fans out with subagents or git worktrees, and usually has a flow installed already (gentle-ai ODD, `/review`, TDD) | `in-progress` before the first write · one writer at a time · Run/Trace from git |
+| **Codex** | one thread with its own sandbox and confirmation loop; `install.sh --tool codex` writes the same skills to `~/.codex/skills/` | `in-progress` before the first write · one writer at a time · Run/Trace from git |
+| **OpenCode** | terminal agent with subagents and custom commands, no Medha support in this repository (not verified) | `in-progress` before the first write · one writer at a time · Run/Trace from git |
+
+What "one writer at a time" means in practice: `medha-start.sh` and `medha-log.sh` take the
+vault lock themselves, and two workers must never touch the same file. What it does not mean:
+the harness has to serialise everything. It may run as much in parallel as it can keep apart.
+
 ## Init guard
 
 Before the steps below, check that Medha is initialized:
@@ -126,6 +143,7 @@ Run `medha-trace.sh finish <repo> <base> <snapshot-file> --slug <slug> --pr` (us
 4. If ODD stopped on an unresolved question or a failure instead: set `status::blocked`, still write `ended` and the Trace with whatever exists, and add `  **Note:** <one-line reason>`.
 5. READ back and run `medha-lint.sh <project.md>`.
 6. Log: `run-finished <slug> review "commits <n>"` when the task moved to review; `blocked <slug> "<reason>"` when it was blocked.
+7. If the run decided something lasting — a constraint, a trade-off, a format the next session will need — run `/medha-note <topic>` with that subject before reporting; a decision that lives only in this conversation is lost.
 
 ### 6. Report
 
