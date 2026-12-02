@@ -1,6 +1,8 @@
 # Releasing Medha
 
-Releases are tags on `main` plus a GitHub release built from them. Nothing is published
+Releases are tags on `main` plus a GitHub release built from them. **The tag is the bare
+version** (`0.4.0`, not `v0.4.0`): Obsidian fetches `releases/download/<version>/manifest.json`
+and never rewrites the tag, so a `v` in the tag is a plugin nobody can install. Nothing is published
 anywhere else: no package registry, no store listing.
 
 ## Steps
@@ -34,13 +36,13 @@ anywhere else: no package registry, no store listing.
 
    ```bash
    git add plugin/manifest.json CHANGELOG.md
-   git commit -m "release: vX.Y.Z"
-   git tag -a vX.Y.Z -m "Medha vX.Y.Z"
+   git commit -m "release: X.Y.Z"
+   git tag -a X.Y.Z -m "Medha X.Y.Z"
    git push origin main
-   git push origin vX.Y.Z
+   git push origin X.Y.Z
    ```
 
-5. **Let the tag publish itself.** Pushing `vX.Y.Z` starts
+5. **Let the tag publish itself.** Pushing `X.Y.Z` starts
    [`.github/workflows/release.yml`](.github/workflows/release.yml), which checks that the
    tag, `plugin/manifest.json` and `versions.json` agree, runs the suite, and creates the
    release with `main.js`, `manifest.json` and `styles.css` attached — the three files
@@ -51,7 +53,7 @@ anywhere else: no package registry, no store listing.
 
    ```bash
    git tag --points-at HEAD
-   gh release view vX.Y.Z --json tagName,isDraft,assets
+   gh release view X.Y.Z --json tagName,isDraft,assets
    ```
 
    The tag must point at the release commit, `isDraft` must be `false` and the three assets
