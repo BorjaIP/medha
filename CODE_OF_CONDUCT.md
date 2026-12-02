@@ -15,14 +15,14 @@ Examples of behaviour that contributes to a positive environment:
 - Demonstrating empathy and kindness toward other people.
 - Being respectful of differing opinions, viewpoints and experiences.
 - Giving and gracefully accepting constructive feedback.
-- Accepting responsibility, apologising to those affected by our mistakes, and learning
+- Accepting responsibility, apologising to those affected by our mistakes and learning
   from the experience.
 - Focusing on what is best for the project, not only for ourselves.
 
 Examples of unacceptable behaviour:
 
-- Sexualised language or imagery, and sexual attention or advances of any kind.
-- Trolling, insulting or derogatory comments, and personal or political attacks.
+- Sexualised language or imagery and sexual attention or advances of any kind.
+- Trolling, insulting or derogatory comments and personal or political attacks.
 - Public or private harassment.
 - Publishing others' private information, such as a physical or email address, without
   their explicit permission.
@@ -30,7 +30,7 @@ Examples of unacceptable behaviour:
   setting.
 
 The project asks for two things in addition, because of what it does: do not put anyone's
-notes, vault contents or personal data into an issue, a pull request or a fixture, and do
+notes, vault contents or personal data into an issue, a pull request or a fixture and do
 not use the project's channels to distribute material you have no right to share.
 
 ## Enforcement responsibilities
@@ -54,7 +54,7 @@ Do not open a public issue about a conduct problem.
 
 Report it through the repository's **Security** tab → **Report a vulnerability**, which
 creates a private thread readable only by the maintainer. Start the report with `conduct:`
-so it is not handled as a vulnerability, and describe what happened, when, and where. If
+so it is not handled as a vulnerability and describe what happened, when and where. If
 you cannot use that form, open a public issue that says only that you need a private
 channel — no names, no details — and a private thread will be opened from there.
 

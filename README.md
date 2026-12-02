@@ -1,10 +1,10 @@
 <div align="center">
 
-<img src="docs/images/hero.jpg" width="100%" alt="Medha: tasks in Markdown, receipts for the agent. A girl cabled into a wall in the blue of the Hermes marketplace.">
+<img src="docs/images/hero.jpg" width="100%" alt="Medha: tasks in Obsidian and a receipt for every agent. A girl cabled into a wall in the blue of the Hermes marketplace.">
 
 # Medha
 
-**A human traceability ledger for agent work: what was asked, when it ran, and where the evidence is.**
+**A human traceability ledger for agent work: what was asked, when it ran and where the evidence is.**
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-black.svg)](LICENSE)
 [![Markdown only](https://img.shields.io/badge/storage-Markdown-black)](docs/protocol.md)
@@ -26,7 +26,7 @@ base commit) and a trace that points to the evidence. **No service, no port, no 
 ## Why
 
 You run agents all day across Claude Code, Codex and Hermes. Each one leaves a trace in a
-terminal you closed. The work happened; the record did not survive, and a week later you
+terminal you closed. The work happened; the record did not survive and a week later you
 cannot answer *what did they actually do?*
 
 Medha answers that with the smallest possible thing: a task line with an owner, a run and
@@ -55,7 +55,7 @@ When the run ends, the agent fills the receipt:
   **Trace:** commit 18dbffe · diffstat 39 files, 688+/688− · tests/run.sh passed
 ```
 
-Four ownership classes, and only one of them is the agent's:
+Four ownership classes and only one of them is the agent's:
 
 | Class | Who writes it | Who closes it |
 |---|---|---|
@@ -67,7 +67,7 @@ Four ownership classes, and only one of them is the agent's:
 ## How Medha uses gentle-ai
 
 gentle-ai brings the flow; Medha keeps the receipt. Its ODD turns the task into
-`odd/tasks/<slug>.md`, does the work as commits and runs the review, and Medha records none
+`odd/tasks/<slug>.md`, does the work as commits and runs the review and Medha records none
 of that twice: one task line, one `**Run:**` written before the first write, one `**Trace:**`
 read from git, a log line per event and a note per subject.
 
@@ -86,7 +86,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/BorjaIP/medha/main/install.s
 That writes the skills to `~/.claude/skills/medha-*/`, the helper scripts to
 `~/.config/medha/scripts/` and the templates to `~/.config/medha/templates/`. Codex:
 add `--tool codex`. With the Obsidian board: `--obsidian /path/to/vault`. It is
-idempotent, and `--dry-run` shows what it would do.
+idempotent and `--dry-run` shows what it would do.
 
 Open a new agent session afterwards: a running session keeps the skills it loaded.
 
@@ -103,8 +103,8 @@ Open a new agent session afterwards: a running session keeps the skills it loade
 
 The agent side ships as a Hermes plugin in [`hermes/`](hermes): `medha_list`, `medha_add`,
 `medha_start`, `medha_done` and `medha_status` read the same notes, with `vault:` taken from
-`~/.config/medha/config.md`, and touch nothing else. A call may pass `vault=<path>` instead:
-the config is the default, not the ceiling, and the write lock follows whichever vault was
+`~/.config/medha/config.md` and touch nothing else. A call may pass `vault=<path>` instead:
+the config is the default, not the ceiling and the write lock follows whichever vault was
 used.
 
 A project declares the repository it belongs to (`repo: owner/name` in its frontmatter), so
@@ -154,7 +154,7 @@ scripts; the vault, `config.md` and the templates are left alone.
 | **Hermes** | the four board tools, as a plugin | `hermes plugins install BorjaIP/medha#hermes` |
 | **Any other** | a CLI and a Markdown folder | `medha-*.sh` from `scripts/` |
 
-Exact commands per harness, what each one can and cannot do with the ledger, and what is
+Exact commands per harness, what each one can and cannot do with the ledger and what is
 verified: [docs/integrations.md](docs/integrations.md).
 
 ## Design rules
@@ -168,7 +168,7 @@ verified: [docs/integrations.md](docs/integrations.md).
 
 | | |
 |---|---|
-| [concepts](docs/concepts.md) | what a task is, and what the ledger is not |
+| [concepts](docs/concepts.md) | what a task is and what the ledger is not |
 | [protocol](docs/protocol.md) | the exact Markdown format, fields and rules |
 | [workflow](docs/workflow.md) | the loop from request to archive |
 | [skills](docs/skills.md) | every skill and what it does |

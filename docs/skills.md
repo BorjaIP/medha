@@ -10,7 +10,7 @@ Skills are instructions for a model: they are structurally tested (`tests/skills
 /medha-init [name:<slug>] [title:"..."] [description:"..."] [repo:<path>]
 ```
 
-Creates `<vault>/medha/<slug>/project.md` from the template, plus an empty `notes/` folder for the project's durable notes, and the config on first run. The one-line description comes from the `description` argument or is derived from the repository (README, manifests, `CLAUDE.md`/`AGENTS.md`); if the evidence is insufficient it keeps a `TODO` placeholder and says why. Re-running only fills a placeholder description and changes nothing else.
+Creates `<vault>/medha/<slug>/project.md` from the template, plus an empty `notes/` folder for the project's durable notes and the config on first run. The one-line description comes from the `description` argument or is derived from the repository (README, manifests, `CLAUDE.md`/`AGENTS.md`); if the evidence is insufficient it keeps a `TODO` placeholder and says why. Re-running only fills a placeholder description and changes nothing else.
 
 ## /medha-add
 
@@ -29,7 +29,7 @@ Records a `backlog` task and nothing else. Defaults: `owner::agent`, `priority::
 /medha-run next
 ```
 
-The single trigger of the flow. Writes the task as `in-progress` with a `**Run:**` block first, runs the work through ODD in the main thread (slug as the ODD feature name, `delivery` from the config), then fills the Run end and the `**Trace:**` block from git and `gh` via `medha-trace.sh` and sets `review`. `task:<slug>` starts a backlog task or resumes an interrupted `in-progress` one (keeping the original start and base); `next` takes the first agent task in `backlog`. It never sets `done`, never toggles receipt-driven development, and does not push. Needs git and, for the work itself, Claude Code with gentle-ai ODD.
+The single trigger of the flow. Writes the task as `in-progress` with a `**Run:**` block first, runs the work through ODD in the main thread (slug as the ODD feature name, `delivery` from the config), then fills the Run end and the `**Trace:**` block from git and `gh` via `medha-trace.sh` and sets `review`. `task:<slug>` starts a backlog task or resumes an interrupted `in-progress` one (keeping the original start and base); `next` takes the first agent task in `backlog`. It never sets `done`, never toggles receipt-driven development and does not push. Needs git and, for the work itself, Claude Code with gentle-ai ODD.
 
 ## /medha-done
 
@@ -46,7 +46,7 @@ Your decision after reviewing. Moves a `review` task to `done` (agent tasks need
 /medha-daily
 ```
 
-Read-only. Across active projects: tasks in `review`, your own `backlog`/`in-progress` tasks, and `blocked` tasks, with the trace link of each review item and the command to act on it.
+Read-only. Across active projects: tasks in `review`, your own `backlog`/`in-progress` tasks and `blocked` tasks, with the trace link of each review item and the command to act on it.
 
 ## /medha-note
 

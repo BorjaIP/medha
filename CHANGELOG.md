@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented in this file.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
@@ -14,20 +14,20 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `install.sh --uninstall` no longer does a recursive delete of a glob under `$HOME`. The install
   scanner reads that shape as a critical finding and refuses the plugin, with `--force` unable to
   override it, so installing straight from GitHub was blocked for everyone. Files are removed, then
-  the empty directories: same result, and the scanner now returns `safe`.
+  the empty directories: same result and the scanner now returns `safe`.
 
 ## [0.4.7] - 2026-12-02
 
 ### Changed
 
 - The catalog hero is the board itself, at 1200x600, instead of a poster with the name on it:
-  the page is a marketplace listing, and a listing shows the product.
+  the page is a marketplace listing and a listing shows the product.
 
 ## [0.4.6] - 2026-12-02
 
 ### Added
 
-- `docs/images/banner.png`, the 2:1 hero the Hermes catalog shows on the plugin page, and the
+- `docs/images/banner.png`, the 2:1 hero the Hermes catalog shows on the plugin page and the
   pin the page reads it from.
 
 ## [0.4.5] - 2026-12-02
@@ -43,7 +43,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Changed
 
 - The board walks its own folder instead of the vault: `loadProjects()` called
-  `vault.getMarkdownFiles()`, which hands the plugin every path in the vault, and then kept
+  `vault.getMarkdownFiles()`, which hands the plugin every path in the vault and then kept
   the handful under `medha/`. It now reads `medha/` and nothing outside it, which is both
   narrower and faster. A test fails if the plugin ever asks for the whole vault again.
 - Releases carry GitHub artifact attestations, so the origin of `main.js` and `styles.css`
@@ -81,7 +81,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - The board shows the project's notes under a *Project notes* card: one row per note in
-  `notes/`, the folder shown when the note is nested, and a click opens it. `noteRows()` is
+  `notes/`, the folder shown when the note is nested and a click opens it. `noteRows()` is
   pure, so the rows are tested without a DOM.
 - `/medha-note` writes durable knowledge on demand: one note per subject, extended in place
   when the subject already has one, linked from the project.
@@ -116,7 +116,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - The plugin takes the vault write lock itself (`vault_lock()` in `hermes/board.py`), with
   the same directory name and protocol as `scripts/medha-lock.sh`. Installing the plugin
-  is now enough: two agents writing at once no longer interleave, and nobody has to
+  is now enough: two agents writing at once no longer interleave and nobody has to
   install the shell scripts for the lock to hold. `tests/lock-cross-test.sh` proves the
   two implementations exclude each other in both directions.
 - The plugin description reads as an action, the way the Obsidian directory asks for.
@@ -144,7 +144,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   between machines.
 - `scripts/medha-status.sh`: says whether the vault, the skills and the config agree, and
   exits non-zero when they do not.
-- `install.sh --uninstall` and `--dry-run`, and an end-to-end test that installs, uses and
+- `install.sh --uninstall` and `--dry-run` and an end-to-end test that installs, uses and
   uninstalls in a throwaway HOME.
 - `hermes/`: the system's four operations as a Hermes plugin (`medha_list`, `medha_add`,
   `medha_done`, `medha_status`), declaring the same vault and nothing else.

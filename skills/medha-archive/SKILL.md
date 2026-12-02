@@ -39,7 +39,7 @@ Cross-project commands (`/medha-daily`, `/medha-status`) only require the config
 2. Resolve the project and READ `<vault>/medha/<project>/project.md`; verify `project:` in the frontmatter.
 3. Collect the done blocks: each `- [x] #task ... status::done ...` line plus all following lines indented by two or more spaces. Keep the slug and `**Title:**` of each. If there are none, report `No done tasks to archive in <slug>.` and stop.
 4. Resolve `medha-log.sh` (`~/.config/medha/scripts/` first, then the repository's `scripts/`). If it is missing, say archiving is unavailable and stop; do not fall back to hand editing.
-5. For each done slug run `medha-log.sh archive <vault>/medha/<project> <project.md> <slug>`. Exit 0: archived. Exit 3 (task missing or not done) or 4 (already archived in that month): report the slug and the script message, skip that task, and keep going. Never retry by hand.
+5. For each done slug run `medha-log.sh archive <vault>/medha/<project> <project.md> <slug>`. Exit 0: archived. Exit 3 (task missing or not done) or 4 (already archived in that month): report the slug and the script message, skip that task and keep going. Never retry by hand.
 6. READ `project.md` back and confirm the archived slugs are gone.
 7. Run `medha-lint.sh <project.md>` (look in `~/.config/medha/scripts/` first, then the repository's `scripts/`; if not found, say the check was skipped). A slug may now be reused by a new task: logs are not linted.
 8. Confirm:

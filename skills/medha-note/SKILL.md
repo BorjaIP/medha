@@ -3,7 +3,7 @@ name: medha-note
 model: low
 description: >
   Medha note skill: creates or completes one durable note under
-  `<vault>/medha/<project>/notes/<topic>.md` from what the session established, and links it
+  `<vault>/medha/<project>/notes/<topic>.md` from what the session established and links it
   from the project. Use when the user says "write this down", "save this decision", "note
   this", "apunta esto", or runs `/medha-note <topic>`; also right after a run that decided
   something lasting.
@@ -31,7 +31,7 @@ The format of the project note and its blocks is defined in `docs/protocol.md`. 
 - A note is knowledge by subject; a log line is a receipt by date. If what you have is "what happened", it belongs in `medha-log.sh`, not here.
 - One subject, one file. GREP `notes/` for an existing note on the same subject first: if it exists, append a section instead of creating a sibling.
 - Facts only, in English, with the reason kept: "we chose X because Y", not "X is the standard".
-- Never write secrets, tokens or credentials into a note. A note is a vault file, and the vault is replicated.
+- Never write secrets, tokens or credentials into a note. A note is a vault file and the vault is replicated.
 - Never set `status::done`. Only the human does that.
 - All text written to the vault is in English.
 
@@ -51,7 +51,7 @@ Cross-project commands (`/medha-daily`, `/medha-status`) only require the config
 1. READ the project note; take `vault:` from the config, `<project>` as above.
 2. `ls <vault>/medha/<project>/notes/ 2>/dev/null` and GREP the topic across those files. If a note already covers the subject, open it and go to step 4.
 3. Create the note with the frontmatter this vault uses (`title`, `created`, `aliases`, `tags`) and one `##` heading per idea, not one heading per paragraph.
-4. Write the content: the decision or fact, the reason, and the file or command that proves it. Cite `path:line` for anything read from the repository. If the note already had a section on this, extend it instead of repeating it.
+4. Write the content: the decision or fact, the reason and the file or command that proves it. Cite `path:line` for anything read from the repository. If the note already had a section on this, extend it instead of repeating it.
 5. Link it from the project note, once, in the place the protocol keeps references. If the project note has no such place, add the link under the task that produced it.
 6. READ the note back. Run `medha-lint.sh <project.md>` and fix any diagnostic before continuing.
 7. Log: `medha-log.sh event <vault>/medha/<project> note <topic> "<one line>"`. Logging must never fail or block: if the script is missing, print a one-line warning and continue.
@@ -60,4 +60,4 @@ Cross-project commands (`/medha-daily`, `/medha-status`) only require the config
 
 ## Report
 
-One line: the note path, and whether it was created or extended.
+One line: the note path and whether it was created or extended.

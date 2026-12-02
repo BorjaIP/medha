@@ -3,7 +3,7 @@ name: medha-status
 model: low
 description: >
   Medha status skill. Read-only. Prints task counts by status and owner for every
-  active project plus a total, and flags in-progress tasks whose run started more than 24
+  active project plus a total and flags in-progress tasks whose run started more than 24
   hours ago as possibly stale. Use when the user says "show project status", "what's the
   state of my projects", or runs `/medha-status`.
 ---
@@ -57,4 +57,4 @@ possibly stale: <slug> (started <YYYY-MM-DD HH:MM>)
 Total: <P> active project(s) · <B> backlog · <I> in-progress · <R> review · <K> blocked · <D> done
 ```
 
-Omit zero rows, omit the stale line when there is nothing to flag, and print the archive line only when the digest has `archive_hint=yes` (N is its `done_count`).
+Omit zero rows, omit the stale line when there is nothing to flag and print the archive line only when the digest has `archive_hint=yes` (N is its `done_count`).
