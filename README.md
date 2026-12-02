@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/medha.svg" width="96" alt="Medha">
+<img src="docs/images/hero.jpg" width="100%" alt="Medha: tasks in Markdown, receipts for the agent. A girl cabled into a wall in the blue of the Hermes marketplace.">
 
 # Medha
 
@@ -13,7 +13,7 @@
 
 </div>
 
-**Version 0.2.0** · [what changed](CHANGELOG.md)
+[What changed](CHANGELOG.md) · [the protocol](docs/protocol.md) · [the skills](docs/skills.md)
 
 ![The Medha board in Obsidian](docs/images/board.png)
 
