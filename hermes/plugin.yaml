@@ -1,12 +1,14 @@
 name: medha
-version: 0.3.0
+version: 0.4.5
 description: >
   Medha's agent side: read the task board that lives in an Obsidian vault as plain
   Markdown. Lists, adds, starts and closes tasks in medha/<project>/project.md and reports the
-  ledger's health, with no service, database or network. Disclosure - it reads and writes
-  the medha/ folder of the vault named in ~/.config/medha/config.md and nothing else.
+  ledger's health, with no service, database or network. Every tool takes an optional
+  vault=<path>, so one session can work on two vaults without rewriting the config.
+  Disclosure - it reads and writes the medha/ folder of the vault named in
+  ~/.config/medha/config.md (or the one passed as an argument) and nothing else.
 manifest_version: 2
-requires_hermes: ">=0.21"
+requires_hermes: ">=0.23.0"
 author: Borja Irigoyen
 license: MIT
 homepage: https://github.com/BorjaIP/medha

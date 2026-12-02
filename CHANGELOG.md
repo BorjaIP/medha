@@ -7,6 +7,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.4.5] - 2026-12-02
+
+### Changed
+
+- The Hermes plugin manifest (`hermes/plugin.yaml`) caught up with the release: it said
+  `0.3.0` and `requires_hermes >=0.21` while the tools had moved on. Its description now names
+  the `vault=<path>` argument and states plainly which folder the plugin touches.
+
 ## [0.4.4] - 2026-12-02
 
 ### Changed
