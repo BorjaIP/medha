@@ -7,6 +7,13 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.4.6] - 2026-12-02
+
+### Added
+
+- `docs/images/banner.png`, the 2:1 hero the Hermes catalog shows on the plugin page, and the
+  pin the page reads it from.
+
 ## [0.4.5] - 2026-12-02
 
 ### Changed
