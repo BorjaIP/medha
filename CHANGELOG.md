@@ -7,8 +7,19 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-02
+
 ### Added
 
+- The board shows the project's notes under a *Project notes* card: one row per note in
+  `notes/`, the folder shown when the note is nested, and a click opens it. `noteRows()` is
+  pure, so the rows are tested without a DOM.
+- `/medha-note` writes durable knowledge on demand: one note per subject, extended in place
+  when the subject already has one, linked from the project.
+- `vault=<path>` on every Hermes tool, so one session can read two vaults; the config stays
+  the default and the write lock follows the vault the call named.
+- A flow diagram in the README that separates what the agent harness produces from what Medha
+  records. CI fails if the SVG is missing, invalid or no longer embedded.
 - Secret hygiene in `scripts/medha-log.sh`, so the log is not a place where a
   credential can land. An event whose text names a credential is not recorded at
   all — a credential file (`.env`, `id_rsa`, `credentials.json`, `*.pem`, `*.key`,
