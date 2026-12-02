@@ -134,6 +134,16 @@ medha_lock_acquire() {
   # A child may skip only the lock its own ancestor still owns: the pid is
   # exported alongside the path, so an inherited variable from a dead or
   # unrelated process cannot turn into a write without a lock.
+  # `run` marks the command it starts with MEDHA_LOCK_CHILD=<its pid>, so a script
+  # the command calls knows it is inside a lock instead of matching the pid file:
+  # that file can be rewritten by a re-acquisition while the descendant is still
+  # running, and the mismatch turned a reentrant call into a ten second timeout.
+  # The marker only exists inside `run`'s own subtree, so nothing outside a lock
+  # can inherit it.
+  if [ "${MEDHA_LOCK_HELD:-}" = "$lock" ] && [ -d "$lock" ] \
+     && [ -n "${MEDHA_LOCK_CHILD:-}" ]; then
+    return 0
+  fi
   if [ "${MEDHA_LOCK_HELD:-}" = "$lock" ] && [ -n "${MEDHA_LOCK_PID:-}" ] \
      && [ "$(cat "$lock/pid" 2>/dev/null)" = "$MEDHA_LOCK_PID" ]; then
     return 0
@@ -209,7 +219,7 @@ medha_lock_run() {
     medha_lock_msg "refusing to run without a lock: ${MEDHA_LOCK_HELD} is owned by someone else"
     return 4
   fi
-  "$@"
+  MEDHA_LOCK_CHILD="$$" "$@"
   rc=$?
   medha_lock_release
   return "$rc"
