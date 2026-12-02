@@ -154,6 +154,9 @@ scripts; the vault, `config.md` and the templates are left alone.
 | **Hermes** | the four board tools, as a plugin | `hermes plugins install BorjaIP/medha#hermes` |
 | **Any other** | a CLI and a Markdown folder | `medha-*.sh` from `scripts/` |
 
+Exact commands per harness, what each one can and cannot do with the ledger, and what is
+verified: [docs/integrations.md](docs/integrations.md).
+
 ## Design rules
 
 1. **Minimal.** Installing it is copying two folders and enabling a plugin.

@@ -143,6 +143,28 @@ else
   fi
 fi
 
+# The integrations map is the page a new harness reads first: a missing row is worse
+# than a short one, so the file, its four agent rows and the README link are checked.
+integ="$root/docs/integrations.md"
+if [ ! -f "$integ" ]; then
+  bad "docs/integrations.md is missing"
+else
+  absent=""
+  for agent in "Claude Code" Codex Hermes OpenClaw; do
+    grep -qE "^\| \*\*$agent\*\*" "$integ" || absent="$absent $agent"
+  done
+  rows=$(grep -cE '^\| \*\*' "$integ")
+  if [ -n "$absent" ]; then
+    bad "docs/integrations.md has no agent row for:$absent"
+  elif [ "$rows" -ne 4 ]; then
+    bad "docs/integrations.md has $rows agent rows, expected 4"
+  elif ! grep -q 'docs/integrations.md' "$root/README.md"; then
+    bad "README.md does not link docs/integrations.md"
+  else
+    pass "docs/integrations.md has the four agent rows and is linked from README.md"
+  fi
+fi
+
 # Trace collector tests.
 suite "trace-test.sh" bash "$root/tests/trace-test.sh"
 
