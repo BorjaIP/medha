@@ -7,6 +7,13 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.4.3] - 2026-12-02
+
+### Changed
+
+- The description ends with a full stop, which is the last thing the directory's automated
+  review asks for. Same plugin, same behaviour.
+
 ## [0.4.2] - 2026-12-02
 
 ### Fixed
