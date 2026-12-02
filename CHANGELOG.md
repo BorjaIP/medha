@@ -7,6 +7,13 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.4.7] - 2026-12-02
+
+### Changed
+
+- The catalog hero is the board itself, at 1200x600, instead of a poster with the name on it:
+  the page is a marketplace listing, and a listing shows the product.
+
 ## [0.4.6] - 2026-12-02
 
 ### Added
