@@ -13,7 +13,11 @@
 
 </div>
 
-[What changed](CHANGELOG.md) · [the protocol](docs/protocol.md) · [the skills](docs/skills.md)
+<p align="center">
+  <a href="CHANGELOG.md">What changed</a> ·
+  <a href="docs/protocol.md">the protocol</a> ·
+  <a href="docs/skills.md">the skills</a>
+</p>
 
 ![The Medha board in Obsidian](docs/images/board.png)
 
