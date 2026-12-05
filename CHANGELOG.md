@@ -7,6 +7,24 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-05
+
+### Fixed
+
+- **The board no longer fails to an empty pane.** An exception while reading the vault or building the
+  view used to leave a blank tab with nothing to look at, which is indistinguishable from a vault with
+  no projects. The view now catches it, prints the message and the `main.js` line, offers **Try again**
+  and logs the error to the console.
+- **One unreadable project does not hide the others.** `loadProjects` reads each `project.md` in its own
+  `try`, names the file that failed and keeps the rest of the board.
+
+### Added
+
+- **`/medha-track`**, the ninth skill: at the start of a session the agent asks the board what is open,
+  matches the work to an existing task, creates it when it is missing and records the follow-ups it
+  finds on the way. The rule is one line: if it is worth doing, it is worth being a line in the ledger.
+- `describeError` is exported and tested, so the message the banner shows is covered.
+
 ## [0.5.0] - 2026-12-05
 
 ### Added

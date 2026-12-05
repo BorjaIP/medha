@@ -39,7 +39,7 @@ Project frontmatter: `title`, `project` (slug), `status` (`active|paused|done|ar
 
 | Path | Content |
 |---|---|
-| `~/.claude/skills/medha-*/SKILL.md` | The eight skills (Claude Code). |
+| `~/.claude/skills/medha-*/SKILL.md` | The nine skills (Claude Code). |
 | `~/.codex/skills/medha-*/SKILL.md` | The same skills, when installed with `--tool codex` or `all`. |
 | `~/.config/medha/scripts/` | `medha-lint.sh`, `medha-trace.sh`, `medha-migrate.sh`, `medha-log.sh`, `medha-index.sh`, `medha-lock.sh` (executable). |
 | `~/.config/medha/templates/Project.md` | Template used by `/medha-init`. Stale `Plan.md` and `Task.md` are moved to `retired-skills-<timestamp>/templates/` by the installer. |

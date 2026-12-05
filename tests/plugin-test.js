@@ -4,7 +4,7 @@
 const assert = require("assert");
 const fs = require("fs");
 const path = require("path");
-const { parseProject, summarize, filterTasks, splitCode, slugify, uniqueSlug, safeText, buildTaskBlock, addTask, removeTask, runCommand, noteRows, noteTitle } = require("../plugin/main.js");
+const { parseProject, summarize, filterTasks, splitCode, slugify, uniqueSlug, safeText, buildTaskBlock, addTask, removeTask, runCommand, noteRows, noteTitle, describeError } = require("../plugin/main.js");
 const { execFileSync, spawnSync } = require("child_process");
 const os = require("os");
 
@@ -47,6 +47,24 @@ t("the board never enumerates the whole vault", () => {
   const src = fs.readFileSync(path.join(__dirname, "..", "plugin", "main.js"), "utf8");
   assert.ok(!/vault\.getMarkdownFiles\s*\(/.test(src), "getMarkdownFiles() returns the whole vault");
   assert.ok(!/vault\.getFiles\s*\(/.test(src), "getFiles() returns the whole vault");
+});
+// A board that fails to load used to render an empty pane, which is indistinguishable from a
+// vault with no projects. The view now catches the throw and paints the message.
+t("describeError keeps the message and the line", () => {
+  const err = new Error("vault is not a folder");
+  err.stack = "Error: vault is not a folder\n    at loadProjects (plugin/main.js:355:11)";
+  const text = describeError(err);
+  assert.match(text, /vault is not a folder/);
+  assert.match(text, /main\.js:355/);
+  assert.strictEqual(describeError(null), "unknown error");
+});
+
+t("the view catches a failing read and a failing paint", () => {
+  const src = fs.readFileSync(path.join(__dirname, "..", "plugin", "main.js"), "utf8");
+  assert.match(src, /catch \(err\) \{\s*this\.error = describeError/, "refresh must catch");
+  assert.match(src, /this\.paint\(el\);/, "render delegates to paint");
+  assert.match(src, /could not be read/, "the banner says what happened");
+  assert.match(src, /one unreadable note must not hide the other projects/i, "loadProjects skips a broken file");
 });
 
 const demo = fs.readFileSync(path.join(fx, "plugin/project.md"), "utf8");
