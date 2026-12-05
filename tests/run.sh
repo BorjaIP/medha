@@ -182,6 +182,7 @@ suite "lock-test.sh" bash "$root/tests/lock-test.sh"
 
 # Migration converter tests.
 suite "migrate-test.sh" bash "$root/tests/migrate-test.sh"
+suite "dependencies-test.sh" bash "$root/tests/dependencies-test.sh"
 
 # Skill structure tests (structure only, not model behavior).
 suite "skills-test.sh" bash "$root/tests/skills-test.sh"

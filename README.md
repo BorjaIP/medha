@@ -155,7 +155,7 @@ scripts; the vault, `config.md` and the templates are left alone.
 |---|---|---|
 | **Claude Code** | the full loop: `/medha-init`, `/medha-run`, `/medha-done`, `/medha-daily` | `install.sh` (default) |
 | **Codex** | skills and scripts; you drive the run yourself | `install.sh --tool codex` |
-| **Hermes** | the five board tools, as a plugin | `hermes plugins install BorjaIP/medha#hermes` |
+| **Hermes** | the six board tools, as a plugin | `hermes plugins install BorjaIP/medha#hermes` |
 | **Any other** | a CLI and a Markdown folder | `medha-*.sh` from `scripts/` |
 
 Exact commands per harness, what each one can and cannot do with the ledger and what is

@@ -69,6 +69,8 @@ Fields use `key::value` syntax. Order is not significant. All five are required.
 | `priority` | `high` \| `medium` \| `low` | |
 | `type` | `feature` \| `fix` \| `research` \| `review` \| `chore` | |
 | `slug` | kebab-case, unique within the project | Stable task identity. Also used as the feature name of the `odd/` document. Pattern: `^[a-z0-9]+(-[a-z0-9]+)*$`. |
+| `blocked_by` | `slug[,slug...]`, optional | Tasks in the same project that must be settled first. An unknown slug or a cycle is a lint error. |
+| `milestone` | kebab-case, optional | The milestone this task belongs to, declared in `loop.md`. |
 
 The checkbox mirrors the status: `- [x]` if and only if `status::done`; every other status uses `- [ ]`.
 
@@ -139,6 +141,20 @@ stateDiagram-v2
 | `any -> blocked` | human | Blocked for external reasons. |
 
 `review` means "look at the result", not "the result is correct". There is no approval gate before execution.
+
+### Derived states (never written)
+
+Two states are computed at read time and never appear in the file:
+
+| State | Meaning |
+|---|---|
+| `ready` | `backlog`, owned by an agent, and every `blocked_by` settled |
+| `waiting` | `backlog` with at least one blocker still open |
+
+A blocker is **settled** when it is `done`, or when it is `review` with a passing receipt
+(`outcome passed` in its `**Run:**`). Requiring `done` alone would deadlock an unattended night,
+because nothing is closed while no human is awake; accepting a bare `review` would let unverified
+work unblock its children. `medha_ready` returns the ready queue in priority order.
 
 ### Status rules
 

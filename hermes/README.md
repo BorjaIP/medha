@@ -6,6 +6,7 @@ The agent's side of the [Medha](../README.md) ledger: five tools over the same
 | Tool | What it does |
 |---|---|
 | `medha_list` | Tasks with project, slug, status, priority and title; filter by `project`, `status` or `repo` (an `owner/name`, or a path to your checkout). |
+| `medha_ready` | The tasks an agent may start now: backlog, agent owned, every `blocked_by` settled, in priority order. |
 | `medha_add` | Appends an `owner::agent status::backlog` task; the slug defaults to a kebab-case form of the title. |
 | `medha_start` | Moves a task to `in-progress` and stamps its `**Run:**` block before any work starts. |
 | `medha_done` | Flips the checkbox, sets `status::done` and writes the `**Trace:**` receipt. |
