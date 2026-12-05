@@ -118,7 +118,8 @@
   font-family: var(--font-monospace); font-size: var(--font-ui-smaller);
 }
 .medha-cmd-row button { flex: 0 0 auto; }
-.medha-open, .medha-delete { margin-top: 10px; margin-inline-end: 6px; }
+.medha-task-actions { display: flex; gap: 8px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
+.medha-cmd { padding-inline-end: 10px; }
 @container (max-width: 460px) {
   .medha-cmd-row { flex-wrap: wrap; }
   .medha-cmd-row button { width: 100%; }
