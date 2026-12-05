@@ -362,16 +362,34 @@ class MedhaPlugin extends Plugin {
     const notes = files.filter((p) => /\/notes\/.+\.md$/.test(p));
     const projectFiles = files.filter((p) => new RegExp("^" + root.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "/[^/]+/project\\.md$").test(p));
     const projects = [];
+    const failed = [];
     for (const filePath of projectFiles) {
       const slug = filePath.split("/")[root.split("/").length];
-      const project = parseProject(await this.app.vault.read(filePath), slug, filePath);
+      let project;
+      try {
+        project = parseProject(await this.app.vault.read(filePath), slug, filePath);
+      } catch (err) {
+        // One unreadable note must not hide the other projects.
+        console.error("Medha: cannot read " + filePath, err);
+        failed.push(filePath + ": " + describeError(err));
+        continue;
+      }
       // Section 9 of the protocol: one note per subject under the project's notes/.
       project.notes = noteRows(notes, root + "/" + slug + "/notes");
       projects.push(project);
     }
     projects.sort((a, b) => a.name.localeCompare(b.name));
+    if (failed.length) throw new Error(failed.join("\n"));
     return projects;
   }
+}
+
+// A message a human can act on: the error line, not a bare "undefined".
+function describeError(err) {
+  if (!err) return "unknown error";
+  const message = err.message || String(err);
+  const where = (err.stack || "").split("\n").find((l) => /main\.js:/.test(l));
+  return where ? message + "\n" + where.trim() : message;
 }
 
 // ---------------------------------------------------------------- view
@@ -383,6 +401,7 @@ class BoardView extends ItemView {
     this.projects = [];
     this.expanded = new Set();
     this.query = "";
+    this.error = "";
   }
   getViewType() { return VIEW_TYPE; }
   getDisplayText() { return "Medha"; }
@@ -394,7 +413,15 @@ class BoardView extends ItemView {
   }
 
   async refresh() {
-    this.projects = await this.plugin.loadProjects();
+    // A throw here used to leave an empty pane and nothing else: no message, no clue, and
+    // an empty board looks exactly like a vault with no projects. Fail loudly instead.
+    try {
+      this.projects = await this.plugin.loadProjects();
+      this.error = "";
+    } catch (err) {
+      this.error = describeError(err);
+      console.error("Medha: cannot read the board", err);
+    }
     this.render();
   }
 
@@ -406,6 +433,27 @@ class BoardView extends ItemView {
 
   render() {
     const el = this.contentEl;
+    try {
+      this.paint(el);
+    } catch (err) {
+      // The pane is already half built; rebuild it from scratch with the error visible.
+      this.error = describeError(err);
+      console.error("Medha: cannot render the board", err);
+      el.empty();
+      this.banner(el, this.error);
+    }
+  }
+
+  banner(parent, message) {
+    const card = parent.createDiv({ cls: "medha-card medha-error" });
+    card.createEl("h2", { text: "The board could not be read" });
+    card.createEl("pre", { cls: "medha-error-text", text: message });
+    card.createDiv({ cls: "medha-empty", text: "The vault is fine: this is the plugin. Copy this text into an issue." });
+    const retry = card.createEl("button", { text: "Try again", cls: "mod-cta" });
+    retry.onclick = () => this.refresh();
+  }
+
+  paint(el) {
     const scroll = el.scrollTop;
     const focus = el.querySelector(".medha-search input:focus");
     const caret = focus ? focus.selectionStart : 0;
@@ -419,6 +467,7 @@ class BoardView extends ItemView {
     const stats = summarize(scoped.map((p) => Object.assign({}, p, { tasks: filterTasks(p.tasks, { owner: s.owner, project: "all", query: "" }) })));
 
     const page = el.createDiv({ cls: "medha-page" });
+    if (this.error) this.banner(page, this.error);
     this.header(page, now);
     this.statCards(page, stats);
     const grid = page.createDiv({ cls: "medha-grid" });
@@ -837,4 +886,4 @@ class MedhaSettings extends PluginSettingTab {
 }
 
 module.exports = MedhaPlugin;
-Object.assign(module.exports, { default: MedhaPlugin, parseProject, summarize, filterTasks, sortTasks, ago, splitCode, slugify, uniqueSlug, safeText, buildTaskBlock, addTask, removeTask, runCommand, noteTitle, noteRows });
+Object.assign(module.exports, { default: MedhaPlugin, parseProject, summarize, filterTasks, sortTasks, ago, splitCode, slugify, uniqueSlug, safeText, buildTaskBlock, addTask, removeTask, runCommand, noteTitle, noteRows, describeError });

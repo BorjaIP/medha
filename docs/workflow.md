@@ -8,6 +8,17 @@ One task, from request to done. Format details are in [protocol.md](protocol.md)
 
 Editable source: [diagrams/medha-flow.html](diagrams/medha-flow.html); its style profile is [diagrams/style-profile-medha.md](diagrams/style-profile-medha.md).
 
+
+## 0. Track first, then work
+
+Every agent session starts by asking the board, not by asking you: `/medha-track` reads the project,
+matches what the agent is about to do against the open tasks, creates the task when it is missing
+and starts it. Anything discovered on the way (a bug, a missing test, a doc that lies) becomes a task
+in the same session, while the detail is still fresh.
+
+That is the whole adoption rule: **if it is worth doing, it is worth being a line in the ledger.** Reading
+a file to answer a question is not worth a task; a change, a decision or a follow-up is.
+
 ## 1. Initialize (once per project)
 
 ```
