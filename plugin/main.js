@@ -659,14 +659,15 @@ class BoardView extends ItemView {
     if (t.trace.commits.length) facts.push(t.trace.commits.length + " commits");
     if (t.trace.pr) facts.push("PR #" + t.trace.pr);
     if (facts.length) d.createDiv({ cls: "medha-facts", text: facts.join(" · ") });
-    const open = d.createEl("button", { cls: "medha-open", text: "Open in note" });
+    const actions = d.createDiv({ cls: "medha-task-actions" });
+    const open = actions.createEl("button", { cls: "medha-open", text: "Open in note" });
     open.onclick = async (e) => {
       e.stopPropagation();
       const file = this.app.vault.getAbstractFileByPath(t.path);
       if (file) await this.app.workspace.getLeaf("tab").openFile(file, { eState: { line: t.line } });
     };
     if (t.owner === "me" && t.status !== "in-progress") {
-      const del = d.createEl("button", { cls: "medha-delete", text: "Delete task" });
+      const del = actions.createEl("button", { cls: "medha-delete", text: "Delete task" });
       del.onclick = (e) => {
         e.stopPropagation();
         this.deleteTask(t);
