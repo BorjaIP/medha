@@ -109,3 +109,17 @@
 .medha-error h2 { color: var(--text-error); }
 .medha-error-text { white-space: pre-wrap; word-break: break-word; margin: 8px 0; font-size: 0.85em;
   background: var(--background-secondary); padding: 10px 12px; border-radius: 8px; }
+
+/* The command row and the task buttons: the input takes the room it has and the buttons keep
+   their width. Without this the input's default 100% width runs under the Copy button. */
+.medha-cmd-row { display: flex; align-items: center; gap: 6px; margin-top: 2px; }
+.medha-cmd-row input.medha-cmd {
+  flex: 1 1 0; min-width: 0; width: auto;
+  font-family: var(--font-monospace); font-size: var(--font-ui-smaller);
+}
+.medha-cmd-row button { flex: 0 0 auto; }
+.medha-open, .medha-delete { margin-top: 10px; margin-inline-end: 6px; }
+@container (max-width: 460px) {
+  .medha-cmd-row { flex-wrap: wrap; }
+  .medha-cmd-row button { width: 100%; }
+}
