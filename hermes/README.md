@@ -11,9 +11,11 @@ The agent's side of the [Medha](../README.md) ledger: five tools over the same
 | `medha_done` | Flips the checkbox, sets `status::done` and writes the `**Trace:**` receipt. |
 | `medha_status` | Health: tasks per status, projects without `notes/`, logs idle over 31 days. |
 
-`vault:` comes from `~/.config/medha/config.md`. Any call may pass `vault=<path>`
-instead, so one session can read two vaults without rewriting the config under the other
-one's feet and the write lock follows the vault that was used.
+`vault:` comes from `~/.config/medha/config.md`. Any call may pass `vault=<path>`, but only
+that vault or one listed under `vaults:` in the same file: anything else is refused, so a tool
+the model drives cannot be pointed at an arbitrary folder. One session can read two vaults
+without rewriting the config under the other one's feet and the write lock follows the vault
+that was used.
 
 The lock is one `mkdir` directory per vault, named after the `cksum` of the vault path,
 under `${XDG_STATE_HOME:-$HOME/.local/state}/medha/locks/` (`MEDHA_LOCK_DIR` overrides
