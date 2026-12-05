@@ -7,6 +7,16 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.5.3] - 2026-12-05
+
+### Fixed
+
+- **The Copy button no longer sits on top of the command.** The input and the button in a task's
+  `Command` field had no layout of their own, so the input's default full width ran underneath the
+  button. They are a flex row now: the input shrinks, the button keeps its width, and below 460px
+  the button drops to its own line. **Open in note** and **Delete task** got the spacing they were
+  missing.
+
 ## [0.5.2] - 2026-12-05
 
 ### Fixed
