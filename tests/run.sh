@@ -199,10 +199,22 @@ suite "plugin-test.js" node "$root/tests/plugin-test.js"
 # installers; when they drift, one of them ships a version number that is a lie.
 het_version="$(sed -n 's/^version: *//p' hermes/plugin.yaml)"
 app_version="$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' manifest.json)"
-if [ "$het_version" = "$app_version" ]; then
-  pass "hermes/plugin.yaml and manifest.json agree on the version ($app_version)"
+plug_version="$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' plugin/manifest.json)"
+# Two installers read two different manifests and the release ships the third; a version
+# that drifts on one of them is a lie told to whichever installer was not checked.
+if [ "$het_version" = "$app_version" ] && [ "$app_version" = "$plug_version" ]; then
+  pass "the three manifests agree on the version ($app_version)"
 else
-  bad "version drift: hermes/plugin.yaml says $het_version, manifest.json says $app_version"
+  bad "version drift: hermes/plugin.yaml=$het_version manifest.json=$app_version plugin/manifest.json=$plug_version"
 fi
+if grep -q "\"$app_version\"" versions.json; then
+  pass "versions.json has an entry for $app_version"
+else
+  bad "versions.json has no entry for $app_version (Obsidian cannot install it)"
+fi
+
+# The Hermes plugin has its own Python suite; nothing else runs it, so a handler that
+# stops registering a tool would ship with every other test green.
+suite "hermes/tests/test_tools.py" python3 "$root/hermes/tests/test_tools.py"
 
 if [ "$fail" -eq 0 ]; then echo "all tests passed"; else echo "$fail test(s) failed"; exit 1; fi

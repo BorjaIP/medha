@@ -25,6 +25,7 @@ set -euo pipefail
 
 REPO_URL="https://github.com/BorjaIP/medha"
 TOOL="claude"
+TOOL_SET=0
 SOURCE=""
 OBSIDIAN=0
 OBSIDIAN_VAULT=""
@@ -36,7 +37,7 @@ die()   { echo "error: $*" >&2; exit 1; }
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --tool)    [[ $# -ge 2 ]] || { usage >&2; exit 1; }; TOOL="$2"; shift 2 ;;
+    --tool)    [[ $# -ge 2 ]] || { usage >&2; exit 1; }; TOOL="$2"; TOOL_SET=1; shift 2 ;;
     --source)  [[ $# -ge 2 ]] || { usage >&2; exit 1; }; SOURCE="$2"; shift 2 ;;
     --obsidian)
       OBSIDIAN=1; shift
@@ -57,11 +58,16 @@ CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/medha"
 
 if [[ $UNINSTALL -eq 1 ]]; then
   echo "Removing Medha skills and scripts. The vault, config.md and templates stay."
-  case "$TOOL" in
-    claude) TOOLS=(claude) ;;
-    codex)  TOOLS=(codex) ;;
-    all)    TOOLS=(claude codex) ;;
-  esac
+  # Without --tool, uninstall both trees: a --tool all install writes both and a
+  # default claude uninstall would leave the codex skills behind, which is not what
+  # "remove the skills and scripts this installer wrote" means.
+  if [[ $TOOL_SET -eq 0 ]]; then TOOLS=(claude codex); else
+    case "$TOOL" in
+      claude) TOOLS=(claude) ;;
+      codex)  TOOLS=(codex) ;;
+      all)    TOOLS=(claude codex) ;;
+    esac
+  fi
   for t in "${TOOLS[@]}"; do
     case "$t" in
       claude) dst="${HOME}/.claude/skills" ;;
@@ -156,6 +162,29 @@ cleanup_retired() {
   done
 }
 
+# ── Check the Obsidian target before anything is written ─────────────────────
+# A bad --obsidian used to fail after the skills, scripts and templates were already
+# installed, leaving a half-installed machine behind.
+
+clean_path() {
+  local v="$1"
+  v="${v%$'\r'}"
+  v="${v#\"}"; v="${v%\"}"; v="${v#\'}"; v="${v%\'}"
+  printf '%s' "$v"
+}
+
+if [[ $OBSIDIAN -eq 1 && $UNINSTALL -eq 0 ]]; then
+  for f in manifest.json main.js styles.css; do
+    [[ -f "${SRC}/plugin/${f}" ]] || die "not a Medha checkout (missing plugin/${f}): ${SRC}"
+  done
+  if [[ -z "$OBSIDIAN_VAULT" && -f "${CONFIG_DIR}/config.md" ]]; then
+    OBSIDIAN_VAULT="$(sed -n 's/^vault:[[:space:]]*//p' "${CONFIG_DIR}/config.md" | head -n 1)"
+  fi
+  OBSIDIAN_VAULT="$(clean_path "$OBSIDIAN_VAULT")"
+  [[ -n "$OBSIDIAN_VAULT" ]] || die "--obsidian needs a vault path (argument or 'vault:' in ${CONFIG_DIR}/config.md)"
+  [[ -d "${OBSIDIAN_VAULT}/.obsidian" ]] || die "not an Obsidian vault (no .obsidian folder): ${OBSIDIAN_VAULT}"
+fi
+
 # ── Install skills ───────────────────────────────────────────────────────────
 
 install_for() {
@@ -189,7 +218,7 @@ install_for() {
       echo "  backed up previous ${name} -> ${RETIRED_DIR}/${name}-backup-${tool}"
     fi
     act mkdir -p "$dst"
-    act cp "$tmp" "${dst}/SKILL.md"
+    act install -m 0644 "$tmp" "${dst}/SKILL.md"
     echo "  + ${name}"
   done
 }

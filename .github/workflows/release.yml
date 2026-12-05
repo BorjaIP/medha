@@ -28,6 +28,11 @@ jobs:
           if [ "$tag" != "$version" ]; then
             echo "tag v$tag does not match plugin/manifest.json version $version"; exit 1
           fi
+          root="$(python3 -c "import json;print(json.load(open('manifest.json'))['version'])")"
+          hermes="$(sed -n 's/^version: *//p' hermes/plugin.yaml)"
+          if [ "$tag" != "$root" ] || [ "$tag" != "$hermes" ]; then
+            echo "tag $tag, manifest.json $root and hermes/plugin.yaml $hermes must agree"; exit 1
+          fi
           if ! grep -q "\"$tag\"" versions.json; then
             echo "versions.json has no entry for $tag"; exit 1
           fi

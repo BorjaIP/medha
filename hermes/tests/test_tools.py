@@ -202,7 +202,20 @@ def main() -> int:
     shutil.copyfile(FIXTURE, other / "medha" / "atlas" / "project.md")
     added = call(plugin.handle_add, project="atlas", title="written in the other vault",
                  priority="low", type="chore", vault=str(other))
-    check("a vault argument sends the write there", added.get("ok") is True, str(added))
+    check("a vault the owner did not allow is refused", added.get("ok") is False, str(added))
+    check("the refused vault got nothing",
+          "written in the other vault" not in (other / "medha" / "atlas" / "project.md").read_text(encoding="utf-8"),
+          "written anyway")
+
+    # The owner allows it by listing it: then the same call goes through, and the lock
+    # follows the vault that was actually used.
+    cfg = Path(os.environ["XDG_CONFIG_HOME"]) / "medha" / "config.md"
+    cfg.parent.mkdir(parents=True, exist_ok=True)
+    cfg.write_text(f"---\nvault: {note.parents[2]}\nvaults:\n  - {other}\ndelivery:\n---\n",
+                   encoding="utf-8")
+    added = call(plugin.handle_add, project="atlas", title="written in the other vault",
+                 priority="low", type="chore", vault=str(other))
+    check("a vault listed under vaults: is accepted", added.get("ok") is True, str(added))
     check("the other vault got the task",
           "written in the other vault" in (other / "medha" / "atlas" / "project.md").read_text(encoding="utf-8"),
           "not written")
