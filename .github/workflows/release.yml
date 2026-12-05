@@ -21,6 +21,16 @@ jobs:
         with:
           node-version: "20"
 
+      - name: The tag is on main
+        run: |
+          git fetch --quiet --no-tags origin main
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "tag ${GITHUB_REF_NAME} points at ${GITHUB_SHA}, which is not on main"
+            echo "land the change through a pull request, then tag the merge commit"
+            exit 1
+          fi
+          echo "the tag is on main"
+
       - name: The tag, the manifest and versions.json agree
         run: |
           tag="${GITHUB_REF_NAME#v}"
@@ -40,6 +50,11 @@ jobs:
 
       - name: Shell and plugin tests
         run: bash tests/run.sh
+
+      # The board opens, or the release does not happen: the vault API contract is the part
+      # that unit tests cannot see (0.5.1 shipped an empty board with a green suite).
+      - name: The board loads a real vault
+        run: node tests/vault-e2e.js
 
       - name: Collect the three files Obsidian downloads
         run: |

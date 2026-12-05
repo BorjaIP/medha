@@ -1,0 +1,41 @@
+name: nightly
+
+# A build of main, so a fix can be tried in a real vault before it becomes a version.
+# Nothing here publishes a version: the tag is `nightly` and the release is a prerelease.
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  nightly:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Suite
+        run: bash tests/run.sh
+      - name: Build notes
+        run: node tests/vault-e2e.js
+      - name: Move the nightly tag
+        run: |
+          git tag -f nightly "$GITHUB_SHA"
+          git push -f origin nightly
+      - name: Publish the prerelease
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version="$(node -p "require('./manifest.json').version")"
+          gh release delete nightly --yes --cleanup-tag=false 2>/dev/null || true
+          gh release create nightly \
+            plugin/main.js plugin/manifest.json plugin/styles.css \
+            --prerelease --title "nightly (${version}+${GITHUB_SHA:0:7})" \
+            --notes "Built from main at ${GITHUB_SHA}. Not a release: install it only to try a fix."
