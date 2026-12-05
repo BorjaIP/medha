@@ -141,6 +141,11 @@ def handle_list(args):
                  vault=args.get("vault") or None)
 
 
+def handle_ready(args):
+    return _call(board.ready_tasks, project=args.get("project") or None,
+                 vault=args.get("vault") or None)
+
+
 def handle_add(args):
     return _call(board.add_task, project=args.get("project", ""), title=args.get("title", ""),
                  slug=args.get("slug") or None, priority=args.get("priority") or "medium",
@@ -165,6 +170,7 @@ def handle_status(args):
 
 _HANDLERS = {
     "medha_list": handle_list,
+    "medha_ready": handle_ready,
     "medha_add": handle_add,
     "medha_start": handle_start,
     "medha_done": handle_done,
@@ -179,4 +185,4 @@ def register(ctx) -> None:
                           handler=_HANDLERS[name], description=schema["description"])
 
 
-__all__ = ["register", "handle_add", "handle_done", "handle_list", "handle_status"]
+__all__ = ["register", "handle_add", "handle_done", "handle_list", "handle_ready", "handle_status"]

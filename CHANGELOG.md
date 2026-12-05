@@ -7,6 +7,27 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-05
+
+### Added
+
+- **`blocked_by::a,b` on the task line.** A task starts only when its blockers are settled and the
+  dependency graph survives an unattended night: settled means `done`, or `review` with a passing receipt
+  (`outcome passed`). Requiring `done` alone would deadlock the graph, because nothing is closed while no
+  human is awake; accepting a bare `review` would let unverified work unblock its children.
+- **`medha_ready`**, the sixth Hermes tool: the tasks an agent may start now, in priority order. An agent
+  asks what is ready instead of picking a task by eye.
+- **`milestone::`** as an optional token, so tasks can be grouped before the loop exists.
+- **Lint checks for the graph**: a `blocked_by` that names no task in the project, a task blocked by
+  itself and a cycle are errors. `tests/dependencies-test.sh` covers the four cases and the derived state.
+
+### Changed
+
+- `medha_start` refuses a waiting task and names the blockers in the message, the same way it refuses an
+  unknown slug.
+- `docs/protocol.md` documents the field, the derived states and the settling rule; the README and the
+  Hermes README list the sixth tool.
+
 ## [0.4.11] - 2026-12-05
 
 ### Security

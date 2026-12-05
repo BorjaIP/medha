@@ -34,6 +34,8 @@ _CHECKBOX_RE = re.compile(r"^- \[[ xX]\]")
 _CHECKED_RE = re.compile(r"^- \[[xX]\]")
 _FIELD_RE = re.compile(r"\b(\w+)::(\S+)")
 _STATUS_FIELD_RE = re.compile(r"\bstatus::\S+")
+# Written by the verification runner, never by the model: "outcome passed".
+_OUTCOME_RE = re.compile(r"\boutcome\s+(passed|failed|budget-stop|aborted)\b")
 _TASK_HEADING_RE = re.compile(r"^##\s+Tasks\s*$")
 _BLOCK_LINE_RE = re.compile(r"^  \*\*(Title|Description|Acceptance|Run|Trace|Note):\*\*\s?(.*)$")
 _DATED_ENTRY_RE = re.compile(r"^(?:- |## )(\d{4}-\d{2}-\d{2})(?:\s|$)")
@@ -397,12 +399,22 @@ def parse_tasks(text: str) -> list[dict]:
             block.append(lines[j])
             j += 1
         values = _block_fields(block)
+        blocked_by = [slug for slug in fields.get("blocked_by", "").split(",") if slug]
+        outcome = ""
+        for candidate in (values.get("run", ""), values.get("note", "")):
+            found = _OUTCOME_RE.search(candidate)
+            if found:
+                outcome = found.group(1)
+                break
         tasks.append({
             "slug": fields.get("slug", ""),
             "owner": fields.get("owner", ""),
             "status": fields.get("status", ""),
             "priority": fields.get("priority", ""),
             "type": fields.get("type", ""),
+            "milestone": fields.get("milestone", ""),
+            "blocked_by": blocked_by,
+            "outcome": outcome,
             "title": values.get("title", ""),
             "description": values.get("description", ""),
             "acceptance": values.get("acceptance", ""),
@@ -521,6 +533,48 @@ def repo_of(path: str) -> str:
                 return f"{parts[-2]}/{parts[-1]}"
     parts = [x for x in url.split("/") if x]
     return f"{parts[-2]}/{parts[-1]}" if len(parts) >= 2 else ""
+
+
+def blocker_satisfied(task: dict) -> bool:
+    """A dependency is met when the blocker is done, or reviewed with a passing receipt.
+
+    Requiring ``done`` alone deadlocks every graph that runs unattended: nothing is closed
+    overnight, so wave one runs and the rest waits for ever. Requiring only ``review`` would
+    let unverified work unblock its children, so the receipt is the difference.
+    """
+    if task.get("status") == "done":
+        return True
+    return task.get("status") == "review" and task.get("outcome") == "passed"
+
+
+def _unmet(task: dict, by_slug: dict[str, dict]) -> list[str]:
+    return [slug for slug in task.get("blocked_by", []) if not blocker_satisfied(by_slug.get(slug, {"status": ""}))]
+
+
+def ready_tasks(project: str | None = None, vault: str | Path | None = None) -> list[dict]:
+    """Tasks an agent may start now: backlog, unclaimed, every blocker satisfied.
+
+    Ordered by priority and then by position in the file, which is the only ordering the
+    format has. A task whose ``blocked_by`` names a slug that does not exist is reported by
+    lint, not silently treated as ready.
+    """
+    root = vault_root(vault)
+    results: list[dict] = []
+    for path, frontmatter, text in _project_entries(root):
+        slug = _project_slug(path, frontmatter)
+        if project and slug != project:
+            continue
+        tasks = parse_tasks(text)
+        by_slug = {task["slug"]: task for task in tasks}
+        for task in tasks:
+            if task["status"] != "backlog" or task.get("owner") != "agent":
+                continue
+            if _unmet(task, by_slug):
+                continue
+            results.append({"project": slug, **task})
+    order = {name: index for index, name in enumerate(("high", "medium", "low"))}
+    results.sort(key=lambda task: (order.get(task.get("priority", ""), 9), task["project"], task["line"]))
+    return results
 
 
 def list_tasks(project: str | None = None, status: str | None = None,
@@ -689,6 +743,14 @@ def start_task(project: str, slug: str, run: str = "",
         raise MedhaError(f"task '{slug}' not found in project '{project_slug}' (tasks: {known})")
     if task["status"] == "done":
         raise MedhaError(f"task '{slug}' is already done; reopen it before starting it again")
+
+    by_slug = {other["slug"]: other for other in tasks}
+    unmet = _unmet(task, by_slug)
+    if unmet:
+        raise MedhaError(
+            f"task '{slug}' is waiting on: {', '.join(unmet)} (blocked_by). "
+            "Start or close them first, or remove them from blocked_by if the dependency is gone."
+        )
 
     lines = text.splitlines()
     start, end = task["line"], task["block_end"]

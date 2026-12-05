@@ -173,4 +173,47 @@ for f in "$@"; do
     }
   ' "$f" || status=1
 done
+
+  # Dependencies: a blocked_by naming nothing, or a cycle, makes "ready" a lie.
+  awk '
+    /^- \[[ xX]\] #task/ {
+      n++; ln[n] = NR
+      if (match($0, /slug::[a-z0-9-]+/))     slug[n] = substr($0, RSTART + 6, RLENGTH - 6)
+      if (match($0, /blocked_by::[^ ]+/))    deps[n] = substr($0, RSTART + 12, RLENGTH - 12)
+    }
+    END {
+      for (i = 1; i <= n; i++) if (slug[i] != "") known[slug[i]] = 1
+      bad = 0
+      for (i = 1; i <= n; i++) {
+        if (deps[i] == "") continue
+        m = split(deps[i], d, ",")
+        for (j = 1; j <= m; j++) {
+          if (d[j] == slug[i]) {
+            printf "%s:%d: error: task %s is blocked_by itself\n", FILENAME, ln[i], slug[i]; bad = 1
+          } else if (!(d[j] in known)) {
+            printf "%s:%d: error: %s is blocked_by %s, which is not a task in this project\n", FILENAME, ln[i], slug[i], d[j]; bad = 1
+          }
+        }
+      }
+      # Kahn: a node whose blockers have all resolved is done; anything left is a cycle.
+      for (i = 1; i <= n; i++) if (deps[i] == "") resolved[slug[i]] = 1
+      changed = 1
+      while (changed) {
+        changed = 0
+        for (i = 1; i <= n; i++) {
+          if (slug[i] == "" || (slug[i] in resolved)) continue
+          m = split(deps[i], d, ","); ok = 1
+          for (j = 1; j <= m; j++) if ((d[j] in known) && !(d[j] in resolved)) ok = 0
+          if (ok) { resolved[slug[i]] = 1; changed = 1 }
+        }
+      }
+      for (i = 1; i <= n; i++) {
+        if (slug[i] != "" && !(slug[i] in resolved)) {
+          printf "%s:%d: error: dependency cycle includes %s\n", FILENAME, ln[i], slug[i]; bad = 1
+        }
+      }
+      exit bad
+    }
+  ' "$f" || status=1
+
 exit "$status"

@@ -270,6 +270,46 @@ def main() -> int:
     check("repo_of returns nothing for a plain directory", board.repo_of(str(Path(tmp))) == "",
           repr(board.repo_of(str(Path(tmp)))))
 
+    # ── Dependencies ─────────────────────────────────────────────────────────
+    # A task whose blocker is open is not ready and cannot start. A blocker in review with a
+    # passing receipt does satisfy the edge, which is what keeps an unattended night from
+    # deadlocking on a state only a human is allowed to write.
+    note.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(FIXTURE, note)
+
+    def add(slug, title):
+        return call(plugin.handle_add, project="atlas", title=title, slug=slug,
+                    priority="high", type="feature")
+
+    add("dep-first", "the blocker")
+    add("dep-second", "the blocked one")
+    text = note.read_text(encoding="utf-8")
+    text = text.replace("slug::dep-second", "slug::dep-second blocked_by::dep-first")
+    note.write_text(text, encoding="utf-8")
+
+    ready = json.loads(plugin.handle_ready({"project": "atlas"}))["result"]
+    ready_slugs = [task["slug"] for task in ready]
+    check("the blocked task is not ready", "dep-second" not in ready_slugs, str(ready_slugs))
+    check("its blocker is ready", "dep-first" in ready_slugs, str(ready_slugs))
+
+    refused = call(plugin.handle_start, project="atlas", slug="dep-second")
+    check("starting a blocked task is refused", refused.get("ok") is False, str(refused))
+    check("the refusal names the blocker", "dep-first" in refused.get("error", ""), str(refused))
+
+    # A reviewer's pass on the blocker is enough for the graph to advance.
+    text = note.read_text(encoding="utf-8").replace(
+        "status::backlog priority::high type::feature slug::dep-first",
+        "status::review priority::high type::feature slug::dep-first")
+    text = text.replace("**Title:** the blocker",
+                        "**Title:** the blocker\n  **Run:** started 2026-12-05 22:00 · ended 2026-12-05 22:10 · outcome passed")
+    note.write_text(text, encoding="utf-8")
+    ready = json.loads(plugin.handle_ready({"project": "atlas"}))["result"]
+    check("a reviewed blocker with a passing receipt unblocks its child",
+          "dep-second" in [task["slug"] for task in ready], str([t["slug"] for t in ready]))
+
+    started = call(plugin.handle_start, project="atlas", slug="dep-second")
+    check("the child starts once the blocker is reviewed", started.get("ok") is True, str(started))
+
     print()
     if failures:
         print(f"{len(failures)} check(s) failed")
