@@ -195,6 +195,7 @@ suite "install-e2e.sh" bash "$root/tests/install-e2e.sh"
 
 # Obsidian plugin: pure parsing and filtering functions.
 suite "plugin-test.js" node "$root/tests/plugin-test.js"
+suite "vault-e2e.js" node "$root/tests/vault-e2e.js"
 
 # The Hermes plugin manifest and the app manifest are read by two different
 # installers; when they drift, one of them ships a version number that is a lie.
