@@ -8,9 +8,11 @@ plugin needs no service, database or network.
 
 from __future__ import annotations
 
+import inspect
 import os
 import random
 import re
+import stat
 import tempfile
 import time
 from contextlib import contextmanager
@@ -54,7 +56,9 @@ class MedhaError(Exception):
 # Two agents appending to project.md at once interleave their blocks and one of
 # them silently wins. scripts/medha-lock.sh serialises the shell scripts with a
 # mkdir lock named after the cksum of the vault path; this is the same lock, in
-# Python, so a plugin write and a script write exclude each other. The name must
+# Python, so a Hermes tool call and a shell script exclude each other. The Obsidian
+# plugin writes through Obsidian's own file API and does not take it: an external
+# write landing between its read and its write can still be lost. The name must
 # stay byte-identical to the shell one: a second namespace would mean a second
 # lock.
 MEDHA_LOCK_STALE_SECONDS = 300
@@ -123,12 +127,24 @@ def _stale(lock: Path) -> bool:
 def _reclaim(lock: Path, seen_pid: str) -> bool:
     """Move aside only the lock that was inspected: a live one may have replaced it."""
     try:
+        if lock.is_symlink():
+            return False
         if (lock / "pid").read_text().strip() != seen_pid:
             return False
         aside = lock.with_name(f"{lock.name}.stale.{os.getpid()}.{random.randrange(100000)}")
         lock.rename(aside)
+        try:
+            # Another waiter may have reclaimed and re-created it in the window above:
+            # only delete the directory this call actually inspected.
+            if (aside / "pid").read_text().strip() != seen_pid:
+                if not lock.exists():
+                    aside.rename(lock)
+                return False
+        except OSError:
+            pass
         for child in aside.iterdir():
-            child.unlink()
+            if child.is_symlink() or child.is_file():
+                child.unlink()
         aside.rmdir()
         return True
     except OSError:
@@ -195,9 +211,12 @@ def vault_lock(vault: Path | None = None, timeout: float | None = None):
 
 def _locked(function):
     """Run a mutating board function under the vault write lock."""
+    signature = inspect.signature(function)
+
     @wraps(function)
     def wrapper(*args, **kwargs):
-        root = vault_root(kwargs.get("vault"))
+        bound = signature.bind_partial(*args, **kwargs)
+        root = vault_root(bound.arguments.get("vault"))
         with vault_lock(root):
             return function(*args, **kwargs)
     return wrapper
@@ -268,7 +287,7 @@ def _resolved(path: Path) -> Path | None:
     """``path`` with symlinks resolved, or None when it does not exist."""
     try:
         return path.resolve(strict=True)
-    except OSError:
+    except (OSError, ValueError):  # ValueError: NUL byte in the path
         return None
 
 
@@ -402,12 +421,22 @@ def parse_tasks(text: str) -> list[dict]:
 
 
 def _project_entries(root: Path) -> list[tuple[Path, dict[str, str], str]]:
-    """``(path, frontmatter, text)`` for every ``medha/*/project.md``."""
+    """``(path, frontmatter, text)`` for every ``medha/*/project.md``.
+
+    A symlink under the vault is not the vault: ``medha/`` or ``medha/<project>`` pointing
+    somewhere else would turn a board read or write into a write outside it, so each entry
+    is resolved and dropped unless it lands inside the resolved root.
+    """
     folder = root / "medha"
     if not folder.is_dir():
         return []
+    base = root.resolve()
     entries: list[tuple[Path, dict[str, str], str]] = []
     for path in sorted(folder.glob("*/project.md")):
+        try:
+            path.resolve().relative_to(base)
+        except (OSError, ValueError):
+            continue
         if path.is_file():
             text = path.read_text(encoding="utf-8-sig")
             entries.append((path, read_frontmatter(text), text))
@@ -797,7 +826,10 @@ def _stale_logs(root: Path) -> list[dict]:
             out.append({"project": path.parent.parent.name, "log": str(path),
                         "last_entry": "", "days": None})
             continue
-        age = (today - date.fromisoformat(last)).days
+        try:
+            age = (today - date.fromisoformat(last)).days
+        except ValueError:
+            continue  # a hand-written or injected date is not a reason to fail the report
         if age > STALE_LOG_DAYS:
             out.append({"project": path.parent.parent.name, "log": str(path),
                         "last_entry": last, "days": age})
@@ -807,12 +839,18 @@ def _stale_logs(root: Path) -> list[dict]:
 def _write_note(path: Path, lines: list[str], trailing_newline: bool) -> None:
     """Write through a Syncthing-ignored sibling file: the vault may be replicating."""
     content = "\n".join(lines) + ("\n" if trailing_newline else "")
+    try:
+        mode = stat.S_IMODE(path.stat().st_mode)
+    except OSError:
+        mode = None
     handle, tmp = tempfile.mkstemp(dir=str(path.parent), prefix="~syncthing~medha-", suffix=".tmp")
     try:
         with os.fdopen(handle, "w", encoding="utf-8", newline="\n") as fh:
             fh.write(content)
             fh.flush()
             os.fsync(fh.fileno())
+        if mode is not None:
+            os.chmod(tmp, mode)  # mkstemp is 0600; a shared vault keeps its own mode
         os.replace(tmp, path)
     except BaseException:
         Path(tmp).unlink(missing_ok=True)

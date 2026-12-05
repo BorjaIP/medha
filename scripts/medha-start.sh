@@ -28,6 +28,12 @@ slug="$2"
 stamp="${3:-started $(date '+%Y-%m-%d %H:%M')}"
 
 [ -f "$file" ] || { echo "${0##*/}: no such file: $file" >&2; exit 2; }
+
+# Same lock as the rest: an append from medha_add or medha_done lands here otherwise
+# between the read of the line and the rewrite of the note, and one of the two is lost.
+here="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=medha-lock.sh
+. "$here/medha-lock.sh"
 case "$slug" in
   ''|*[!a-z0-9-]*) echo "${0##*/}: slug must be kebab-case: $slug" >&2; exit 2 ;;
 esac
@@ -49,6 +55,8 @@ esac
 case "$head" in
   *"status::done"*) echo "${0##*/}: $slug is already done" >&2; exit 3 ;;
 esac
+
+medha_lock_acquire "$(dirname "$file")" || exit $?
 
 if ! printf '%s\n' "$head" | grep -q 'status::in-progress'; then
   sed -i.bak "${line}s/status::[a-z-]*/status::in-progress/" "$file" || exit 1

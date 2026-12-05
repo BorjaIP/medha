@@ -228,7 +228,9 @@ case "$cmd" in
     valid_slug "$slug" || die "invalid slug \"$slug\""
     line="- $now · $ev · $slug"
     if [ "$#" -gt 0 ]; then
-      text="$*"
+      # One event is one line: a newline in the text would append a line of its own,
+      # including a forged "- <date> · done · <slug>" that the health report would read.
+      text="$(printf '%s' "$*" | tr -d '\000-\010\013\014\016-\037' | tr '\n\r' '  ')"
       # A credential named in the text refuses the whole event: the receipt is
       # not worth the leak. Logging never blocks the caller, so this is exit 0
       # with the reason on stderr, before the lock and before anything is written.

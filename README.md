@@ -141,7 +141,7 @@ medha-status          # projects, tasks per state, stale logs, missing notes/, p
 install.sh --uninstall --dry-run
 ```
 
-`medha-status` exits `0` when the ledger is coherent and `1` when a project note cannot
+`~/.config/medha/scripts/medha-status.sh` exits `0` when the ledger is coherent and `1` when a project note cannot
 be read or the plugin manifest is not valid JSON. Uninstalling removes the skills and the
 scripts; the vault, `config.md` and the templates are left alone.
 
@@ -151,7 +151,7 @@ scripts; the vault, `config.md` and the templates are left alone.
 |---|---|---|
 | **Claude Code** | the full loop: `/medha-init`, `/medha-run`, `/medha-done`, `/medha-daily` | `install.sh` (default) |
 | **Codex** | skills and scripts; you drive the run yourself | `install.sh --tool codex` |
-| **Hermes** | the four board tools, as a plugin | `hermes plugins install BorjaIP/medha#hermes` |
+| **Hermes** | the five board tools, as a plugin | `hermes plugins install BorjaIP/medha#hermes` |
 | **Any other** | a CLI and a Markdown folder | `medha-*.sh` from `scripts/` |
 
 Exact commands per harness, what each one can and cannot do with the ledger and what is

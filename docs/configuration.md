@@ -31,7 +31,7 @@ delivery:
   logs/YYYY-MM.md     append-only events and archived tasks, created on first write
 ```
 
-Project frontmatter: `title`, `project` (slug), `status` (`active|paused|done|archived`), optional `repo` (absolute path of the code repository, used to match the current directory to a project), `tags`. Only `active` projects appear in `/medha-daily` and `/medha-status`. The task line, blocks and rules are specified in [protocol.md](protocol.md); validate with `scripts/medha-lint.sh <project.md>`.
+Project frontmatter: `title`, `project` (slug), `status` (`active|paused|done|archived`), optional `repo` (`owner/name` from the git remote, used to match the current directory to a project), `tags`. Only `active` projects appear in `/medha-daily` and `/medha-status`. The task line, blocks and rules are specified in [protocol.md](protocol.md); validate with `scripts/medha-lint.sh <project.md>`.
 
 ## Installed files
 
@@ -39,7 +39,7 @@ Project frontmatter: `title`, `project` (slug), `status` (`active|paused|done|ar
 
 | Path | Content |
 |---|---|
-| `~/.claude/skills/medha-*/SKILL.md` | The seven skills (Claude Code). |
+| `~/.claude/skills/medha-*/SKILL.md` | The eight skills (Claude Code). |
 | `~/.codex/skills/medha-*/SKILL.md` | The same skills, when installed with `--tool codex` or `all`. |
 | `~/.config/medha/scripts/` | `medha-lint.sh`, `medha-trace.sh`, `medha-migrate.sh`, `medha-log.sh`, `medha-index.sh`, `medha-lock.sh` (executable). |
 | `~/.config/medha/templates/Project.md` | Template used by `/medha-init`. Stale `Plan.md` and `Task.md` are moved to `retired-skills-<timestamp>/templates/` by the installer. |

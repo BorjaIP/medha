@@ -7,6 +7,45 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.4.11] - 2026-12-05
+
+### Security
+
+- A symlink **inside** the vault no longer carries a write outside it. The allowlist resolved the vault
+  root but trusted everything below: `<vault>/medha` or `<vault>/medha/<project>` pointing elsewhere let
+  `medha_add` write into that folder. Each `project.md` is resolved and dropped unless it lands inside the
+  resolved vault. Covered by `tests/hardening-test.sh`.
+- `medha-log.sh` folded a newline in the event text into a line of its own, so a text argument could forge
+  a `- <date> · done · <slug>` entry that the health report reads back. Control characters and newlines are
+  stripped now.
+- Reclaiming a stale lock no longer follows a symlink and no longer deletes a lock it did not inspect: the
+  pid is re-read after the rename and the directory is put back when it is not the one that was checked.
+- A NUL byte in a `vault` argument and a hand-written date in a log are plain errors instead of a traceback
+  out of the tool handler.
+
+### Fixed
+
+- `medha-start.sh` takes the write lock, as the skill documented and as every other writer does. It used two
+  `sed -i` rewrites with nothing protecting them, so a concurrent `medha_add` or `medha_done` was lost.
+- An agent write no longer turns `project.md` from `0664` into `0600`: the temporary file takes the mode of
+  the note before the rename, so a vault shared with a group keeps working.
+- `install.sh --obsidian` validates the vault before writing anything. A bad path used to leave the skills,
+  scripts and templates installed and then fail.
+- `install.sh --uninstall` with no `--tool` removes both trees; it defaulted to `claude` and left the codex
+  skills behind after a `--tool all` install.
+- `install.sh` installs `SKILL.md` with `0644` instead of inheriting the umask and reads `vault:` from the
+  config with quotes and CRLF stripped.
+- `medha_list` and friends report a malformed `repo`/`vault` as an error instead of raising.
+
+### Changed
+
+- The lock claim is now precise: a Hermes tool call and a shell script exclude each other; the Obsidian plugin
+  writes through Obsidian's own file API and does not take that lock.
+- `tests/run.sh` checks the version on all three manifests and that `versions.json` has an entry for it and it
+  runs `hermes/tests/test_tools.py`, which nothing was running.
+- The release workflow compares the tag against `manifest.json` and `hermes/plugin.yaml` as well and the tests
+  workflow asks for `contents: read`. A `dependabot.yml` keeps the actions current.
+
 ## [0.4.10] - 2026-12-03
 
 ### Security
