@@ -220,33 +220,94 @@ def _clean_value(raw: str) -> str:
     return value.strip()
 
 
+def config_vaults(path: Path) -> tuple[Path | None, list[Path]]:
+    """``(default, allowed)`` from the config: ``vault:`` and the extra ``vaults:`` list.
+
+    ``vault:`` is the vault the tools use when the call names none. ``vaults:`` is the
+    owner-set allowlist: a call may name any path in it, and nothing else. Both accept an
+    inline list (``[a, b]`` or ``a, b``) and ``vaults:`` also accepts one ``- path`` per line.
+    """
+    default: str = ""
+    extra: list[str] = []
+    in_list = False
+    for raw in path.read_text(encoding="utf-8-sig").splitlines():
+        line = raw.split(" #", 1)[0].rstrip()
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        indented = line[:1] in (" ", "\t")
+        item = line.lstrip()
+
+        if not indented and item.startswith("vaults:"):
+            in_list = True
+            inline = _clean_value(item[len("vaults:"):])
+            if inline.startswith("[") and inline.endswith("]"):
+                inline = inline[1:-1]
+            for part in inline.split(","):
+                value = _clean_value(part)
+                if value:
+                    extra.append(value)
+            continue
+
+        if in_list and item.startswith("- "):
+            value = _clean_value(item[2:])
+            if value:
+                extra.append(value)
+            continue
+
+        in_list = False
+        if not indented and item.startswith("vault:"):
+            default = _clean_value(item[len("vault:"):])
+
+    def as_path(value: str) -> Path:
+        return Path(os.path.expanduser(value))
+
+    return (as_path(default) if default else None), [as_path(v) for v in extra]
+
+
+def _resolved(path: Path) -> Path | None:
+    """``path`` with symlinks resolved, or None when it does not exist."""
+    try:
+        return path.resolve(strict=True)
+    except OSError:
+        return None
+
+
 def vault_root(explicit: str | Path | None = None) -> Path:
     """The vault: ``explicit`` when given, otherwise ``vault:`` from the config file.
 
-    An explicit path wins over the config so one session can touch two vaults; the config
-    stays the default, because a tool that guesses which vault you meant is worse than one
-    that names the path it expected.
+    An explicit path wins over the config so one session can touch two vaults, but only
+    when the owner allowed it: it has to be the configured vault or a path listed under
+    ``vaults:`` in that same file. A tool the model can drive must not be able to name an
+    arbitrary folder and have ``medha/*/project.md`` notes written there.
     """
-    if explicit is not None:
-        root = Path(os.path.expanduser(str(explicit)))
-        if not root.is_dir():
-            raise MedhaError(f"vault not found: {root} (from the vault argument)")
-        return root
     path = config_path()
     if not path.is_file():
+        if explicit is None:
+            raise MedhaError(
+                f"no Medha config at {path}: add 'vault: <path>' to it (or run /medha-init)")
+        default, allowed = None, []
+    else:
+        default, allowed = config_vaults(path)
+
+    if explicit is None:
+        if default is None:
+            raise MedhaError(f"no 'vault:' value in {path}")
+        if not default.is_dir():
+            raise MedhaError(f"vault not found: {default} (from {path})")
+        return default
+
+    wanted = _resolved(Path(os.path.expanduser(str(explicit))))
+    if wanted is None:
+        raise MedhaError(f"vault not found: {explicit} (from the vault argument)")
+    permitted = [p for p in (_resolved(c) for c in ([default] if default else []) + allowed)
+                 if p is not None]
+    if wanted not in permitted:
+        listed = ", ".join(sorted(str(p) for p in permitted)) or "none"
         raise MedhaError(
-            f"no Medha config at {path}: add 'vault: <path>' to it (or run /medha-init)")
-    vault = ""
-    for line in path.read_text(encoding="utf-8-sig").splitlines():
-        if line.startswith("vault:"):
-            vault = _clean_value(line[len("vault:"):])
-            break
-    if not vault:
-        raise MedhaError(f"no 'vault:' value in {path}")
-    root = Path(os.path.expanduser(vault))
-    if not root.is_dir():
-        raise MedhaError(f"vault not found: {root} (from {path})")
-    return root
+            f"vault not allowed: {wanted}. Medha writes only inside the vault named in {path} "
+            f"and the paths listed under 'vaults:' there (allowed: {listed}). "
+            "Add it to that list if you own the machine.")
+    return wanted
 
 
 # ─── Parsing ─────────────────────────────────────────────────────────────────

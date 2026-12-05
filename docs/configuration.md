@@ -11,6 +11,8 @@ Created by `/medha-init` on first run (it asks for the vault path). Only the YAM
 ```markdown
 ---
 vault: /absolute/path/to/obsidian/vault
+vaults:
+  - /absolute/path/to/a/second/vault
 delivery:
 ---
 ```
@@ -18,6 +20,7 @@ delivery:
 | Field | Required | Meaning |
 |---|---|---|
 | `vault` | yes | Absolute path of the vault root. Projects live in `<vault>/medha/<slug>/project.md`. |
+| `vaults` | no | The extra vaults a call may name with `vault=<path>`. The configured `vault` is always allowed; anything not in this list is refused. One `- path` per line or an inline `[a, b]`. |
 | `delivery` | no | Free-text sentence that `/medha-run` passes verbatim to ODD, for example `single PR; I accept size:exception`. Empty means ODD defaults. |
 
 ## Vault layout

@@ -13,6 +13,21 @@ ok() { echo "ok   $1"; }
 bad() { echo "FAIL $1"; fails=$((fails + 1)); }
 check() { [ "$2" = 0 ] && ok "$1" || bad "$1"; }
 
+# Wait for the holder to actually hold the lock instead of assuming a fixed
+# sleep was long enough: on a loaded runner 0.3 s is not a guarantee and the
+# test then fails for a reason that has nothing to do with the lock.
+wait_lock() {
+  local n=0
+  while ! ls "$MEDHA_LOCK_DIR"/*.lock >/dev/null 2>&1; do
+    n=$((n + 1))
+    if [ "$n" -ge 400 ]; then
+      bad "the holder never took the lock"
+      return 1
+    fi
+    sleep 0.05
+  done
+}
+
 vault="$tmp/vault"
 project="$vault/medha/atlas"
 mkdir -p "$project"
@@ -38,7 +53,7 @@ PY
 # A shell writer holds the vault: the plugin must not write through it.
 bash "$lock" run "$project" -- sleep 2 &
 holder=$!
-sleep 0.3
+wait_lock
 out="$(MEDHA_PLUGIN_DIR="$root/hermes" MEDHA_LOCK_TIMEOUT=1 python3 - "$vault" <<'PY' 2>&1
 import os, sys
 sys.path.insert(0, os.environ["MEDHA_PLUGIN_DIR"])
@@ -66,7 +81,7 @@ with board.vault_lock(board.Path(sys.argv[1])):
     time.sleep(2)
 PY
 holder=$!
-sleep 0.3
+wait_lock
 MEDHA_LOCK_TIMEOUT=1 bash "$lock" run "$project" -- true >/dev/null 2>&1; rc=$?
 [ "$rc" = 3 ]; check "the shell lock times out while the plugin holds it" "$?"
 wait "$holder"

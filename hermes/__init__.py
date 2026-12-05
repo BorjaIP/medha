@@ -23,7 +23,8 @@ _TYPE = {"type": "string", "enum": list(board.TYPES)}
 # touches two vaults does not have to rewrite the config under the other one's feet.
 _VAULT = {"type": "string",
           "description": ("Vault path, when it is not the one in ~/.config/medha/config.md. "
-                          "The write lock follows it.")}
+                          "It must be that vault or one listed under 'vaults:' in the same file: "
+                          "any other path is refused and the write lock follows the one used.")}
 
 _LIST_SCHEMA = {
     "name": "medha_list",
@@ -33,7 +34,6 @@ _LIST_SCHEMA = {
         "type": "object",
         "properties": {
             "project": _PROJECT,
-            "vault": _VAULT,
             "vault": _VAULT,
             "status": _STATUS,
             "repo": {

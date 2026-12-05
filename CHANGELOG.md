@@ -7,6 +7,27 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.4.10] - 2026-12-03
+
+### Security
+
+- The `vault=<path>` argument is confined to the configured vault and to the paths the owner
+  lists under `vaults:` in `~/.config/medha/config.md`. Before, any existing directory was
+  accepted, so a tool the model drives could be pointed at a folder that is not the user's
+  vault and asked to write `medha/*/project.md` notes there (reported in review by @teknium1).
+  Symlinks are resolved before the comparison.
+- `medha_list` declared `vault` twice in its parameter schema; the duplicate is gone.
+
+### Fixed
+
+- `tests/lock-cross-test.sh` waited a fixed 0.3 s for the background holder to take the lock. On a
+  loaded runner the holder had not taken it yet, the plugin acquired the lock it was supposed to be
+  denied and the suite failed for a reason that had nothing to do with the lock. It now polls for
+  the lock file and gives up with its own message after 20 s.
+
+No change to `main.js` or to any tool. 0.4.9 was released with that test flaking: same code,
+green on the release job and red on the tests job, minutes apart.
+
 ## [0.4.9] - 2026-12-03
 
 ### Changed
