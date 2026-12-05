@@ -7,6 +7,17 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-05
+
+### Fixed
+
+- **The board reads its notes again.** `vault.read()` takes a `TFile`; handing it a path string makes
+  a current build dereference `file.path` and throw `Cannot read properties of undefined (reading
+  'startsWith')`, which is the error the 0.5.1 banner finally showed for every project. `walk()` now
+  collects the file objects and reads through `cachedRead`, with `read` as the fallback for a build
+  that only knows paths.
+- A source-level test fails if a path string is handed to the reader again.
+
 ## [0.5.1] - 2026-12-05
 
 ### Fixed
