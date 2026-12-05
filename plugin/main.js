@@ -347,9 +347,18 @@ class MedhaPlugin extends Plugin {
     if (!folder || !folder.children) return out;
     for (const child of folder.children) {
       if (child.children) this.walk(child.path, out);
-      else if (child.path.endsWith(".md")) out.push(child.path);
+      else if (child.path.endsWith(".md")) out.push(child);  // TFile, not a path
     }
     return out;
+  }
+
+  // vault.read() takes a TFile: handed a string, newer builds dereference file.path and
+  // throw "Cannot read properties of undefined (reading 'startsWith')". Keep both calls so
+  // an older build that only knows paths still works.
+  async readNote(file) {
+    const vault = this.app.vault;
+    if (vault.cachedRead) return vault.cachedRead(file);
+    return vault.read(file);
   }
 
   async loadProjects() {
@@ -359,15 +368,16 @@ class MedhaPlugin extends Plugin {
     // business knowing, and the directory flags it as vault enumeration. Medha only ever
     // reads medha/<project>/project.md and medha/<project>/notes/.
     const files = this.walk(root);
-    const notes = files.filter((p) => /\/notes\/.+\.md$/.test(p));
-    const projectFiles = files.filter((p) => new RegExp("^" + root.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "/[^/]+/project\\.md$").test(p));
+    const notes = files.map((f) => f.path).filter((p) => /\/notes\/.+\.md$/.test(p));
+    const projectFiles = files.filter((f) => new RegExp("^" + root.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "/[^/]+/project\\.md$").test(f.path));
     const projects = [];
     const failed = [];
-    for (const filePath of projectFiles) {
+    for (const file of projectFiles) {
+      const filePath = file.path;
       const slug = filePath.split("/")[root.split("/").length];
       let project;
       try {
-        project = parseProject(await this.app.vault.read(filePath), slug, filePath);
+        project = parseProject(await this.readNote(file), slug, filePath);
       } catch (err) {
         // One unreadable note must not hide the other projects.
         console.error("Medha: cannot read " + filePath, err);

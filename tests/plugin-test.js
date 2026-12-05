@@ -67,6 +67,15 @@ t("the view catches a failing read and a failing paint", () => {
   assert.match(src, /one unreadable note must not hide the other projects/i, "loadProjects skips a broken file");
 });
 
+// Obsidian's vault.read() takes a TFile; handed a string it dereferences file.path and
+// throws "reading 'startsWith'", which emptied the board. Keep the loader on TFiles.
+t("the loader hands the reader a TFile, not a path", () => {
+  const src = fs.readFileSync(path.join(__dirname, "..", "plugin", "main.js"), "utf8");
+  assert.match(src, /out\.push\(child\);/, "walk must collect the file object");
+  assert.match(src, /vault\.cachedRead\(file\)/, "read through cachedRead with a TFile");
+  assert.ok(!/vault\.read\(filePath\)/.test(src), "a path string is not a TFile");
+});
+
 const demo = fs.readFileSync(path.join(fx, "plugin/project.md"), "utf8");
 const atlas = parseProject(demo, "atlas", "medha/atlas/project.md");
 
