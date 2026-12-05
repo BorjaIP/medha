@@ -5,49 +5,95 @@ version** (`0.4.0`, not `v0.4.0`): Obsidian fetches `releases/download/<version>
 and never rewrites the tag, so a `v` in the tag is a plugin nobody can install. Nothing is published
 anywhere else: no package registry, no store listing.
 
-## Steps
+`main` is protected: nothing lands on it without a pull request and a green run. A version reaches
+a vault in three steps, and the middle one exists so that a fix is tried on a real board before
+anyone else installs it.
 
-1. **Green baseline.** On `main`, `bash tests/run.sh` ends with `all tests passed` and the
-   working tree is clean.
+```
+branch -> PR (tests + vault e2e) -> merge -> nightly (try it in the app) -> tag -> release
+```
 
-2. **Bump the version.** The single source of truth is `plugin/manifest.json`:
+## 1. The pull request
+
+Every change, including a one-line fix, arrives as a branch and a pull request:
+
+```bash
+git switch -c fix/<what-it-fixes>
+# ... work ...
+bash tests/run.sh && node tests/vault-e2e.js
+git push -u origin fix/<what-it-fixes>
+gh pr create --fill
+```
+
+`.github/workflows/tests.yml` runs on the pull request: the shell suite, the plugin tests and
+`tests/vault-e2e.js`, which loads the plugin bundle against a fake vault that mirrors Obsidian's
+contract (`cachedRead` rejects a path string) and fails if the board cannot be built. That test
+exists because 0.5.1 shipped a board that opened empty: `vault.read()` takes a `TFile` and a
+fixture test that calls `parseProject(text)` never touches the API that broke.
+
+Merge only when the check is green. Do not push to `main` directly; the protection rejects it.
+
+## 2. The nightly
+
+Every push to `main` starts [`.github/workflows/nightly.yml`](.github/workflows/nightly.yml),
+which moves the `nightly` tag to that commit and republishes a prerelease with the three assets.
+It is the build of what `main` is right now, and it is the only thing worth installing before a
+version exists.
+
+Try it in a real vault before tagging:
+
+```bash
+# in the vault that already has the plugin
+base=https://github.com/BorjaIP/medha/releases/download/nightly
+curl -fsSL "$base/main.js" -o .obsidian/plugins/medha/main.js
+curl -fsSL "$base/manifest.json" -o .obsidian/plugins/medha/manifest.json
+curl -fsSL "$base/styles.css" -o .obsidian/plugins/medha/styles.css
+```
+
+Then reload the app (`Ctrl+R`) and look at the board: the projects, the counts, a task opening.
+A banner instead of a board is a failed nightly, and the banner names the line.
+
+**The screen is the gate, not the test suite.** A plugin can pass every unit test and still render
+nothing, which is exactly what happened. Before a tag: open the board, click a tab, open a task,
+come back. If it looks wrong, the nightly is the build to fix — no version was spent.
+
+## 3. The version
+
+1. **Green nightly.** The `nightly` run for the commit you are about to tag is green, and you have
+   seen the board on screen.
+
+2. **Bump the version.** The single source of truth is `plugin/manifest.json`; the gate compares it
+   with `manifest.json`, `hermes/plugin.yaml` and `versions.json`:
 
    ```bash
-   sed -i 's/"version": "[^"]*"/"version": "X.Y.Z"/' plugin/manifest.json
-   grep '"version"' plugin/manifest.json
+   for f in manifest.json plugin/manifest.json hermes/plugin.yaml; do
+     sed -i 's/"version": "[^"]*"/"version": "X.Y.Z"/; s/^version: .*/version: X.Y.Z/' "$f"
+   done
+   node -e 'const f="versions.json",d=require("./"+f);d["X.Y.Z"]="1.4.0";require("fs").writeFileSync(f,JSON.stringify(d,null,2)+"\n")'
+   bash tests/run.sh | tail -1
    ```
 
-   Check nothing else pins a version by hand:
+   `versions.json` maps the plugin version to the minimum Obsidian version; `1.4.0` is the floor
+   this plugin has always declared.
+
+3. **Write the changelog.** In `CHANGELOG.md`, under `## [Unreleased]`, add
+   `## [X.Y.Z] - YYYY-MM-DD` with the real date (`date +%F`). Sections in order: Added, Changed,
+   Deprecated, Removed, Fixed, Security. Only what actually landed; a changelog is not a plan.
+
+4. **Land it through a pull request**, like everything else. Reviewers see the bump, the changelog
+   and the code in the same diff.
+
+5. **Tag the merge commit** and let the workflow publish:
 
    ```bash
-   grep -rn --exclude-dir=.git '0\.[0-9]\+\.[0-9]\+' . | grep -v CHANGELOG.md
-   ```
-
-   The only expected hit is the manifest (and the changelog's link, which is skipped
-   above). If another file carries a literal version, fix that file instead of adding a
-   second number to keep in sync.
-
-3. **Write the changelog.** In `CHANGELOG.md`, under `## [Unreleased]` if it exists or as a
-   new section, add `## [X.Y.Z] - YYYY-MM-DD` with the real date (`date +%F`). Sections in
-   order: Added, Changed, Deprecated, Removed, Fixed, Security. Only what actually landed;
-   a changelog is not a plan. Move the link reference at the bottom to the new tag.
-
-4. **Commit and tag** (only after the tree passes the tests again):
-
-   ```bash
-   git add plugin/manifest.json CHANGELOG.md
-   git commit -m "release: X.Y.Z"
+   git switch main && git pull --ff-only
    git tag -a X.Y.Z -m "Medha X.Y.Z"
-   git push origin main
    git push origin X.Y.Z
    ```
 
-5. **Let the tag publish itself.** Pushing `X.Y.Z` starts
-   [`.github/workflows/release.yml`](.github/workflows/release.yml), which checks that the
-   tag, `plugin/manifest.json` and `versions.json` agree, runs the suite and creates the
-   release with `main.js`, `manifest.json` and `styles.css` attached — the three files
-   Obsidian downloads and the ones the community catalogue expects. Do not upload assets
-   by hand and do not create the release before pushing the tag.
+   [`.github/workflows/release.yml`](.github/workflows/release.yml) refuses a tag whose commit is
+   not on `main`, refuses mismatched manifests, runs the suite and the vault e2e, and creates the
+   release with `main.js`, `manifest.json` and `styles.css`. Do not upload assets by hand.
 
 6. **Verify** rather than assume:
 
@@ -56,9 +102,9 @@ anywhere else: no package registry, no store listing.
    gh release view X.Y.Z --json tagName,isDraft,assets
    ```
 
-   The tag must point at the release commit, `isDraft` must be `false` and the three assets
-   must be listed. The last step of the workflow downloads them, so a green run is proof
-   they are reachable without a token.
+   The tag must point at the merge commit, `isDraft` must be `false` and the three assets must be
+   listed. The workflow downloads them as its last step, so a green run is proof they are
+   reachable without a token.
 
 ## Versioning rules
 
