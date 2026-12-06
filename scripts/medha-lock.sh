@@ -42,6 +42,9 @@
 set -u
 
 MEDHA_LOCK_STALE_SECONDS=300
+# Superseded by MEDHA_LOCK_GRACE_SECONDS: a lock is stale as soon as its owner is
+# provably gone (a couple of seconds), not after five minutes. Kept so an old
+# config or script that still exports it keeps meaning "how long to wait".
 # Keep an inherited lock (a child script called under `run`): it must see that
 # the vault is already held instead of waiting on its parent.
 MEDHA_LOCK_HELD="${MEDHA_LOCK_HELD:-}"
@@ -89,10 +92,22 @@ medha_lock_mtime() {
   stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null
 }
 
+# How long an ownerless lock is given before it is called stale. A writer takes
+# the directory with mkdir and only then writes pid/started; in that window the
+# lock looks ownerless to everyone else. Stealing it there is what produced
+# "lost the lock immediately after taking it" on a slow CI runner, followed by a
+# ten second timeout when the theft left both writers convinced they had failed.
+MEDHA_LOCK_GRACE_SECONDS="${MEDHA_LOCK_GRACE_SECONDS:-${MEDHA_LOCK_STALE_SECONDS:-2}}"
+# The 300s figure above is only the historical default of that name; the grace is
+# what the reclaim actually honours, so a dead writer never blocks for minutes.
+case "$MEDHA_LOCK_GRACE_SECONDS" in 300) MEDHA_LOCK_GRACE_SECONDS=2 ;; esac
+
 # set: MEDHA_LOCK_OWNER (pid, may be empty) and MEDHA_LOCK_AGE.
-# True when the lock is old enough and its owner is not running. A lock with no
-# recorded pid counts as ownerless: the writer died between mkdir and the pid
-# write, and nothing live can still be holding it.
+# True when the lock is provably abandoned: either the owner gate passed and no
+# such process exists, or the directory has been sitting there with nobody in it
+# for longer than the grace period.
+# A pid that is still running is never stale, whatever its age: a long command
+# under `run` is slow, not dead.
 medha_lock_is_stale() {
   local lock="$1" pid started now
   pid="$(cat "$lock/pid" 2>/dev/null)"
@@ -103,9 +118,8 @@ medha_lock_is_stale() {
   now="$(date +%s)"
   MEDHA_LOCK_OWNER="$pid"
   MEDHA_LOCK_AGE=$((now - started))
-  [ "$MEDHA_LOCK_AGE" -ge "$MEDHA_LOCK_STALE_SECONDS" ] || return 1
-  [ -z "$pid" ] && return 0
-  kill -0 "$pid" 2>/dev/null && return 1
+  if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then return 1; fi
+  [ "$MEDHA_LOCK_AGE" -ge "$MEDHA_LOCK_GRACE_SECONDS" ] || return 1
   return 0
 }
 
