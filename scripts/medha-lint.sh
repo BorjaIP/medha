@@ -160,7 +160,7 @@ for f in "$@"; do
     in_task && in_desc && /^[ \t]+[^ \t]/ {
       d = $0; sub(/^[ \t]+/, "", d); d_len += 1 + length(d); next
     }
-    in_task && /^[ \t]+\*\*Run:\*\*/   { has_run = 1;   next }
+    in_task && /^[ \t]+\*\*Run:\*\*/   { has_run = 1; if ($0 ~ /\boutcome[ \t]+(passed|failed|budget-stop|aborted)\b/) has_outcome = 1; next }
     in_task && /^[ \t]+\*\*Trace:\*\*/ { has_trace = 1; next }
     in_task && /^[ \t]/ { next }
     /^[ \t]*$/ { next }
@@ -177,12 +177,22 @@ done
   # Dependencies: a blocked_by naming nothing, or a cycle, makes "ready" a lie.
   awk '
     /^- \[[ xX]\] #task/ {
-      n++; ln[n] = NR
+      n++; ln[n] = NR; cur = n
       if (match($0, /slug::[a-z0-9-]+/))     slug[n] = substr($0, RSTART + 6, RLENGTH - 6)
       if (match($0, /blocked_by::[^ ]+/))    deps[n] = substr($0, RSTART + 12, RLENGTH - 12)
+      if (match($0, /status::[a-z-]+/))      st[n] = substr($0, RSTART + 8, RLENGTH - 8)
+      next
     }
+    cur > 0 && /^[ \t]+\*\*Run:\*\*/ && /outcome[ \t]+(passed|failed|budget-stop|aborted)/ { out[cur] = 1 }
     END {
       for (i = 1; i <= n; i++) if (slug[i] != "") known[slug[i]] = 1
+      # Whoever names a slug in blocked_by is waiting on it; only they care whether
+      # its review carries a verdict.
+      for (i = 1; i <= n; i++) {
+        if (deps[i] == "") continue
+        m = split(deps[i], d, ",")
+        for (j = 1; j <= m; j++) awaited[d[j]] = 1
+      }
       bad = 0
       for (i = 1; i <= n; i++) {
         if (deps[i] == "") continue
@@ -194,6 +204,10 @@ done
             printf "%s:%d: error: %s is blocked_by %s, which is not a task in this project\n", FILENAME, ln[i], slug[i], d[j]; bad = 1
           }
         }
+      }
+      for (i = 1; i <= n; i++) {
+        if (st[i] == "review" && !out[i] && (slug[i] in awaited))
+          printf "%s:%d: warning: %s is in review with no outcome, so nothing blocked by it can start (scripts/medha-verify.sh)\n", FILENAME, ln[i], slug[i]
       }
       # Kahn: a node whose blockers have all resolved is done; anything left is a cycle.
       for (i = 1; i <= n; i++) if (deps[i] == "") resolved[slug[i]] = 1

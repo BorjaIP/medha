@@ -7,6 +7,25 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-07
+
+### Added
+
+- **Verification that the agent cannot fake.** `scripts/medha-verify.sh <project.md> <slug>` runs
+  the acceptance command written in `medha/<project>/verify.md` and stamps
+  `outcome passed` or `outcome failed` in the task's `**Run:**`. The command is a file, not an
+  argument: an agent can ask for verification and cannot choose what verification means. The
+  output is kept in `.verify/<slug>.log` and its sha256 goes in the printed receipt, so a pass
+  can be re-checked instead of trusted.
+- The verdict is what settles the graph. Until now `outcome passed` was read by the dependency
+  rule and written by nothing, so a `blocked_by` chain could never advance past its first
+  review and an unattended night stopped after one wave.
+- `medha-lint.sh` warns when a `review` task that something is blocked by has no verdict: that
+  is the exact shape of the deadlock, said before it happens.
+- `tests/verify-test.sh`: pass, fail, backlog, done, unknown slug, missing `verify.md`, a second
+  argument refused, the verdict replaced instead of duplicated, two verifications at once, and
+  the lint warning appearing and then disappearing after a pass.
+
 ## [0.5.6] - 2026-12-06
 
 ### Added

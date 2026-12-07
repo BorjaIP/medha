@@ -179,6 +179,7 @@ suite "vault-scope-test.sh" bash "$root/tests/vault-scope-test.sh"
 suite "lock-cross-test.sh" bash "$root/tests/lock-cross-test.sh"
 suite "start-test.sh" bash "$root/tests/start-test.sh"
 suite "lock-test.sh" bash "$root/tests/lock-test.sh"
+suite "verify-test.sh" bash "$root/tests/verify-test.sh"
 
 # Migration converter tests.
 suite "migrate-test.sh" bash "$root/tests/migrate-test.sh"

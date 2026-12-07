@@ -174,6 +174,47 @@ looks exactly like an untouched one.
 
 Add a `**Note:**` line to a task when `blocked` to record why.
 
+### Verification: the command is written by a person
+
+A `review` task settles the tasks blocked by it only when its `**Run:**` carries
+`outcome passed`, and only one thing may write that word: the verification runner,
+`scripts/medha-verify.sh`. The command it runs is not an argument. It comes from
+`medha/<project>/verify.md`, which the human writes:
+
+```markdown
+# medha/atlas/verify.md
+command: bash tests/run.sh
+```
+
+So an agent can **ask** for verification and cannot **choose** what verification means. The
+command runs in the project's `repo:` when the note declares one, otherwise in the project
+folder; the output is kept in `.verify/<slug>.log` and the sha256 of that output is printed
+with the verdict, so the next person can re-check a pass instead of trusting it.
+
+```
+$ scripts/medha-verify.sh medha/atlas/project.md wire-it
+wire-it: passed in 41s (rc=0, log .verify/wire-it.log, sha 4f2a91c0d3e1)
+```
+
+The receipt is written into the task's `**Run:**`, replacing any previous verdict:
+
+```markdown
+  **Run:** verified 2026-12-06 23:41 · outcome passed
+```
+
+| Exit | Meaning |
+|---|---|
+| 0 | The command passed; `outcome passed` is in the file. |
+| 5 | The command failed; `outcome failed` is in the file and the graph does not advance. |
+| 6 | The task is still `backlog`; verification is for work that exists. |
+| 3 | The task is already `done`. |
+| 2 | No `verify.md`, no `command:` line, or a bad invocation. |
+
+A failed verification is not a reason to move the task forward: it stays where it is with a
+failed verdict, and the morning sees `outcome failed` instead of a task that quietly lost its
+evidence. `medha-lint.sh` warns when a `review` task has no verdict **and** something is
+blocked by it, which is the exact shape that stops an unattended night after the first wave.
+
 ---
 
 ## 6. Parsing Contract

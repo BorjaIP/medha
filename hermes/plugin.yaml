@@ -1,5 +1,5 @@
 name: medha
-version: 0.5.6
+version: 0.6.0
 description: >
   Medha's agent side: read the task board that lives in an Obsidian vault as plain
   Markdown. Lists, adds, starts and closes tasks in medha/<project>/project.md and reports the
