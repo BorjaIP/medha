@@ -91,7 +91,7 @@ Fields use `key::value` syntax. Order is not significant. All five are required.
 | `priority` | `high` \| `medium` \| `low` | |
 | `type` | `feature` \| `fix` \| `research` \| `review` \| `chore` | |
 | `slug` | kebab-case, unique within the project | Stable task identity. Also used as the feature name of the `odd/` document. Pattern: `^[a-z0-9]+(-[a-z0-9]+)*$`. |
-| `blocked_by` | `slug[,slug...]`, optional | Tasks in the same project that must be settled first. An unknown slug or a cycle is a lint error. |
+| `blocked_by` | `slug[,slug...]`, optional | Tasks in the same project that must be settled first, or `external:<name>` for something only the owner can change (a credential, a decision, a third party). An unknown slug or a cycle is a lint error; an `external:` entry is not, and keeps the task out of `ready` for ever, because no run can make it true. |
 | `milestone` | kebab-case, optional | The milestone this task belongs to, declared in `loop.md`. |
 
 The checkbox mirrors the status: `- [x]` if and only if `status::done`; every other status uses `- [ ]`.

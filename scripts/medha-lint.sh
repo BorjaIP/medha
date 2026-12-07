@@ -200,11 +200,13 @@ done
         for (j = 1; j <= m; j++) {
           if (d[j] == slug[i]) {
             printf "%s:%d: error: task %s is blocked_by itself\n", FILENAME, ln[i], slug[i]; bad = 1
-          } else if (!(d[j] in known)) {
+          } else if (d[j] !~ /^external:/ && !(d[j] in known)) {
             printf "%s:%d: error: %s is blocked_by %s, which is not a task in this project\n", FILENAME, ln[i], slug[i], d[j]; bad = 1
           }
         }
       }
+      # `external:<name>` is a fact about the world, not a slug: it neither resolves nor
+      # errors here, and `medha status` is what reports it.
       for (i = 1; i <= n; i++) {
         if (st[i] == "review" && !out[i] && (slug[i] in awaited))
           printf "%s:%d: warning: %s is in review with no outcome, so nothing blocked by it can start (scripts/medha-verify.sh)\n", FILENAME, ln[i], slug[i]

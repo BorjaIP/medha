@@ -7,6 +7,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **`blocked_by` accepts `external:<name>`**: a blocker that is a fact about the world rather
+  than another task (a credential, a decision, a third party). Such a task never becomes `ready`,
+  `medha start` refuses it with the reason, `medha status` prints
+  `waiting on the world: pypi-trusted-publisher holds medha/pypi-trusted-publishing at backlog`,
+  and lint no longer calls the name an unknown slug. Before this the only honest option was
+  `status::blocked`, which said nothing about *why* and left the reason in prose.
 - **`medha status` no longer fails a healthy vault.** `medha harvest` writes
   `medha/sessions/<harness>/`, and `status` treated every folder under `medha/` as a project, so
   it reported `sessions: project folder without project.md` on a vault with nothing wrong. A
