@@ -7,6 +7,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **A run that decides something leaves a note.** `skills/medha-run` step 6 replaces the old
+  one-line "if you decided something, run /medha-note" with a rule: append a dated block to
+  `notes/<topic>.md` (create if new, append if it exists), link it once, and write nothing when
+  the run decided nothing. It also names what a durable note is not: a run log, a diff summary, a
+  lesson.
 - **A harvested transcript says what it is**: `untrusted: true`, a "Quoted material" blockquote
   above the content, and a `wrote <path>` line per file in the receipt. `medha-lint` warns when a
   task's `**Trace:**` points into `private/sessions/`, and `medha-verify.sh` exits 7 rather than
