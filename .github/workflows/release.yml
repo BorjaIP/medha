@@ -89,7 +89,7 @@ jobs:
       # Attestations let anyone check that the assets in this release were built by this
       # workflow from this commit. The plugin directory reports their absence as a finding.
       - name: Attest the release assets
-        uses: actions/attest-build-provenance@v1
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: |
             dist/main.js
