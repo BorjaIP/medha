@@ -134,14 +134,15 @@ Or from a terminal, without asking an agent anything:
 
 ```
 scripts/medha-review.sh                             # everything waiting on you, with evidence
-scripts/medha-review.sh --accept atlas add-rate-limiting
+scripts/medha-review.sh --accept atlas add-rate-limiting fix-429-copy   # one or several
+scripts/medha-review.sh --accept-merged atlas --yes  # close what is already on origin/main
 scripts/medha-review.sh --back   atlas add-rate-limiting "the 429 path has no test"
 ```
 
 ## Use it from Hermes
 
 The agent side ships as a Hermes plugin in [`hermes/`](hermes): `medha_list`, `medha_ready`,
-`medha_add`, `medha_start`, `medha_done` and `medha_status` read the same notes, with `vault:` taken from
+`medha_add`, `medha_start`, `medha_done`, `medha_status` and `medha_review` read the same notes, with `vault:` taken from
 `~/.config/medha/config.md` and touch nothing else. A call may pass `vault=<path>` instead,
 provided it is that vault or one listed under `vaults:` in the same file. The config is the
 default, not the ceiling and the write lock follows whichever vault was used.

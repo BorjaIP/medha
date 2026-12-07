@@ -11,6 +11,7 @@ The agent's side of the [Medha](../README.md) ledger: five tools over the same
 | `medha_start` | Moves a task to `in-progress` and stamps its `**Run:**` block before any work starts. |
 | `medha_done` | Flips the checkbox, sets `status::done` and writes the `**Trace:**` receipt. |
 | `medha_status` | Health: tasks per status, projects without `notes/`, logs idle over 31 days. |
+| `medha_review` | The review queue with verdict, evidence, class (`merged`, `reversible`, `inspect`) and `stale`. `action=accept` closes the given `slugs`, `accept_merged` closes what is already on `origin/main` (a plan unless `yes`), `back` returns one slug to `in-progress` with a `reason`. No `**Trace:**`, a stale verdict or a failed one is refused unless `force`. |
 
 `vault:` comes from `~/.config/medha/config.md`. Any call may pass `vault=<path>`, but only
 that vault or one listed under `vaults:` in the same file: anything else is refused, so a tool

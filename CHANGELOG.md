@@ -7,6 +7,15 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **Closing a batch costs seconds, and what is already on `main` closes itself when told to.**
+  `scripts/medha-review.sh` classes every task in review at read time: `merged` (its sha is an
+  ancestor of `origin/main`), `reversible` (a pass on the head that only touched docs and
+  tests) or `inspect`. `--accept` takes several slugs under one lock and one rewrite, logs one
+  `done` line per close and is idempotent: a closed slug prints `already done` and exits 0
+  (it used to exit 4). `--accept-merged <project>` prints the merged tasks and closes them only
+  with `--yes`. In `board.py`, `review_tasks()` returns the queue with `class` and `stale`,
+  `accept()` takes a list, and `list_tasks(waiting_on="me")` returns every task in review
+  whoever owns it. The Hermes plugin gains `medha_review`.
 - **A verdict names the commit it judged.** `scripts/medha-verify.sh` stamps `sha:<short>` and
   `diff:+A/-D,Nf` (against `origin/main`, `+dirty` for uncommitted changes) beside the outcome,
   replacing them on every run; outside git it writes `sha:none` and exits as before.

@@ -275,14 +275,41 @@ a missing clone is not evidence of drift.
 |---|---|
 | `medha-review.sh` | the queue for the whole vault |
 | `medha-review.sh atlas` | the queue for one project |
-| `medha-review.sh --accept atlas wire-it` | closes it: `status::done` and the checkbox, nothing else |
+| `medha-review.sh --accept atlas wire-it [more-slugs...]` | closes them: `status::done`, the checkbox and one `done` line in `logs/`, under one lock |
 | `medha-review.sh --accept atlas wire-it --force` | closes it even when the verdict is `[stale]` or failed |
+| `medha-review.sh --accept-merged atlas` | prints the tasks already on `origin/main`; writes nothing |
+| `medha-review.sh --accept-merged atlas --yes` | closes those, and only those (`--dry-run` wins over `--yes`) |
 | `medha-review.sh --back atlas wire-it "reason"` | returns it to `in-progress` and appends `· back: reason` to the `**Run:**` |
 
 Accepting a task that has no `**Trace:**` is refused (exit 5). The queue exists to answer
 "is it verified", so it must not be the way an unverified task becomes done. For the same
 reason a `[stale]` or failed verdict is refused with exit 6 ("the verdict does not match the
 head"); `--force` is how a person says they looked and are closing it anyway.
+
+Each line of the queue is prefixed with what closing it would cost, when the repository is on
+this machine (nothing is printed when it is not):
+
+| Class | When |
+|---|---|
+| `merged` | the stamped `sha:`, or a sha named in the `**Trace:**`, is an ancestor of `origin/main` |
+| `reversible` | not merged, `outcome passed` on the current head, and every file changed against `origin/main` matches `docs/**`, `*.md`, `tests/**` or `CHANGELOG*` |
+| `inspect` | everything else, and anything `[stale]` or failed |
+
+The class is derived when the queue is read and is never written to the board. The order is
+still urgency first; inside the same urgency, `merged` comes before `reversible` and
+`reversible` before `inspect`.
+
+`--accept` is idempotent: a slug that is already `done` prints `already done`, exits 0 and
+adds no second line to `logs/`. With several slugs the valid ones are closed, each refusal is
+named, and the exit status is the highest code among them (3 no such task, 4 not in review,
+5 no `**Trace:**`, 6 the verdict does not match the head). `--accept-merged` refuses any task
+whose sha cannot be proven an ancestor of `origin/main`; a failed verdict is never `merged`.
+A person still closes every task: nothing here accepts on its own.
+
+The same queue is `review_tasks()` in `board.py` (with `class` and `stale` on every entry),
+`accept()` takes a list of slugs, and `list_tasks(waiting_on="me")` returns every task in
+`review` whoever owns it, because an agent's task in review is the person's move. In the
+Hermes plugin this is the `medha_review` tool.
 
 `scripts/medha-lint.sh` adds two warnings, neither of which changes its exit status: a
 project with a task in `review` and no `verify.md` beside `project.md`, and an agent's

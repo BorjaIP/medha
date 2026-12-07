@@ -13,6 +13,7 @@ import importlib.util
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -79,7 +80,8 @@ def main() -> int:
 
     ctx = RecordingContext()
     plugin.register(ctx)
-    declared = ["medha_add", "medha_done", "medha_list", "medha_ready", "medha_start", "medha_status"]
+    declared = ["medha_add", "medha_done", "medha_list", "medha_ready", "medha_review",
+                "medha_start", "medha_status"]
     check("register() declares every tool it names", sorted(ctx.tools) == declared, str(ctx.tools))
 
     # A tool that exists as a handler and as a line in provides_tools but not in the
@@ -322,6 +324,163 @@ def main() -> int:
 
     started = call(plugin.handle_start, project="atlas", slug="dep-second")
     check("the child starts once the blocker is reviewed", started.get("ok") is True, str(started))
+
+    # ── The review queue ─────────────────────────────────────────────────────
+    # What is waiting on the person, what closing it would cost, and the two things the
+    # tool must never do for an agent: close on nothing, or close on a red verdict.
+    repos = Path(tmp) / "repos"
+    os.environ["MEDHA_REPOS"] = str(repos)  # `repo: someone/atlas` is looked up here
+    work = repos / "atlas"
+    (work / "docs").mkdir(parents=True)
+
+    def git(*args: str) -> str:
+        done = subprocess.run(
+            ["git", "-C", str(work), "-c", "user.email=test@example.com", "-c", "user.name=test",
+             *args], check=True, capture_output=True, text=True)
+        return done.stdout.strip()
+
+    git("init", "-q")
+    (work / "a.txt").write_text("one\n", encoding="utf-8")
+    git("add", "-A")
+    git("commit", "-qm", "base")
+    base = git("rev-parse", "--short", "HEAD")
+    git("update-ref", "refs/remotes/origin/main", "HEAD")
+    git("checkout", "-q", "-b", "docs/more")
+    (work / "docs" / "guide.md").write_text("guide\n", encoding="utf-8")
+    git("add", "-A")
+    git("commit", "-qm", "docs only")
+    head = git("rev-parse", "--short", "HEAD")
+
+    note.parent.mkdir(parents=True, exist_ok=True)
+    note.write_text(f"""---
+title: atlas
+project: atlas
+status: active
+repo: someone/atlas
+---
+
+# atlas
+
+## Tasks
+
+- [ ] #task owner::agent status::review priority::high type::feature slug::rv-docs
+  **Title:** docs only, verified on the head
+  **Run:** verified 2026-12-07 09:00 · outcome passed · sha:{head}
+  **Trace:** commit {head}
+- [ ] #task owner::agent status::review priority::high type::feature slug::rv-landed
+  **Title:** already on main
+  **Trace:** commit {base}
+- [ ] #task owner::agent status::review priority::high type::feature slug::rv-unmerged
+  **Title:** not on main
+  **Trace:** commit {head}
+- [ ] #task owner::agent status::review priority::high type::fix slug::rv-failed
+  **Title:** red on the head
+  **Run:** verified 2026-12-07 09:00 · outcome failed · sha:{head}
+  **Trace:** commit {head}
+- [ ] #task owner::agent status::review priority::low type::chore slug::rv-no-trace
+  **Title:** nothing to close on
+- [ ] #task owner::agent status::review priority::low type::chore slug::rv-late
+  **Title:** verified, then the branch moved
+  **Run:** verified 2026-12-07 09:00 · outcome passed · sha:{head}
+  **Trace:** commit {head}
+- [ ] #task owner::agent status::backlog priority::low type::chore slug::rv-backlog
+  **Title:** not started
+""", encoding="utf-8")
+
+    def status_of(slug: str) -> str:
+        return next(t["status"] for t in board.list_tasks(project="atlas") if t["slug"] == slug)
+
+    queue = call(plugin.handle_review, action="list", project="atlas")
+    classes = {t["slug"]: t["class"] for t in queue.get("result", [])}
+    check("review lists the queue with a class for each task",
+          classes == {"rv-docs": "reversible", "rv-landed": "merged", "rv-unmerged": "inspect",
+                      "rv-failed": "inspect", "rv-no-trace": "inspect", "rv-late": "reversible"},
+          str(queue))
+    check("outcome failed never classifies as reversible", classes.get("rv-failed") == "inspect",
+          str(classes))
+    check("nothing is stale while the head is the commit that was verified",
+          not any(t["stale"] for t in queue.get("result", [])), str(queue))
+
+    before = note.read_text(encoding="utf-8")
+    waiting = board.list_tasks(project="atlas", waiting_on="me")
+    check("waiting_on=me returns every task in review, the agent's included",
+          sorted(t["slug"] for t in waiting) == sorted(classes)
+          and all(t["owner"] == "agent" for t in waiting), str(waiting))
+    check("waiting_on is a projection: nothing is written",
+          note.read_text(encoding="utf-8") == before, "the note changed")
+
+    refused = call(plugin.handle_review, action="accept", project="atlas", slugs=["rv-no-trace"])
+    check("review refuses to accept a task with no Trace",
+          refused.get("ok") is False and "Trace" in refused.get("error", "")
+          and status_of("rv-no-trace") == "review", str(refused))
+    refused = call(plugin.handle_review, action="accept", project="atlas", slugs=["rv-failed"])
+    check("review refuses to accept outcome failed",
+          refused.get("ok") is False and "does not match the head" in refused.get("error", "")
+          and status_of("rv-failed") == "review", str(refused))
+    forced = call(plugin.handle_review, action="accept", project="atlas", slugs=["rv-failed"],
+                  force=True)
+    check("force=True closes it, because the person said so",
+          forced.get("ok") is True and status_of("rv-failed") == "done", str(forced))
+
+    plan = call(plugin.handle_review, action="accept_merged", project="atlas")
+    check("accept_merged without yes is a plan and writes nothing",
+          plan.get("ok") is True and plan["result"]["merged"] == ["rv-landed"]
+          and plan["result"]["written"] is False and status_of("rv-landed") == "review", str(plan))
+    proven = board.accept("atlas", ["rv-unmerged"], only_merged=True)
+    check("an unmerged commit is never accepted as merged",
+          proven["closed"] == [] and proven["refused"][0]["code"] == 6
+          and status_of("rv-unmerged") == "review", str(proven))
+    merged = call(plugin.handle_review, action="accept_merged", project="atlas", yes=True)
+    check("accept_merged with yes closes what is on origin/main and nothing else",
+          merged.get("ok") is True and merged["result"]["closed"] == ["rv-landed"]
+          and status_of("rv-landed") == "done" and status_of("rv-unmerged") == "review", str(merged))
+
+    locks: list[int] = []
+    real_lock = board.vault_lock
+
+    def counting_lock(*args, **kwargs):
+        locks.append(1)
+        return real_lock(*args, **kwargs)
+
+    board.vault_lock = counting_lock
+    try:
+        both = board.accept("atlas", ["rv-docs", "rv-unmerged"])
+    finally:
+        board.vault_lock = real_lock
+    check("two slugs close under one lock",
+          both["closed"] == ["rv-docs", "rv-unmerged"] and len(locks) == 1
+          and status_of("rv-docs") == "done" and status_of("rv-unmerged") == "done",
+          f"{both} locks={len(locks)}")
+    closed_text = note.read_text(encoding="utf-8")
+    log_text = "".join(f.read_text(encoding="utf-8") for f in (note.parent / "logs").glob("*.md"))
+    again = board.accept("atlas", ["rv-docs", "rv-unmerged"])
+    log_again = "".join(f.read_text(encoding="utf-8") for f in (note.parent / "logs").glob("*.md"))
+    check("a second accept is idempotent",
+          again["closed"] == [] and again["already_done"] == ["rv-docs", "rv-unmerged"]
+          and again["refused"] == [] and note.read_text(encoding="utf-8") == closed_text,
+          str(again))
+    check("each close is logged once, and never again",
+          log_again == log_text and log_text.count(" · done · rv-docs\n") == 1, log_again)
+
+    # The branch moves after the verdict: the pass is about other code now.
+    (work / "docs" / "guide.md").write_text("guide, longer\n", encoding="utf-8")
+    git("add", "-A")
+    git("commit", "-qm", "after the verdict")
+    late = next(t for t in board.review_tasks(project="atlas") if t["slug"] == "rv-late")
+    check("a new commit after the verdict makes it stale, and inspect",
+          late["stale"] is True and late["class"] == "inspect", str(late))
+    refused = call(plugin.handle_review, action="accept", project="atlas", slugs=["rv-late"])
+    check("a stale verdict is refused without force",
+          refused.get("ok") is False and refused["result"]["refused"][0]["code"] == 6
+          and status_of("rv-late") == "review", str(refused))
+    back = call(plugin.handle_review, action="back", project="atlas", slugs=["rv-late"],
+                reason="verify it again on the new head")
+    check("back returns the task to in-progress and records why",
+          back.get("ok") is True and status_of("rv-late") == "in-progress"
+          and "· back: verify it again on the new head" in note.read_text(encoding="utf-8"),
+          str(back))
+    check("an unknown action is an error, not a guess",
+          call(plugin.handle_review, action="approve", project="atlas").get("ok") is False, "accepted")
 
     print()
     if failures:

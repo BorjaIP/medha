@@ -87,8 +87,13 @@ out="$(review --accept atlas passed-one)"; rc=$?
 [ "$rc" = 0 ] && grep -q "^- \[x\] #task .*status::done .*slug::passed-one" "$atlas" \
   && ok "accept closes the task" || bad "accept did not close it (rc=$rc): $(grep passed-one "$atlas")"
 
+# Accepting twice is not an error: the second call says so and changes nothing.
+cp "$atlas" "$tmp/closed.md"
 out="$(review --accept atlas passed-one 2>&1)"; rc=$?
-[ "$rc" = 4 ] && ok "accepting a closed task is refused" || bad "expected 4, got $rc: $out"
+[ "$rc" = 0 ] && [ "$out" = "passed-one: already done" ] && cmp -s "$atlas" "$tmp/closed.md" \
+  && ok "accepting a closed task says already done and changes nothing" || bad "expected 0 and already done, got $rc: $out"
+out="$(review --accept atlas not-yet 2>&1)"; rc=$?
+[ "$rc" = 4 ] && ok "accepting a task that is not in review is refused" || bad "expected 4, got $rc: $out"
 
 out="$(review --accept atlas no-trace 2>&1)"; rc=$?
 [ "$rc" = 5 ] && ok "accept refuses a task with no trace to close on" || bad "expected 5, got $rc: $out"
@@ -164,7 +169,10 @@ sed -e 's/^title: fresh/title: byurl/' -e 's/^project: fresh/project: byurl/' \
 sed -e 's/^title: fresh/title: gone/' -e 's/^project: fresh/project: gone/' \
   -e "s|^repo: .*|repo: $tmp/nowhere|" "$fresh" > "$tmp/vault/medha/gone/project.md"
 
-verdict_of() { review "$1" 2>&1 | awk -v slug="$2" '$2 == slug { print $3; exit }'; }
+# A queue line is `[<class> · ]<project> <slug> <verdict>`: find the slug wherever it is.
+verdict_of() { review "$1" 2>&1 | awk -v slug="$2" '{ for (i = 1; i < NF; i++) if ($i == slug) { print $(i + 1); exit } }'; }
+class_of() { review "$1" 2>&1 | awk -v slug="$2" '{ for (i = 1; i < NF; i++) if ($i == slug) { print ($2 == "·" ? $1 : "none"); exit } }'; }
+slugs_of() { review "$1" 2>&1 | awk -v p="$1" '{ for (i = 1; i < NF; i++) if ($i == p) { print $(i + 1); break } }' | paste -sd, -; }
 
 out="$(review fresh)"
 [ "$(verdict_of fresh judged)" = "passed" ] && printf '%s\n' "$out" | grep -q "sha $judged_sha" \
@@ -185,7 +193,7 @@ out="$(review gone 2>&1)"
 [ "$(verdict_of fresh landed)" = "passed" ] \
   && ok "a verdict on a commit already on origin/main does not go stale" \
   || bad "a merged sha went stale: $(review fresh 2>&1)"
-order="$(review fresh | awk '$1 == "fresh" { print $2 }' | paste -sd, -)"
+order="$(slugs_of fresh)"
 [ "$order" = "broken,judged,landed" ] \
   && ok "a stale pass is listed with the failures, before the passes" || bad "unexpected order: $order"
 
@@ -207,6 +215,133 @@ out="$(review --accept --force fresh broken 2>&1)"; rc=$?
   && ok "--force closes a failed verdict" || bad "--force did not close the failure (rc=$rc): $out"
 out="$(review --accept gone judged 2>&1)"; rc=$?
 [ "$rc" = 0 ] && ok "a missing clone does not block accept" || bad "expected 0 with no clone, got $rc: $out"
+
+# What closing costs is what undoing it would cost, so the queue says which kind each
+# task is: already on main, documentation and tests only, or work that needs eyes.
+paper="$tmp/repos/paper"
+mkdir -p "$paper/docs" "$tmp/vault/medha/paper"
+git -C "$paper" init -q
+printf 'one\n' > "$paper/a.txt"
+printf 'guide\n' > "$paper/docs/guide.md"
+git -C "$paper" add -A && commit "$paper" base
+paper_base="$(git -C "$paper" rev-parse --short HEAD)"
+git -C "$paper" update-ref refs/remotes/origin/main HEAD
+git -C "$paper" checkout -q -b docs/more
+mkdir -p "$paper/tests"
+printf 'guide, longer\n' > "$paper/docs/guide.md"
+printf 'true\n' > "$paper/tests/a-test.sh"
+printf 'notes\n' > "$paper/CHANGELOG.md"
+printf 'readme\n' > "$paper/README.md"
+git -C "$paper" add -A && commit "$paper" "docs and tests"
+paper_head="$(git -C "$paper" rev-parse --short HEAD)"
+
+docs="$tmp/vault/medha/paper/project.md"
+cat > "$docs" <<EOF
+---
+title: paper
+project: paper
+status: active
+repo: $paper
+---
+
+# paper
+
+- [ ] #task owner::agent status::review priority::low type::chore slug::aa-nosha
+  **Title:** a pass nobody tied to a commit
+  **Run:** verified 2026-12-07 08:00 · outcome passed
+  **Trace:** branch docs/more
+- [ ] #task owner::agent status::review priority::low type::chore slug::bb-docs
+  **Title:** docs and tests only
+  **Trace:** branch docs/more
+- [ ] #task owner::agent status::review priority::low type::chore slug::cc-landed
+  **Title:** verified and merged
+  **Run:** verified 2026-12-07 08:00 · outcome passed · sha:$paper_base
+  **Trace:** branch main
+- [ ] #task owner::agent status::review priority::low type::chore slug::dd-bytrace
+  **Title:** merged, known only by its trace
+  **Trace:** commit $paper_base · PR #7
+- [ ] #task owner::agent status::review priority::low type::chore slug::ee-unmerged
+  **Title:** not on main
+  **Trace:** commit $paper_head
+- [ ] #task owner::agent status::review priority::low type::chore slug::ff-failed-on-main
+  **Title:** on main and red
+  **Run:** verified 2026-12-07 08:00 · outcome failed · sha:$paper_base
+  **Trace:** commit $paper_base
+- [ ] #task owner::agent status::review priority::low type::chore slug::gg-no-trace
+  **Title:** nothing to close on
+- [ ] #task owner::agent status::review priority::low type::chore slug::zz-failed
+  **Title:** red on the head
+  **Run:** verified 2026-12-07 08:00 · outcome failed · sha:$paper_head
+  **Trace:** commit $paper_head
+EOF
+printf 'command: true\n' > "$tmp/vault/medha/paper/verify.md"
+bash "$root/scripts/medha-verify.sh" "$docs" bb-docs >/dev/null 2>&1
+
+classes="$(for t in aa-nosha bb-docs cc-landed dd-bytrace ee-unmerged ff-failed-on-main zz-failed; do printf '%s=%s ' "$t" "$(class_of paper "$t")"; done)"
+[ "$classes" = "aa-nosha=inspect bb-docs=reversible cc-landed=merged dd-bytrace=merged ee-unmerged=inspect ff-failed-on-main=inspect zz-failed=inspect " ] \
+  && ok "each task is classed merged, reversible or inspect" || bad "unexpected classes: $classes"
+[ "$(class_of paper zz-failed)" = "inspect" ] && [ "$(class_of paper ff-failed-on-main)" = "inspect" ] \
+  && ok "a failed verdict is never reversible, nor merged" || bad "a failure was given a cheap class: $classes"
+[ "$(class_of gone landed)" = "none" ] \
+  && ok "without the repository no class is printed" || bad "a class was invented: $(review gone 2>&1)"
+order="$(slugs_of paper)"
+[ "$order" = "ff-failed-on-main,zz-failed,dd-bytrace,ee-unmerged,gg-no-trace,cc-landed,bb-docs,aa-nosha" ] \
+  && ok "urgency first, then merged, reversible, inspect" || bad "unexpected order: $order"
+
+# --accept-merged closes what main already holds and nothing else, and only when told to.
+cp "$docs" "$tmp/paper-before.md"
+out="$(review --accept-merged paper 2>&1)"; rc=$?
+if [ "$rc" = 0 ] && cmp -s "$docs" "$tmp/paper-before.md" \
+  && printf '%s\n' "$out" | grep -q "cc-landed" && printf '%s\n' "$out" | grep -q "dd-bytrace" \
+  && ! printf '%s\n' "$out" | grep -qE "ee-unmerged|ff-failed-on-main|bb-docs"; then
+  ok "--accept-merged without --yes prints the plan and writes nothing"
+else
+  bad "the plan is wrong or something was written (rc=$rc): $out"
+fi
+out="$(review --accept-merged paper --yes --dry-run 2>&1)"; rc=$?
+[ "$rc" = 0 ] && cmp -s "$docs" "$tmp/paper-before.md" \
+  && ok "--dry-run writes nothing even with --yes" || bad "--dry-run wrote (rc=$rc): $out"
+out="$(review --accept-merged paper --yes 2>&1)"; rc=$?
+[ "$rc" = 0 ] && grep -q "^- \[x\] #task .*status::done .*slug::cc-landed" "$docs" \
+  && grep -q "^- \[x\] #task .*status::done .*slug::dd-bytrace" "$docs" \
+  && ok "--accept-merged --yes closes the merged tasks" || bad "merged tasks not closed (rc=$rc): $out"
+grep -q "status::review .*slug::ee-unmerged" "$docs" && grep -q "status::review .*slug::ff-failed-on-main" "$docs" \
+  && [ "$(grep -c 'status::review' "$docs")" = 6 ] \
+  && ok "an unmerged commit is never accepted by --accept-merged, nor a failed one" \
+  || bad "--accept-merged closed something it could not prove: $(grep -c 'status::review' "$docs") left in review"
+out="$(review --accept-merged paper --yes 2>&1)"; rc=$?
+[ "$rc" = 1 ] && ok "with nothing merged left there is nothing to do" || bad "expected 1, got $rc: $out"
+out="$(review --accept-merged gone --yes 2>&1)"; rc=$?
+[ "$rc" = 1 ] && grep -q "status::review .*slug::landed" "$tmp/vault/medha/gone/project.md" \
+  && ok "without the repository nothing can be proven merged" || bad "expected 1 with no clone, got $rc: $out"
+
+# Several slugs: one lock, one rewrite, and a second run that changes nothing.
+log_lines() { cat "$tmp"/vault/medha/paper/logs/*.md 2>/dev/null | grep -c " · done · $1\$"; }
+out="$(MEDHA_LOCK_DEBUG=1 review --accept paper bb-docs aa-nosha 2>&1)"; rc=$?
+[ "$rc" = 0 ] && grep -q "status::done .*slug::bb-docs" "$docs" && grep -q "status::done .*slug::aa-nosha" "$docs" \
+  && ok "two slugs are closed by one call" || bad "batch accept failed (rc=$rc): $out"
+[ "$(printf '%s\n' "$out" | grep -c 'acquired ')" = 1 ] \
+  && ok "the batch takes the vault lock once" || bad "expected one lock acquisition: $out"
+[ "$(log_lines bb-docs)" = 1 ] && [ "$(log_lines aa-nosha)" = 1 ] && [ "$(log_lines cc-landed)" = 1 ] \
+  && ok "each close is logged once" || bad "log lines: bb-docs=$(log_lines bb-docs) aa-nosha=$(log_lines aa-nosha) cc-landed=$(log_lines cc-landed)"
+cp "$docs" "$tmp/paper-closed.md"
+out="$(review --accept paper bb-docs aa-nosha 2>&1)"; rc=$?
+if [ "$rc" = 0 ] && cmp -s "$docs" "$tmp/paper-closed.md" && [ "$(log_lines bb-docs)" = 1 ] \
+  && printf '%s\n' "$out" | grep -qx "bb-docs: already done" && printf '%s\n' "$out" | grep -qx "aa-nosha: already done"; then
+  ok "a second run is idempotent: already done, no rewrite, no second log line"
+else
+  bad "the second run was not idempotent (rc=$rc, log=$(log_lines bb-docs)): $out"
+fi
+
+# One bad slug does not hold the good ones back, and it is named.
+out="$(review --accept paper ee-unmerged gg-no-trace nope 2>&1)"; rc=$?
+if [ "$rc" = 5 ] && grep -q "status::done .*slug::ee-unmerged" "$docs" \
+  && grep -q "status::review .*slug::gg-no-trace" "$docs" \
+  && printf '%s\n' "$out" | grep -q "gg-no-trace has no" && printf '%s\n' "$out" | grep -q "nope not found"; then
+  ok "a partial failure closes the valid ones, names the others and exits with the highest code"
+else
+  bad "partial failure handled wrong (rc=$rc): $out"
+fi
 
 if [ "$fails" -gt 0 ]; then
   echo "$fails check(s) failed"
