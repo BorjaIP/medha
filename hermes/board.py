@@ -63,6 +63,11 @@ class MedhaError(Exception):
 # write landing between its read and its write can still be lost. The name must
 # stay byte-identical to the shell one: a second namespace would mean a second
 # lock.
+# A lock is stale as soon as its owner is provably gone, but not before a short
+# grace: a writer holds the directory from mkdir until its pid file lands, and
+# stealing it inside that window is what made two writers both lose the lock on
+# a slow runner. The old 300s name is kept for configs that still export it.
+MEDHA_LOCK_GRACE_SECONDS = float(os.environ.get("MEDHA_LOCK_GRACE_SECONDS", "2"))
 MEDHA_LOCK_STALE_SECONDS = 300
 
 _CKSUM_TABLE = []
@@ -113,17 +118,17 @@ def _stale(lock: Path) -> bool:
         pid = ""
     if not pid.isdigit():
         pid = ""
-    if time.time() - started < MEDHA_LOCK_STALE_SECONDS:
-        return False
-    if not pid:
-        return True
-    try:
-        os.kill(int(pid), 0)
-    except ProcessLookupError:
-        return True
-    except PermissionError:
-        return False
-    return False
+    if pid:
+        try:
+            os.kill(int(pid), 0)
+        except ProcessLookupError:
+            pass
+        except PermissionError:
+            return False
+        else:
+            return False  # alive: slow, not dead
+    # Ownerless: give the writer that just mkdir'd time to write its pid.
+    return time.time() - started >= MEDHA_LOCK_GRACE_SECONDS
 
 
 def _reclaim(lock: Path, seen_pid: str) -> bool:
