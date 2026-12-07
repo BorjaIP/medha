@@ -36,6 +36,7 @@
 #   4  the task has no status:: field
 #   5  the command failed, the receipt says outcome failed
 #   6  the task is still backlog: verification is for work that exists
+#   7  the task traces to a session transcript: a transcript is testimony, not evidence
 #
 # Requires bash, awk, sed, sha256sum (or shasum) and GNU date.
 
@@ -93,6 +94,19 @@ line="$(awk -v s="slug::$slug" '
 [ -n "$line" ] || { echo "${0##*/}: task $slug not found in $file" >&2; exit 1; }
 
 head_line="$(sed -n "${line}p" "$file")"
+# A harvested transcript is another model's words. Stamping a verdict onto a trace that cites
+# one turns testimony into evidence, which is the injection path the harvest marker exists for.
+if awk -v s="$slug" '
+    $0 ~ "slug::" s "([ \t]|$)" { intask = 1; next }
+    intask && /^- \[[ x]\] #task/ { intask = 0 }
+    intask && /\*\*Trace:\*\*/ && /sessions\// { found = 1 }
+    END { exit(found ? 0 : 1) }
+  ' "$file"; then
+  echo "${0##*/}: refusing to verify $slug: its **Trace:** points into sessions/." >&2
+  echo "  A harvested transcript is testimony, not evidence. Trace the commit." >&2
+  exit 7
+fi
+
 case "$head_line" in
   *"status::"*) ;;
   *) echo "${0##*/}: $slug has no status:: field" >&2; exit 4 ;;
