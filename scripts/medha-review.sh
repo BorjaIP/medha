@@ -4,11 +4,13 @@
 # Usage:
 #   medha-review.sh [<project>] [--no-color]   the queue
 #   medha-review.sh --review <project> <slug>  in-progress -> review, only with a passing receipt
-#   medha-review.sh --accept <project> <slug>... [--force]   close one or more as done
-#   medha-review.sh --accept-merged <project> [--yes] [--dry-run]
+#   medha-review.sh --accept <project> <slug>... --lesson "<one line>" [--force]
+#                                              close one or more as done
+#   medha-review.sh --accept-merged <project> [--yes --lesson "<one line>"] [--dry-run]
 #                                              close what is already on origin/main
 #   medha-review.sh --back   <project> <slug> <reason>   send it back to in-progress
 #   medha-review.sh --digest [<project>]       the queue in a few lines, for a message
+#   medha-review.sh --weekly [<project>]       the lessons of the week and the unruled ones
 #
 # A board answers "what is happening". This answers the only question the morning
 # actually has: what needs me, and is it verified. Nothing here is a new field: the
@@ -59,6 +61,15 @@
 # nothing at all and exits 1, so a scheduler can send the output as it is and stay
 # silent on an empty queue.
 #
+# A close costs one lesson. --lesson is required whenever something is about to be
+# closed, must not be blank and must not restate the title. It is appended to
+# notes/lessons.md (never rewritten) and the **Trace:** of the task links it. One call
+# with several slugs records the same sentence once per task.
+# --weekly lists the lessons of the last seven days, then `candidates for a rule:` with
+# the older ones that no rule quotes. A rule quotes a lesson when the sentence or its
+# first six words appear in docs/**/*.md or loop.md, in the project folder or in its
+# repository.
+#
 # MDN_NOW="YYYY-MM-DD HH:MM" overrides the clock (tests).
 #
 # Exit status: 0 listed or changed, 1 nothing to do, 2 usage, 3 task not found,
@@ -66,7 +77,7 @@
 #              6 refusing on the receipt: --review found no passing receipt to move
 #                the task to review (nothing overrides that), or --accept found a
 #                verdict that does not match the head (stale or failed; --force
-#                closes it anyway).
+#                closes it anyway), 9 no usable lesson to close with.
 # Requires bash, awk and sed, git for the freshness check and GNU date for the age;
 # the writes take the same lock as every other writer.
 
@@ -79,10 +90,11 @@ usage() {
   cat >&2 <<'EOF'
 usage: medha-review.sh [<project>] [--no-color]
        medha-review.sh --review <project> <slug>
-       medha-review.sh --accept <project> <slug>... [--force]
-       medha-review.sh --accept-merged <project> [--yes] [--dry-run]
+       medha-review.sh --accept <project> <slug>... --lesson "<one line>" [--force]
+       medha-review.sh --accept-merged <project> [--yes --lesson "<one line>"] [--dry-run]
        medha-review.sh --back <project> <slug> <reason>
        medha-review.sh --digest [<project>]
+       medha-review.sh --weekly [<project>]
 
 Lists the tasks in review with their verdict, class (merged, reversible, inspect)
 and evidence, or closes some, or sends one back. A task waiting more than 48 hours
@@ -93,10 +105,13 @@ summary of at most ten tasks, and nothing at all (exit 1) when the queue is empt
 longer the head of the repo is shown as [stale]; --accept refuses a stale or failed
 verdict unless --force is given, and says `already done` for a closed task.
 --accept-merged closes only what is already on origin/main, and only with --yes.
+Every close needs --lesson. --weekly prints the recent lessons and the older ones
+that no rule in docs/ or loop.md quotes.
 Exit status: 0 ok, 1 nothing to do, 2 usage, 3 no such task, 4 not in review
 (or, for --review, not in-progress), 5 no Trace to close on, 6 no passing receipt
 to review on, or the verdict does not match the head. With several slugs
 the valid ones are closed and the status is the highest code among the refusals.
+9 means no usable lesson to close with.
 EOF
   exit 2
 }
@@ -384,6 +399,126 @@ list_queue() {
   exit 0
 }
 
+# The sentence --lesson carried, trimmed to one line. Empty until a close is asked for.
+LESSON=""
+
+# normalize <text>: lower case words between single spaces, so that case, punctuation
+# and line wrapping never decide whether two sentences are the same one.
+normalize() {
+  printf ' %s ' "$1" | tr '[:upper:]' '[:lower:]' | tr '[:punct:][:space:]' ' ' | tr -s ' '
+}
+
+# safe_text <text>: tag-like tokens outside inline code go in backticks, the same rule
+# medha-log.sh applies (docs/protocol.md, "Text safety").
+safe_text() {
+  MDN_TXT="$1" awk '
+    function wrap(seg,    out) {
+      out = ""
+      while (match(seg, /<\/?[A-Za-z][A-Za-z0-9._:-]*([ \t][^<>`]*)?\/?>/)) {
+        out = out substr(seg, 1, RSTART - 1) "`" substr(seg, RSTART, RLENGTH) "`"
+        seg = substr(seg, RSTART + RLENGTH)
+      }
+      return out seg
+    }
+    BEGIN {
+      n = split(ENVIRON["MDN_TXT"], part, "`")
+      for (i = 1; i <= n; i++)
+        printf "%s%s", (i > 1 ? "`" : ""), (i % 2 == 1 ? wrap(part[i]) : part[i])
+    }'
+}
+
+# task_title <note> <slug>: the **Title:** of the task's own block.
+task_title() {
+  awk -v slug="$2" '
+    /^- \[[ xX]\] #task/ { inside = ($0 ~ ("slug::" slug "([ \t\r]|$)")); next }
+    inside && /^[ \t]+\*\*Title:\*\*/ { sub(/^[ \t]+\*\*Title:\*\*[ \t]*/, ""); print; exit }
+  ' "$1"
+}
+
+# append_lessons <project-dir> <slug>...: one block per task at the end of
+# notes/lessons.md. Only ever appends.
+append_lessons() {
+  local file="$1/notes/lessons.md" slug day text
+  shift
+  day="$(date -d "@$NOW_S" +%F)"
+  text="$(safe_text "$LESSON")"
+  mkdir -p "${file%/*}" || return 1
+  if [ ! -s "$file" ]; then
+    printf '# Lessons\n\n' > "$file" || return 1
+  elif [ -n "$(tail -c 1 "$file")" ]; then
+    printf '\n' >> "$file" || return 1
+  fi
+  for slug in "$@"; do
+    printf -- '- %s · `%s` · %s\n' "$day" "$slug" "$text" >> "$file" || return 1
+  done
+}
+
+# lesson_rows <file>: `date|slug|sentence`, one per block. A block somebody wrapped by
+# hand is joined back into its sentence.
+lesson_rows() {
+  awk '
+    function emit() { if (day != "") print day "|" slug "|" text; day = "" }
+    { sub(/\r$/, "") }
+    /^- [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] · `[a-z0-9-]+` · / {
+      emit()
+      day = substr($0, 3, 10)
+      match($0, /`[a-z0-9-]+`/)
+      slug = substr($0, RSTART + 1, RLENGTH - 2)
+      text = substr($0, RSTART + RLENGTH)
+      sub(/^ · /, "", text)
+      next
+    }
+    day != "" && /^[ \t]+[^ \t]/ { line = $0; sub(/^[ \t]+/, "", line); text = text " " line; next }
+    { emit() }
+    END { emit() }
+  ' "$1"
+}
+
+# rules_text <root>...: everything a rule can be written in, as one normalized string.
+rules_text() {
+  local root all=""
+  for root in "$@"; do
+    [ -n "$root" ] || continue
+    if [ -d "$root/docs" ]; then
+      all="$all $(find "$root/docs" -type f -name '*.md' -exec cat {} + 2>/dev/null)"
+    fi
+    [ -f "$root/loop.md" ] && all="$all $(cat "$root/loop.md")"
+  done
+  normalize "$all"
+}
+
+# weekly [<project>]: what was learned in the last seven days, then what is older and
+# still not a rule. Read-only.
+weekly() {
+  local only="${1:-}" note project dir rules cutoff day slug text line recent="" old=""
+  local words
+  if [ -n "$only" ] && [ -z "$(find_note "$only")" ]; then die "no project $only in $MEDHA_VAULT/medha"; fi
+  cutoff="$(date -d "$(date -d "@$NOW_S" +%F) 7 days ago" +%F)"
+  for note in "$MEDHA_VAULT"/medha/*/project.md; do
+    [ -f "$note" ] || continue
+    dir="$(dirname "$note")"
+    project="$(basename "$dir")"
+    if [ -n "$only" ] && [ "$project" != "$only" ]; then continue; fi
+    [ -f "$dir/notes/lessons.md" ] || continue
+    rules="$(rules_text "$dir" "$(note_repo "$note")")"
+    while IFS='|' read -r day slug text; do
+      line="$day · $slug · $text"
+      if [[ ! "$day" < "$cutoff" ]]; then
+        recent="$recent$line"$'\n'
+        continue
+      fi
+      read -r -a words <<< "$(normalize "$text")"
+      # The first six words are a prefix of the sentence, so they cover both cases.
+      case "$rules" in *" ${words[*]:0:6} "*) continue ;; esac
+      old="$old$line"$'\n'
+    done < <(lesson_rows "$dir/notes/lessons.md")
+  done
+  if [ -n "$recent" ]; then printf '%s' "$recent" | sort; else echo "no lessons this week"; fi
+  echo "candidates for a rule:"
+  [ -z "$old" ] || printf '%s' "$old" | sort
+  exit 0
+}
+
 # refuse <code> <message>: one slug that will not be closed. The others still are;
 # the exit status is the highest code seen.
 refuse() {
@@ -443,23 +578,51 @@ accept_tasks() {
         continue
       fi
     fi
+    if [ -n "$LESSON" ] && [ "$(normalize "$LESSON")" = "$(normalize "$(task_title "$note" "$slug")")" ]; then
+      refuse 9 "the lesson restates the title of $slug: say what you would want to know next time"
+      continue
+    fi
     closing="$closing$slug,"
   done
+
+  # Asked only when something is about to close: a refusal or an `already done` needs none.
+  if [ -n "$closing" ] && [ "$(normalize "$LESSON")" = " " ]; then
+    refuse 9 'closing a task needs a lesson: --lesson "<what you would want to know next time>"'
+    closing=""
+  fi
 
   if [ -n "$closing" ]; then
     # One awk pass, matched on the exact slug: a pattern anchored on `slug::one` also
     # rewrites `slug::one-two`, and this is the guard that decides what is closed.
     awk -v list="$closing" '
       BEGIN { n = split(list, name, ","); for (i = 1; i <= n; i++) if (name[i] != "") want[name[i]] = 1 }
+      # The link goes at the end of the Trace of a task closed here, before a CR if any.
+      function flush(   i, cr) {
+        if (trace && !index(held[trace], "[[notes/lessons#" cur "]]")) {
+          cr = sub(/\r$/, "", held[trace]) ? "\r" : ""
+          held[trace] = held[trace] " · lesson: [[notes/lessons#" cur "]]" cr
+        }
+        for (i = 1; i <= count; i++) print held[i]
+        count = 0; trace = 0; cur = ""
+      }
+      cur != "" && !/^  / { flush() }
       /^- \[[ xX]\] #task/ && /status::review/ && match($0, /slug::[a-z0-9-]+/) {
         if (substr($0, RSTART + 6, RLENGTH - 6) in want) {
+          cur = substr($0, RSTART + 6, RLENGTH - 6)
           sub(/^- \[ \]/, "- [x]")
           sub(/status::review/, "status::done")
         }
       }
+      cur != "" { held[++count] = $0; if ($0 ~ /^[ \t]+\*\*Trace:\*\*/) trace = count; next }
       { print }
-    ' "$note" > "${note}.new" && mv -f "${note}.new" "$note" || exit 1
+      END { flush() }
+    ' "$note" > "${note}.new" || exit 1
     local IFS=','
+    # The lesson lands before the note moves: a task must not read as done with a link
+    # to a lesson that could not be written.
+    # shellcheck disable=SC2086
+    append_lessons "$dir" $closing || { rm -f "${note}.new"; die "cannot write $dir/notes/lessons.md"; }
+    mv -f "${note}.new" "$note" || exit 1
     for slug in $closing; do
       [ -n "$slug" ] || continue
       printf '%s: done\n' "$slug"
@@ -685,6 +848,11 @@ review_task() {
   exit 0
 }
 
+# A lesson is one line: newlines would start blocks of their own in an append-only file.
+one_line_lesson() {
+  LESSON="$(trim "$(printf '%s' "$LESSON" | tr '\n\r\t' '   ')")"
+}
+
 mode="list"
 case "${1:-}" in
   --accept) mode="accept"; shift ;;
@@ -692,6 +860,7 @@ case "${1:-}" in
   --back)   mode="back";   shift ;;
   --digest) mode="digest"; shift ;;
   --review) mode="review"; shift ;;
+  --weekly) mode="weekly"; shift ;;
   -h|--help) usage ;;
 esac
 
@@ -699,37 +868,48 @@ case "$mode" in
   accept)
     force=0
     args=()
-    for arg in "$@"; do
-      case "$arg" in
+    while [ "$#" -gt 0 ]; do
+      case "$1" in
         --force) force=1 ;;
+        --lesson) LESSON="${2:-}"; [ "$#" -gt 1 ] && shift ;;
         -*) usage ;;
-        *) args+=("$arg") ;;
+        *) args+=("$1") ;;
       esac
+      shift
     done
     [ "${#args[@]}" -ge 2 ] || usage
+    one_line_lesson
     accept_tasks "${args[0]}" "$force" 0 "${args[@]:1}"
     ;;
   accept-merged)
     yes=0
     dry=0
     args=()
-    for arg in "$@"; do
-      case "$arg" in
+    while [ "$#" -gt 0 ]; do
+      case "$1" in
         --yes) yes=1 ;;
         --dry-run) dry=1 ;;
+        --lesson) LESSON="${2:-}"; [ "$#" -gt 1 ] && shift ;;
         -*) usage ;;
-        *) args+=("$arg") ;;
+        *) args+=("$1") ;;
       esac
+      shift
     done
     [ "${#args[@]}" -eq 1 ] || usage
     # --dry-run wins over --yes: asking for both is asking to look.
     [ "$dry" = 1 ] && yes=0
+    one_line_lesson
     accept_merged "${args[0]}" "$yes"
     ;;
   digest)
     [ "$#" -le 1 ] || usage
     case "${1:-}" in -*) usage ;; esac
     digest "${1:-}"
+    ;;
+  weekly)
+    [ "$#" -le 1 ] || usage
+    case "${1:-}" in -*) usage ;; esac
+    weekly "${1:-}"
     ;;
   back)
     [ "$#" -eq 3 ] || usage
