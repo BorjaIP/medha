@@ -167,7 +167,7 @@ def cmd_probe(args) -> int:
 
 def cmd_harvest(args) -> int:
     """`detect` prints stores; `import` reads them, and writes nothing unless --write."""
-    found = harvest.detect(Path(args.root).expanduser() if args.root else Path.home())
+    found = harvest.detect(Path(args.root).expanduser() if args.root else None)
     if args.action == "detect":
         if args.json:
             print(json.dumps(found, indent=2, ensure_ascii=False))
