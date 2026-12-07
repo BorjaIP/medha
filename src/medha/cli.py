@@ -121,6 +121,8 @@ def cmd_status(args) -> int:
         counts = project["counts"]
         summary = " ".join(f"{k}={v}" for k, v in counts.items() if v)
         print(f"  {project['project']:<20} {summary}")
+    if report.get("not_a_project"):
+        print(f"not a project: {', '.join(report['not_a_project'])}")
     for problem in report.get("problems", []):
         print(f"problem: {problem}", file=sys.stderr)
     return 0 if report.get("ok", True) else 1
