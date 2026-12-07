@@ -19,8 +19,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   vault. `init` writes `~/.config/medha/config.md` on first run, because that file is what
   allows the vault path in the first place.
 - `.github/workflows/pypi.yml` publishes from the same tag that carries the plugin assets, using
-  PyPI trusted publishing: no token in the repository, and no way for the package and the
-  plugin to be built from different commits.
+  PyPI trusted publishing: no token in the repository and no way for the package and the plugin
+  to be built from different commits.
 
 ## [0.5.5] - 2026-12-06
 
