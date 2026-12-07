@@ -348,6 +348,7 @@ done
       next
     }
     cur > 0 && /^[ \t]+\*\*Run:\*\*/ && /outcome[ \t]+(passed|failed|budget-stop|aborted)/ { out[cur] = 1 }
+    cur > 0 && /^[ \t]+\*\*Run:\*\*/ { outfail[cur] = ($0 ~ /outcome[ \t]+failed/) }
     END {
       for (i = 1; i <= n; i++) if (slug[i] != "") known[slug[i]] = 1
       # Whoever names a slug in blocked_by is waiting on it; only they care whether
@@ -372,8 +373,13 @@ done
       # `external:<name>` is a fact about the world, not a slug: it neither resolves nor
       # errors here, and `medha status` is what reports it.
       for (i = 1; i <= n; i++) {
+        # A review is a claim that the work passes its own acceptance command. A failed receipt
+        # under `review` is a contradiction and that is an error; a missing one is only worth
+        # naming when something is waiting on the task, or every old board turns yellow at once.
         if (st[i] == "review" && !out[i] && (slug[i] in awaited))
           printf "%s:%d: warning: %s is in review with no outcome, so nothing blocked by it can start (scripts/medha-verify.sh)\n", FILENAME, ln[i], slug[i]
+        else if (st[i] == "review" && outfail[i])
+          { printf "%s:%d: error: %s is in review with a failed outcome; a review of known-broken work is a claim, not a verdict\n", FILENAME, ln[i], slug[i]; bad = 1 }
       }
       # Kahn: a node whose blockers have all resolved is done; anything left is a cycle.
       for (i = 1; i <= n; i++) if (deps[i] == "") resolved[slug[i]] = 1

@@ -3,6 +3,7 @@
 #
 # Usage:
 #   medha-review.sh [<project>] [--no-color]   the queue
+#   medha-review.sh --review <project> <slug>  in-progress -> review, only with a passing receipt
 #   medha-review.sh --accept <project> <slug>... [--force]   close one or more as done
 #   medha-review.sh --accept-merged <project> [--yes] [--dry-run]
 #                                              close what is already on origin/main
@@ -62,8 +63,10 @@
 #
 # Exit status: 0 listed or changed, 1 nothing to do, 2 usage, 3 task not found,
 #              4 the task is not in review, 5 refusing: no **Trace:** to close on,
-#              6 refusing: the verdict does not match the head (stale or failed;
-#                --force closes it anyway).
+#              6 refusing on the receipt: --review found no passing receipt to move
+#                the task to review (nothing overrides that), or --accept found a
+#                verdict that does not match the head (stale or failed; --force
+#                closes it anyway).
 # Requires bash, awk and sed, git for the freshness check and GNU date for the age;
 # the writes take the same lock as every other writer.
 
@@ -75,6 +78,7 @@ CONFIG="${CONFIG_DIR}/config.md"
 usage() {
   cat >&2 <<'EOF'
 usage: medha-review.sh [<project>] [--no-color]
+       medha-review.sh --review <project> <slug>
        medha-review.sh --accept <project> <slug>... [--force]
        medha-review.sh --accept-merged <project> [--yes] [--dry-run]
        medha-review.sh --back <project> <slug> <reason>
@@ -84,12 +88,14 @@ Lists the tasks in review with their verdict, class (merged, reversible, inspect
 and evidence, or closes some, or sends one back. A task waiting more than 48 hours
 is marked [aging], more than 7 days [aging] [stale]. --digest prints a grouped
 summary of at most ten tasks, and nothing at all (exit 1) when the queue is empty.
-A pass whose stamped sha is no
+--review moves an in-progress task to review only when its last Run says
+`outcome passed`. A pass whose stamped sha is no
 longer the head of the repo is shown as [stale]; --accept refuses a stale or failed
 verdict unless --force is given, and says `already done` for a closed task.
 --accept-merged closes only what is already on origin/main, and only with --yes.
-Exit status: 0 ok, 1 nothing to do, 2 usage, 3 no such task, 4 not in review,
-5 no Trace to close on, 6 the verdict does not match the head. With several slugs
+Exit status: 0 ok, 1 nothing to do, 2 usage, 3 no such task, 4 not in review
+(or, for --review, not in-progress), 5 no Trace to close on, 6 no passing receipt
+to review on, or the verdict does not match the head. With several slugs
 the valid ones are closed and the status is the highest code among the refusals.
 EOF
   exit 2
@@ -647,12 +653,45 @@ back_task() {
   exit 0
 }
 
+
+# review_task <project> <slug>: the only sanctioned way from in-progress to review.
+# A review is a claim that the work passes its own acceptance command. If the receipt
+# has no `outcome passed`, there is nothing to review and the task stays where it is:
+# letting it through makes the morning queue an opinion poll.
+review_task() {
+  local project="$1" slug="$2" file line status receipt
+  file="$(find_note "$project")" || exit 3
+  [ -n "$file" ] || { echo "${0##*/}: no project.md for '$project'" >&2; exit 3; }
+  line="$(grep -n "slug::$slug\b" "$file" | head -1 | cut -d: -f1)"
+  [ -n "$line" ] || { echo "${0##*/}: task '$slug' not found in $file" >&2; exit 3; }
+  status="$(task_status "$file" "$slug")"
+  [ "$status" = "in-progress" ] || {
+    echo "${0##*/}: '$slug' is $status, not in-progress" >&2; exit 4; }
+  receipt="$(awk -v s="$slug" '
+    /^ *- \[[ xX]\] #task/ { intask = ($0 ~ ("slug::" s "([ \t]|$)")); next }
+    intask && /\*\*Run:\*\*/ { last = $0 }
+    END { if (last ~ /outcome[ \t]+passed/) print "passed"; else if (last ~ /outcome[ \t]+failed/) print "failed" }
+  ' "$file")"
+  if [ "$receipt" != "passed" ]; then
+    echo "${0##*/}: refusing to review '$slug': the receipt says '${receipt:-nothing}'." >&2
+    echo "  Run scripts/medha-verify.sh $project $slug first; a review without a pass is a claim." >&2
+    exit 6
+  fi
+  bash "$(dirname "$0")/medha-lock.sh" run "$(dirname "$file")" -- \
+    awk -v s="$slug" 'BEGIN { done = 0 }
+      !done && $0 ~ "slug::" s "([ \t]|$)" { sub(/status::in-progress/, "status::review"); done = 1 }
+      { print }' "$file" > "$file.tmp" && mv "$file.tmp" "$file"
+  printf '%s: in-progress -> review (outcome passed)\n' "$slug"
+  exit 0
+}
+
 mode="list"
 case "${1:-}" in
   --accept) mode="accept"; shift ;;
   --accept-merged) mode="accept-merged"; shift ;;
   --back)   mode="back";   shift ;;
   --digest) mode="digest"; shift ;;
+  --review) mode="review"; shift ;;
   -h|--help) usage ;;
 esac
 
@@ -695,6 +734,10 @@ case "$mode" in
   back)
     [ "$#" -eq 3 ] || usage
     back_task "$1" "$2" "$3"
+    ;;
+  review)
+    [ "$#" -eq 2 ] || usage
+    review_task "$1" "$2"
     ;;
   list)
     project=""

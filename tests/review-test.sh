@@ -504,7 +504,7 @@ project: twice
 status: active
 ---
 
-- [ ] #task owner::agent status::review priority::high type::feature slug::two-runs
+- [ ] #task owner::agent status::in-progress priority::high type::feature slug::two-runs
   **Title:** twice
   **Run:** started 2026-12-07 10:00 · ended 2026-12-07 10:20 · outcome failed
   **Run:** started 2026-12-07 11:00 · ended 2026-12-07 11:20 · outcome failed
