@@ -115,6 +115,24 @@ Blocks are indented by two spaces and follow the task line. Order: Title, Descri
 
 All dates use ISO format `YYYY-MM-DD HH:MM` (24 hour, local time). Segments are separated by ` · `.
 
+### The gate: in-progress to review
+
+A review is a claim that the work passes its own acceptance command, so the transition is a
+command and not an edit:
+
+```bash
+scripts/medha-review.sh --review <project> <slug>
+```
+
+It reads the last `**Run:**` line and exits **6** unless it says `outcome passed`, printing what
+the receipt actually says. Nothing to review means the task stays `in-progress` and the morning
+queue does not fill with opinions.
+
+Hand-editing `status::review` is still possible and that is deliberate: a file cannot forbid an
+edit. What it cannot do is stay quiet — `medha-lint` warns for every review with no outcome and
+returns **1** for a review whose receipt says `outcome failed`, because a review of known-broken
+work is a claim, not a verdict.
+
 ### Rejected
 
 Written by whoever sends a task back, one line per refused round and read before the next
