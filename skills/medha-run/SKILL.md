@@ -46,7 +46,7 @@ The format of the project note and its blocks is defined in `docs/protocol.md`. 
 
 Medha ships no flow: the harness decides how the work happens, Medha records that it did. That
 split is the point, so the two halves are written separately. The first table is what the harness
-brings — it is not Medha's job to provide any of it, and none of it is reimplemented here. The
+brings — it is not Medha's job to provide any of it and none of it is reimplemented here. The
 second is what Medha asks for, which is the same everywhere and does not change when the harness
 does.
 
@@ -65,7 +65,7 @@ OpenCode session, so those cells say who decides rather than what happens.
 
 ### What Medha asks of it
 
-The same three things in every harness, and the only three:
+The same three things in every harness and the only three:
 
 1. **`in-progress` before the first write.** A task that is being worked on and still says
    `backlog` makes the board lie for as long as the work lasts: `medha-start.sh <note> <slug>`.

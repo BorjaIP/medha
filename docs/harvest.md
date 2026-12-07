@@ -110,7 +110,7 @@ The same discipline as Chakshu's coverage eval:
 - Nothing here runs on a timer: like the rest of the vault tooling, it is a command a person
   asks for.
 
-## Which harnesses, and why some are only seen
+## Which harnesses and why some are only seen
 
 Twenty-three harnesses are detected. A reader exists where the format is **verified in the harness's
 own source**; where it is closed, encrypted or undocumented, the store is listed with its reason
@@ -157,7 +157,7 @@ Three rules the table enforces:
 medha probe ~/.cursor/projects
 ```
 
-It prints the extensions, the biggest file, and for a sample the record types, the key frequency
+It prints the extensions, the biggest file and for a sample the record types, the key frequency
 and the shape of the first record. Enough to write a reader; useless as a transcript. That is how
 Cursor, Warp and Antigravity were classified as closed rather than guessed.
 
@@ -166,11 +166,11 @@ Cursor, Warp and Antigravity were classified as closed rather than guessed.
 1. `medha probe` the store and keep the output in the PR description.
 2. Find the code that writes it (the harness's repository, not a blog post) and paste the link.
 3. Add a `Harness` row in `formats.py` with `reader=` empty first, so `detect` already reports it.
-4. Write the reader, and a fixture in `tests/formats-test.py` built from the schema — not from a
+4. Write the reader and a fixture in `tests/formats-test.py` built from the schema — not from a
    recording, so the test proves the parser matches the documented format.
 5. Only then set `reader=`.
 
-## Prior art, and a correction
+## Prior art and a correction
 
 Before writing a reader, look at what already parses that format. A survey of 43 projects verified
 against their repositories on 2026-12-07 found:
@@ -179,7 +179,7 @@ against their repositories on 2026-12-07 found:
 |---|---|---|---|
 | [session-migrate](https://github.com/xhluca/session-migrate) | Python, MIT, on PyPI | 18 | `formats/<harness>.py::parse()`, one uniform `Session` object; includes Cursor (clean-room SQLite/protobuf), Antigravity, Copilot CLI, Devin, Hermes |
 | [AgentsView](https://github.com/kenn-io/agentsview) | Go, MIT | 84 agent types | the widest parser collection and a large fixture corpus; a reference to port from |
-| [deja-vu](https://github.com/vshulcz/deja-vu) | **Go**, MIT | 53 | architecture reference: declarative harness table, WAL/byte-offset delta parsing, sidecar metadata fingerprints, and `deja audit` for unread stores — the same problems this repository solves, already solved |
+| [deja-vu](https://github.com/vshulcz/deja-vu) | **Go**, MIT | 53 | architecture reference: declarative harness table, WAL/byte-offset delta parsing, sidecar metadata fingerprints and `deja audit` for unread stores — the same problems this repository solves, already solved |
 | [agent-sessions](https://github.com/alimoradi296/agent-sessions) | Python | 3 (Claude Code, Codex, Cursor) | `analysis/obsidian.py` writes Zettelkasten notes per session — the closest prior art to `journal/` |
 | [Chat Wizard](https://github.com/Veverke/ChatWizard) | TypeScript | 11 | `src/export/obsidianExporter.ts`: one `.md` per session with YAML frontmatter and file paths turned into `[[wikilinks]]` |
 | [SpecStory CLI](https://github.com/specstoryai/getspecstory) | Go, Apache-2.0 | 14 | per-session Markdown under `.specstory/history/` — repo-local, not a vault |
@@ -192,9 +192,9 @@ precisely: *this repository does not parse them, because adding a parser without
 source is how a note becomes a guess.* Borrowing is a decision, guessing is not.
 
 No project combines all three things Medha has: broad multi-harness coverage, the vault layout with
-its audit, and a coverage verdict. Two of them do one each.
+its audit and a coverage verdict. Two of them do one each.
 
-The nuance that survived checking: **eight** projects report a *read-coverage* verdict, and they
+The nuance that survived checking: **eight** projects report a *read-coverage* verdict and they
 are worth knowing by name — `cass` (`trust_tier`, stale reason, confidence per hit), `retro-agent`
 (`retro parity`: per-adapter field coverage percentages, e.g. Cursor 0% tokens), `agent-sessions`
 (search coverage across local history, "honest boundaries" in analytics), `seshkit` (`coverage`
@@ -203,4 +203,4 @@ unreadable directory, file or SQLite it skipped), `relayhistory` (`shallow_only`
 (`/api/context-coverage`), `ai-code-sessions` (high/medium/low repository matching, low confidence
 skipped). What none of them
 reports is an **answerability** verdict: whether the vault can answer a question. That is Chakshu's
-niche, and it is narrower than "nobody measures coverage"
+niche and it is narrower than "nobody measures coverage"
