@@ -151,7 +151,7 @@ scripts; the vault, `config.md` and the templates are left alone.
 
 ## Where it sits
 
-| | Medha | Backlog.md | Task Master | Beads / Gas Town |
+| | Medha | [Backlog.md](https://github.com/MrLesk/Backlog.md) | [Task Master](https://github.com/eyaltoledano/claude-task-master) | [Beads](https://github.com/steveyegge/beads) / Gas Town |
 |---|---|---|---|---|
 | Where the state lives | a folder in **your** vault | a `backlog/` folder in the repo | `.taskmaster/` in the repo | a Dolt database |
 | Needs a server or a binary | no | no | no | yes |
@@ -162,6 +162,9 @@ scripts; the vault, `config.md` and the templates are left alone.
 The point is not the board. It is that the ledger outlives the agent: change harness, change
 machine, change model, the notes and their receipts stay.
 
+Checked by hand on 2026-12-06 against each project's README. If a cell stops being true, delete
+the row instead of softening it.
+
 ## Integrations
 
 | Agent | What works | Install |
@@ -169,9 +172,9 @@ machine, change model, the notes and their receipts stay.
 | **Claude Code** | the full loop: `/medha-init`, `/medha-run`, `/medha-done`, `/medha-daily` | `install.sh` (default) |
 | **Codex** | skills and scripts; you drive the run yourself | `install.sh --tool codex` |
 | **Hermes** | the six board tools, as a plugin | `hermes plugins install BorjaIP/medha#hermes` |
-| **GitHub Copilot** | reads `AGENTS.md`, runs the scripts in its runner, opens a draft PR; the task moves to `review` | point it at the repo, keep `AGENTS.md` short |
-| **Cursor** | same as Copilot, from a workspace or a background agent | `install.sh`, then use the skills |
-| **Gemini CLI** | the scripts and the skills, no plugin | `install.sh --tool codex` |
+| **GitHub Copilot** | no adapter needed: it runs `medha-*.sh` like any other command (not verified by us yet) | point it at the repo |
+| **Cursor** | no adapter needed: the skills are plain `SKILL.md` files (not verified by us yet) | `install.sh` |
+| **Gemini CLI** | no adapter needed: the scripts, no plugin (not verified by us yet) | `install.sh --tool codex` |
 | **Any other** | a CLI and a Markdown folder | `medha-*.sh` from `scripts/` |
 
 No adapter is required by any of them: the ledger is Markdown and the writes go through
