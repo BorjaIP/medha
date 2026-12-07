@@ -55,6 +55,21 @@ Records a `backlog` task and nothing else. Defaults: `owner::agent`, `priority::
 
 The single trigger of the flow. Writes the task as `in-progress` with a `**Run:**` block first, runs the work through ODD in the main thread (slug as the ODD feature name, `delivery` from the config), then fills the Run end and the `**Trace:**` block from git and `gh` via `medha-trace.sh` and sets `review`. `task:<slug>` starts a backlog task or resumes an interrupted `in-progress` one (keeping the original start and base); `next` takes the first agent task in `backlog`. It never sets `done`, never toggles receipt-driven development and does not push. Needs git and, for the work itself, Claude Code with gentle-ai ODD.
 
+### Durable notes after a run
+
+A run that decided something lasting (a format, a rejected approach, a name, a constraint) appends a dated block to a note in the project's `notes/`: it creates the file if the topic is new and appends if a note on that topic already exists. The note gets a `[[wikilink]]` from the project note's notes list; when there is no such list, the link goes on the task's `**Trace:**` line. A run that decided nothing writes nothing: an empty note is worse than no note because it makes the directory look maintained.
+
+A durable note is not a log of the run (that is `**Run:**`), not a summary of the diff (that is `**Trace:**`) and not the lesson (that is one line in `notes/lessons.md`).
+
+Example of a block appended to `notes/export-format.md`:
+
+```markdown
+## 2026-03-14: exports are CSV with a header row
+
+- **Why:** the consumers are spreadsheets and shell scripts, both read CSV without extra tooling.
+- **Rules out:** JSON export and headerless files, until a consumer needs nested data.
+```
+
 ## /medha-done
 
 ```
