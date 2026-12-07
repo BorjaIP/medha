@@ -7,6 +7,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **`docs/protocol.md` §13 carries D9-D15** next to the mechanism that enforces each, and the
+  README limits now state the single-host rule, that the worker can read the acceptance command,
+  and that budgets live outside the model. A promise without a mechanism is what the section is
+  there to prevent.
 - **The review queue pushes back.** `scripts/medha-review.sh` derives how long each task has
   waited from its `**Run:**` line and marks it `[aging]` past 48 hours and `[aging] [stale]`
   past 7 days, without writing the age anywhere. `--digest [<project>]` prints a grouped

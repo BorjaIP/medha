@@ -264,6 +264,15 @@ verified: [docs/integrations.md](docs/integrations.md).
 - Small tasks produce no task document, so the trace carries commits and a diffstat only.
 - Skill steps are instructions, not guarantees. The receipt is what makes the difference
   visible.
+- **One executor host per project.** The lock is a directory: it does not cross machines, so
+  Syncthing replicates the ledger and never arbitrates it. Two hosts writing the same
+  `project.md` is a `*.sync-conflict-*`, not a merge.
+- **The tests that decide a task are the human's, and the worker can read them.** Acceptance
+  commands live in `verify.md`, which the worker can open. Held-out tests are the mitigation,
+  not a feature: nothing here hides a suite from the agent that runs it.
+- **Budgets are enforced outside the model.** A `timeout` and an attempt counter stop a run; a
+  budget written in the prompt does not. A stop is recorded as `blocked` with its own outcome,
+  never as `review`.
 
 ## License
 

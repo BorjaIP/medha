@@ -618,3 +618,23 @@ only saves you the recovery.
 
 Nothing writes those fields today and nothing enforces them; a field that the writer cannot
 observe is worse than no field, which is why they are documented here and not in the parser.
+
+## 13. What the loop promises
+
+Seven decisions from `notes/decisions.md` (D9-D15) change what a user is promised, so they are
+written here next to the mechanism that enforces each. A promise without a mechanism is the thing
+this section exists to prevent.
+
+| Decision | What it means in the files |
+|---|---|
+| **D9** The loop advances on `review` **with** a passing receipt | `blocked_by` resolves on `done`, or on `review` when the last `**Run:**` says `outcome passed`. `scripts/medha-review.sh --review` is the only sanctioned way into `review` and exits 6 without that word |
+| **D10** Budgets are enforced outside the model | `timeout` around the run and the attempt counter in `**Run:**`. Nothing in a task field is a cap: a `budget::` value would be a paper guardrail |
+| **D11** A budget stop is its own outcome | `outcome budget-stop`, status `blocked`. Never `review`: dressing a stop as a success is how a morning review loses its meaning |
+| **D12** Acceptance is authored by the human | `verify.md` sits next to the project note and `medha-verify.sh` reads the command from it, so a worker can ask for verification and cannot choose what it means |
+| **D13** One executor host per project | the lock is a directory under the vault; Syncthing is transport. Two hosts is a `*.sync-conflict-*`, and `medha-lint` reports it rather than merging |
+| **D14** No daemon, no scheduler, no self-grading | there is no process to install: every entry point is `scripts/medha-*.sh`, run by whoever asks. Only a human moves a task to `done` |
+| **D15** Parallelism arrives last | worktrees and leases exist in the skills; the ledger only guarantees one writer at a time |
+
+What this section does **not** promise: that a skill is followed, that a model obeys a refusal in
+prose, or that a transcript cannot contain an instruction. Those are data problems, and the answer
+is the `**Trace:**` and the `outcome`, both of which are read from git and from an exit code.
