@@ -182,11 +182,33 @@ Run `medha-trace.sh finish <repo> <base> <snapshot-file> --slug <slug> --pr` (us
 4. If ODD stopped on an unresolved question or a failure instead: set `status::blocked`, still write `ended` and the Trace with whatever exists and add `  **Note:** <one-line reason>`.
 5. READ back and run `medha-lint.sh <project.md>`.
 6. Log: `run-finished <slug> review "commits <n>"` when the task moved to review; `blocked <slug> "<reason>"` when it was blocked.
-7. If the run decided something lasting — a constraint, a trade-off, a format the next session will need — run `/medha-note <topic>` with that subject before reporting; a decision that lives only in this conversation is lost.
 
-### 6. Report
+### 6. Write the durable note
 
-Reply briefly: task title and slug, final status, what changed in one or two lines and the trace (odd document path, commits, diffstat, PR). Say that the task is waiting for the human review and that `/medha-done` (or editing the note) closes it.
+Do this after the task is closed (`review` or `blocked`) and only on this condition: **did the run decide something lasting?** A chosen format, a rejected approach, a settled name or a learned constraint count.
+
+- **Nothing was decided:** write nothing. No file, no link, no "no decisions" line. An empty note is worse than no note because it makes the directory look maintained.
+- **Something was decided:** run `/medha-note <topic>`, with the subject of the decision as the topic and these rules:
+  1. The file is `<vault>/medha/<project>/notes/<topic>.md`: create the file if the topic is new, append if a note on that topic already exists. One subject, one file.
+  2. Append a dated block. Never rewrite an older block: if the new decision replaces it, say so in the new one.
+
+     ```markdown
+     ## YYYY-MM-DD: <what was decided>
+
+     - **Why:** <the reason>
+     - **Rules out:** <what is no longer an option>
+     ```
+  3. Link it with a `[[<topic>]]` wikilink in the project note's notes list, once. If the project note has no notes list (the template ships without one), append ` · [[<topic>]]` to the task's `**Trace:**` line instead.
+
+A durable note is what the next session needs to know about the subject. It is:
+
+- **not a log of the run**: that is `**Run:**`;
+- **not a summary of the diff**: that is `**Trace:**`;
+- **not the lesson**: that is one line in `notes/lessons.md`.
+
+### 7. Report
+
+Reply briefly: task title and slug, final status, what changed in one or two lines and the trace (odd document path, commits, diffstat, PR). Name the durable note when one was written. Say that the task is waiting for the human review and that `/medha-done` (or editing the note) closes it.
 
 ## Edge cases
 
