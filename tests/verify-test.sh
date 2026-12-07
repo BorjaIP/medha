@@ -165,6 +165,192 @@ case "$out" in
   *) bad "the refusal does not name the boundary: $out" ;;
 esac
 
+# The receipt names the code that was judged: the commit and the size of the change
+# against origin/main. A verdict with no commit beside it cannot be told apart from a
+# verdict on an earlier state of the branch.
+commit() { git -C "$1" -c user.email=test@example.com -c user.name=test commit -qm "$2"; }
+work="$tmp/work"
+mkdir -p "$work"
+git -C "$work" init -q
+printf 'one\n' > "$work/a.txt"
+git -C "$work" add -A && commit "$work" base
+git -C "$work" update-ref refs/remotes/origin/main HEAD
+git -C "$work" checkout -q -b feat/stamp
+printf 'one\ntwo\n' > "$work/a.txt"
+printf 'x\ny\n' > "$work/b.txt"
+git -C "$work" add -A && commit "$work" change
+
+stamp="$tmp/vault/medha/stamp"
+mkdir -p "$stamp"
+cat > "$stamp/project.md" <<EOF
+---
+title: stamp
+project: stamp
+status: active
+repo: $work
+---
+
+# stamp
+
+- [ ] #task owner::agent status::in-progress priority::high type::feature slug::judged
+  **Title:** judged
+  **Run:** started 2026-12-07 09:00 · repo acme/work
+EOF
+printf 'command: true\n' > "$stamp/verify.md"
+run_line() { grep 'Run:' "$1"; }
+
+head_sha="$(git -C "$work" rev-parse --short HEAD)"
+out="$(bash "$root/scripts/medha-verify.sh" "$stamp/project.md" judged 2>&1)"; rc=$?
+[ "$rc" = 0 ] && run_line "$stamp/project.md" | grep -q "outcome passed · sha:$head_sha · diff:+3/-0,2f\$" \
+  && ok "the receipt carries sha: and diff: beside the outcome" \
+  || bad "no sha/diff in the receipt (rc=$rc): $(run_line "$stamp/project.md")"
+run_line "$stamp/project.md" | grep -q "^  \*\*Run:\*\* started 2026-12-07 09:00 · repo acme/work · outcome passed" \
+  && ok "the rest of the Run line is kept" || bad "the Run line lost its body: $(run_line "$stamp/project.md")"
+
+# A second verification replaces the tokens: three shas on one line would say nothing.
+printf 'one\ntwo\nthree\n' > "$work/a.txt"
+git -C "$work" add -A && commit "$work" more
+new_sha="$(git -C "$work" rev-parse --short HEAD)"
+out="$(bash "$root/scripts/medha-verify.sh" "$stamp/project.md" judged 2>&1)"; rc=$?
+line="$(run_line "$stamp/project.md")"
+if [ "$rc" = 0 ] && [ "$(printf '%s\n' "$line" | grep -o 'sha:' | wc -l)" = 1 ] \
+  && [ "$(printf '%s\n' "$line" | grep -o 'diff:' | wc -l)" = 1 ] \
+  && printf '%s\n' "$line" | grep -q "sha:$new_sha · diff:+4/-0,2f\$"; then
+  ok "verifying again replaces sha: and diff: instead of adding them"
+else
+  bad "the receipt accumulated (rc=$rc): $line"
+fi
+
+# Uncommitted changes were part of what the command saw; the receipt says so.
+printf 'scratch\n' >> "$work/b.txt"
+out="$(bash "$root/scripts/medha-verify.sh" "$stamp/project.md" judged 2>&1)"; rc=$?
+run_line "$stamp/project.md" | grep -q "diff:+4/-0,2f+dirty\$" \
+  && ok "a dirty working tree is marked +dirty" || bad "dirty tree not marked: $(run_line "$stamp/project.md")"
+git -C "$work" checkout -q -- b.txt
+
+# No origin/main to compare with: the last commit is the change.
+git -C "$work" update-ref -d refs/remotes/origin/main
+out="$(bash "$root/scripts/medha-verify.sh" "$stamp/project.md" judged 2>&1)"; rc=$?
+run_line "$stamp/project.md" | grep -q "sha:$new_sha · diff:+1/-0,1f\$" \
+  && ok "without origin/main the diff falls back to HEAD~1" \
+  || bad "no fallback diff: $(run_line "$stamp/project.md")"
+
+# Outside git there is no commit to name. That is said, and it never costs the verdict.
+plain="$tmp/vault/medha/plain"
+mkdir -p "$plain"
+cat > "$plain/project.md" <<'EOF'
+---
+title: plain
+project: plain
+status: active
+---
+
+# plain
+
+- [ ] #task owner::agent status::in-progress priority::high type::chore slug::no-repo
+  **Title:** no repo
+EOF
+printf 'command: true\n' > "$plain/verify.md"
+out="$(bash "$root/scripts/medha-verify.sh" "$plain/project.md" no-repo 2>&1)"; rc=$?
+if [ "$rc" = 0 ] && run_line "$plain/project.md" | grep -q "outcome passed · sha:none\$" \
+  && ! grep -q 'diff:' "$plain/project.md"; then
+  ok "outside a git repository the receipt says sha:none and the pass still exits 0"
+else
+  bad "non-git receipt wrong (rc=$rc): $(run_line "$plain/project.md")"
+fi
+case "$out" in
+  *"sha:none"*) ok "the missing repository is said on stderr" ;;
+  *) bad "nothing explains sha:none: $out" ;;
+esac
+printf 'command: false\n' > "$plain/verify.md"
+out="$(bash "$root/scripts/medha-verify.sh" "$plain/project.md" no-repo 2>&1)"; rc=$?
+[ "$rc" = 5 ] && run_line "$plain/project.md" | grep -q "outcome failed · sha:none\$" \
+  && ok "outside a git repository a failure still exits 5" \
+  || bad "non-git failure wrong (rc=$rc): $(run_line "$plain/project.md")"
+
+# A fresh project must not look verified: init writes verify.md with the command
+# commented out, and the runner refuses a file that names no command.
+fresh="$tmp/vault/medha/fresh"
+out="$(bash "$root/scripts/medha-init.sh" "$fresh" 2>&1)"; rc=$?
+expected="# medha/fresh/verify.md
+# The acceptance command for this project. Uncomment and edit; the agent cannot pass one in.
+# command: bash tests/run.sh"
+[ "$rc" = 0 ] && [ "$(cat "$fresh/verify.md" 2>/dev/null)" = "$expected" ] \
+  && ok "init writes verify.md with the command commented out" \
+  || bad "init did not write the template (rc=$rc): $(cat "$fresh/verify.md" 2>&1)"
+cat > "$fresh/project.md" <<'EOF'
+---
+title: fresh
+project: fresh
+status: active
+---
+
+# fresh
+
+- [ ] #task owner::agent status::in-progress priority::high type::chore slug::first
+  **Title:** first
+EOF
+out="$(bash "$root/scripts/medha-verify.sh" "$fresh/project.md" first 2>&1)"; rc=$?
+[ "$rc" = 2 ] && ! grep -q 'outcome' "$fresh/project.md" \
+  && ok "the commented template verifies nothing" || bad "the template ran something (rc=$rc): $out"
+printf 'command: make check\n' > "$fresh/verify.md"
+bash "$root/scripts/medha-init.sh" "$fresh" >/dev/null 2>&1
+[ "$(cat "$fresh/verify.md")" = "command: make check" ] \
+  && ok "init never rewrites a verify.md a person wrote" || bad "init overwrote verify.md"
+
+# Lint says, without failing, when review has nothing to stand on: no verify.md for
+# the project, or a Trace that names nothing a person can check. Only where it could
+# be checked: a board whose repository is not on this machine is left alone.
+lintp="$tmp/vault/medha/lintp"
+mkdir -p "$lintp/notes"
+cat > "$lintp/project.md" <<EOF
+---
+title: lintp
+project: lintp
+status: active
+repo: $work
+---
+
+# lintp
+
+- [ ] #task owner::agent status::review priority::high type::feature slug::by-sha
+  **Title:** by sha
+  **Trace:** commit abc1234
+- [ ] #task owner::agent status::review priority::high type::feature slug::by-pr
+  **Title:** by pr
+  **Trace:** PR #32
+- [ ] #task owner::agent status::review priority::high type::feature slug::by-url
+  **Title:** by url
+  **Trace:** https://example.com/acme/work/pull/7
+- [ ] #task owner::agent status::review priority::high type::feature slug::by-log
+  **Title:** by log
+  **Trace:** .verify/by-log.log
+EOF
+out="$(bash "$root/scripts/medha-lint.sh" "$lintp/project.md" 2>&1)"; rc=$?
+[ "$rc" = 0 ] && [ "$(printf '%s\n' "$out" | grep -c 'warning:')" = 1 ] \
+  && printf '%s\n' "$out" | grep -q 'project.md:0: warning: project has 4 task(s) in review and no verify.md' \
+  && ok "lint warns once about review without verify.md, and exits 0" \
+  || bad "expected the verify.md warning alone (rc=$rc): $out"
+printf 'command: true\n' > "$lintp/verify.md"
+out="$(bash "$root/scripts/medha-lint.sh" "$lintp/project.md" 2>&1)"; rc=$?
+[ "$rc" = 0 ] && [ -z "$out" ] \
+  && ok "with verify.md and checkable traces lint is silent" || bad "lint is not silent (rc=$rc): $out"
+cat >> "$lintp/project.md" <<'EOF'
+- [ ] #task owner::agent status::review priority::low type::chore slug::by-word
+  **Title:** by word
+  **Trace:** the tests pass on my machine
+EOF
+out="$(bash "$root/scripts/medha-lint.sh" "$lintp/project.md" 2>&1)"; rc=$?
+[ "$rc" = 0 ] && [ "$(printf '%s\n' "$out" | grep -c 'warning:')" = 1 ] \
+  && printf '%s\n' "$out" | grep -qE 'project\.md:[0-9]+: warning: status review has a \*\*Trace:\*\* with no verifiable identifier' \
+  && ok "lint warns about a Trace that names nothing checkable, and exits 0" \
+  || bad "expected the Trace warning alone (rc=$rc): $out"
+rm -f "$lintp/verify.md"
+sed -i.bak "s|^repo: .*|repo: $tmp/nowhere|" "$lintp/project.md" && rm -f "$lintp/project.md.bak"
+out="$(bash "$root/scripts/medha-lint.sh" "$lintp/project.md" 2>&1)"; rc=$?
+[ "$rc" = 0 ] && [ -z "$out" ] \
+  && ok "a board whose repository is not here gets neither warning" || bad "lint judged a missing clone (rc=$rc): $out"
+
 if [ "$fails" -gt 0 ]; then
   echo "$fails check(s) failed"
   exit 1

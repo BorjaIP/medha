@@ -5,10 +5,17 @@
 #
 # Prints one `file:line: message` diagnostic per problem and exits non-zero
 # if any file has a problem. Also prints `file:line: warning: message` for
-# soft issues (a description over 600 chars, a project folder without notes/);
-# warnings never change the exit status. Silent and exit 0 when every file is
-# valid and clean.
-# Requires only bash and awk.
+# soft issues (a description over 600 chars, a project folder without notes/,
+# a project with tasks in review and no verify.md, a review task whose
+# **Trace:** names nothing that can be checked); warnings never change the exit
+# status. Silent and exit 0 when every file is valid and clean.
+#
+# The two review warnings are only raised where the evidence could be checked:
+# when the note's `repo:` is a git repository on this machine (a path, or a URL
+# or owner/name whose last segment is found under $MEDHA_REPOS, default
+# ~/projects). A board whose clone lives elsewhere, or that names no repository,
+# is not told that it lacks something nobody here could run.
+# Requires only bash and awk; git is used for that one check when it is there.
 
 set -u
 
@@ -16,6 +23,41 @@ if [ "$#" -eq 0 ]; then
   echo "usage: ${0##*/} <project.md> [<project.md> ...]" >&2
   exit 2
 fi
+
+# repo_here <file>: true when the frontmatter `repo:` of the note names a git
+# repository that exists on this machine. Same mapping as scripts/medha-review.sh.
+repo_here() {
+  local file="$1" raw dir name
+  raw="$(awk '
+    NR == 1 && $0 != "---" { exit }
+    /^---[[:space:]]*$/ { n++; if (n == 2) exit; next }
+    /^repo[[:space:]]*:/ {
+      sub(/^repo[[:space:]]*:[[:space:]]*/, "")
+      sub(/[[:space:]]+#.*$/, "")
+      sub(/[[:space:]]+$/, "")
+      gsub(/^["'"'"']|["'"'"']$/, "")
+      print
+      exit
+    }
+  ' "$file" 2>/dev/null)"
+  [ -n "$raw" ] || return 1
+  case "$raw" in
+    /*) dir="$raw" ;;
+    "~/"*) dir="$HOME/${raw#"~/"}" ;;
+    *)
+      dir="$(dirname "$file")/$raw"
+      if [ ! -d "$dir" ]; then
+        name="${raw%/}"
+        name="${name%.git}"
+        name="${name##*/}"
+        name="${name##*:}"
+        [ -n "$name" ] || return 1
+        dir="${MEDHA_REPOS:-$HOME/projects}/$name"
+      fi
+      ;;
+  esac
+  git -C "$dir" rev-parse --git-dir >/dev/null 2>&1
+}
 
 status=0
 for f in "$@"; do
@@ -32,7 +74,13 @@ for f in "$@"; do
   if [ -f "$pm" ] && [ ! -d "${dir}/notes" ]; then
     echo "$pm:0: warning: project folder has no notes/ (one note per subject; see docs/protocol.md section 9)"
   fi
-  awk -v file="$f" '
+  # verify.md is looked for beside a project.md only: a loose fixture or an example
+  # file has no project folder to hold one.
+  checkable=0
+  if repo_here "$f"; then checkable=1; fi
+  wants_verify=0
+  if [ "$checkable" = 1 ] && [ "${f##*/}" = "project.md" ] && [ ! -f "${dir}/verify.md" ]; then wants_verify=1; fi
+  awk -v file="$f" -v wants_verify="$wants_verify" -v checkable="$checkable" '
     function err(line, msg) { printf "%s:%d: %s\n", file, line, msg; bad = 1 }
     # Warnings never change the exit status.
     function warn(line, msg) { printf "%s:%d: warning: %s\n", file, line, msg }
@@ -50,6 +98,19 @@ for f in "$@"; do
       n = split(s, part, "`")
       for (i = 1; i <= n; i += 2)
         if (part[i] ~ /<\/?[A-Za-z][A-Za-z0-9._:-]*([ \t][^<>`]*)?\/?>/) return 1
+      return 0
+    }
+
+    # Return 1 when a **Trace:** line names something a person can check: a commit
+    # sha (7 to 40 hex digits), an issue or PR number, an https:// URL or a log under
+    # .verify/. Prose alone ("tests pass") is a claim, not evidence.
+    function verifiable(s,    n, tok, i) {
+      if (s ~ /#[0-9]+/) return 1
+      if (s ~ /https:\/\/[^ \t]/) return 1
+      if (s ~ /(^|[^A-Za-z0-9_])\.verify\//) return 1
+      n = split(s, tok, /[^A-Za-z0-9]+/)
+      for (i = 1; i <= n; i++)
+        if (length(tok[i]) >= 7 && length(tok[i]) <= 40 && tok[i] ~ /^[0-9a-f]+$/) return 1
       return 0
     }
 
@@ -96,10 +157,16 @@ for f in "$@"; do
             err(t_line, "status in-progress requires **Run:**")
           if ((st == "review" || st == "done") && !has_trace && f_["owner"] != "me")
             err(t_line, "status " st " requires **Trace:**")
+          if (st == "review") reviews++
+          # owner::me is exempt here as it is from the Trace rule itself: its commits
+          # may be empty.
+          if (checkable && st == "review" && has_trace && !trace_ok && f_["owner"] != "me")
+            warn(t_line, "status review has a **Trace:** with no verifiable identifier (a commit sha, #<number>, an https:// URL or a .verify/ path)")
         }
       }
       delete f_
       has_run = has_trace = 0
+      trace_ok = 0; in_trace = 0
     }
 
     BEGIN { bad = 0; in_task = 0; fm = 0 }
@@ -154,14 +221,15 @@ for f in "$@"; do
     # Description length (continuation lines count) for the long-description warning.
     in_task && /^[ \t]+\*\*Description:\*\*/ {
       d = $0; sub(/^[ \t]+\*\*Description:\*\*[ ]*/, "", d)
-      d_line = NR; d_len = length(d); in_desc = 1; next
+      d_line = NR; d_len = length(d); in_desc = 1; in_trace = 0; next
     }
-    in_task && /^[ \t]+\*\*/ { in_desc = 0 }
+    in_task && /^[ \t]+\*\*/ { in_desc = 0; in_trace = 0 }
     in_task && in_desc && /^[ \t]+[^ \t]/ {
       d = $0; sub(/^[ \t]+/, "", d); d_len += 1 + length(d); next
     }
     in_task && /^[ \t]+\*\*Run:\*\*/   { has_run = 1; if ($0 ~ /\boutcome[ \t]+(passed|failed|budget-stop|aborted)\b/) has_outcome = 1; next }
-    in_task && /^[ \t]+\*\*Trace:\*\*/ { has_trace = 1; next }
+    in_task && /^[ \t]+\*\*Trace:\*\*/ { has_trace = 1; in_trace = 1; if (verifiable($0)) trace_ok = 1; next }
+    in_task && in_trace && /^[ \t]+[^ \t]/ { if (verifiable($0)) trace_ok = 1; next }
     in_task && /^[ \t]/ { next }
     /^[ \t]*$/ { next }
     { finish_task() }
@@ -169,6 +237,8 @@ for f in "$@"; do
     END {
       if (fm == 1) err(NR, "frontmatter is not closed")
       finish_task()
+      if (wants_verify && reviews > 0)
+        warn(0, "project has " reviews " task(s) in review and no verify.md beside project.md (the acceptance command a person writes; scripts/medha-verify.sh refuses to run without it)")
       exit bad
     }
   ' "$f" || status=1

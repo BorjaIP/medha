@@ -7,6 +7,16 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **A verdict names the commit it judged.** `scripts/medha-verify.sh` stamps `sha:<short>` and
+  `diff:+A/-D,Nf` (against `origin/main`, `+dirty` for uncommitted changes) beside the outcome,
+  replacing them on every run; outside git it writes `sha:none` and exits as before.
+  `scripts/medha-review.sh` compares that sha with the head of the project's `repo:` and prints
+  `[stale]` instead of `passed` once the branch has moved; `--accept` refuses a stale or failed
+  verdict with the new exit code 6 unless `--force` is given. A repository that is not on this
+  machine is never called stale. `scripts/medha-init.sh` writes `verify.md` with the command
+  commented out, and `scripts/medha-lint.sh` warns about a project in review without a
+  `verify.md` and about a review `**Trace:**` that names nothing checkable, in both cases only
+  when the project's `repo:` is a git repository on this machine.
 - **`blocked_by` accepts `external:<name>`**: a blocker that is a fact about the world rather
   than another task (a credential, a decision, a third party). Such a task never becomes `ready`,
   `medha start` refuses it with the reason, `medha status` prints

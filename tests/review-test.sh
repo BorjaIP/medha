@@ -10,6 +10,8 @@ trap 'rm -rf "$tmp"' EXIT
 export XDG_CONFIG_HOME="$tmp/config"
 export XDG_STATE_HOME="$tmp/state"
 export NO_COLOR=1
+# Repositories named by URL or owner/name are looked up here, never in ~/projects.
+export MEDHA_REPOS="$tmp/repos"
 mkdir -p "$XDG_CONFIG_HOME/medha" "$tmp/vault/medha/atlas" "$tmp/vault/medha/mail"
 printf -- '---\nvault: %s\ndelivery:\n---\n' "$tmp/vault" > "$XDG_CONFIG_HOME/medha/config.md"
 
@@ -114,6 +116,97 @@ cp "$atlas" "$tmp/before.md"
 wait
 grep -c "status::done .*slug::naked-one" "$atlas" | grep -qx 1 \
   && ok "two accepts leave one done" || bad "two accepts produced $(grep -c 'slug::naked-one' "$atlas") changes"
+
+# A verdict belongs to a commit. The runner stamps the sha it judged; once the branch
+# has a newer commit the pass is about other code, and the queue says so.
+commit() { git -C "$1" -c user.email=test@example.com -c user.name=test commit -qm "$2"; }
+work="$tmp/repos/work"
+mkdir -p "$work" "$tmp/vault/medha/fresh" "$tmp/vault/medha/byurl" "$tmp/vault/medha/gone"
+git -C "$work" init -q
+printf 'one\n' > "$work/a.txt"
+git -C "$work" add -A && commit "$work" base
+base_sha="$(git -C "$work" rev-parse --short HEAD)"
+git -C "$work" update-ref refs/remotes/origin/main HEAD
+git -C "$work" checkout -q -b feat/judged
+printf 'one\ntwo\n' > "$work/a.txt"
+git -C "$work" add -A && commit "$work" change
+
+fresh="$tmp/vault/medha/fresh/project.md"
+cat > "$fresh" <<EOF
+---
+title: fresh
+project: fresh
+status: active
+repo: $work
+---
+
+# fresh
+
+- [ ] #task owner::agent status::review priority::high type::feature slug::judged
+  **Title:** judged
+  **Trace:** branch feat/judged
+- [ ] #task owner::agent status::review priority::high type::fix slug::broken
+  **Title:** broken
+  **Run:** verified 2026-12-07 08:00 · outcome failed
+  **Trace:** branch feat/judged
+- [ ] #task owner::agent status::review priority::low type::chore slug::landed
+  **Title:** landed
+  **Run:** verified 2026-12-07 08:00 · outcome passed · sha:$base_sha
+  **Trace:** commit $base_sha
+EOF
+printf 'command: true\n' > "$tmp/vault/medha/fresh/verify.md"
+bash "$root/scripts/medha-verify.sh" "$fresh" judged >/dev/null 2>&1
+judged_sha="$(git -C "$work" rev-parse --short HEAD)"
+# The same repository named by URL: the last segment is looked up under MEDHA_REPOS.
+sed -e 's/^title: fresh/title: byurl/' -e 's/^project: fresh/project: byurl/' \
+  -e 's|^repo: .*|repo: https://example.com/acme/work.git|' "$fresh" > "$tmp/vault/medha/byurl/project.md"
+# A project whose clone is not on this machine.
+sed -e 's/^title: fresh/title: gone/' -e 's/^project: fresh/project: gone/' \
+  -e "s|^repo: .*|repo: $tmp/nowhere|" "$fresh" > "$tmp/vault/medha/gone/project.md"
+
+verdict_of() { review "$1" 2>&1 | awk -v slug="$2" '$2 == slug { print $3; exit }'; }
+
+out="$(review fresh)"
+[ "$(verdict_of fresh judged)" = "passed" ] && printf '%s\n' "$out" | grep -q "sha $judged_sha" \
+  && ok "a verdict on the head is a pass, shown with its sha" || bad "fresh verdict wrong: $out"
+
+printf 'one\ntwo\nthree\n' > "$work/a.txt"
+git -C "$work" add -A && commit "$work" "after the verdict"
+
+[ "$(verdict_of fresh judged)" = "[stale]" ] \
+  && ok "a new commit on the branch turns the pass into [stale]" \
+  || bad "expected [stale], got '$(verdict_of fresh judged)': $(review fresh 2>&1)"
+[ "$(verdict_of byurl judged)" = "[stale]" ] \
+  && ok "a repo named by URL is found under MEDHA_REPOS" \
+  || bad "the URL did not resolve: $(review byurl 2>&1)"
+out="$(review gone 2>&1)"
+[ "$(verdict_of gone judged)" = "passed" ] && printf '%s\n' "$out" | grep -q "sha $judged_sha" \
+  && ok "a missing clone prints the sha as it is, never [stale]" || bad "a missing clone was judged: $out"
+[ "$(verdict_of fresh landed)" = "passed" ] \
+  && ok "a verdict on a commit already on origin/main does not go stale" \
+  || bad "a merged sha went stale: $(review fresh 2>&1)"
+order="$(review fresh | awk '$1 == "fresh" { print $2 }' | paste -sd, -)"
+[ "$order" = "broken,judged,landed" ] \
+  && ok "a stale pass is listed with the failures, before the passes" || bad "unexpected order: $order"
+
+out="$(review --accept fresh judged 2>&1)"; rc=$?
+[ "$rc" = 6 ] && grep -q "status::review .*slug::judged" "$fresh" \
+  && ok "accept refuses a stale verdict with exit 6" || bad "expected 6 for stale, got $rc: $out"
+case "$out" in
+  *"refusing: the verdict does not match the head"*) ok "the refusal says why" ;;
+  *) bad "the refusal does not say why: $out" ;;
+esac
+out="$(review --accept fresh broken 2>&1)"; rc=$?
+[ "$rc" = 6 ] && grep -q "status::review .*slug::broken" "$fresh" \
+  && ok "accept refuses a failed verdict with exit 6" || bad "expected 6 for failed, got $rc: $out"
+out="$(review --accept fresh judged --force 2>&1)"; rc=$?
+[ "$rc" = 0 ] && grep -q "^- \[x\] #task .*status::done .*slug::judged" "$fresh" \
+  && ok "--force closes a stale verdict" || bad "--force did not close it (rc=$rc): $out"
+out="$(review --accept --force fresh broken 2>&1)"; rc=$?
+[ "$rc" = 0 ] && grep -q "^- \[x\] #task .*status::done .*slug::broken" "$fresh" \
+  && ok "--force closes a failed verdict" || bad "--force did not close the failure (rc=$rc): $out"
+out="$(review --accept gone judged 2>&1)"; rc=$?
+[ "$rc" = 0 ] && ok "a missing clone does not block accept" || bad "expected 0 with no clone, got $rc: $out"
 
 if [ "$fails" -gt 0 ]; then
   echo "$fails check(s) failed"

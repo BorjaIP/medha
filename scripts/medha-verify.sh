@@ -20,6 +20,14 @@
 # and a sha256 of that output recorded in the receipt: a pass that cannot be
 # reproduced from the log is a pass the next person cannot check.
 #
+# The receipt also says which code was judged: `sha:<short>` is the HEAD of the repo
+# the command ran in and `diff:+A/-D,Nf` is the size of the change against
+# origin/main (HEAD~1 when there is no origin/main), with `+dirty` when the working
+# tree held uncommitted changes. A verdict with no commit beside it cannot be told
+# apart from a verdict on some earlier state of the branch, and scripts/medha-review.sh
+# reads the sha to say `[stale]` once the head has moved. Outside a git repository the
+# receipt says `sha:none` and carries no `diff:`; that never fails the verification.
+#
 # Exit status:
 #   0  the command passed, the receipt says outcome passed
 #   1  the task was not found
@@ -178,11 +186,52 @@ fi
 
 if [ "$rc" -eq 0 ]; then outcome="passed"; else outcome="failed"; fi
 
-# Rewrite the **Run:** line: drop a previous outcome word, append this one. When the
-# task has no Run line yet, one is written after **Title:** so the receipt has a home.
+# What was judged: the commit and the size of the change. Derived from git after the
+# command ran; a missing git or a folder that is not a repository is reported and
+# written as `sha:none`, never a reason to lose the verdict.
+sha_token="sha:none"
+diff_token=""
+if ! command -v git >/dev/null 2>&1; then
+  echo "${0##*/}: git is not available, the receipt says sha:none" >&2
+elif ! short="$(git -C "$run_dir" rev-parse --short HEAD 2>/dev/null)" || [ -z "$short" ]; then
+  echo "${0##*/}: $run_dir is not a git repository with a commit, the receipt says sha:none" >&2
+else
+  sha_token="sha:$short"
+  if ! shortstat="$(git -C "$run_dir" diff --shortstat origin/main...HEAD 2>/dev/null)"; then
+    if ! shortstat="$(git -C "$run_dir" diff --shortstat HEAD~1..HEAD 2>/dev/null)"; then
+      # A first commit has no parent: its change is the whole tree.
+      empty_tree="$(git -C "$run_dir" hash-object -t tree /dev/null 2>/dev/null)"
+      shortstat="$(git -C "$run_dir" diff --shortstat "$empty_tree" HEAD 2>/dev/null)" || shortstat=""
+    fi
+  fi
+  diff_token="diff:$(printf '%s\n' "$shortstat" | awk '
+    {
+      for (i = 1; i < NF; i++) {
+        if ($(i + 1) ~ /^file/) files = $i
+        else if ($(i + 1) ~ /^insertion/) added = $i
+        else if ($(i + 1) ~ /^deletion/) deleted = $i
+      }
+    }
+    END { printf "+%d/-%d,%df", added, deleted, files }
+  ')"
+  if [ -n "$(git -C "$run_dir" status --porcelain 2>/dev/null)" ]; then
+    diff_token="${diff_token}+dirty"
+  fi
+fi
+receipt=" · $sha_token"
+[ -z "$diff_token" ] || receipt="$receipt · $diff_token"
+
+# Rewrite the **Run:** line: drop a previous outcome word and the sha:/diff: tokens of
+# an earlier verification, append the new ones. When the task has no Run line yet, one
+# is written after **Title:** so the receipt has a home.
 tmp="$(mktemp "${file}.XXXXXX")" || exit 2
-awk -v start="$line" -v outcome="$outcome" -v extra="$boundary_note" -v stamp="$(date '+%Y-%m-%d %H:%M')" '
-  function strip(text) { sub(/[[:space:]]*·[[:space:]]*outcome[[:space:]]+[a-z-]+/, "", text); return text }
+awk -v start="$line" -v outcome="$outcome" -v extra="$receipt$boundary_note" -v stamp="$(date '+%Y-%m-%d %H:%M')" '
+  function strip(text) {
+    sub(/[[:space:]]*·[[:space:]]*outcome[[:space:]]+[a-z-]+/, "", text)
+    sub(/[[:space:]]*·[[:space:]]*sha:[^[:space:]]+/, "", text)
+    sub(/[[:space:]]*·[[:space:]]*diff:[^[:space:]]+/, "", text)
+    return text
+  }
   { rows[NR] = $0 }
   END {
     end = start
@@ -211,6 +260,7 @@ chmod --reference="$file" "$tmp" 2>/dev/null || chmod 0644 "$tmp"
 mv -f "$tmp" "$file" || exit 2
 
 printf '%s: %s in %ss (rc=%s, log %s, sha %s)\n' "$slug" "$outcome" "$seconds" "$rc" "${log#"$project_dir"/}" "$digest"
+printf '%s: judged %s%s\n' "$slug" "$sha_token" "${diff_token:+ $diff_token}"
 if [ -s "$log" ]; then
   echo "--- last lines of the acceptance command ---" >&2
   tail -n 15 "$log" >&2

@@ -67,8 +67,11 @@ command: bash tests/run.sh
 ```
 
 ```markdown
-  **Run:** verified 2026-11-30 23:41 · outcome passed
+  **Run:** verified 2026-11-30 23:41 · outcome passed · sha:18dbffe · diff:+688/-688,39f
 ```
+
+The receipt names the commit it judged. If the branch moves afterwards, the queue shows the
+pass as `[stale]` and refuses to close it until it is verified again (or you pass `--force`).
 
 The agent can ask for that check. It cannot choose what the check is, because the command is a
 file you wrote and not an argument it passes. A `review` task only settles the tasks waiting on

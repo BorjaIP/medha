@@ -221,8 +221,19 @@ wire-it: passed in 41s (rc=0, log .verify/wire-it.log, sha 4f2a91c0d3e1)
 The receipt is written into the task's `**Run:**`, replacing any previous verdict:
 
 ```markdown
-  **Run:** verified 2026-12-06 23:41 · outcome passed
+  **Run:** verified 2026-12-06 23:41 · outcome passed · sha:31167ee · diff:+61/-12,4f
 ```
+
+A verdict belongs to a commit, so the receipt names it. `sha:` is the short `HEAD` of the
+repository the command ran in. `diff:+A/-D,Nf` is the size of the change against
+`origin/main` (against `HEAD~1` when there is no `origin/main`), with `+dirty` appended
+when the working tree held uncommitted changes. Verifying again replaces both tokens.
+Outside a git repository the receipt says `sha:none`, carries no `diff:`, and the exit
+status is the one the command earned.
+
+`scripts/medha-init.sh` writes `verify.md` for a new project with the command commented
+out, and the runner refuses a file with no `command:` line, so a project nobody has
+configured cannot look verified.
 
 | Exit | Meaning |
 |---|---|
@@ -252,15 +263,34 @@ atlas      passed-one             passed
 A failed verdict comes first: that work is waiting on a decision, not on a read. Then the ones
 with no verdict, which cannot settle anything they block. Then the passes.
 
+The queue reads the `sha:` of the receipt and compares it with the head of the project's
+repository. The repository is the `repo:` of the note: a path, or a URL or `owner/name`
+whose last segment is looked up under `$MEDHA_REPOS` (default `~/projects`). When the head
+has moved past the stamped commit, and that commit is not on `origin/main` yet, the pass is
+printed as `[stale]` and listed with the failures: it was true of other code. When the
+repository cannot be found the sha is printed as it is and the verdict is left alone, because
+a missing clone is not evidence of drift.
+
 | Command | What it does |
 |---|---|
 | `medha-review.sh` | the queue for the whole vault |
 | `medha-review.sh atlas` | the queue for one project |
 | `medha-review.sh --accept atlas wire-it` | closes it: `status::done` and the checkbox, nothing else |
+| `medha-review.sh --accept atlas wire-it --force` | closes it even when the verdict is `[stale]` or failed |
 | `medha-review.sh --back atlas wire-it "reason"` | returns it to `in-progress` and appends `· back: reason` to the `**Run:**` |
 
 Accepting a task that has no `**Trace:**` is refused (exit 5). The queue exists to answer
-"is it verified", so it must not be the way an unverified task becomes done.
+"is it verified", so it must not be the way an unverified task becomes done. For the same
+reason a `[stale]` or failed verdict is refused with exit 6 ("the verdict does not match the
+head"); `--force` is how a person says they looked and are closing it anyway.
+
+`scripts/medha-lint.sh` adds two warnings, neither of which changes its exit status: a
+project with a task in `review` and no `verify.md` beside `project.md`, and an agent's
+`review` task whose `**Trace:**` names nothing checkable (a commit sha of 7 or more hex
+digits, `#<number>`, an `https://` URL or a path under `.verify/`). Both are raised only
+where the evidence could be checked, that is, when the note's `repo:` is a git repository on
+this machine; a board whose clone lives elsewhere is not warned about what nobody here could
+run.
 
 ### The boundary: `touch::`
 
