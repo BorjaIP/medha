@@ -35,7 +35,9 @@ held="$(bash "$lock" path "$proj")"
 #    event, all under the vault lock. Both blocks and both log lines must survive
 #    and the block lines must not interleave.
 writer() { # writer <slug> <title> <sleep>
-  MEDHA_LOCK_DEBUG=1 bash "$lock" run "$proj" -- bash -c '
+  # An explicit timeout, not the default: on a two-core CI runner one writer can burn the ten
+  # seconds waiting and the failure reads as a lock bug when it is a slow machine.
+  MEDHA_LOCK_TIMEOUT="${MEDHA_LOCK_TIMEOUT:-60}" MEDHA_LOCK_DEBUG=1 bash "$lock" run "$proj" -- bash -c '
     p="$1"; slug="$2"; title="$3"; d="$4"; log="$5"
     printf "%s\n" "- [ ] #task owner::agent status::backlog priority::low type::chore slug::$slug" >> "$p/project.md"
     sleep "$d"

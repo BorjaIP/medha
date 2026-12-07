@@ -1,14 +1,14 @@
-# Harvest: the sessions, and what to do with them
+# Harvest: the sessions and what to do with them
 
 Every agent leaves a transcript. Claude Code writes `*.jsonl` under `~/.claude/projects/`, Codex
-under `~/.codex/sessions/`, Hermes in one SQLite database, and the rest in their own corners.
+under `~/.codex/sessions/`, Hermes in one SQLite database and the rest in their own corners.
 Today those transcripts are invisible to the vault: a decision taken in a session only reaches
-the Second Brain if somebody writes it down afterwards. This is the write half of the loop, and
+the Second Brain if somebody writes it down afterwards. This is the write half of the loop and
 the one rule that keeps it honest — **the tool reads, the human accepts.**
 
 ## The two artefacts
 
-A session produces two different things, and confusing them is how a vault fills with noise.
+A session produces two different things and confusing them is how a vault fills with noise.
 
 | Artefact | Written by | Where | Purpose |
 |---|---|---|---|
@@ -98,7 +98,7 @@ The same discipline as Chakshu's coverage eval:
 
 - 30 hand-labelled sessions (10 with a decision, 10 with a real loose end, 10 with neither).
 - Measure: **precision of accepted proposals** (of the items a human accepted, how many were
-  useful), **recall of decisions** (did it find the ones a human found by reading), and **false
+  useful), **recall of decisions** (did it find the ones a human found by reading) and **false
   proposals per session**.
 - Publish the failures. A distill pass that proposes 40 items for 10 sessions is worse than
   useless even when each item is technically true.
@@ -106,7 +106,7 @@ The same discipline as Chakshu's coverage eval:
 ## Where this sits
 
 - Medha writes (this document), Chakshu reads (the verdict layer), the vault is the store.
-- `harvest` is the only piece that touches files outside the vault, and it only ever reads them.
+- `harvest` is the only piece that touches files outside the vault and it only ever reads them.
 - Nothing here runs on a timer: like the rest of the vault tooling, it is a command a person
   asks for.
 
