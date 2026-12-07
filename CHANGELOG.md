@@ -31,6 +31,13 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   escape hatch quietly becomes the rule.
 - `medha-hook.sh` writes to `git rev-parse --git-path hooks`, so a worktree gets a hook that runs
   instead of a path that silently does not exist.
+- `install.sh --hooks <repo>`: the hook is opt-in and never arrives with a plain install, since a
+  hook that shows up because you installed some skills is code you did not agree to run. It lives
+  in `.git/hooks`, so it is not versioned and not synced; a worktree shares it, a clone does not.
+- A `**Trace:**` line may carry wikilinks (`[[pr-29-ledger-audit]]`), and the shape this project
+  uses is one note per pull request under `notes/` with the URL, the commit and what changed.
+  Obsidian puts task and note in the same graph and the parser needs nothing new: it is text on
+  the line where the receipt already lives.
 - `tests/audit-test.sh`: thirteen checks, including a sha in a Note that must not count, an
   archived task that must, the flag set to 0 and a worktree.
 
