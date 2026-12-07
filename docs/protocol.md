@@ -91,7 +91,7 @@ Fields use `key::value` syntax. Order is not significant. All five are required.
 | `priority` | `high` \| `medium` \| `low` | |
 | `type` | `feature` \| `fix` \| `research` \| `review` \| `chore` | |
 | `slug` | kebab-case, unique within the project | Stable task identity. Also used as the feature name of the `odd/` document. Pattern: `^[a-z0-9]+(-[a-z0-9]+)*$`. |
-| `blocked_by` | `slug[,slug...]`, optional | Tasks in the same project that must be settled first, or `external:<name>` for something only the owner can change (a credential, a decision, a third party). An unknown slug or a cycle is a lint error; an `external:` entry is not, and keeps the task out of `ready` for ever, because no run can make it true. |
+| `blocked_by` | `slug[,slug...]`, optional | Tasks in the same project that must be settled first, or `external:<name>` for something only the owner can change (a credential, a decision, a third party). An unknown slug or a cycle is a lint error; an `external:` entry is not and keeps the task out of `ready` for ever, because no run can make it true. |
 | `milestone` | kebab-case, optional | The milestone this task belongs to, declared in `loop.md`. |
 
 The checkbox mirrors the status: `- [x]` if and only if `status::done`; every other status uses `- [ ]`.
@@ -117,7 +117,7 @@ All dates use ISO format `YYYY-MM-DD HH:MM` (24 hour, local time). Segments are 
 
 ### Rejected
 
-Written by whoever sends a task back, one line per refused round, and read before the next
+Written by whoever sends a task back, one line per refused round and read before the next
 attempt starts:
 
 ```
@@ -127,7 +127,7 @@ attempt starts:
 Without it the third attempt is the first one again: the next run sees the criterion and not the
 dead end, so it re-proposes what a reviewer already killed. `scripts/medha-review.sh --back`
 appends the line (idempotently: the same round twice is one line), `medha-start.sh` prints the
-list before the work resumes, and `medha-lint` warns when a task has more than one `**Run:**` and
+list before the work resumes and `medha-lint` warns when a task has more than one `**Run:**` and
 no rejection recorded.
 
 ### Acceptance
@@ -141,7 +141,7 @@ command that decides it, in backticks**:
 
 "The board shows the tasks" is a wish: nothing can decide it, so a run that fails it and a run
 that passes it look the same in the receipt. `medha-lint` warns per item that names no command,
-with the slug and the item number, and never fails the file: a board written before this rule
+with the slug and the item number and never fails the file: a board written before this rule
 must not go red on the day it lands.
 
 ### Run
