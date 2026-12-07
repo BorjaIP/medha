@@ -1,0 +1,189 @@
+"""The `medha` command: the same ledger the scripts write, installable with uvx.
+
+Every command goes through ``board.py``, so the pip package, the shell scripts and the
+Obsidian plugin share one implementation of the format, the lock and the receipts.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from datetime import date
+from pathlib import Path
+import os
+
+from . import __version__, board
+
+
+def _vault(args) -> str | None:
+    return getattr(args, "vault", None)
+
+
+def _project(args) -> str:
+    return getattr(args, "project", None)
+
+
+def _print_tasks(tasks: list[dict], as_json: bool) -> None:
+    if as_json:
+        print(json.dumps(tasks, indent=2, ensure_ascii=False))
+        return
+    if not tasks:
+        print("nothing")
+        return
+    width = max(len(t["slug"]) for t in tasks)
+    for t in tasks:
+        print(f"{t['status']:<11} {t['slug']:<{width}}  {t.get('title', '')}")
+
+
+def cmd_init(args) -> int:
+    # First run: there is no config to allow the path yet, and `board.vault_root` is
+    # strict on purpose (a model must not be able to name any folder). The owner's
+    # own first command writes the config that allows it, once.
+    config = board.config_path()
+    if not config.is_file() and _vault(args):
+        root = Path(os.path.expanduser(str(_vault(args)))).resolve()
+        if not root.is_dir():
+            print(f"medha: no such directory: {root}", file=sys.stderr)
+            return 2
+        config.parent.mkdir(parents=True, exist_ok=True)
+        config.write_text(f"vault: {root}\n", encoding="utf-8")
+        print(f"config written: {config}")
+    root = board.vault_root(_vault(args))
+    slug = board._slugify(args.name)
+    project_dir = root / "medha" / slug
+    note = project_dir / "project.md"
+    if note.exists():
+        print(f"already there: {note}", file=sys.stderr)
+        return 1
+    project_dir.mkdir(parents=True, exist_ok=True)
+    note.write_text(
+        "---\n"
+        f"title: {args.name}\n"
+        f"project: {slug}\n"
+        "status: active\n"
+        f"created: {date.today().isoformat()}\n"
+        "---\n"
+        f"# {args.name}\n\n"
+        "## Tasks\n",
+        encoding="utf-8",
+    )
+    print(note)
+    return 0
+
+
+def cmd_list(args) -> int:
+    _print_tasks(
+        board.list_tasks(project=_project(args), status=args.status, vault=_vault(args)),
+        args.json,
+    )
+    return 0
+
+
+def cmd_ready(args) -> int:
+    _print_tasks(board.ready_tasks(_project(args), _vault(args)), args.json)
+    return 0
+
+
+def cmd_add(args) -> int:
+    task = board.add_task(
+        _project(args), args.title, args.slug, args.priority, args.type,
+        args.description, args.acceptance, _vault(args),
+    )
+    print(json.dumps(task, ensure_ascii=False) if args.json else task["slug"])
+    return 0
+
+
+def cmd_start(args) -> int:
+    task = board.start_task(_project(args), args.slug, args.run or "", _vault(args))
+    print(task["status"])
+    return 0
+
+
+def cmd_done(args) -> int:
+    task = board.done_task(_project(args), args.slug, args.trace, args.run or "", _vault(args))
+    print(task["status"])
+    return 0
+
+
+def cmd_status(args) -> int:
+    report = board.status_report(_vault(args))
+    if args.json:
+        print(json.dumps(report, indent=2, ensure_ascii=False))
+        return 0 if report.get("ok", True) else 1
+    print(f"vault {report['vault']}")
+    for project in report["projects"]:
+        counts = project["counts"]
+        summary = " ".join(f"{k}={v}" for k, v in counts.items() if v)
+        print(f"  {project['project']:<20} {summary}")
+    for problem in report.get("problems", []):
+        print(f"problem: {problem}", file=sys.stderr)
+    return 0 if report.get("ok", True) else 1
+
+
+def build_parser() -> argparse.ArgumentParser:
+    # `--vault` belongs to every command, not to the program: `medha list --vault X`
+    # is what people type, and argparse only accepts an option after the command it
+    # was declared under.
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument(
+        "--vault",
+        help="vault path (default: the one in ~/.config/medha/config.md)",
+    )
+    parser = argparse.ArgumentParser(prog="medha", description="A task ledger in your vault.")
+    parser.add_argument("--version", action="version", version=f"medha {__version__}")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p = sub.add_parser("init", help="create a project note", parents=[common])
+    p.add_argument("name")
+    p.set_defaults(func=cmd_init)
+
+    for name, func, text in (("list", cmd_list, "every task"), ("ready", cmd_ready, "tasks nothing blocks")):
+        p = sub.add_parser(name, help=text, parents=[common])
+        p.add_argument("--project")
+        p.add_argument("--json", action="store_true")
+        if name == "list":
+            p.add_argument("--status", choices=board.STATUSES)
+        p.set_defaults(func=func)
+
+    p = sub.add_parser("add", help="append a backlog task", parents=[common])
+    p.add_argument("title")
+    p.add_argument("--project", required=True)
+    p.add_argument("--slug")
+    p.add_argument("--priority", default="medium", choices=board.PRIORITIES)
+    p.add_argument("--type", default="chore", choices=board.TYPES)
+    p.add_argument("--description", default="")
+    p.add_argument("--acceptance", default="")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_add)
+
+    p = sub.add_parser("start", help="move a task to in-progress", parents=[common])
+    p.add_argument("slug")
+    p.add_argument("--project", required=True)
+    p.add_argument("--run", default="")
+    p.set_defaults(func=cmd_start)
+
+    p = sub.add_parser("done", help="close a task with its receipt", parents=[common])
+    p.add_argument("slug")
+    p.add_argument("--project", required=True)
+    p.add_argument("--trace", required=True, help="what proves it: commit, PR, run")
+    p.add_argument("--run", default="")
+    p.set_defaults(func=cmd_done)
+
+    p = sub.add_parser("status", help="is the ledger coherent?", parents=[common])
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_status)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    try:
+        return args.func(args)
+    except board.MedhaError as error:
+        print(f"medha: {error}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":  # pragma: no cover
+    raise SystemExit(main())

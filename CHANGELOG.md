@@ -7,6 +7,21 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.5.6] - 2026-12-06
+
+### Added
+
+- **`uvx medha`**: the ledger as a Python package, so one command works on Windows, macOS and
+  Linux without curl, without WSL and without cloning. `medha init`, `list`, `ready`, `add`,
+  `start`, `done` and `status` call the same `board.py` the Hermes plugin loads.
+- Two tests: one fails if `src/medha/board.py` and `hermes/board.py` ever differ by a byte,
+  the other drives a whole task round-trip through the installed entry point in a throwaway
+  vault. `init` writes `~/.config/medha/config.md` on first run, because that file is what
+  allows the vault path in the first place.
+- `.github/workflows/pypi.yml` publishes from the same tag that carries the plugin assets, using
+  PyPI trusted publishing: no token in the repository, and no way for the package and the
+  plugin to be built from different commits.
+
 ## [0.5.5] - 2026-12-06
 
 ### Fixed

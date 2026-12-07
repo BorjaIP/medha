@@ -1,0 +1,45 @@
+name: pypi
+
+# The package is built and published from the tag that already passed the release
+# gate: same commit the plugin assets come from, so `uvx medha` and the Obsidian
+# plugin can never be two different ledgers.
+on:
+  push:
+    tags: ["[0-9]*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: The package is the ledger, not a fork of it
+        run: |
+          python3 tests/pypi-test.py
+          pip install --quiet build
+          python -m build
+          ls -l dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write   # PyPI trusted publishing, no token in the repo
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
