@@ -50,6 +50,28 @@ A file is a Medha project if its frontmatter has `project:` and `status:`. The f
 
 The ledger is that one file. Its folder also holds two optional subfolders: `logs/` for receipts by date (section 8) and `notes/` for knowledge by subject (section 9). Neither is required for a project to be valid.
 
+### 2.1 The root
+
+Everything Medha reads or writes lives under `<vault>/medha/`. An adapter must never write
+outside it and must never assume the vault keeps its private material in a folder called
+`private` or any other name: the root is relative to the vault and the vault is whatever the
+config says it is.
+
+```text
+<vault>/medha/
+├── <project>/project.md      the board
+├── <project>/logs/           receipts by date
+├── <project>/notes/          knowledge by subject
+├── sessions/<harness>/       transcripts (written by `medha harvest`, not by hand)
+├── journal/                  one curated note per session worth keeping
+└── inbox/                    proposals awaiting a person
+```
+
+`sessions`, `journal`, `inbox`, `templates`, `logs` and `notes` are reserved and cannot be
+project slugs. `medha layout` audits a vault against this and reports every deviation; it never
+moves a file. The full contract, including the privacy rule and the checker's codes, is
+`docs/layout.md`.
+
 ---
 
 ## 3. Task Line
@@ -435,14 +457,14 @@ and the note in the same graph:
 
 The shape this project uses: one note per pull request under `notes/`, named `pr-<number>-<slug>`,
 with the URL, the commit, the release and what changed. A task that ended in a PR points at it, a
-task that is still in flight points at the notes it produced, and `[[project]]` from the note
+task that is still in flight points at the notes it produced and `[[project]]` from the note
 closes the loop. Nothing in the parser treats a wikilink specially: it is text on the line the
 receipt already lives on, which is why this needs no new field and no new tool.
 
 **The hook is optional.** `commit-msg` is installed by `install.sh --hooks <repo>` or by
 `medha-hook.sh install <repo>`, never by default. It lives in `.git/hooks`, so it is not
 versioned, not synced between machines and not part of the vault; a `git worktree` shares that
-directory, so it carries, and a clone does not, because a hook that arrives with a clone is code
+directory, so it carries and a clone does not, because a hook that arrives with a clone is code
 someone else runs. `medha-audit.sh` is the gate that always works, from a clone or not; the hook
 only saves you the recovery.
 

@@ -21,7 +21,18 @@ suite() {
     pass "$name passes"
   else
     bad "$name failed"
-    printf '%s\n' "$out" | tail -20 | sed 's/^/     | /'
+    # A failing suite must be readable in CI, where the log is all anyone has. `tail -20`
+    # cut the four FAIL lines of lock-test.sh and left a count with nothing above it: a bug
+    # report that says "it failed" and hides why.
+    local lines
+    lines="$(printf '%s\n' "$out" | wc -l)"
+    if [ "$lines" -le 40 ]; then
+      printf '%s\n' "$out" | sed 's/^/     | /'
+    else
+      printf '%s\n' "$out" | head -10 | sed 's/^/     | /'
+      printf '     | ... %d lines elided ...\n' "$((lines - 30))"
+      printf '%s\n' "$out" | tail -20 | sed 's/^/     | /'
+    fi
   fi
 }
 
@@ -182,6 +193,7 @@ suite "lock-test.sh" bash "$root/tests/lock-test.sh"
 suite "verify-test.sh" bash "$root/tests/verify-test.sh"
 suite "review-test.sh" bash "$root/tests/review-test.sh"
 suite "audit-test.sh" bash "$root/tests/audit-test.sh"
+suite "nightly-test.sh" bash "$root/tests/nightly-test.sh"
 
 # Migration converter tests.
 suite "migrate-test.sh" bash "$root/tests/migrate-test.sh"
@@ -201,6 +213,8 @@ suite "plugin-test.js" node "$root/tests/plugin-test.js"
 suite "vault-e2e.js" node "$root/tests/vault-e2e.js"
 # The pip package is the second surface of the same ledger: it must not drift.
 suite "pypi-test.py" python3 "$root/tests/pypi-test.py"
+suite "harvest-test.py" python3 "$root/tests/harvest-test.py"
+suite "layout-test.py" python3 "$root/tests/layout-test.py"
 
 # The Hermes plugin manifest and the app manifest are read by two different
 # installers; when they drift, one of them ships a version number that is a lie.
