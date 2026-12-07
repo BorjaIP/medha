@@ -4,6 +4,30 @@ Seven commands. All of them except `/medha-init` first check that Medha is initi
 
 Skills are instructions for a model: they are structurally tested (`tests/skills-test.sh`) but their behavior depends on the model that follows them. Notes written to the vault are in English. File format: [protocol.md](protocol.md).
 
+## What makes a skill load
+
+The `description` in a skill's frontmatter is not a summary: it is the trigger. An agent decides
+whether to load the skill from that line alone, before it has read anything else in the file, so a
+description that describes the skill instead of the moment to use it is a skill nobody loads.
+
+Write the trigger in words a person would say when asking for the work:
+
+```yaml
+description: >
+  Medha task creation skill. Use when the user says "add a task", "queue this for later",
+  or runs /medha-add.
+```
+
+`medha-lint` warns, per file, when a `SKILL.md` description carries neither `Use when ...` nor a
+quoted phrase:
+
+```
+skills/medha-add/SKILL.md:4: warning: description has no trigger: say "Use when the user says \"...\""
+```
+
+It is a warning and never an error: a repository written before the rule must not go red the day
+it lands. Run `bash scripts/medha-lint.sh skills/*/SKILL.md` to see where you stand.
+
 ## /medha-init
 
 ```

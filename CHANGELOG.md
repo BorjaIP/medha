@@ -7,6 +7,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **`medha-lint` reads `SKILL.md` too**: a skill's `description` is the trigger an agent loads it
+  from, so a description with neither `Use when ...` nor a quoted phrase a person would say is
+  warned per file. Warnings only, exit 0, and the project rules and the skill rules never leak
+  into each other's files.
 - **The README leads with the principle, not the board.** The hero now says what the product is
   for — a task does not close on the agent's word, the same way nobody is hired on one — and the
   why section names the three mechanisms that enforce it, each linking the script that does:
