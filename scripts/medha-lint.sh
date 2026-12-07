@@ -17,6 +17,42 @@ if [ "$#" -eq 0 ]; then
   exit 2
 fi
 
+lint_skill() {
+  local f="$1"
+  awk -v file="$f" '
+    function warn(line, msg) { printf "%s:%d: warning: %s\n", file, line, msg }
+    # The description can be inline or folded over indented lines; both are the same field.
+    NR == 1 && $0 != "---" {
+      warn(1, "missing frontmatter (a skill must start with ---)")
+      bad = 1
+      exit
+    }
+    NR == 1 { infm = 1; next }
+    infm && /^---$/ { infm = 0; done = 1; next }
+    infm && /^name:/ { has_name = 1; next }
+    infm && /^description:/ {
+      has_desc = 1
+      line = NR
+      rest = $0
+      sub(/^description:[ ]*[>|]?[ ]*/, "", rest)
+      text = rest
+      next
+    }
+    infm && has_desc && /^[ ]+/ { text = text " " $0; next }
+    infm && has_desc && /^[^ ]/ { finish = 1 }
+    END {
+      if (bad) exit 1
+      if (!done) { warn(1, "frontmatter is not closed"); exit 1 }
+      if (!has_name) warn(1, "frontmatter missing \"name\"")
+      if (!has_desc) { warn(1, "frontmatter missing \"description\""); exit 1 }
+      # A trigger is either the convention "Use when ..." or a phrase in quotes that a
+      # person would actually type: "add a task", "run the next one".
+      if (tolower(text) !~ /use when/ && text !~ /"[^"]+"/)
+        warn(line, "description has no trigger: say \"Use when the user says \\\"...\\\"\" so a reader knows when to load it")
+    }
+  ' "$f"
+}
+
 status=0
 for f in "$@"; do
   if [ ! -r "$f" ]; then
@@ -24,6 +60,13 @@ for f in "$@"; do
     status=1
     continue
   fi
+  # A SKILL.md is linted for the one thing a reader decides on: the description is the
+  # trigger, and an agent loads the skill from that line alone. Warnings only.
+  if [ "$(basename "$f")" = "SKILL.md" ]; then
+    lint_skill "$f" || status=1
+    continue
+  fi
+
   # A project folder is a directory that holds a project.md. Warn, never fail:
   # vaults created before notes/ existed stay valid.
   dir="${f%/*}"
