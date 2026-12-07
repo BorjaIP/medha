@@ -7,6 +7,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **An acceptance item has to name the command that decides it.** `medha-lint` now warns per
+  item of a `review` task when the item names no command, with the slug and the item number:
+  "the board shows the tasks" cannot fail, so it cannot pass either, and a receipt that stamps
+  `outcome passed` on it has verified nothing. The rule is a warning on purpose: a board written
+  before it must not go red the day it lands. `docs/protocol.md` states it next to the field.
 - **`blocked_by` accepts `external:<name>`**: a blocker that is a fact about the world rather
   than another task (a credential, a decision, a third party). Such a task never becomes `ready`,
   `medha start` refuses it with the reason, `medha status` prints
