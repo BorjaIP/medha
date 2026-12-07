@@ -7,6 +7,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **`medha-review.sh --review` is the gate**: in-progress to review only with `outcome passed` in
+  the last `**Run:**`, exit 6 with the receipt quoted otherwise. And `medha-lint` returns 1 when a
+  receipt says `outcome failed` and the task is in review: that is a contradiction, not a queue.
 - **`medha-lint` reads `SKILL.md` too**: a skill's `description` is the trigger an agent loads it
   from, so a description with neither `Use when ...` nor a quoted phrase a person would say is
   warned per file. Warnings only, exit 0, and the project rules and the skill rules never leak

@@ -203,6 +203,7 @@ suite "lint-acceptance-test.sh" bash "$root/tests/lint-acceptance-test.sh"
 # Skill structure tests (structure only, not model behavior).
 suite "skills-test.sh" bash "$root/tests/skills-test.sh"
 suite "skill-desc-test.sh" bash "$root/tests/skill-desc-test.sh"
+suite "gate-test.sh" bash "$root/tests/gate-test.sh"
 
 # Installer tests (temp HOME, local source).
 suite "install-test.sh" bash "$root/tests/install-test.sh"
