@@ -7,6 +7,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **`docs/integrations.md` has four rows that each name their commands**, including the generic
+  one: OpenClaw (or any harness) gets the clone, the skill path and the three runtime scripts
+  instead of "not verified" three times. The Hermes row lists all six tools, `medha_ready`
+  included.
 - **`medha-review.sh --review` is the gate**: in-progress to review only with `outcome passed` in
   the last `**Run:**`, exit 6 with the receipt quoted otherwise. And `medha-lint` returns 1 when a
   receipt says `outcome failed` and the task is in review: that is a contradiction, not a queue.
