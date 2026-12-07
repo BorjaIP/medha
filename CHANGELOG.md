@@ -7,6 +7,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **The README leads with the principle, not the board.** The hero now says what the product is
+  for — a task does not close on the agent's word, the same way nobody is hired on one — and the
+  why section names the three mechanisms that enforce it, each linking the script that does:
+  `Medha-Task` with `medha-audit.sh`, the verdict from `medha-verify.sh`, and `touch::` checked
+  against the real diff. The Hermes catalogue description carries the same sentence.
 - **`skills/medha-run`: one place that says what each harness brings and what Medha asks.** The
   table now has a row per harness with its parallelism, its worktrees, the flow it brings and its
   board access, then the same three requirements in every row. Cells that are the harness's
