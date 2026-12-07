@@ -16,7 +16,8 @@
 <p align="center">
   <a href="CHANGELOG.md">What changed</a> ·
   <a href="docs/protocol.md">the protocol</a> ·
-  <a href="docs/skills.md">the skills</a>
+  <a href="docs/skills.md">the skills</a> ·
+  <a href="docs/boundaries.md">who owns what</a>
 </p>
 
 ![The Medha board in Obsidian](docs/images/board.png)
@@ -26,6 +27,23 @@ Medha keeps one Markdown note per project in your Obsidian vault. Each project i
 knowledge by subject. Each task records what was asked, when it ran (repository, branch,
 base commit) and a trace that points to the evidence. **No service, no port, no database**
 — the vault is the ledger.
+
+```mermaid
+flowchart LR
+  Y[You] --> A[Agent]
+  A <--> M[(Memory<br/>Engram · one session)]
+  A -->|writes| L[Ledger<br/>Medha · what was done]
+  A -->|proposes| S[(Store<br/>your vault · what is known)]
+  L --- S
+  R[Recall<br/>reads, writes nothing] -.-> S
+  R -.-> L
+  A --> R
+  S --> Y
+```
+
+Five parts, one owner each. The store is the centre because it is the only part that
+survives replacing every tool around it. Medha is the ledger and nothing else.
+[Who owns what](docs/boundaries.md).
 
 ## Why
 
@@ -236,6 +254,8 @@ verified: [docs/integrations.md](docs/integrations.md).
 | [releasing](RELEASING.md) | how a version is cut |
 
 ## Limits
+
+Medha does not store knowledge, hold working memory or index anything. That is [who owns what](docs/boundaries.md), not a missing feature.
 
 - Markdown is a ledger, not a database: no queries across projects and one writer at a
   time per vault (the lock serialises them instead of merging them).
