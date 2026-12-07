@@ -234,6 +234,7 @@ verified: [docs/integrations.md](docs/integrations.md).
 | [configuration](docs/configuration.md) | every setting and its default |
 | [changelog](CHANGELOG.md) | what changed in each version |
 | [releasing](RELEASING.md) | how a version is cut |
+| [medha-audit.sh](scripts/medha-audit.sh) | which commits no task claims |
 
 ## Limits
 
