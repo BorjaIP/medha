@@ -7,6 +7,33 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.6.3] - 2026-12-07
+
+### Added
+
+- **`scripts/medha-audit.sh`: the ledger checks itself against the commits.** For every commit
+  in a range it wants a `Medha-Task: <slug>` trailer or that sha in a task's `**Trace:**`, and
+  reports the ones that have neither. `--strict` exits 1, so a release checklist can refuse.
+  It reports and does not repair: a task written after the fact by the process that forgot it is
+  not evidence.
+- **`scripts/medha-hook.sh install <repo>`: the commit-msg hook.** It finds the project whose
+  `repo:` matches the checkout, appends `Medha-Task: <slug>` for the task in progress, and
+  refuses the commit when there is none (`MEDHA_HOOK_ALLOW=1` gets through). Six merges went by
+  with two of them recorded nowhere, because editing the note by hand was faster than calling the
+  tool; a gate that depends on remembering is not a gate.
+- The protocol now documents both and the cost fields (`tokens`, `wall`, `calls`) as an
+  extension point that nothing writes yet: a field the writer cannot observe is worse than none.
+- The audit only credits two places: a `**Trace:**` line, and the archived block in `logs/`, where
+  a task goes when it is done. Any other hex in a note (a build id in prose) is not a receipt.
+  Without the `logs/` half the release checklist would turn red the first time the ledger was
+  tidied.
+- `MEDHA_HOOK_ALLOW=0` reads as off. Any non-empty value used to open the gate, which is how an
+  escape hatch quietly becomes the rule.
+- `medha-hook.sh` writes to `git rev-parse --git-path hooks`, so a worktree gets a hook that runs
+  instead of a path that silently does not exist.
+- `tests/audit-test.sh`: thirteen checks, including a sha in a Note that must not count, an
+  archived task that must, the flag set to 0 and a worktree.
+
 ## [0.6.2] - 2026-12-07
 
 ### Added
@@ -14,16 +41,16 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`touch::` on the task line: the files the work may change.** When a task declares it, the
   verification runner lists what actually changed (`git diff --name-only HEAD` plus untracked
   files) and refuses `outcome passed` when a path falls outside the list, naming the paths in the
-  receipt: `· boundary: tests/run.sh`. A task without `touch::` behaves as before, and `touch::`
+  receipt: `· boundary: tests/run.sh`. A task without `touch::` behaves as before and `touch::`
   in a project with no repository is an error instead of an unchecked pass.
   It is not a permission system (Markdown has none); it is the difference between a change that
   is visible in the verdict and one hidden in a diff nobody opened.
 - Shell globs are matched with pathname expansion switched off: without that, `touch::src/**` is
-  silently rewritten to the files in the current directory that match it, and the boundary
+  silently rewritten to the files in the current directory that match it and the boundary
   widens to whatever happens to be there. Found by the test that puts a `src/` in the working
   directory.
 - Three checks in `tests/verify-test.sh`: a change inside the boundary passes, a change outside
-  fails and names the file, and the refusal quotes the boundary.
+  fails and names the file and the refusal quotes the boundary.
 
 ## [0.6.1] - 2026-12-07
 
@@ -40,7 +67,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `**Run:**`, so the next session reads why it came back instead of guessing.
 - `tests/review-test.sh`: the ordering, the per-project filter, accept, the refusal without a
   trace, back with its reason, a task that is not in review, a short slug that must not close a
-  longer one, and two accepts racing.
+  longer one and two accepts racing.
 
 ## [0.6.0] - 2026-12-07
 
@@ -93,14 +120,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **The lock no longer steals itself from a writer that is still taking it.** Between `mkdir` and
   the moment the `pid` file lands, a lock looks ownerless to everyone else. Another writer could
-  judge it stale and move it aside, both writers lost, and the test that runs two writers at once
+  judge it stale and move it aside, both writers lost and the test that runs two writers at once
   went red on slow CI runners with `lost the lock immediately after taking it` followed by
   `lock timed out after 10s`. The reclaim path now waits a **two second grace**
-  (`MEDHA_LOCK_GRACE_SECONDS`) before calling an ownerless lock abandoned, and a lock whose owner
+  (`MEDHA_LOCK_GRACE_SECONDS`) before calling an ownerless lock abandoned and a lock whose owner
   pid is gone is reclaimed after that grace instead of after five minutes — a crashed writer no
   longer blocks the next one for the rest of its timeout. The Python writer in `hermes/board.py`
   follows the same rule, so the shell and the plugin cannot disagree.
-- Tests: the orphan case now covers a five second old lock (not only a 400 second old one), and a
+- Tests: the orphan case now covers a five second old lock (not only a 400 second old one) and a
   new case holds a half-taken lock to prove a second writer waits instead of stealing it. 32
   concurrent runs of the lock suite, zero failures, zero `lost the lock` messages.
 
@@ -110,7 +137,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **The Copy button no longer sits on top of the command.** The input and the button in a task's
   `Command` field had no layout of their own, so the input's default full width ran underneath the
-  button. They are a flex row now: the input shrinks, the button keeps its width, and below 460px
+  button. They are a flex row now: the input shrinks, the button keeps its width and below 460px
   the button drops to its own line. **Open in note** and **Delete task** got the spacing they were
   missing.
 

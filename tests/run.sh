@@ -181,6 +181,7 @@ suite "start-test.sh" bash "$root/tests/start-test.sh"
 suite "lock-test.sh" bash "$root/tests/lock-test.sh"
 suite "verify-test.sh" bash "$root/tests/verify-test.sh"
 suite "review-test.sh" bash "$root/tests/review-test.sh"
+suite "audit-test.sh" bash "$root/tests/audit-test.sh"
 
 # Migration converter tests.
 suite "migrate-test.sh" bash "$root/tests/migrate-test.sh"

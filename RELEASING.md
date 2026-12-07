@@ -33,6 +33,16 @@ fixture test that calls `parseProject(text)` never touches the API that broke.
 
 Merge only when the check is green. Do not push to `main` directly; the protection rejects it.
 
+Before tagging, the ledger has to answer for every commit in the release:
+
+```bash
+scripts/medha-audit.sh --repo . --since "14 days ago" --strict
+```
+
+A commit with `NO TASK` means the work happened and the record did not. Fix the record, do not
+tag over it: a release whose changelog is precise and whose ledger is empty is a release nobody
+can audit.
+
 ## 2. The nightly
 
 Every push to `main` starts [`.github/workflows/nightly.yml`](.github/workflows/nightly.yml),
