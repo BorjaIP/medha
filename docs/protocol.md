@@ -424,6 +424,28 @@ progress. `MEDHA_HOOK_ALLOW=1` gets through and the audit still sees the commit.
 The rule this enforces is the one the project exists for: if it is worth doing, it is worth
 being a line in the ledger and the line is written before the work, not after.
 
+### The trace links, it does not only cite
+
+A `**Trace:**` line is prose, so it can carry an Obsidian wikilink and Obsidian will put the task
+and the note in the same graph:
+
+```markdown
+  **Trace:** commit 0c52004 · [[pr-29-ledger-audit]] · [[decisions]]
+```
+
+The shape this project uses: one note per pull request under `notes/`, named `pr-<number>-<slug>`,
+with the URL, the commit, the release and what changed. A task that ended in a PR points at it, a
+task that is still in flight points at the notes it produced, and `[[project]]` from the note
+closes the loop. Nothing in the parser treats a wikilink specially: it is text on the line the
+receipt already lives on, which is why this needs no new field and no new tool.
+
+**The hook is optional.** `commit-msg` is installed by `install.sh --hooks <repo>` or by
+`medha-hook.sh install <repo>`, never by default. It lives in `.git/hooks`, so it is not
+versioned, not synced between machines and not part of the vault; a `git worktree` shares that
+directory, so it carries, and a clone does not, because a hook that arrives with a clone is code
+someone else runs. `medha-audit.sh` is the gate that always works, from a clone or not; the hook
+only saves you the recovery.
+
 **Extension point, not implemented yet.** Token and wall-clock cost belong on the same
 `**Run:**` line, written by whatever ran the harness:
 
