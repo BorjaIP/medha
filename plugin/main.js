@@ -188,18 +188,37 @@ function noteTitle(name) {
 // Turns note paths into the rows the board renders. `prefix` is the project's
 // notes folder (`<root>/<slug>/notes`); a note below it keeps its subpath so two
 // notes called the same stay distinguishable.
-function noteRows(paths, prefix) {
+function noteRows(files, prefix) {
   const base = String(prefix || "").replace(/\/+$/, "") + "/";
   const rows = [];
-  for (const p of paths || []) {
+  for (const f of files || []) {
+    const p = typeof f === "string" ? f : f && f.path;
     if (typeof p !== "string" || !p.startsWith(base) || !/\.md$/i.test(p)) continue;
     const rel = p.slice(base.length);
     const cut = rel.lastIndexOf("/");
+    const mtime = f && typeof f === "object" && f.stat && typeof f.stat.mtime === "number" ? f.stat.mtime : 0;
     const row = { path: p, title: noteTitle(rel.slice(cut + 1)), folder: cut < 0 ? "" : rel.slice(0, cut) };
+    if (mtime) row.mtime = mtime;
     if (row.title) rows.push(row);
   }
-  rows.sort((a, b) => a.folder.localeCompare(b.folder) || a.title.localeCompare(b.title));
+  // Newest first: the board answers "what changed", not "what exists".
+  rows.sort((a, b) => (b.mtime || 0) - (a.mtime || 0) || a.folder.localeCompare(b.folder) || a.title.localeCompare(b.title));
   return rows;
+}
+
+// A side card shows `limit` rows and one control that reveals the rest. The control
+// is the promise: a "+N more" that cannot be clicked is a lie told sixteen times.
+function collapseList(list, rows, drawRow, limit) {
+  let open = false;
+  const draw = () => {
+    list.empty();
+    for (const r of open ? rows : rows.slice(0, limit)) drawRow(r);
+    if (rows.length > limit) {
+      const more = list.createDiv({ cls: "medha-more medha-more-btn", text: open ? "Show fewer" : "+" + (rows.length - limit) + " more" });
+      more.onclick = () => { open = !open; draw(); };
+    }
+  };
+  draw();
 }
 
 function hue(slug) {
@@ -368,7 +387,7 @@ class MedhaPlugin extends Plugin {
     // business knowing, and the directory flags it as vault enumeration. Medha only ever
     // reads medha/<project>/project.md and medha/<project>/notes/.
     const files = this.walk(root);
-    const notes = files.map((f) => f.path).filter((p) => /\/notes\/.+\.md$/.test(p));
+    const notes = files.filter((f) => /\/notes\/.+\.md$/.test(f.path));
     const projectFiles = files.filter((f) => new RegExp("^" + root.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "/[^/]+/project\\.md$").test(f.path));
     const projects = [];
     const failed = [];
@@ -712,8 +731,11 @@ class BoardView extends ItemView {
     const rows = sortTasks(tasks.filter((t) => t.status === "review"), "review");
     head.createSpan({ cls: "medha-count", text: String(rows.length) });
     const list = card.createDiv({ cls: "medha-side-list" });
-    if (!rows.length) list.createDiv({ cls: "medha-empty", text: "Nothing to review." });
-    for (const t of rows.slice(0, 8)) {
+    if (!rows.length) {
+      list.createDiv({ cls: "medha-empty", text: "Nothing to review." });
+      return;
+    }
+    collapseList(list, rows, (t) => {
       const r = list.createDiv({ cls: "medha-side-row" });
       r.createSpan({ cls: "medha-dot", attr: { style: "background:hsl(" + hue(t.project) + " 60% 55%)" } });
       richText(r.createSpan({ cls: "medha-side-title" }), t.title);
@@ -722,8 +744,7 @@ class BoardView extends ItemView {
         const file = this.app.vault.getAbstractFileByPath(t.path);
         if (file) await this.app.workspace.getLeaf("tab").openFile(file, { eState: { line: t.line } });
       };
-    }
-    if (rows.length > 8) list.createDiv({ cls: "medha-more", text: "+" + (rows.length - 8) + " more" });
+    }, 8)
   }
 
   notesCard(parent, project) {
@@ -734,8 +755,11 @@ class BoardView extends ItemView {
     head.createEl("h2", { text: "Project notes" });
     head.createSpan({ cls: "medha-count", text: String(rows.length) });
     const list = card.createDiv({ cls: "medha-side-list" });
-    if (!rows.length) list.createDiv({ cls: "medha-empty", text: "No notes yet. A run writes them under notes/." });
-    for (const r of rows) {
+    if (!rows.length) {
+      list.createDiv({ cls: "medha-empty", text: "No notes yet. A run writes them under notes/." });
+      return;
+    }
+    collapseList(list, rows, (r) => {
       const row = list.createDiv({ cls: "medha-side-row" });
       const icon = row.createSpan({ cls: "medha-note-icon" });
       setIcon(icon, "file-text");
@@ -745,7 +769,7 @@ class BoardView extends ItemView {
         const file = this.app.vault.getAbstractFileByPath(r.path);
         if (file) await this.app.workspace.getLeaf("tab").openFile(file);
       };
-    }
+    }, 6);
   }
 
   activityCard(parent, tasks, now) {
