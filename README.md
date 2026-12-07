@@ -205,7 +205,7 @@ verified: [docs/integrations.md](docs/integrations.md).
 
 ## Limits
 
-- Markdown is a ledger, not a database: no queries across projects, and one writer at a
+- Markdown is a ledger, not a database: no queries across projects and one writer at a
   time per vault (the lock serialises them instead of merging them).
 - The model can ignore the slug; Medha then records the document name it actually finds.
 - Small tasks produce no task document, so the trace carries commits and a diffstat only.
