@@ -4,3 +4,7 @@
 /.atl/
 /.codegraph/
 /reviews/
+
+# Python bytecode from the installed package
+__pycache__/
+*.pyc

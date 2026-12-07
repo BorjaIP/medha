@@ -50,6 +50,28 @@ A file is a Medha project if its frontmatter has `project:` and `status:`. The f
 
 The ledger is that one file. Its folder also holds two optional subfolders: `logs/` for receipts by date (section 8) and `notes/` for knowledge by subject (section 9). Neither is required for a project to be valid.
 
+### 2.1 The root
+
+Everything Medha reads or writes lives under `<vault>/medha/`. An adapter must never write
+outside it and must never assume the vault keeps its private material in a folder called
+`private` or any other name: the root is relative to the vault and the vault is whatever the
+config says it is.
+
+```text
+<vault>/medha/
+├── <project>/project.md      the board
+├── <project>/logs/           receipts by date
+├── <project>/notes/          knowledge by subject
+├── sessions/<harness>/       transcripts (written by `medha harvest`, not by hand)
+├── journal/                  one curated note per session worth keeping
+└── inbox/                    proposals awaiting a person
+```
+
+`sessions`, `journal`, `inbox`, `templates`, `logs` and `notes` are reserved and cannot be
+project slugs. `medha layout` audits a vault against this and reports every deviation; it never
+moves a file. The full contract, including the privacy rule and the checker's codes, is
+`docs/layout.md`.
+
 ---
 
 ## 3. Task Line
@@ -148,7 +170,7 @@ Two states are computed at read time and never appear in the file:
 
 | State | Meaning |
 |---|---|
-| `ready` | `backlog`, owned by an agent, and every `blocked_by` settled |
+| `ready` | `backlog`, owned by an agent and every `blocked_by` settled |
 | `waiting` | `backlog` with at least one blocker still open |
 
 A blocker is **settled** when it is `done`, or when it is `review` with a passing receipt
@@ -177,7 +199,7 @@ Add a `**Note:**` line to a task when `blocked` to record why.
 ### Verification: the command is written by a person
 
 A `review` task settles the tasks blocked by it only when its `**Run:**` carries
-`outcome passed`, and only one thing may write that word: the verification runner,
+`outcome passed` and only one thing may write that word: the verification runner,
 `scripts/medha-verify.sh`. The command it runs is not an argument. It comes from
 `medha/<project>/verify.md`, which the human writes:
 
@@ -267,7 +289,7 @@ A task without `touch::` behaves exactly as before. `touch::` on a project with 
 is an error rather than a silent pass, because there is nothing to compare against.
 
 A failed verification is not a reason to move the task forward: it stays where it is with a
-failed verdict, and the morning sees `outcome failed` instead of a task that quietly lost its
+failed verdict and the morning sees `outcome failed` instead of a task that quietly lost its
 evidence. `medha-lint.sh` warns when a `review` task has no verdict **and** something is
 blocked by it, which is the exact shape that stops an unattended night after the first wave.
 
@@ -396,3 +418,62 @@ A **tag-like token** is `<`, an optional `/`, an ASCII letter, any of `A-Z a-z 0
 - **Left alone:** text already in backticks, `a < b`, `x <3` (a `<` followed by a space or digit), autolinks (`<https://example.com>`, `<user@example.com>`), Templater `<% x %>`, link destinations such as `](<odd/tasks/x y.md>)` and HTML comments.
 - **Enforced:** the skills that write free text (`medha-add`, `medha-run`, `medha-done`, `medha-init`) instruct the model to apply the rule; `medha-log.sh event` applies it to the log text automatically; `medha-lint.sh` reports any remaining token in the body of `project.md` as an error (not in the frontmatter, not in fenced code blocks, not in inline code).
 - **Verbatim copies:** `medha-archive` and `medha-migrate` copy text as it is and do not rewrite it, so the lint is their safety net. The one exception is a secret: `medha-log.sh archive` redacts a token inside the block it moves (section 8, "Secrets in logs") and the block is otherwise untouched.
+
+## 12. The ledger answers for the commits
+
+A task says what was done. The commit says what changed. Nothing in the format ties them
+together, so `scripts/medha-audit.sh` checks it from the outside: for every commit in a
+range it wants either a `Medha-Task: <slug>` trailer in the message or that commit's sha
+written in some task's `**Trace:**`.
+
+```
+$ scripts/medha-audit.sh --repo ~/projects/medha --since "14 days ago"
+0e4ed76   trace       feat(review): the morning queue, with the evidence in the line
+3bd6c9e   NO TASK     fix(plugin): medha_ready had a handler but no schema
+
+6 commit(s) since 14 days ago, 1 with no task claiming them
+```
+
+`--strict` exits 1, which is what a release checklist wants. It is a read-only check: it
+reports, it does not invent the missing task, because a task written after the fact by the
+same process that forgot it is not evidence.
+
+`scripts/medha-hook.sh install <repo>` is the part that stops it happening: a `commit-msg`
+hook that finds the project whose `repo:` matches the checkout, takes the slug of the task
+in progress, appends `Medha-Task: <slug>` and **refuses the commit** when no task is in
+progress. `MEDHA_HOOK_ALLOW=1` gets through and the audit still sees the commit.
+
+The rule this enforces is the one the project exists for: if it is worth doing, it is worth
+being a line in the ledger and the line is written before the work, not after.
+
+### The trace links, it does not only cite
+
+A `**Trace:**` line is prose, so it can carry an Obsidian wikilink and Obsidian will put the task
+and the note in the same graph:
+
+```markdown
+  **Trace:** commit 0c52004 · [[pr-29-ledger-audit]] · [[decisions]]
+```
+
+The shape this project uses: one note per pull request under `notes/`, named `pr-<number>-<slug>`,
+with the URL, the commit, the release and what changed. A task that ended in a PR points at it, a
+task that is still in flight points at the notes it produced and `[[project]]` from the note
+closes the loop. Nothing in the parser treats a wikilink specially: it is text on the line the
+receipt already lives on, which is why this needs no new field and no new tool.
+
+**The hook is optional.** `commit-msg` is installed by `install.sh --hooks <repo>` or by
+`medha-hook.sh install <repo>`, never by default. It lives in `.git/hooks`, so it is not
+versioned, not synced between machines and not part of the vault; a `git worktree` shares that
+directory, so it carries and a clone does not, because a hook that arrives with a clone is code
+someone else runs. `medha-audit.sh` is the gate that always works, from a clone or not; the hook
+only saves you the recovery.
+
+**Extension point, not implemented yet.** Token and wall-clock cost belong on the same
+`**Run:**` line, written by whatever ran the harness:
+
+```markdown
+  **Run:** started 2026-12-07 22:00 · ended 23:41 · outcome passed · tokens 41k/80k · wall 101m/120m · calls 19/50
+```
+
+Nothing writes those fields today and nothing enforces them; a field that the writer cannot
+observe is worse than no field, which is why they are documented here and not in the parser.

@@ -111,7 +111,7 @@ gentle-ai brings the flow; Medha keeps the receipt. Its ODD turns the task into
 of that twice: one task line, one `**Run:**` written before the first write, one `**Trace:**`
 read from git, a log line per event and a note per subject.
 
-That flow is a default, not a dependency. ODD, a review skill or plain TDD all work, and
+That flow is a default, not a dependency. ODD, a review skill or plain TDD all work and
 Claude Code, Codex and Hermes are examples of harnesses, not requirements: the contract is
 Markdown in the vault, so any agent that can write a file can keep the ledger.
 
@@ -254,6 +254,8 @@ verified: [docs/integrations.md](docs/integrations.md).
 | [configuration](docs/configuration.md) | every setting and its default |
 | [changelog](CHANGELOG.md) | what changed in each version |
 | [releasing](RELEASING.md) | how a version is cut |
+| [versions](docs/versions.md) | which build is in your vault, in CI, and in a release |
+| [medha-audit.sh](scripts/medha-audit.sh) | which commits no task claims |
 
 ## Limits
 
