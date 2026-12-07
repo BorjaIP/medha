@@ -50,6 +50,54 @@ bash "$script" >/dev/null 2>&1; rc=$?
 bash "$lint" "$tmp/project.md" >/dev/null 2>&1; rc=$?
 [ "$rc" = 0 ]; check "the board still lints clean" "$?"
 
+# The review cap: an agent's sixth task does not start while five wait for a person.
+wip="$tmp/wip"
+mkdir -p "$wip"
+{
+  printf -- '---\ntitle: wip\nproject: wip\nstatus: active\n---\n\n# wip\n\n'
+  for n in one two three four five; do
+    printf -- '- [ ] #task owner::agent status::review priority::low type::chore slug::rev-%s\n' "$n"
+    printf '  **Title:** in review %s\n  **Trace:** commit abc1234\n' "$n"
+  done
+  printf -- '- [ ] #task owner::agent status::backlog priority::high type::feature slug::sixth\n  **Title:** sixth\n'
+  printf -- '- [ ] #task owner::agent status::backlog priority::high type::feature slug::seventh\n  **Title:** seventh\n'
+  printf -- '- [ ] #task owner::me status::backlog priority::high type::chore slug::mine\n  **Title:** mine\n'
+} > "$wip/project.md"
+
+cp "$wip/project.md" "$tmp/wip-before.md"
+out="$(bash "$script" "$wip/project.md" sixth 2>&1)"; rc=$?
+[ "$rc" = 7 ]; check "with five in review a sixth agent task exits 7" "$?"
+cmp -s "$wip/project.md" "$tmp/wip-before.md"; check "the refused start changes nothing" "$?"
+[ ! -e "$wip/logs" ]; check "the refused start logs nothing" "$?"
+printf '%s\n' "$out" | grep -q 'rev-one, rev-two, rev-three, rev-four, rev-five'
+check "the refusal lists the slugs in review" "$?"
+printf '%s\n' "$out" | grep -q 'medha-review.sh wip'
+check "the refusal names the command that reviews them" "$?"
+
+bash "$script" "$wip/project.md" mine >/dev/null 2>&1; rc=$?
+[ "$rc" = 0 ] && grep -q 'owner::me status::in-progress .*slug::mine$' "$wip/project.md"
+check "a human task is never capped" "$?"
+
+bash "$script" "$wip/project.md" sixth --override-wip "" >/dev/null 2>&1; rc=$?
+[ "$rc" = 2 ]; check "an override without a reason is a usage error" "$?"
+
+out="$(MDN_NOW="2026-12-07 10:00" bash "$script" "$wip/project.md" sixth --override-wip "hotfix" 2>&1)"; rc=$?
+[ "$rc" = 0 ] && grep -q 'status::in-progress .*slug::sixth$' "$wip/project.md"
+check "--override-wip starts the task" "$?"
+grep -qx -- '- override-wip: sixth · hotfix · 2026-12-07' "$wip/logs/2026-12.md" 2>/dev/null
+check "the override is in the month log with its reason" "$?"
+
+bash "$script" "$wip/project.md" sixth >/dev/null 2>&1; rc=$?
+[ "$rc" = 0 ]; check "a task already in progress is not refused again" "$?"
+
+# The cap is the project's to set.
+sed -i.bak 's/^status: active$/status: active\nreview_wip_cap: 6/' "$wip/project.md" && rm -f "$wip/project.md.bak"
+bash "$script" "$wip/project.md" seventh >/dev/null 2>&1; rc=$?
+[ "$rc" = 0 ] && grep -q 'status::in-progress .*slug::seventh$' "$wip/project.md"
+check "review_wip_cap in the frontmatter raises the cap" "$?"
+[ "$(grep -c 'override-wip' "$wip/logs/2026-12.md")" = 1 ]
+check "a start under the cap logs no override" "$?"
+
 echo
 if [ "$fails" -ne 0 ]; then
   echo "$fails check(s) failed"

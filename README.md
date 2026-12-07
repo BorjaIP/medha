@@ -81,8 +81,11 @@ command: bash tests/run.sh
 ```
 
 ```markdown
-  **Run:** verified 2026-11-30 23:41 · outcome passed
+  **Run:** verified 2026-11-30 23:41 · outcome passed · sha:18dbffe · diff:+688/-688,39f
 ```
+
+The receipt names the commit it judged. If the branch moves afterwards, the queue shows the
+pass as `[stale]` and refuses to close it until it is verified again (or you pass `--force`).
 
 The agent can ask for that check. It cannot choose what the check is, because the command is a
 file you wrote and not an argument it passes. A `review` task only settles the tasks waiting on
@@ -145,14 +148,16 @@ Or from a terminal, without asking an agent anything:
 
 ```
 scripts/medha-review.sh                             # everything waiting on you, with evidence
-scripts/medha-review.sh --accept atlas add-rate-limiting
+scripts/medha-review.sh --accept atlas add-rate-limiting fix-429-copy   # one or several
+scripts/medha-review.sh --accept-merged atlas --yes  # close what is already on origin/main
 scripts/medha-review.sh --back   atlas add-rate-limiting "the 429 path has no test"
+scripts/medha-review.sh --digest                    # the queue in a few lines; silent when empty
 ```
 
 ## Use it from Hermes
 
 The agent side ships as a Hermes plugin in [`hermes/`](hermes): `medha_list`, `medha_ready`,
-`medha_add`, `medha_start`, `medha_done` and `medha_status` read the same notes, with `vault:` taken from
+`medha_add`, `medha_start`, `medha_done`, `medha_status` and `medha_review` read the same notes, with `vault:` taken from
 `~/.config/medha/config.md` and touch nothing else. A call may pass `vault=<path>` instead,
 provided it is that vault or one listed under `vaults:` in the same file. The config is the
 default, not the ceiling and the write lock follows whichever vault was used.

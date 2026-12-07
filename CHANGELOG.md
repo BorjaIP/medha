@@ -11,6 +11,34 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   README limits now state the single-host rule, that the worker can read the acceptance command,
   and that budgets live outside the model. A promise without a mechanism is what the section is
   there to prevent.
+- **The review queue pushes back.** `scripts/medha-review.sh` derives how long each task has
+  waited from its `**Run:**` line and marks it `[aging]` past 48 hours and `[aging] [stale]`
+  past 7 days, without writing the age anywhere. `--digest [<project>]` prints a grouped
+  summary (`1) failed/stale`, `2) already on main`, `3) needs eyes`, ten tasks at most, then
+  `+N more`) and nothing at all, with exit 1, when the queue is empty. `scripts/medha-start.sh`,
+  `medha start` and `board.start_task()` refuse to start an `owner::agent` task while the
+  project has `review_wip_cap` tasks in review (frontmatter, default 5) with the new exit code
+  7; `--override-wip "<reason>"` starts it and logs `override-wip: <slug> · <reason> · <date>`
+  in the month log. A person's task is never capped.
+- **Closing a batch costs seconds, and what is already on `main` closes itself when told to.**
+  `scripts/medha-review.sh` classes every task in review at read time: `merged` (its sha is an
+  ancestor of `origin/main`), `reversible` (a pass on the head that only touched docs and
+  tests) or `inspect`. `--accept` takes several slugs under one lock and one rewrite, logs one
+  `done` line per close and is idempotent: a closed slug prints `already done` and exits 0
+  (it used to exit 4). `--accept-merged <project>` prints the merged tasks and closes them only
+  with `--yes`. In `board.py`, `review_tasks()` returns the queue with `class` and `stale`,
+  `accept()` takes a list, and `list_tasks(waiting_on="me")` returns every task in review
+  whoever owns it. The Hermes plugin gains `medha_review`.
+- **A verdict names the commit it judged.** `scripts/medha-verify.sh` stamps `sha:<short>` and
+  `diff:+A/-D,Nf` (against `origin/main`, `+dirty` for uncommitted changes) beside the outcome,
+  replacing them on every run; outside git it writes `sha:none` and exits as before.
+  `scripts/medha-review.sh` compares that sha with the head of the project's `repo:` and prints
+  `[stale]` instead of `passed` once the branch has moved; `--accept` refuses a stale or failed
+  verdict with the new exit code 6 unless `--force` is given. A repository that is not on this
+  machine is never called stale. `scripts/medha-init.sh` writes `verify.md` with the command
+  commented out, and `scripts/medha-lint.sh` warns about a project in review without a
+  `verify.md` and about a review `**Trace:**` that names nothing checkable, in both cases only
+  when the project's `repo:` is a git repository on this machine.
 - **`docs/integrations.md` has four rows that each name their commands**, including the generic
   one: OpenClaw (or any harness) gets the clone, the skill path and the three runtime scripts
   instead of "not verified" three times. The Hermes row lists all six tools, `medha_ready`

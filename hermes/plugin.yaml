@@ -29,4 +29,5 @@ provides_tools:
   - medha_start
   - medha_done
   - medha_status
+  - medha_review
 provides_hooks: []
