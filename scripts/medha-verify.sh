@@ -143,12 +143,45 @@ else
   digest="$(shasum -a 256 "$log" | cut -c1-12)"
 fi
 
+# The boundary, when the task declares one: `touch::src/api/**,tests/api/*`. A pass
+# that also rewrote the workflow, or the tests that grade it, is not a pass. Only
+# checked when the command succeeded, because a failure already stops the graph.
+boundary_note=""
+touch_list="$(sed -n "${line}p" "$file" | grep -o 'touch::[^ ]*' | sed 's/^touch:://' | head -1)"
+if [ -n "$touch_list" ] && [ "$rc" -eq 0 ]; then
+  if ! git -C "$run_dir" rev-parse --git-dir >/dev/null 2>&1; then
+    echo "${0##*/}: $slug declares touch:: but $run_dir is not a git repository" >&2
+    exit 2
+  fi
+  changed="$( { git -C "$run_dir" diff --name-only HEAD; git -C "$run_dir" ls-files --others --exclude-standard; } 2>/dev/null | sort -u )"
+  offending=""
+  globs="$(printf '%s' "$touch_list" | tr ',' ' ')"
+  # Pathname expansion off while the globs are split, or `src/**` becomes the files in
+  # the current directory that happen to match it and the boundary silently widens.
+  set -f
+  while IFS= read -r path; do
+    [ -n "$path" ] || continue
+    inside=0
+    for glob in $globs; do
+      # shellcheck disable=SC2053
+      case "$path" in $glob) inside=1; break ;; esac
+    done
+    [ "$inside" = 1 ] || offending="$offending $path"
+  done <<< "$changed"
+  set +f
+  if [ -n "$offending" ]; then
+    rc=1
+    boundary_note=" · boundary:$offending"
+    echo "${0##*/}: $slug changed files outside touch::$touch_list:$offending" >&2
+  fi
+fi
+
 if [ "$rc" -eq 0 ]; then outcome="passed"; else outcome="failed"; fi
 
 # Rewrite the **Run:** line: drop a previous outcome word, append this one. When the
 # task has no Run line yet, one is written after **Title:** so the receipt has a home.
 tmp="$(mktemp "${file}.XXXXXX")" || exit 2
-awk -v start="$line" -v outcome="$outcome" -v stamp="$(date '+%Y-%m-%d %H:%M')" '
+awk -v start="$line" -v outcome="$outcome" -v extra="$boundary_note" -v stamp="$(date '+%Y-%m-%d %H:%M')" '
   function strip(text) { sub(/[[:space:]]*·[[:space:]]*outcome[[:space:]]+[a-z-]+/, "", text); return text }
   { rows[NR] = $0 }
   END {
@@ -157,14 +190,14 @@ awk -v start="$line" -v outcome="$outcome" -v stamp="$(date '+%Y-%m-%d %H:%M')" 
     run = 0
     for (i = start + 1; i <= end; i++) if (rows[i] ~ /\*\*Run:\*\*/) { run = i; break }
     if (run > 0) {
-      rows[run] = strip(rows[run]) " · outcome " outcome
+      rows[run] = strip(rows[run]) " · outcome " outcome extra
     } else {
       insert_after = start
       for (i = start + 1; i <= end; i++) if (rows[i] ~ /\*\*Title:\*\*/) { insert_after = i; break }
       for (i = 1; i <= NR; i++) {
         if (i == insert_after) {
           print rows[i]
-          print "  **Run:** verified " stamp " · outcome " outcome
+          print "  **Run:** verified " stamp " · outcome " outcome extra
         } else {
           print rows[i]
         }
