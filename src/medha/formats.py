@@ -353,22 +353,30 @@ def _platform() -> str:
     return "linux"
 
 
-def _home_defaults() -> dict[str, str]:
-    home = Path.home()
-    data = Path(os.environ.get("XDG_DATA_HOME") or home / ".local" / "share")
-    config = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")
-    state = Path(os.environ.get("XDG_STATE_HOME") or home / ".local" / "state")
-    appdata = Path(os.environ.get("APPDATA") or home / "AppData" / "Roaming")
-    local = Path(os.environ.get("LOCALAPPDATA") or home / "AppData" / "Local")
+def _home_defaults(home: Path | None = None) -> dict[str, str]:
+    """XDG/APPDATA defaults. With an explicit home, the ambient env is ignored:
+    a caller that names a home wants that home, not this machine's real dirs."""
+    if home is None:
+        home = Path.home()
+        data = Path(os.environ.get("XDG_DATA_HOME") or home / ".local" / "share")
+        config = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")
+        state = Path(os.environ.get("XDG_STATE_HOME") or home / ".local" / "state")
+        appdata = Path(os.environ.get("APPDATA") or home / "AppData" / "Roaming")
+        local = Path(os.environ.get("LOCALAPPDATA") or home / "AppData" / "Local")
+    else:
+        home = Path(home)
+        data = home / ".local" / "share"
+        config = home / ".config"
+        state = home / ".local" / "state"
+        appdata = home / "AppData" / "Roaming"
+        local = home / "AppData" / "Local"
     return {"H": str(home), "D": str(data), "C": str(config), "S": str(state),
             "A": str(appdata), "L": str(local), "CWD": str(Path.cwd())}
 
 
 def expand_paths(harness: Harness, home: Path | None = None) -> list[Path]:
     """Every existing path for a harness, `~` and XDG included, with env overrides respected."""
-    values = _home_defaults()
-    if home is not None:
-        values["H"] = str(Path(home))
+    values = _home_defaults(home)
     out: list[Path] = []
     for alternative in harness.paths.get(_platform(), "").split("|"):
         alternative = alternative.strip()
