@@ -198,9 +198,11 @@ suite "nightly-test.sh" bash "$root/tests/nightly-test.sh"
 # Migration converter tests.
 suite "migrate-test.sh" bash "$root/tests/migrate-test.sh"
 suite "dependencies-test.sh" bash "$root/tests/dependencies-test.sh"
+suite "lint-acceptance-test.sh" bash "$root/tests/lint-acceptance-test.sh"
 
 # Skill structure tests (structure only, not model behavior).
 suite "skills-test.sh" bash "$root/tests/skills-test.sh"
+suite "skill-desc-test.sh" bash "$root/tests/skill-desc-test.sh"
 
 # Installer tests (temp HOME, local source).
 suite "install-test.sh" bash "$root/tests/install-test.sh"
@@ -217,6 +219,7 @@ suite "formats-test.py" python3 "$root/tests/formats-test.py"
 suite "harvest-test.py" python3 "$root/tests/harvest-test.py"
 suite "layout-test.py" python3 "$root/tests/layout-test.py"
 suite "status-test.py" python3 "$root/tests/status-test.py"
+suite "brief-test.py" python3 "$root/tests/brief-test.py"
 suite "probe-test.py" python3 "$root/tests/probe-test.py"
 
 # The Hermes plugin manifest and the app manifest are read by two different

@@ -59,6 +59,42 @@ repo_here() {
   git -C "$dir" rev-parse --git-dir >/dev/null 2>&1
 }
 
+lint_skill() {
+  local f="$1"
+  awk -v file="$f" '
+    function warn(line, msg) { printf "%s:%d: warning: %s\n", file, line, msg }
+    # The description can be inline or folded over indented lines; both are the same field.
+    NR == 1 && $0 != "---" {
+      warn(1, "missing frontmatter (a skill must start with ---)")
+      bad = 1
+      exit
+    }
+    NR == 1 { infm = 1; next }
+    infm && /^---$/ { infm = 0; done = 1; next }
+    infm && /^name:/ { has_name = 1; next }
+    infm && /^description:/ {
+      has_desc = 1
+      line = NR
+      rest = $0
+      sub(/^description:[ ]*[>|]?[ ]*/, "", rest)
+      text = rest
+      next
+    }
+    infm && has_desc && /^[ ]+/ { text = text " " $0; next }
+    infm && has_desc && /^[^ ]/ { finish = 1 }
+    END {
+      if (bad) exit 1
+      if (!done) { warn(1, "frontmatter is not closed"); exit 1 }
+      if (!has_name) warn(1, "frontmatter missing \"name\"")
+      if (!has_desc) { warn(1, "frontmatter missing \"description\""); exit 1 }
+      # A trigger is either the convention "Use when ..." or a phrase in quotes that a
+      # person would actually type: "add a task", "run the next one".
+      if (tolower(text) !~ /use when/ && text !~ /"[^"]+"/)
+        warn(line, "description has no trigger: say \"Use when the user says \\\"...\\\"\" so a reader knows when to load it")
+    }
+  ' "$f"
+}
+
 status=0
 for f in "$@"; do
   if [ ! -r "$f" ]; then
@@ -66,6 +102,13 @@ for f in "$@"; do
     status=1
     continue
   fi
+  # A SKILL.md is linted for the one thing a reader decides on: the description is the
+  # trigger, and an agent loads the skill from that line alone. Warnings only.
+  if [ "$(basename "$f")" = "SKILL.md" ]; then
+    lint_skill "$f" || status=1
+    continue
+  fi
+
   # A project folder is a directory that holds a project.md. Warn, never fail:
   # vaults created before notes/ existed stay valid.
   dir="${f%/*}"
@@ -84,6 +127,27 @@ for f in "$@"; do
     function err(line, msg) { printf "%s:%d: %s\n", file, line, msg; bad = 1 }
     # Warnings never change the exit status.
     function warn(line, msg) { printf "%s:%d: warning: %s\n", file, line, msg }
+
+    # An acceptance item has to name the command that decides it, in backticks: "the board
+    # shows the tasks" is a wish, `bash tests/run.sh` is a criterion. Only a review task is
+    # checked, and only as a warning: a board written before the rule must not go red.
+    function has_command(s,   inner, first, head) {
+      while (match(s, /`[^`]+`/)) {
+        inner = substr(s, RSTART + 1, RLENGTH - 2)
+        # The first word of the inline code decides: `medha status` is a command,
+        # `the board` is a noun phrase. A path is a command even without a word.
+        head = inner
+        sub(/^[ ]+/, "", head)
+        # Strip globs and options that precede the program name, as in `./x.sh --flag`.
+        split(head, w, /[ ]/)
+        first = w[1]
+        sub(/^.*\//, "", first)
+        if (first in BIN) return 1
+        if (inner ~ /\// || inner ~ /\.(sh|py|js|ts|json|md|toml|yaml)$/) return 1
+        s = substr(s, RSTART + RLENGTH)
+      }
+      return 0
+    }
 
     # Return 1 when value v is one of the |-separated words in list.
     function oneof(v, list,    n, a, i) {
@@ -164,12 +228,37 @@ for f in "$@"; do
             warn(t_line, "status review has a **Trace:** with no verifiable identifier (a commit sha, #<number>, an https:// URL or a .verify/ path)")
         }
       }
+
+      if (f_["status"] == "review" && acc_text != "") {
+        # Markers are numbered in order, so item N ends where " N+1. " starts. Splitting on
+        # /[0-9]+\. / instead cut "exits 0. 2. ..." in the middle of item one.
+        rest = acc_text
+        for (k = 1; k <= 30; k++) {
+          marker = k "\\. "
+          if (!match(rest, "(^|[ ])" marker)) break
+          tail = substr(rest, RSTART + RLENGTH)
+          split(tail, parts, "[ ]" (k + 1) "\\. ")
+          if (!has_command(parts[1]))
+            warn(acc_line, f_["slug"] " acceptance item " k " names no command; write the one that decides it, in backticks")
+          rest = tail
+        }
+      }
+      # A second attempt that records nothing refused is a second attempt that learned nothing:
+      # the reason the reviewer gave lives nowhere, so the next round repeats it.
+      if (runs > 1 && !has_rejected)
+        warn(t_line, f_["slug"] " has " runs " runs and no **Rejected:** line; the next attempt cannot know what was already refused")
+      runs = 0; has_rejected = 0
+      acc_text = ""; acc_line = 0
       delete f_
       has_run = has_trace = 0
       trace_ok = 0; in_trace = 0
     }
 
-    BEGIN { bad = 0; in_task = 0; fm = 0 }
+    BEGIN {
+      bad = 0; in_task = 0; fm = 0
+      split("medha bash sh python python3 node npm npx uv uvx gh git curl docker make pytest jq grep awk sed tar zip sha256sum ls cat", b, " ")
+      for (bi = 1; bi <= length(b); bi++) BIN[b[bi]] = 1
+    }
 
     # Frontmatter: must open on line 1 and close before the body.
     NR == 1 {
@@ -227,7 +316,12 @@ for f in "$@"; do
     in_task && in_desc && /^[ \t]+[^ \t]/ {
       d = $0; sub(/^[ \t]+/, "", d); d_len += 1 + length(d); next
     }
-    in_task && /^[ \t]+\*\*Run:\*\*/   { has_run = 1; if ($0 ~ /\boutcome[ \t]+(passed|failed|budget-stop|aborted)\b/) has_outcome = 1; next }
+    in_task && /^[ \t]+\*\*Acceptance:\*\*/ {
+      a = $0; sub(/^[ \t]+\*\*Acceptance:\*\*[ ]*/, "", a)
+      acc_text = a; acc_line = NR; next
+    }
+    in_task && /^[ \t]+\*\*Rejected:\*\*/ { has_rejected = 1; next }
+    in_task && /^[ \t]+\*\*Run:\*\*/   { has_run = 1; runs++; if ($0 ~ /\boutcome[ \t]+(passed|failed|budget-stop|aborted)\b/) has_outcome = 1; next }
     in_task && /^[ \t]+\*\*Trace:\*\*/ { has_trace = 1; in_trace = 1; if (verifiable($0)) trace_ok = 1; next }
     in_task && in_trace && /^[ \t]+[^ \t]/ { if (verifiable($0)) trace_ok = 1; next }
     in_task && /^[ \t]/ { next }

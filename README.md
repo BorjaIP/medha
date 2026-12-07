@@ -4,7 +4,8 @@
 
 # Medha
 
-**A human traceability ledger for agent work: what was asked, when it ran and where the evidence is.**
+**A task does not close on the agent's word, the same way nobody is hired on one.** Medha is the
+ledger that makes that true: what was asked, when it ran and where the evidence is.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-black.svg)](LICENSE)
 [![Markdown only](https://img.shields.io/badge/storage-Markdown-black)](docs/protocol.md)
@@ -30,16 +31,29 @@ base commit) and a trace that points to the evidence. **No service, no port, no 
 ## Why
 
 You run agents all day across Claude Code, Codex and Hermes. Each one leaves a trace in a
-terminal you closed. The work happened; the record did not survive and a week later you
-cannot answer *what did they actually do?*
+terminal you closed and each one tells you it finished. You would not hire a person on that,
+and you should not close a task on it either.
 
-Medha answers that with the smallest possible thing: a task line with an owner, a run and
-a trace, in the folder you already open.
+Medha is the smallest thing that makes an agent answer for its work: a task line with an owner,
+a run and a trace, in the folder you already open. Three mechanisms do the enforcing and none of
+them is the agent agreeing to behave:
+
+- **A commit has to belong to a task.** `Medha-Task: <slug>` in the trailer, checked by
+  [`medha-audit.sh`](scripts/medha-audit.sh): a commit no task claims, or a task no commit
+  proves, is a red audit rather than a memory.
+- **A review settles on a verdict, not an opinion.** [`medha-verify.sh`](scripts/medha-verify.sh)
+  runs the command you wrote, records `outcome passed|failed` and a task blocked by it only
+  advances on `passed`.
+- **A task declares the files it may touch.** `touch::` is checked against the real diff by
+  [`medha-verify.sh`](scripts/medha-verify.sh), so
+  "I only changed what I said" stops being a promise, because the same runner compares it.
+
+What that buys you, in the order it matters:
 
 - **The board is for you.** Totals, the review queue, what each agent is working on. The
   agent never needs to look at it.
-- **Only you close a task.** No agent moves anything to `done`. That is the whole audit
-  guarantee: the ledger cannot inflate itself.
+- **Only you close a task.** No agent moves anything to `done` and the scripts refuse to close
+  one without a trace. The ledger cannot inflate itself.
 - **Agnostic by construction.** One Markdown file, read by any agent that can read a file.
 
 ## How it works
@@ -239,7 +253,7 @@ verified: [docs/integrations.md](docs/integrations.md).
 | [configuration](docs/configuration.md) | every setting and its default |
 | [changelog](CHANGELOG.md) | what changed in each version |
 | [releasing](RELEASING.md) | how a version is cut |
-| [versions](docs/versions.md) | which build is in your vault, in CI, and in a release |
+| [versions](docs/versions.md) | which build is in your vault, in CI and in a release |
 | [medha-audit.sh](scripts/medha-audit.sh) | which commits no task claims |
 
 ## Limits

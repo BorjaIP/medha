@@ -402,7 +402,11 @@ def expand_paths(harness: Harness, home: Path | None = None) -> list[Path]:
         for key, value in values.items():
             text = text.replace(f"%{key}%", value)
         for var in set(re.findall(r"%([A-Za-z_][A-Za-z0-9_]*)%", text)):
-            set_value = os.environ.get(var)
+            # With an explicit home the ambient environment is not an answer: a test that
+            # names a temporary home must not read this machine's real stores through
+            # XDG_STATE_HOME or the harness's own variable. That leak is why the suite
+            # passed on one box and failed on another with 227 sessions.
+            set_value = "" if home is not None else os.environ.get(var)
             if not set_value:
                 text = ""
                 break

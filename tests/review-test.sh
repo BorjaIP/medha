@@ -463,6 +463,87 @@ out="$(review --digest 2>&1)"; rc=$?
   && ok "the vault digest counts every project, largest first, without color" \
   || bad "unexpected vault digest (rc=$rc): $out"
 
+# --- the rejected list: attempt 3 must not be attempt 1 -------------------------------
+# A task that comes back three times has three dead ends. The receipt keeps them, so the
+# next attempt reads them before it proposes the same idea again.
+cat >> "$atlas" <<'EOF'
+
+- [ ] #task owner::agent status::review priority::high type::feature slug::comes-back
+  **Title:** comes back
+  **Run:** started 2026-12-07 10:00 · ended 2026-12-07 10:20 · outcome failed
+  **Trace:** commit abc1234 (PR #1)
+EOF
+
+review --back atlas comes-back "resolved the conflict by deleting the test" >/dev/null 2>&1
+grep -qxF "  **Rejected:** 1 · commit abc1234 (PR #1) · resolved the conflict by deleting the test" "$atlas" \
+  && ok "back appends one rejected line with the attempt number" \
+  || bad "no rejected line: $(grep -F 'Rejected' "$atlas" || echo none)"
+
+# The same round twice is one dead end, not two.
+before="$(grep -cF 'Rejected' "$atlas")"
+sed -i.bak 's/status::in-progress priority::high type::feature slug::comes-back/status::review priority::high type::feature slug::comes-back/' "$atlas"
+review --back atlas comes-back "resolved the conflict by deleting the test" >/dev/null 2>&1
+after="$(grep -cF 'Rejected' "$atlas")"
+[ "$before" = "$after" ] && ok "the same round twice does not duplicate the line" \
+  || bad "a repeated back added a line ($before -> $after)"
+
+# A resumed attempt prints what was refused before it starts.
+out="$(bash "$root/scripts/medha-start.sh" "$atlas" comes-back 2>&1)"
+printf '%s' "$out" | grep -q "rejected before: 1 · commit abc1234 (PR #1)" \
+  && ok "the resumed attempt reads the rejected list" \
+  || bad "start did not print the rejected list: $out"
+
+# Two runs and no rejection is a warning, never an error: a board written before the rule
+# must not go red on the day it lands.
+two_runs="$tmp/vault/medha/twice/project.md"
+mkdir -p "$tmp/vault/medha/twice/notes"
+cat > "$two_runs" <<'EOF'
+---
+title: twice
+project: twice
+status: active
+---
+
+- [ ] #task owner::agent status::review priority::high type::feature slug::two-runs
+  **Title:** twice
+  **Run:** started 2026-12-07 10:00 · ended 2026-12-07 10:20 · outcome failed
+  **Run:** started 2026-12-07 11:00 · ended 2026-12-07 11:20 · outcome failed
+  **Trace:** commit abc1234 (PR #1)
+EOF
+out="$(bash "$root/scripts/medha-lint.sh" "$two_runs" 2>&1)"; rc=$?
+[ "$rc" = 0 ] && printf '%s' "$out" | grep -q "two-runs has 2 runs and no \*\*Rejected:\*\* line" \
+  && ok "lint warns about two runs with nothing rejected" \
+  || bad "lint did not warn (rc=$rc): $out"
+
+# A slug that is a prefix of another task's slug is still one task. `slug::p-one` is
+# also a substring of `slug::p-one-two`, and a lookup that accepts the suffix match
+# writes the dead end onto both blocks and counts both Run lines as one attempt.
+prefix="$tmp/vault/medha/prefix/project.md"
+mkdir -p "$tmp/vault/medha/prefix"
+cat > "$prefix" <<'EOF'
+---
+title: prefix
+project: prefix
+status: active
+---
+
+- [ ] #task owner::agent status::review priority::high type::feature slug::p-one
+  **Title:** p one
+  **Run:** started 2026-12-07 10:00 · ended 2026-12-07 10:20 · outcome failed
+  **Trace:** commit abc1234 (PR #1)
+- [ ] #task owner::agent status::review priority::high type::feature slug::p-one-two
+  **Title:** p one two
+  **Run:** started 2026-12-07 11:00 · ended 2026-12-07 11:20 · outcome failed
+  **Trace:** commit def5678 (PR #2)
+EOF
+review --back prefix p-one "resolved the conflict by deleting the test" >/dev/null 2>&1
+n="$(grep -cF '**Rejected:**' "$prefix")"
+[ "$n" = 1 ] && ok "one rejected line on a slug that shares a prefix" \
+  || bad "a shared-prefix slug wrote $n rejected lines"
+grep -A4 'slug::p-one-two' "$prefix" | grep -q 'Rejected' \
+  && bad "the rejected line landed on the sibling slug" \
+  || ok "the longer slug keeps no rejected line"
+
 if [ "$fails" -gt 0 ]; then
   echo "$fails check(s) failed"
   exit 1

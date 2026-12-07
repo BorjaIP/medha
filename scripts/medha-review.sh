@@ -585,6 +585,55 @@ back_task() {
   ' "$note" > "${note}.new" && mv -f "${note}.new" "$note" || exit 1
   rm -f "${note}.bak"
 
+  # Attempt N was refused. The dead end is written down so attempt N+1 does not propose the
+  # same idea again: `<attempt> · <what was proposed> · <why it was refused>`.
+  attempt="$(awk -v slug="$slug" '
+    $0 ~ /^- \[[ xX]\] #task/ {
+      inside = ($0 ~ ("slug::" slug "([ \t]|$)"))
+      next
+    }
+    inside && /^[ \t]+\*\*Run:\*\*/ { runs++ }
+    inside && !/^[ \t]/ { inside = 0 }
+    END { print runs + 0 }
+  ' "$note")"
+  proposed="$(awk -v slug="$slug" '
+    $0 ~ /^- \[[ xX]\] #task/ {
+      inside = ($0 ~ ("slug::" slug "([ \t]|$)"))
+      next
+    }
+    inside && /^[ \t]+\*\*Trace:\*\*/ {
+      line = $0
+      sub(/^[ \t]+\*\*Trace:\*\*[ ]*/, "", line)
+      split(line, parts, " · ")
+      print parts[1]
+      exit
+    }
+    inside && !/^[ \t]/ { inside = 0 }
+  ' "$note")"
+  case "$proposed" in ''|*'!'*) proposed="no trace yet" ;; esac
+  # A task sent back without a single Run line is attempt one: 0 would read as "none yet".
+  [ "${attempt:-0}" -ge 1 ] 2>/dev/null || attempt=1
+  entry="  **Rejected:** ${attempt} · ${proposed} · ${reason}"
+  if grep -qxF "$entry" "$note"; then
+    printf '%s: back to in-progress (%s) · already in the rejected list\n' "$slug" "$reason"
+    exit 0
+  fi
+  # After **Trace:** when there is one (the order docs/protocol.md defines), otherwise at the
+  # end of the task's block: a review that never wrote a trace still has a dead end to record.
+  awk -v entry="$entry" -v slug="$slug" '
+    function flush() { if (inside && !placed) print entry; inside = 0; placed = 0 }
+    $0 ~ /^- \[[ xX]\] #task/ {
+      flush()
+      inside = ($0 ~ ("slug::" slug "([ \t]|$)"))
+      print
+      next
+    }
+    inside && /^[ \t]+\*\*Trace:\*\*/ { print; print entry; placed = 1; next }
+    inside && !/^[ \t]/ { flush(); print; next }
+    { print }
+    END { flush() }
+  ' "$note" > "${note}.new" && mv -f "${note}.new" "$note" || exit 1
+
   # The reason goes on the Run line so the next session reads why it came back.
   if grep -q '^\s*\*\*Run:\*\*' "$note"; then
     awk -v slug="$slug" -v why="$reason" '

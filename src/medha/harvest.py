@@ -159,7 +159,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
 
-    home = Path(args.root).expanduser() if args.root else Path.home()
+    home = Path(args.root).expanduser() if args.root else None
     found = detect(home)
     if args.action == "detect":
         if args.json:

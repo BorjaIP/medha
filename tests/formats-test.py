@@ -403,16 +403,32 @@ class Registry(Store):
         self.assertNotIn("amp", found)
 
     def test_paths_respect_an_env_override(self):
+        """Without a home named, the machine's own variables are answers."""
         codex = next(h for h in F.HARNESSES if h.name == "codex")
         custom = self.root / "custom-codex" / "sessions"
         custom.mkdir(parents=True)
         import os
         os.environ["CODEX_HOME"] = str(self.root / "custom-codex")
         try:
-            paths = [str(p) for p in F.expand_paths(codex, home=self.root)]
+            paths = [str(p) for p in F.expand_paths(codex)]
         finally:
             os.environ.pop("CODEX_HOME", None)
         self.assertIn(str(custom), paths)
+
+    def test_an_explicit_home_ignores_an_env_override(self):
+        """`--root` names the machine being read: a variable exported here must not answer."""
+        codex = next(h for h in F.HARNESSES if h.name == "codex")
+        custom_root = self.root / "custom-codex"
+        (custom_root / "sessions").mkdir(parents=True)
+        (self.root / ".codex" / "sessions").mkdir(parents=True)
+        import os
+        os.environ["CODEX_HOME"] = str(custom_root)
+        try:
+            paths = [str(p) for p in F.expand_paths(codex, home=self.root)]
+        finally:
+            os.environ.pop("CODEX_HOME", None)
+        self.assertNotIn(str(custom_root / "sessions"), paths)
+        self.assertIn(str(self.root / ".codex" / "sessions"), paths)
 
     def test_confidence_travels_into_the_note(self):
         path = self.jsonl("events.jsonl", [

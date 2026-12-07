@@ -1,6 +1,6 @@
 # Which build is where
 
-Three rings, and the rule is that each one exists to catch what the previous one cannot.
+Three rings and the rule is that each one exists to catch what the previous one cannot.
 
 | Ring | What runs | Version | How it gets there |
 |---|---|---|---|
@@ -38,6 +38,6 @@ failed" and hides everything else.
 ## Why there is no automatic release
 
 Versions are cheap to cut and expensive to mean. Cutting one every day teaches people to
-ignore the number, and `0.6.3` on a Tuesday with eight untagged commits behind it is a
-changelog nobody can audit. The rule: `main` accumulates, the nightly proves it, and a release
+ignore the number and `0.6.3` on a Tuesday with eight untagged commits behind it is a
+changelog nobody can audit. The rule: `main` accumulates, the nightly proves it and a release
 happens when someone decides the accumulated thing is a version.

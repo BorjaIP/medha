@@ -35,6 +35,38 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   commented out, and `scripts/medha-lint.sh` warns about a project in review without a
   `verify.md` and about a review `**Trace:**` that names nothing checkable, in both cases only
   when the project's `repo:` is a git repository on this machine.
+- **`medha-lint` reads `SKILL.md` too**: a skill's `description` is the trigger an agent loads it
+  from, so a description with neither `Use when ...` nor a quoted phrase a person would say is
+  warned per file. Warnings only, exit 0, and the project rules and the skill rules never leak
+  into each other's files.
+- **The README leads with the principle, not the board.** The hero now says what the product is
+  for — a task does not close on the agent's word, the same way nobody is hired on one — and the
+  why section names the three mechanisms that enforce it, each linking the script that does:
+  `Medha-Task` with `medha-audit.sh`, the verdict from `medha-verify.sh` and `touch::` checked
+  against the real diff. `hermes/plugin.yaml` opens with the same sentence.
+- **`skills/medha-run`: one place that says what each harness brings and what Medha asks.** The
+  table now has a row per harness with its parallelism, its worktrees, the flow it brings and its
+  board access, then the same three requirements in every row. Cells that are the harness's
+  decision say `your call` instead of describing something this repository never ran.
+- **The receipt keeps a `**Rejected:**` line per refused round.** A review that sends work back
+  now records `<attempt> · <what was proposed> · <why>`, `medha-start.sh` prints the list before
+  the next attempt starts and `medha-lint` warns when a task has more than one `**Run:**` and
+  nothing rejected: without it the third attempt is the first one again.
+- **`medha brief <slug>`**: writes `<repo>/odd/tasks/<slug>.md` with what done means, the
+  command that decides it, the context and where the board is, so a worker starts from one file
+  instead of the vault. Regenerating is a no-op (no timestamps) and the grading command is quoted
+  but never inlined. It refuses to invent `odd/` rather than creating a folder the layout does not
+  own.
+- **`harvest detect --root <dir>` no longer reads this machine's real stores.** A path template
+  that names `%HERMES_HOME%`, `%CODEX_HOME%`, `%PI_HOME%` and friends was resolved from the
+  ambient environment even when the caller had named a home, so `harvest-test.py` passed on a box
+  with those variables unset and failed on one where `HERMES_HOME` pointed at a real database with
+  227 sessions. With an explicit home the environment is no longer an answer.
+- **An acceptance item has to name the command that decides it.** `medha-lint` now warns per
+  item of a `review` task when the item names no command, with the slug and the item number:
+  "the board shows the tasks" cannot fail, so it cannot pass either and a receipt that stamps
+  `outcome passed` on it has verified nothing. The rule is a warning on purpose: a board written
+  before it must not go red the day it lands. `docs/protocol.md` states it next to the field.
 - **`blocked_by` accepts `external:<name>`**: a blocker that is a fact about the world rather
   than another task (a credential, a decision, a third party). Such a task never becomes `ready`,
   `medha start` refuses it with the reason, `medha status` prints
@@ -42,17 +74,17 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   and lint no longer calls the name an unknown slug. Before this the only honest option was
   `status::blocked`, which said nothing about *why* and left the reason in prose.
 - **`medha status` no longer fails a healthy vault.** `medha harvest` writes
-  `medha/sessions/<harness>/`, and `status` treated every folder under `medha/` as a project, so
+  `medha/sessions/<harness>/` and `status` treated every folder under `medha/` as a project, so
   it reported `sessions: project folder without project.md` on a vault with nothing wrong. A
   folder is a project only when it holds a `project.md`; anything else is listed once under
-  `not a project:`, and a folder with `notes/` or `logs/` but no board is still an error. The
+  `not a project:` and a folder with `notes/` or `logs/` but no board is still an error. The
   report also carries `ok`, so the exit status finally follows the problems instead of always
   being 0.
 - **The lock can no longer be taken twice or lost on the way in.** `mkdir` then four writes
   meant the lock directory existed before it named an owner: on a slow runner a second writer
   judged it abandoned, reclaimed it and the first read "lost the lock immediately after taking
   it". The lock is now a symlink to a directory that is already complete, created in one atomic
-  step, and the reclaim path no longer acts on a plain directory by accident: `ln -s` into an
+  step and the reclaim path no longer acts on a plain directory by accident: `ln -s` into an
   existing directory puts the link *inside* it, which made a stale lock look held forever. This
   is the red nightly of 2026-12-07 (`FAIL parallel: both writers exit 0 (got 0, 3)`), not a slow
   machine. Thirty-two concurrent copies of the lock suite, zero failures.

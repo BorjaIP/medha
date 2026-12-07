@@ -48,20 +48,40 @@ The format of the project note and its blocks is defined in `docs/protocol.md`. 
 
 ## What the harness brings, what Medha requires
 
-Medha ships no flow: the harness decides how the work happens, Medha records that it did.
-The last column is the same for every row on purpose — that is the whole contract and it
-does not change when the harness does.
+Medha ships no flow: the harness decides how the work happens, Medha records that it did. That
+split is the point, so the two halves are written separately. The first table is what the harness
+brings — it is not Medha's job to provide any of it and none of it is reimplemented here. The
+second is what Medha asks for, which is the same everywhere and does not change when the harness
+does.
 
-| Harness | What it does | What Medha asks of it (same everywhere) |
-|---|---|---|
-| **Hermes** | runs the work in this thread or fans it out to subagents; can hold the board as a plugin (`medha_list`, `medha_add`, `medha_start`, `medha_done`, `medha_status`) | `in-progress` before the first write · one writer at a time · Run/Trace from git |
-| **Claude Code** | loads the skills from `~/.claude/skills/`, fans out with subagents or git worktrees and usually has a flow installed already (gentle-ai ODD, `/review`, TDD) | `in-progress` before the first write · one writer at a time · Run/Trace from git |
-| **Codex** | one thread with its own sandbox and confirmation loop; `install.sh --tool codex` writes the same skills to `~/.codex/skills/` | `in-progress` before the first write · one writer at a time · Run/Trace from git |
-| **OpenCode** | terminal agent with subagents and custom commands, no Medha support in this repository (not verified) | `in-progress` before the first write · one writer at a time · Run/Trace from git |
+### What the harness brings
 
-What "one writer at a time" means in practice: `medha-start.sh` and `medha-log.sh` take the
-vault lock themselves and two workers must never touch the same file. What it does not mean:
-the harness has to serialise everything. It may run as much in parallel as it can keep apart.
+| Harness | Tasks at once | Worktrees | Flow it brings | Board access | What Medha asks of it |
+|---|---|---|---|---|---|
+| **Hermes** | subagents, one per task | not built in: `git worktree add` yourself | whatever you have installed | plugin: `medha_list`, `medha_add`, `medha_start`, `medha_done`, `medha_ready`, `medha_status` | `in-progress` before the first write · one board write at a time · Run/Trace from git |
+| **Claude Code** | subagents, one per task | the installed flow usually makes one per task | usually installed already (ODD, `/review`, TDD) | `scripts/medha-*.sh` from the skills | `in-progress` before the first write · one board write at a time · Run/Trace from git |
+| **Codex** | one thread: parallel is your call | your call | your call | `scripts/medha-*.sh` from the skills | `in-progress` before the first write · one board write at a time · Run/Trace from git |
+| **OpenCode** | subagents | your call | custom commands | `scripts/medha-*.sh` by hand | `in-progress` before the first write · one board write at a time · Run/Trace from git |
+
+"Your call" means the harness does not decide it and Medha will not decide it either: pick the
+mechanism the harness documents and keep going. Nothing here is verified against a live Codex or
+OpenCode session, so those cells say who decides rather than what happens.
+
+### What Medha asks of it
+
+The same three things in every harness and the only three:
+
+1. **`in-progress` before the first write.** A task that is being worked on and still says
+   `backlog` makes the board lie for as long as the work lasts: `medha-start.sh <note> <slug>`.
+2. **One board write at a time.** `medha-start.sh` and `medha-log.sh` take the vault lock
+   themselves; two workers must never touch the same `project.md`. This is not a ban on
+   parallelism: run as much as the harness can keep apart, serialise only the file.
+3. **Run and Trace from git, never from recollection.** `medha-trace.sh` reads the branch, the
+   commits and the PR. A closed task with a remembered sha is a receipt that cannot be audited,
+   and `medha-audit` will say so.
+
+A harness with no subagents runs the batch in one thread and the contract is unchanged; a harness
+that fans out to ten worktrees satisfies it by writing the board once per task, not once per wave.
 
 ## Init guard
 

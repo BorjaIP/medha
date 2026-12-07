@@ -59,6 +59,24 @@ fi
 
 [ -f "$file" ] || { echo "${0##*/}: no such file: $file" >&2; exit 2; }
 
+# A resumed attempt starts by reading what was already refused. Without this the third try
+# re-proposes the idea the reviewer killed on the first, because the criterion is all it sees.
+print_rejected() {
+  awk -v slug="$slug" '
+    $0 ~ /^- \[[ xX]\] #task/ {
+      inside = ($0 ~ ("slug::" slug "([ \t]|$)"))
+      next
+    }
+    inside && /^[ \t]+\*\*Rejected:\*\*/ {
+      line = $0
+      sub(/^[ \t]+\*\*Rejected:\*\*[ ]*/, "", line)
+      printf "rejected before: %s\n", line
+      next
+    }
+    inside && !/^[ \t]/ { inside = 0 }
+  ' "$file"
+}
+
 # Same lock as the rest: an append from medha_add or medha_done lands here otherwise
 # between the read of the line and the rewrite of the note, and one of the two is lost.
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -166,6 +184,7 @@ if [ "$overridden" = 1 ]; then
   fi
 fi
 
+print_rejected
 printf 'started: %s (%s)\n' "$slug" "$file"
 [ "$changed" = 1 ] && exit 0
 exit 0
