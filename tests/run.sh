@@ -219,6 +219,8 @@ suite "pypi-test.py" python3 "$root/tests/pypi-test.py"
 suite "formats-test.py" python3 "$root/tests/formats-test.py"
 suite "harvest-test.py" python3 "$root/tests/harvest-test.py"
 suite "pins-test.sh" bash "$root/tests/pins-test.sh"
+suite "lesson-test.sh" bash "$root/tests/lesson-test.sh"
+
 suite "preflight-test.sh" bash "$root/tests/preflight-test.sh"
 suite "layout-test.py" python3 "$root/tests/layout-test.py"
 suite "status-test.py" python3 "$root/tests/status-test.py"

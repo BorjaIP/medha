@@ -148,10 +148,11 @@ Or from a terminal, without asking an agent anything:
 
 ```
 scripts/medha-review.sh                             # everything waiting on you, with evidence
-scripts/medha-review.sh --accept atlas add-rate-limiting fix-429-copy   # one or several
-scripts/medha-review.sh --accept-merged atlas --yes  # close what is already on origin/main
+scripts/medha-review.sh --accept atlas add-rate-limiting fix-429-copy --lesson "..."   # one or several
+scripts/medha-review.sh --accept-merged atlas --yes --lesson "..."  # close what is already on origin/main
 scripts/medha-review.sh --back   atlas add-rate-limiting "the 429 path has no test"
 scripts/medha-review.sh --digest                    # the queue in a few lines; silent when empty
+scripts/medha-review.sh --weekly                    # lessons of the week and candidates for a rule
 ```
 
 ## Use it from Hermes
