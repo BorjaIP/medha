@@ -36,10 +36,12 @@ for tool in claude codex; do
   fi
 done
 
-want_scripts="$(find "$root/scripts" -maxdepth 1 -name '*.sh' | wc -l)"
+# Runtime scripts only: scripts/check-pr-body.sh is CI tooling and is not installed.
+want_scripts="$(find "$root/scripts" -maxdepth 1 -name 'medha-*.sh' | wc -l)"
 got="$(find "$cfg/scripts" -maxdepth 1 -name '*.sh' | wc -l)"
 if [ "$got" -eq "$want_scripts" ]; then pass "scripts installed ($got)"; else bad "scripts: expected $want_scripts, found $got"; fi
 
+if [ ! -e "$cfg/scripts/check-pr-body.sh" ]; then pass "repository tooling is not installed"; else bad "check-pr-body.sh was installed: --uninstall would leave it behind"; fi
 if [ -x "$cfg/scripts/medha-lint.sh" ]; then pass "scripts are executable"; else bad "medha-lint.sh is not executable"; fi
 
 want_tpl="$(find "$root/templates" -maxdepth 1 -name '*.md' | wc -l)"

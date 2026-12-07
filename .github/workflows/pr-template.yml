@@ -1,0 +1,23 @@
+name: pr-template
+
+# `gh pr create --body "..."` skips .github/pull_request_template.md, so the template is
+# checked here instead of trusted: a body without its four headings, or with the checklist
+# unticked, is red. The body arrives through the environment, never inside the script.
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  template:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: The PR body follows the template
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+        run: bash scripts/check-pr-body.sh
