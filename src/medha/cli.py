@@ -100,7 +100,8 @@ def cmd_add(args) -> int:
 
 
 def cmd_start(args) -> int:
-    task = board.start_task(_project(args), args.slug, args.run or "", _vault(args))
+    task = board.start_task(_project(args), args.slug, args.run or "", _vault(args),
+                            args.override_wip or "")
     print(task["status"])
     return 0
 
@@ -249,6 +250,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("slug")
     p.add_argument("--project", required=True)
     p.add_argument("--run", default="")
+    p.add_argument("--override-wip", default="", metavar="REASON",
+                   help="start an agent task although the review queue is at its cap; "
+                        "the reason is logged")
     p.set_defaults(func=cmd_start)
 
     p = sub.add_parser("done", help="close a task with its receipt", parents=[common])
@@ -304,7 +308,8 @@ def main(argv: list[str] | None = None) -> int:
         return args.func(args)
     except board.MedhaError as error:
         print(f"medha: {error}", file=sys.stderr)
-        return 2
+        # A full review queue has its own status (7), the one scripts/medha-start.sh uses.
+        return getattr(error, "code", 2)
 
 
 if __name__ == "__main__":  # pragma: no cover

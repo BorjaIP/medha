@@ -194,6 +194,16 @@ work unblock its children. `medha_ready` returns the ready queue in priority ord
 begins. Without it the board keeps saying `backlog` for the whole execution and a stuck task
 looks exactly like an untouched one.
 
+The review queue has a cap, and the start is where it holds. Before an `owner::agent` task
+moves to `in-progress`, the tasks of the same project in `status::review` are counted; at or
+above the cap the start is refused (`medha-start.sh` and `medha start` exit 7,
+`board.start_task()` raises `WipCapError`), naming the tasks in review and the command that
+reviews them. The cap is `review_wip_cap:` in the frontmatter of `project.md`, 5 when it is
+not set. It is soft: `--override-wip "<reason>"` (`override_wip=` in Python) starts the task
+anyway and appends `override-wip: <slug> · <reason> · <date>` to `logs/<YYYY-MM>.md`, so an
+override is a decision that can be counted later. A person's task (`owner::me`) is never
+capped, and neither is a task that is already `in-progress`.
+
 Add a `**Note:**` line to a task when `blocked` to record why.
 
 ### Verification: the command is written by a person
@@ -285,6 +295,32 @@ Accepting a task that has no `**Trace:**` is refused (exit 5). The queue exists 
 "is it verified", so it must not be the way an unverified task becomes done. For the same
 reason a `[stale]` or failed verdict is refused with exit 6 ("the verdict does not match the
 head"); `--force` is how a person says they looked and are closing it anyway.
+
+Each line also says how long the task has waited. The age is derived from the `**Run:**` line
+every time the queue is read (`ended YYYY-MM-DD HH:MM`, else the first `YYYY-MM-DD` on that
+line, else unknown) and is never written to the board: past 48 hours the line carries
+`[aging]`, past 7 days `[aging] [stale]`. The age does not change the order.
+
+`medha-review.sh --digest [<project>]` prints the same queue as a short message: one line of
+counts per project, then at most ten tasks grouped by what the person has to do, oldest
+first, then `+N more`. No color, one line per task.
+
+```
+$ scripts/medha-review.sh --digest
+medha: 8 · chakshu: 8 · budget-app: 6
+1) failed/stale
+   - notes-panel-collapse · 3d · [stale] · sha 31167ee
+2) already on main
+   - pypi-package · 9d · merged · sha fd3bb75
+3) needs eyes
+   - harvest-sessions · 2d · inspect · diff +2646/-321,11f
+```
+
+`1) failed/stale` holds the red verdicts, the passes whose commit is no longer the head and
+anything unmerged that has waited more than 7 days; `2) already on main` holds the `merged`
+class whatever its age; `3) needs eyes` holds the rest. When nothing is in review the digest
+prints nothing at all and exits 1, so a scheduler can forward its output unchanged and stay
+silent on an empty queue.
 
 Each line of the queue is prefixed with what closing it would cost, when the repository is on
 this machine (nothing is printed when it is not):

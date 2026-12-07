@@ -343,6 +343,126 @@ else
   bad "partial failure handled wrong (rc=$rc): $out"
 fi
 
+# How long a task has waited is derived from its Run line every time the queue is read.
+mkdir -p "$tmp/vault/medha/aged" "$tmp/vault/medha/quiet" "$tmp/vault/medha/mix" "$tmp/vault/medha/many"
+aged="$tmp/vault/medha/aged/project.md"
+cat > "$aged" <<'EOF'
+---
+title: aged
+project: aged
+status: active
+---
+
+# aged
+
+- [ ] #task owner::agent status::review priority::low type::chore slug::fresh-one
+  **Title:** a day old
+  **Run:** started 2026-12-09 09:00 · ended 2026-12-09 10:00 · repo acme/aged
+  **Trace:** commit abc1234
+- [ ] #task owner::agent status::review priority::low type::chore slug::aging-one
+  **Title:** three days old
+  **Run:** started 2026-12-01 09:00 · ended 2026-12-07 09:00 · repo acme/aged
+  **Trace:** commit abc1234
+- [ ] #task owner::agent status::review priority::low type::chore slug::stale-one
+  **Title:** nine days old
+  **Run:** started 2026-12-01 09:00 · ended 2026-12-01 10:00 · repo acme/aged
+  **Trace:** commit abc1234
+- [ ] #task owner::agent status::review priority::low type::chore slug::date-only
+  **Title:** a date and nothing else
+  **Run:** lilith · 2026-12-01 · checked by hand
+  **Trace:** commit abc1234
+- [ ] #task owner::agent status::review priority::low type::chore slug::no-date
+  **Title:** no date at all
+  **Run:** lilith · checked by hand
+  **Trace:** commit abc1234
+EOF
+cp "$aged" "$tmp/aged-before.md"
+tags_of() { MDN_NOW="2026-12-10 10:00" review aged 2>&1 | awk -v slug="$1" '$2 == slug { $1 = ""; $2 = ""; sub(/^ +/, ""); print; exit }'; }
+[ "$(tags_of fresh-one)" = "no verdict" ] && ok "a task a day old carries no age tag" || bad "fresh-one: $(tags_of fresh-one)"
+[ "$(tags_of aging-one)" = "no verdict [aging]" ] && ok "past 48 hours a task is [aging]" || bad "aging-one: $(tags_of aging-one)"
+[ "$(tags_of stale-one)" = "no verdict [aging] [stale]" ] && ok "past 7 days it is [aging] [stale]" || bad "stale-one: $(tags_of stale-one)"
+[ "$(tags_of date-only)" = "no verdict [aging] [stale]" ] && ok "without ended, the first date on the Run line counts" || bad "date-only: $(tags_of date-only)"
+[ "$(tags_of no-date)" = "no verdict" ] && ok "an unknown age is not an old age" || bad "no-date: $(tags_of no-date)"
+cmp -s "$aged" "$tmp/aged-before.md" && ok "the age is never written into the board" || bad "listing the queue changed the note"
+
+# The digest: the same queue as a message, and silence when there is nothing to say.
+cat > "$tmp/vault/medha/quiet/project.md" <<'EOF'
+---
+title: quiet
+project: quiet
+status: active
+---
+
+# quiet
+
+- [ ] #task owner::agent status::backlog priority::low type::chore slug::later
+  **Title:** later
+EOF
+out="$(review --digest quiet 2>&1)"; rc=$?
+[ "$rc" = 1 ] && [ -z "$out" ] && ok "an empty queue prints nothing at all and exits 1" || bad "expected silence and 1, got $rc: $out"
+
+cat > "$tmp/vault/medha/mix/project.md" <<EOF
+---
+title: mix
+project: mix
+status: active
+repo: $paper
+---
+
+# mix
+
+- [ ] #task owner::agent status::review priority::low type::chore slug::eyes-two
+  **Title:** no run at all
+  **Trace:** commit $paper_head
+- [ ] #task owner::agent status::review priority::low type::chore slug::eyes-one
+  **Title:** docs, verified on the head
+  **Run:** started 2026-12-08 09:00 · ended 2026-12-08 10:00 · outcome passed · sha:$paper_head · diff:+12/-3,2f
+  **Trace:** branch docs/more
+- [ ] #task owner::agent status::review priority::low type::chore slug::main-one
+  **Title:** merged long ago
+  **Run:** started 2026-12-01 09:00 · ended 2026-12-01 10:00
+  **Trace:** commit $paper_base
+- [ ] #task owner::agent status::review priority::low type::chore slug::red-one
+  **Title:** red since yesterday
+  **Run:** verified 2026-12-09 10:00 · outcome failed
+  **Trace:** commit $paper_head
+- [ ] #task owner::agent status::review priority::low type::chore slug::old-one
+  **Title:** nobody looked for nine days
+  **Run:** started 2026-12-01 09:00 · ended 2026-12-01 10:00 · outcome passed
+  **Trace:** branch docs/more
+EOF
+expected="mix: 5
+1) failed/stale
+   - old-one · 9d · [stale]
+   - red-one · 1d · failed · sha $paper_head
+2) already on main
+   - main-one · 9d · merged · sha $paper_base
+3) needs eyes
+   - eyes-one · 2d · reversible · diff +12/-3,2f
+   - eyes-two · unknown · inspect · sha $paper_head"
+out="$(MDN_NOW="2026-12-10 10:00" review --digest mix 2>&1)"; rc=$?
+[ "$rc" = 0 ] && [ "$out" = "$expected" ] \
+  && ok "a mixed queue is grouped: failed/stale, already on main, needs eyes" \
+  || bad "unexpected digest (rc=$rc): $out"
+
+{
+  printf -- '---\ntitle: many\nproject: many\nstatus: active\n---\n\n# many\n\n'
+  for n in 01 02 03 04 05 06 07 08 09 10 11 12; do
+    printf -- '- [ ] #task owner::agent status::review priority::low type::chore slug::task-%s\n' "$n"
+    printf '  **Title:** task %s\n  **Trace:** commit abc1234\n' "$n"
+  done
+} > "$tmp/vault/medha/many/project.md"
+out="$(review --digest many 2>&1)"; rc=$?
+[ "$rc" = 0 ] && [ "$(printf '%s\n' "$out" | grep -c '^   - ')" = 10 ] \
+  && [ "$(printf '%s\n' "$out" | tail -n 1)" = "+2 more" ] \
+  && ok "the digest stops at ten tasks and says how many more" || bad "the cap is wrong (rc=$rc): $out"
+out="$(review --digest 2>&1)"; rc=$?
+[ "$rc" = 0 ] && printf '%s\n' "$out" | head -n 1 | grep -qE '^many: 12 · [a-z0-9-]+: [0-9]+( · [a-z0-9-]+: [0-9]+)*$' \
+  && ! printf '%s' "$out" | grep -q "$(printf '\033')" \
+  && [ "$(printf '%s\n' "$out" | grep -c '^   - ')" = 10 ] \
+  && ok "the vault digest counts every project, largest first, without color" \
+  || bad "unexpected vault digest (rc=$rc): $out"
+
 if [ "$fails" -gt 0 ]; then
   echo "$fails check(s) failed"
   exit 1

@@ -300,6 +300,10 @@ def main() -> int:
     add("dep-second", "the blocked one")
     text = note.read_text(encoding="utf-8")
     text = text.replace("slug::dep-second", "slug::dep-second blocked_by::dep-first")
+    # This case is about dependencies. The fixture already holds four tasks in review and
+    # the blocker becomes the fifth, so the review cap (5 by default) is raised out of
+    # the way here; the cap has its own case below.
+    text = text.replace("status: active\n", "status: active\nreview_wip_cap: 9\n", 1)
     note.write_text(text, encoding="utf-8")
 
     ready = json.loads(plugin.handle_ready({"project": "atlas"}))["result"]
@@ -481,6 +485,56 @@ repo: someone/atlas
           str(back))
     check("an unknown action is an error, not a guess",
           call(plugin.handle_review, action="approve", project="atlas").get("ok") is False, "accepted")
+
+    # ── The review cap ───────────────────────────────────────────────────────
+    # Five tasks waiting on a person: an agent's sixth does not start, a person's does,
+    # and an override is a decision that is written down.
+    review_block = "".join(
+        f"- [ ] #task owner::agent status::review priority::low type::chore slug::cap-{n}\n"
+        f"  **Title:** in review {n}\n  **Trace:** commit abc1234\n" for n in range(1, 6))
+    note.write_text(
+        "---\ntitle: atlas\nproject: atlas\nstatus: active\n---\n\n# atlas\n\n## Tasks\n\n"
+        + review_block
+        + "- [ ] #task owner::agent status::backlog priority::high type::feature slug::cap-sixth\n"
+          "  **Title:** sixth\n"
+          "- [ ] #task owner::agent status::backlog priority::high type::feature slug::cap-seventh\n"
+          "  **Title:** seventh\n"
+          "- [ ] #task owner::me status::backlog priority::high type::chore slug::cap-mine\n"
+          "  **Title:** mine\n", encoding="utf-8")
+    shutil.rmtree(note.parent / "logs", ignore_errors=True)
+    capped_text = note.read_text(encoding="utf-8")
+    try:
+        board.start_task("atlas", "cap-sixth")
+        check("with five in review a sixth agent task is refused", False, "it started")
+    except board.MedhaError as exc:
+        check("with five in review a sixth agent task is refused",
+              getattr(exc, "code", None) == 7 and "cap-1, cap-2, cap-3, cap-4, cap-5" in str(exc)
+              and "medha-review.sh atlas" in str(exc), str(exc))
+    check("the refused start changes nothing",
+          note.read_text(encoding="utf-8") == capped_text and not (note.parent / "logs").exists(),
+          "the note or the log changed")
+    refused = call(plugin.handle_start, project="atlas", slug="cap-sixth")
+    check("the Hermes tool reports the cap instead of starting",
+          refused.get("ok") is False and "in review" in refused.get("error", ""), str(refused))
+    mine = board.start_task("atlas", "cap-mine")
+    check("a human task is never capped", mine["status"] == "in-progress" and mine["changed"],
+          str(mine))
+    os.environ["MDN_NOW"] = "2026-12-07 10:00"
+    try:
+        started = board.start_task("atlas", "cap-sixth", override_wip="hotfix")
+    finally:
+        del os.environ["MDN_NOW"]
+    month_log = note.parent / "logs" / "2026-12.md"
+    check("override_wip starts the task and logs the reason",
+          started["status"] == "in-progress" and month_log.is_file()
+          and "- override-wip: cap-sixth · hotfix · 2026-12-07\n" in month_log.read_text(encoding="utf-8"),
+          month_log.read_text(encoding="utf-8") if month_log.is_file() else "no log")
+    note.write_text(note.read_text(encoding="utf-8").replace(
+        "status: active\n", "status: active\nreview_wip_cap: 6\n", 1), encoding="utf-8")
+    raised = board.start_task("atlas", "cap-seventh")
+    check("review_wip_cap in the frontmatter raises the cap",
+          raised["status"] == "in-progress"
+          and month_log.read_text(encoding="utf-8").count("override-wip") == 1, str(raised))
 
     print()
     if failures:

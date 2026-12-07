@@ -7,6 +7,15 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **The review queue pushes back.** `scripts/medha-review.sh` derives how long each task has
+  waited from its `**Run:**` line and marks it `[aging]` past 48 hours and `[aging] [stale]`
+  past 7 days, without writing the age anywhere. `--digest [<project>]` prints a grouped
+  summary (`1) failed/stale`, `2) already on main`, `3) needs eyes`, ten tasks at most, then
+  `+N more`) and nothing at all, with exit 1, when the queue is empty. `scripts/medha-start.sh`,
+  `medha start` and `board.start_task()` refuse to start an `owner::agent` task while the
+  project has `review_wip_cap` tasks in review (frontmatter, default 5) with the new exit code
+  7; `--override-wip "<reason>"` starts it and logs `override-wip: <slug> · <reason> · <date>`
+  in the month log. A person's task is never capped.
 - **Closing a batch costs seconds, and what is already on `main` closes itself when told to.**
   `scripts/medha-review.sh` classes every task in review at read time: `merged` (its sha is an
   ancestor of `origin/main`), `reversible` (a pass on the head that only touched docs and

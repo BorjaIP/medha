@@ -29,6 +29,10 @@ TYPES = ("feature", "fix", "research", "review", "chore")
 # threshold scripts/medha-status.sh uses.
 STALE_LOG_DAYS = 31
 
+# How many tasks a project may hold in review before an agent's next task is refused,
+# unless the note says otherwise with `review_wip_cap:` in its frontmatter.
+REVIEW_WIP_CAP = 5
+
 _SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 _TASK_LINE_RE = re.compile(r"^- \[[ xX]\] #task(?:\s|$)")
 _CHECKBOX_RE = re.compile(r"^- \[[ xX]\]")
@@ -56,6 +60,12 @@ _TAG_RUN_RE = re.compile(r"</?[A-Za-z][^<>`]*?>[^<>`]+?</[A-Za-z][^<>`]*?>")
 
 class MedhaError(Exception):
     """A problem the caller can fix: bad slug, missing project, missing config."""
+
+
+class WipCapError(MedhaError):
+    """The review queue of the project is at its cap; scripts/medha-start.sh exits 7 on it."""
+
+    code = 7
 
 
 # ─── Configuration ───────────────────────────────────────────────────────────
@@ -1047,14 +1057,21 @@ def done_task(project: str, slug: str, trace: str, run: str = "",
 
 @_locked
 def start_task(project: str, slug: str, run: str = "",
-               vault: str | Path | None = None) -> dict:
+               vault: str | Path | None = None, override_wip: str = "") -> dict:
     """Move a task to ``in-progress`` and stamp when the work started.
 
     A task that is being worked on and still says ``backlog`` makes the board lie
     for as long as the work lasts, and a stale ``in-progress`` is only detectable
     if the start was written down.
+
+    The review queue has a cap and this is where it holds: an ``owner::agent`` task is
+    refused with ``WipCapError`` while the project has ``review_wip_cap`` tasks in review
+    (frontmatter of the note, 5 when unset). ``override_wip`` is the reason that starts
+    it anyway, appended to the month log as ``override-wip: <slug> · <reason> · <date>``.
+    A person's task is never capped.
     """
     run = _safe_text(run)
+    override_wip = _safe_text(override_wip)
 
     root = vault_root(vault)
     path, frontmatter, text = _find_project(root, project)
@@ -1081,6 +1098,22 @@ def start_task(project: str, slug: str, run: str = "",
             "No run can make that true; remove it from blocked_by once it is."
         )
 
+    # Only an agent's task that is not already running is held back; a task that is
+    # itself in review is leaving the queue, not adding to it.
+    overridden = False
+    if task["owner"] == "agent" and task["status"] not in ("in-progress", "review"):
+        in_review = [other["slug"] for other in tasks if other["status"] == "review"]
+        cap = _review_wip_cap(frontmatter)
+        if len(in_review) >= cap:
+            if not override_wip:
+                raise WipCapError(
+                    f"task '{slug}' cannot start: {len(in_review)} task(s) of project "
+                    f"'{project_slug}' are in review (review_wip_cap {cap}): "
+                    f"{', '.join(in_review)}. Review them first (medha-review.sh "
+                    f"{path.parent.name}); a person can start it anyway with "
+                    "--override-wip \"<reason>\".")
+            overridden = True
+
     lines = text.splitlines()
     start, end = task["line"], task["block_end"]
     before = "\n".join(lines[start:end + 1])
@@ -1097,6 +1130,8 @@ def start_task(project: str, slug: str, run: str = "",
     lines[start:end + 1] = region
     if "\n".join(region) != before:
         _write_note(path, lines, text.endswith("\n") or not text)
+    if overridden:
+        _append_log(path.parent, f"- override-wip: {slug} · {override_wip} · {_now()[:10]}")
 
     return {
         "project": project_slug,
@@ -1225,6 +1260,12 @@ def _set_block_line(block: list[str], name: str, value: str) -> list[str]:
                 return block
     block.append(line)
     return block
+
+
+def _review_wip_cap(frontmatter: dict[str, str]) -> int:
+    """``review_wip_cap:`` of the note when it is a number, else the default."""
+    value = (frontmatter.get("review_wip_cap") or "").strip()
+    return int(value) if value.isdigit() else REVIEW_WIP_CAP
 
 
 def _now() -> str:

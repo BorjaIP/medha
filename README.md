@@ -137,6 +137,7 @@ scripts/medha-review.sh                             # everything waiting on you,
 scripts/medha-review.sh --accept atlas add-rate-limiting fix-429-copy   # one or several
 scripts/medha-review.sh --accept-merged atlas --yes  # close what is already on origin/main
 scripts/medha-review.sh --back   atlas add-rate-limiting "the 429 path has no test"
+scripts/medha-review.sh --digest                    # the queue in a few lines; silent when empty
 ```
 
 ## Use it from Hermes
