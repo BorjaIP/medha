@@ -13,7 +13,7 @@ from datetime import date
 from pathlib import Path
 import os
 
-from . import __version__, board, harvest, layout
+from . import __version__, board, harvest, layout, probe
 
 
 def _vault(args) -> str | None:
@@ -130,6 +130,16 @@ def cmd_layout(args) -> int:
     return 1 if report["counts"].get("errors") else 0
 
 
+def cmd_probe(args) -> int:
+    """An unknown store, described: what files, what keys, what a record looks like."""
+    report = probe.probe(Path(args.path))
+    if args.json:
+        print(json.dumps(report, indent=2, ensure_ascii=False, default=str))
+    else:
+        print(probe.render(report))
+    return 1 if "error" in report else 0
+
+
 def cmd_harvest(args) -> int:
     """`detect` prints stores; `import` reads them, and writes nothing unless --write."""
     found = harvest.detect(Path(args.root).expanduser() if args.root else Path.home())
@@ -227,6 +237,11 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("layout", help="does the vault match the Medha layout?", parents=[common])
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=cmd_layout)
+
+    p = sub.add_parser("probe", help="describe a store nobody has mapped yet", parents=[common])
+    p.add_argument("path")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_probe)
 
     p = sub.add_parser("harvest", help="import harness sessions into the vault", parents=[common])
     p.add_argument("action", nargs="?", default="detect", choices=["detect", "import"])

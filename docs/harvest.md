@@ -109,3 +109,62 @@ The same discipline as Chakshu's coverage eval:
 - `harvest` is the only piece that touches files outside the vault, and it only ever reads them.
 - Nothing here runs on a timer: like the rest of the vault tooling, it is a command a person
   asks for.
+
+## Which harnesses, and why some are only seen
+
+Twenty-two harnesses are detected. A reader exists where the format is **verified in the harness's
+own source**; where it is closed, encrypted or undocumented, the store is listed with its reason
+and `medha probe` gives a person what they need to map it. A parser invented from a blog post
+produces notes that look right and are not, which is worse than a gap you can see.
+
+| Harness | Store | Format | Reader |
+|---|---|---|---|
+| Claude Code | `~/.claude/projects/**/*.jsonl` | JSONL, mixed record types | yes |
+| Codex CLI | `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl` | JSONL, `{timestamp,type,payload}` | yes |
+| Hermes | `~/.hermes/state.db` | SQLite (`sessions` + `messages`) | yes |
+| Gemini CLI | `~/.gemini/tmp/*/chats/*.json[l]` | header + records | yes |
+| Qwen Code | `~/.qwen/projects/*/chats/*.jsonl` | JSONL, `message.parts` | yes |
+| OpenCode | `~/.local/share/opencode/opencode.db` | SQLite + JSON columns | yes |
+| Kilo Code | `~/.local/share/kilo/kilo.db` | SQLite (OpenCode schema) | yes |
+| Goose | `~/.local/share/goose/sessions/sessions.db` | SQLite + JSON | yes |
+| Crush | `<project>/.crush/crush.db` | SQLite + JSON parts | yes |
+| Zed | `~/.local/share/zed/threads/threads.db` | SQLite + **zstd** blobs | yes (needs `zstandard`) |
+| Continue | `~/.continue/sessions/*.json` | JSON per session | yes |
+| Cline | `…/globalStorage/saoudrizwan.claude-dev/tasks/*/` | two JSON files per task | yes |
+| Roo Code | `…/rooveterinaryinc.roo-cline/tasks/*/` | same shape | yes |
+| OpenHands | `~/.openhands/conversations/*/events/*.json` | one JSON per event | yes |
+| Aider | `<repo>/.aider.chat.history.md` | Markdown, one heading per chat | yes |
+| GitHub Copilot CLI | `~/.copilot/session-state/*/events.jsonl` | JSONL, payload undocumented | best effort, marked `confidence: inferred` |
+| Cursor | `…/Cursor/User/globalStorage/state.vscdb` | closed key/value SQLite | no: bubbles change shape per release |
+| Warp | `~/.local/state/warp-terminal/warp.sqlite` | serialised closed payload | no |
+| Antigravity | `~/.gemini/antigravity/conversations/*.pb` | protobuf, no schema | no |
+| Windsurf | `~/.codeium/windsurf/cascade/*.pb` | encrypted protobuf | no |
+| Factory Droid | `~/.factory/sessions/*.jsonl` | JSONL, field names unpublished | no |
+| Amp | none — cloud | Markdown export by URL | no need |
+
+Three rules the table enforces:
+
+1. **Read only.** Every SQLite opens `mode=ro`; nothing in the reader has a write handle.
+2. **One note per conversation**, identified by the harness plus the first ten turns. A resumed
+   session is one note; a re-run changes nothing (measured: 101 sessions, second pass 0 new).
+3. **Evidence travels.** A note from an inferred format carries `confidence: inferred` in its
+   frontmatter, so nobody mistakes a guess for a parse.
+
+## When a store is unknown
+
+```bash
+medha probe ~/.cursor/projects
+```
+
+It prints the extensions, the biggest file, and for a sample the record types, the key frequency
+and the shape of the first record. Enough to write a reader; useless as a transcript. That is how
+Cursor, Warp and Antigravity were classified as closed rather than guessed.
+
+## Adding a harness
+
+1. `medha probe` the store and keep the output in the PR description.
+2. Find the code that writes it (the harness's repository, not a blog post) and paste the link.
+3. Add a `Harness` row in `formats.py` with `reader=` empty first, so `detect` already reports it.
+4. Write the reader, and a fixture in `tests/formats-test.py` built from the schema — not from a
+   recording, so the test proves the parser matches the documented format.
+5. Only then set `reader=`.
