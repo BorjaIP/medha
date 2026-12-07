@@ -353,30 +353,22 @@ def _platform() -> str:
     return "linux"
 
 
-def _home_defaults(home: Path | None = None) -> dict[str, str]:
-    """XDG/APPDATA defaults. With an explicit home, the ambient env is ignored:
-    a caller that names a home wants that home, not this machine's real dirs."""
-    if home is None:
-        home = Path.home()
-        data = Path(os.environ.get("XDG_DATA_HOME") or home / ".local" / "share")
-        config = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")
-        state = Path(os.environ.get("XDG_STATE_HOME") or home / ".local" / "state")
-        appdata = Path(os.environ.get("APPDATA") or home / "AppData" / "Roaming")
-        local = Path(os.environ.get("LOCALAPPDATA") or home / "AppData" / "Local")
-    else:
-        home = Path(home)
-        data = home / ".local" / "share"
-        config = home / ".config"
-        state = home / ".local" / "state"
-        appdata = home / "AppData" / "Roaming"
-        local = home / "AppData" / "Local"
+def _home_defaults() -> dict[str, str]:
+    home = Path.home()
+    data = Path(os.environ.get("XDG_DATA_HOME") or home / ".local" / "share")
+    config = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")
+    state = Path(os.environ.get("XDG_STATE_HOME") or home / ".local" / "state")
+    appdata = Path(os.environ.get("APPDATA") or home / "AppData" / "Roaming")
+    local = Path(os.environ.get("LOCALAPPDATA") or home / "AppData" / "Local")
     return {"H": str(home), "D": str(data), "C": str(config), "S": str(state),
             "A": str(appdata), "L": str(local), "CWD": str(Path.cwd())}
 
 
 def expand_paths(harness: Harness, home: Path | None = None) -> list[Path]:
     """Every existing path for a harness, `~` and XDG included, with env overrides respected."""
-    values = _home_defaults(home)
+    values = _home_defaults()
+    if home is not None:
+        values["H"] = str(Path(home))
     out: list[Path] = []
     for alternative in harness.paths.get(_platform(), "").split("|"):
         alternative = alternative.strip()
@@ -420,9 +412,10 @@ def _jsonl_rows(path: Path):
 
 
 def _finish(session: Session) -> Session:
+    """Cap what a note carries: the archive is for grepping, not for replaying."""
     session.messages = session.messages[:MAX_MESSAGES_PER_NOTE]
-    session.tools = sorted(set(session.tools))
-    session.files = sorted(set(session.files))
+    session.tools = sorted(set(session.tools))[:40]
+    session.files = sorted(set(session.files))[:60]
     session.commands = sorted(set(session.commands))[:20]
     if not session.title and session.messages:
         session.title = _trim(session.messages[0][1], 80)
@@ -647,6 +640,34 @@ def read_aider(path: Path) -> list[Session]:
     return sessions
 
 
+def _tool_residue(payload) -> tuple[list[str], list[str], list[str]]:
+    """Tool calls, reduced to names, files and commands: most of the bytes, none of the meaning."""
+    tools: list[str] = []
+    files: list[str] = []
+    commands: list[str] = []
+    calls = payload if isinstance(payload, list) else _json_or_none(payload) or []
+    for call in calls if isinstance(calls, list) else []:
+        if not isinstance(call, dict):
+            continue
+        function = call.get("function") if isinstance(call.get("function"), dict) else call
+        name = function.get("name") or call.get("name") or ""
+        if name:
+            tools.append(str(name))
+        args = function.get("arguments") or function.get("input") or {}
+        if isinstance(args, str):
+            args = _json_or_none(args) or {}
+        if not isinstance(args, dict):
+            continue
+        for key in ("file_path", "path", "target_file", "notebook_path"):
+            value = args.get(key)
+            if isinstance(value, str) and "/" in value:
+                files.append(value)
+        command = args.get("command") or args.get("cmd")
+        if isinstance(command, str) and command.strip():
+            commands.append(_trim(command.strip(), 200))
+    return tools, files, commands
+
+
 def read_hermes(db: Path) -> list[Session]:
     """Hermes: metadata in `sessions`, turns in `messages`, both in one read-only SQLite.
 
@@ -670,13 +691,18 @@ def read_hermes(db: Path) -> list[Session]:
         item.ended = _epoch(ended) or item.started
         if tool_names:
             item.tools = sorted({part.strip() for part in str(tool_names).split(",") if part.strip()})
-        for role, content, tool_name, created in _rows(
-                db, "SELECT role, content, coalesce(tool_name,''), timestamp FROM messages "
-                    "WHERE session_id = ? ORDER BY id", (session_id,)):
+        for role, content, tool_name, tool_calls, created in _rows(
+                db, "SELECT role, content, coalesce(tool_name,''), coalesce(tool_calls,''), "
+                    "timestamp FROM messages WHERE session_id = ? ORDER BY id", (session_id,)):
             stamp = _epoch(created)
             if stamp:
                 item.started = item.started or stamp
                 item.ended = max(item.ended, stamp)
+            if tool_calls:
+                names, touched, ran = _tool_residue(tool_calls)
+                item.tools.extend(names)
+                item.files.extend(touched)
+                item.commands.extend(ran)
             if tool_name:
                 item.tools.append(str(tool_name))
                 continue

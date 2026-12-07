@@ -83,14 +83,17 @@ def save_state(out: Path, state: dict) -> None:
     (out / STATE_FILE).write_text(json.dumps(state, indent=1, sort_keys=True), encoding="utf-8")
 
 
-def import_sessions(sessions: list[Session], out: Path, write: bool = False) -> dict:
+def import_sessions(sessions: list[Session], out: Path, write: bool = False,
+                    refresh: bool = False) -> dict:
     """Write one note per unseen session, plus an index per harness. Idempotent by hash."""
     state = load_state(out)
     seen = state.setdefault("seen", {})
-    new, known = [], 0
+    new, known, refreshed = [], 0, []
     for session in sessions:
         if session.fingerprint in seen:
             known += 1
+            if refresh:  # the format or a reader changed: rewrite the note where it already lives
+                refreshed.append(session)
             continue
         new.append(session)
 
@@ -116,8 +119,14 @@ def import_sessions(sessions: list[Session], out: Path, write: bool = False) -> 
                                              "source": session.source}
             everything = [s for s in sessions if s.harness == harness]
             (folder / "index.md").write_text(render_index(harness, everything), encoding="utf-8")
+        for session in refreshed:
+            recorded = seen.get(session.fingerprint, {}).get("note", "")
+            target = (out / recorded) if recorded else (out / session.harness / session.note_name)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(render_note(session), encoding="utf-8")
         save_state(out, state)
-    return {"new": len(new), "known": known, "harnesses": {h: len(g) for h, g in by_harness.items()}}
+    return {"new": len(new), "known": known, "refreshed": len(refreshed) if write else 0,
+            "harnesses": {h: len(g) for h, g in by_harness.items()}}
 
 
 def curated_notes(sessions_root: Path) -> int:
@@ -140,6 +149,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--root", default="", help="home to scan (default: $HOME)")
     parser.add_argument("--only", default="", help="comma-separated harness names")
     parser.add_argument("--write", action="store_true", help="actually write; default is a dry run")
+    parser.add_argument("--refresh", action="store_true",
+                        help="rewrite known notes too, after the format or a reader changes")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
 
@@ -161,7 +172,7 @@ def main(argv: list[str] | None = None) -> int:
     only = tuple(n.strip() for n in args.only.split(",") if n.strip())
     sessions, skipped = collect(home, only=only)
     out = Path(args.out).expanduser() if args.out else board.vault_root() / layout.ROOT / "sessions"
-    report = import_sessions(sessions, out, write=args.write)
+    report = import_sessions(sessions, out, write=args.write, refresh=args.refresh)
     if args.json:
         print(json.dumps({**report, "out": str(out), "skipped": skipped},
                          indent=2, ensure_ascii=False))

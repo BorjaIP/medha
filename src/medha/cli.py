@@ -13,7 +13,7 @@ from datetime import date
 from pathlib import Path
 import os
 
-from . import __version__, board, harvest, layout, probe
+from . import __version__, board, distill, harvest, layout, probe
 
 
 def _vault(args) -> str | None:
@@ -130,6 +130,21 @@ def cmd_layout(args) -> int:
     return 1 if report["counts"].get("errors") else 0
 
 
+def cmd_distill(args) -> int:
+    """Forward to the distill layer, which owns its own flags and its own report."""
+    argv = ["--vault", str(board.vault_root(_vault(args)))]
+    for flag, value in (("--signals", args.signals), ("--project", args.project),
+                        ("--accept", args.accept), ("--drop", args.drop)):
+        if value:
+            argv += [flag, value]
+    if args.limit:
+        argv += ["--limit", str(args.limit)]
+    for flag, given in (("--write", args.write), ("--list", args.list), ("--json", args.json)):
+        if given:
+            argv.append(flag)
+    return distill.main(argv)
+
+
 def cmd_probe(args) -> int:
     """An unknown store, described: what files, what keys, what a record looks like."""
     report = probe.probe(Path(args.path))
@@ -237,6 +252,18 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("layout", help="does the vault match the Medha layout?", parents=[common])
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=cmd_layout)
+
+    p = sub.add_parser("distill", help="propose what is worth keeping from the archive",
+                       parents=[common])
+    p.add_argument("--write", action="store_true", help="write the queue; default is a dry run")
+    p.add_argument("--signals", default="", help="echo,loose-end,decision,command")
+    p.add_argument("--limit", type=int, default=0)
+    p.add_argument("--list", action="store_true", help="what is pending")
+    p.add_argument("--accept", default="", help="accept a proposal id")
+    p.add_argument("--drop", default="", help="drop a proposal id")
+    p.add_argument("--project", default="")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_distill)
 
     p = sub.add_parser("probe", help="describe a store nobody has mapped yet", parents=[common])
     p.add_argument("path")

@@ -201,6 +201,7 @@ suite "plugin-test.js" node "$root/tests/plugin-test.js"
 suite "vault-e2e.js" node "$root/tests/vault-e2e.js"
 # The pip package is the second surface of the same ledger: it must not drift.
 suite "pypi-test.py" python3 "$root/tests/pypi-test.py"
+suite "distill-test.py" python3 "$root/tests/distill-test.py"
 suite "formats-test.py" python3 "$root/tests/formats-test.py"
 suite "harvest-test.py" python3 "$root/tests/harvest-test.py"
 suite "layout-test.py" python3 "$root/tests/layout-test.py"
