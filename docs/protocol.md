@@ -53,8 +53,8 @@ The ledger is that one file. Its folder also holds two optional subfolders: `log
 ### 2.1 The root
 
 Everything Medha reads or writes lives under `<vault>/medha/`. An adapter must never write
-outside it, and must never assume the vault keeps its private material in a folder called
-`private` or any other name: the root is relative to the vault, and the vault is whatever the
+outside it and must never assume the vault keeps its private material in a folder called
+`private` or any other name: the root is relative to the vault and the vault is whatever the
 config says it is.
 
 ```text
