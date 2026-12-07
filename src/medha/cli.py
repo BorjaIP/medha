@@ -13,7 +13,7 @@ from datetime import date
 from pathlib import Path
 import os
 
-from . import __version__, board
+from . import __version__, board, harvest, layout
 
 
 def _vault(args) -> str | None:
@@ -121,6 +121,54 @@ def cmd_status(args) -> int:
     return 0 if report.get("ok", True) else 1
 
 
+def cmd_layout(args) -> int:
+    report = layout.audit(board.vault_root(_vault(args)))
+    if args.json:
+        print(json.dumps(report, indent=2, ensure_ascii=False))
+    else:
+        print(layout.render(report))
+    return 1 if report["counts"].get("errors") else 0
+
+
+def cmd_harvest(args) -> int:
+    """`detect` prints stores; `import` reads them, and writes nothing unless --write."""
+    found = harvest.detect(Path(args.root).expanduser() if args.root else Path.home())
+    if args.action == "detect":
+        if args.json:
+            print(json.dumps(found, indent=2, ensure_ascii=False))
+            return 0
+        print(f"{'harness':14} {'sessions':>9} {'size':>10}  path")
+        for item in found:
+            flag = "" if item.get("parseable", True) else "  (not parsed yet)"
+            print(f"{item['harness']:14} {item['sessions']:9} "
+                  f"{item.get('bytes', 0) / 1e6:9.1f}M  {item['path']}{flag}")
+        if not found:
+            print("nothing found: no harness store on this machine")
+        return 0
+
+    out = Path(args.out).expanduser() if args.out else board.vault_root(_vault(args)) / layout.ROOT / "sessions"
+    sessions = []
+    for item in found:
+        if not item.get("parseable", True):
+            continue
+        if item["harness"] == "claude-code":
+            sessions += [harvest.read_claude_code(p)
+                         for p in harvest._claude_files(Path(item["path"]))]
+        elif item["harness"] == "codex":
+            sessions += [harvest.read_codex(p) for p in sorted(Path(item["path"]).rglob("*.jsonl"))]
+        elif item["harness"] == "hermes":
+            sessions += harvest.read_hermes(Path(item["path"]))
+    report = harvest.import_sessions(sessions, out, write=args.write)
+    if args.json:
+        print(json.dumps({**report, "out": str(out)}, indent=2, ensure_ascii=False))
+        return 0
+    print(f"{len(sessions)} sessions read · {report['new']} new · {report['known']} already known")
+    for name, count in sorted(report["harnesses"].items()):
+        print(f"  {name:14} {count} to write")
+    print(f"written to {out}" if args.write else f"dry run: nothing written (would go to {out})")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     # `--vault` belongs to every command, not to the program: `medha list --vault X`
     # is what people type, and argparse only accepts an option after the command it
@@ -173,6 +221,20 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("status", help="is the ledger coherent?", parents=[common])
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=cmd_status)
+
+    # Two verbs that answer "where does this go?": one audits the layout, the other fills
+    # the session folder. Neither decides the vault; both read it from the config.
+    p = sub.add_parser("layout", help="does the vault match the Medha layout?", parents=[common])
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_layout)
+
+    p = sub.add_parser("harvest", help="import harness sessions into the vault", parents=[common])
+    p.add_argument("action", nargs="?", default="detect", choices=["detect", "import"])
+    p.add_argument("--out", default="", help=f"default: <vault>/{layout.ROOT}/sessions")
+    p.add_argument("--root", default="", help="home to scan (default: $HOME)")
+    p.add_argument("--write", action="store_true", help="actually write; default is a dry run")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_harvest)
     return parser
 
 

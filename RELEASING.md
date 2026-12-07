@@ -6,7 +6,7 @@ and never rewrites the tag, so a `v` in the tag is a plugin nobody can install. 
 anywhere else: no package registry, no store listing.
 
 `main` is protected: nothing lands on it without a pull request and a green run. A version reaches
-a vault in three steps, and the middle one exists so that a fix is tried on a real board before
+a vault in three steps and the middle one exists so that a fix is tried on a real board before
 anyone else installs it.
 
 ```
@@ -33,11 +33,21 @@ fixture test that calls `parseProject(text)` never touches the API that broke.
 
 Merge only when the check is green. Do not push to `main` directly; the protection rejects it.
 
+Before tagging, the ledger has to answer for every commit in the release:
+
+```bash
+scripts/medha-audit.sh --repo . --since "14 days ago" --strict
+```
+
+A commit with `NO TASK` means the work happened and the record did not. Fix the record, do not
+tag over it: a release whose changelog is precise and whose ledger is empty is a release nobody
+can audit.
+
 ## 2. The nightly
 
 Every push to `main` starts [`.github/workflows/nightly.yml`](.github/workflows/nightly.yml),
 which moves the `nightly` tag to that commit and republishes a prerelease with the three assets.
-It is the build of what `main` is right now, and it is the only thing worth installing before a
+It is the build of what `main` is right now and it is the only thing worth installing before a
 version exists.
 
 Try it in a real vault before tagging:
@@ -51,7 +61,7 @@ curl -fsSL "$base/styles.css" -o .obsidian/plugins/medha/styles.css
 ```
 
 Then reload the app (`Ctrl+R`) and look at the board: the projects, the counts, a task opening.
-A banner instead of a board is a failed nightly, and the banner names the line.
+A banner instead of a board is a failed nightly and the banner names the line.
 
 **The screen is the gate, not the test suite.** A plugin can pass every unit test and still render
 nothing, which is exactly what happened. Before a tag: open the board, click a tab, open a task,
@@ -59,7 +69,7 @@ come back. If it looks wrong, the nightly is the build to fix — no version was
 
 ## 3. The version
 
-1. **Green nightly.** The `nightly` run for the commit you are about to tag is green, and you have
+1. **Green nightly.** The `nightly` run for the commit you are about to tag is green and you have
    seen the board on screen.
 
 2. **Bump the version.** The single source of truth is `plugin/manifest.json`; the gate compares it
@@ -92,7 +102,7 @@ come back. If it looks wrong, the nightly is the build to fix — no version was
    ```
 
    [`.github/workflows/release.yml`](.github/workflows/release.yml) refuses a tag whose commit is
-   not on `main`, refuses mismatched manifests, runs the suite and the vault e2e, and creates the
+   not on `main`, refuses mismatched manifests, runs the suite and the vault e2e and creates the
    release with `main.js`, `manifest.json` and `styles.css`. Do not upload assets by hand.
 
 6. **Verify** rather than assume:

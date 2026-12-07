@@ -128,6 +128,18 @@ Check the intersection from the task's own description and acceptance and from
 takes longer is cheap, a lost write is not. A task that edits `project.md` itself is never
 parallel with another one.
 
+### The rule that makes the ledger auditable
+
+**Never edit `project.md` by hand.** Every status change goes through `medha-start.sh`,
+`medha-trace.sh` + the note edit the skill describes, `medha-verify.sh` and `medha-done`, in that
+order, so the Run line and the Trace line are written by the tools that can fill them. A hand
+edit is faster and produces a line that looks the same and cannot be checked.
+
+**Every commit carries `Medha-Task: <slug>`.** `scripts/medha-hook.sh install <repo>` writes the
+`commit-msg` hook that appends it and refuses the commit when no task is in progress. Without it,
+`scripts/medha-audit.sh --strict` will find the commit unclaimed, which is the failure this
+project exists to make impossible.
+
 ### 5. Finish: complete the metadata
 
 Run `medha-trace.sh finish <repo> <base> <snapshot-file> --slug <slug> --pr` (use `--pr` only when a remote exists; the script tolerates a missing `gh`). Then update the note:
