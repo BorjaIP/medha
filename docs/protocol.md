@@ -114,6 +114,20 @@ Blocks are indented by two spaces and follow the task line. Order: Title, Descri
 
 All dates use ISO format `YYYY-MM-DD HH:MM` (24 hour, local time). Segments are separated by ` · `.
 
+### Acceptance
+
+Numbered items (`1.`, `2.`, ...) and, when the task reaches `review`, **each item names the
+command that decides it, in backticks**:
+
+```
+**Acceptance:** 1. `bash tests/run.sh` exits 0. 2. `medha status` exits 1 on a broken vault.
+```
+
+"The board shows the tasks" is a wish: nothing can decide it, so a run that fails it and a run
+that passes it look the same in the receipt. `medha-lint` warns per item that names no command,
+with the slug and the item number, and never fails the file: a board written before this rule
+must not go red on the day it lands.
+
 ### Run
 
 Written when execution starts and completed when it ends.
