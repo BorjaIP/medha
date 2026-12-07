@@ -37,6 +37,27 @@ for f in "$@"; do
     # Warnings never change the exit status.
     function warn(line, msg) { printf "%s:%d: warning: %s\n", file, line, msg }
 
+    # An acceptance item has to name the command that decides it, in backticks: "the board
+    # shows the tasks" is a wish, `bash tests/run.sh` is a criterion. Only a review task is
+    # checked, and only as a warning: a board written before the rule must not go red.
+    function has_command(s,   inner, first, head) {
+      while (match(s, /`[^`]+`/)) {
+        inner = substr(s, RSTART + 1, RLENGTH - 2)
+        # The first word of the inline code decides: `medha status` is a command,
+        # `the board` is a noun phrase. A path is a command even without a word.
+        head = inner
+        sub(/^[ ]+/, "", head)
+        # Strip globs and options that precede the program name, as in `./x.sh --flag`.
+        split(head, w, /[ ]/)
+        first = w[1]
+        sub(/^.*\//, "", first)
+        if (first in BIN) return 1
+        if (inner ~ /\// || inner ~ /\.(sh|py|js|ts|json|md|toml|yaml)$/) return 1
+        s = substr(s, RSTART + RLENGTH)
+      }
+      return 0
+    }
+
     # Return 1 when value v is one of the |-separated words in list.
     function oneof(v, list,    n, a, i) {
       n = split(list, a, "|")
@@ -98,11 +119,31 @@ for f in "$@"; do
             err(t_line, "status " st " requires **Trace:**")
         }
       }
+
+      if (f_["status"] == "review" && acc_text != "") {
+        # Markers are numbered in order, so item N ends where " N+1. " starts. Splitting on
+        # /[0-9]+\. / instead cut "exits 0. 2. ..." in the middle of item one.
+        rest = acc_text
+        for (k = 1; k <= 30; k++) {
+          marker = k "\\. "
+          if (!match(rest, "(^|[ ])" marker)) break
+          tail = substr(rest, RSTART + RLENGTH)
+          split(tail, parts, "[ ]" (k + 1) "\\. ")
+          if (!has_command(parts[1]))
+            warn(acc_line, f_["slug"] " acceptance item " k " names no command; write the one that decides it, in backticks")
+          rest = tail
+        }
+      }
+      acc_text = ""; acc_line = 0
       delete f_
       has_run = has_trace = 0
     }
 
-    BEGIN { bad = 0; in_task = 0; fm = 0 }
+    BEGIN {
+      bad = 0; in_task = 0; fm = 0
+      split("medha bash sh python python3 node npm npx uv uvx gh git curl docker make pytest jq grep awk sed tar zip sha256sum ls cat", b, " ")
+      for (bi = 1; bi <= length(b); bi++) BIN[b[bi]] = 1
+    }
 
     # Frontmatter: must open on line 1 and close before the body.
     NR == 1 {
@@ -159,6 +200,10 @@ for f in "$@"; do
     in_task && /^[ \t]+\*\*/ { in_desc = 0 }
     in_task && in_desc && /^[ \t]+[^ \t]/ {
       d = $0; sub(/^[ \t]+/, "", d); d_len += 1 + length(d); next
+    }
+    in_task && /^[ \t]+\*\*Acceptance:\*\*/ {
+      a = $0; sub(/^[ \t]+\*\*Acceptance:\*\*[ ]*/, "", a)
+      acc_text = a; acc_line = NR; next
     }
     in_task && /^[ \t]+\*\*Run:\*\*/   { has_run = 1; if ($0 ~ /\boutcome[ \t]+(passed|failed|budget-stop|aborted)\b/) has_outcome = 1; next }
     in_task && /^[ \t]+\*\*Trace:\*\*/ { has_trace = 1; next }
