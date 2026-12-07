@@ -240,6 +240,32 @@ with no verdict, which cannot settle anything they block. Then the passes.
 Accepting a task that has no `**Trace:**` is refused (exit 5). The queue exists to answer
 "is it verified", so it must not be the way an unverified task becomes done.
 
+### The boundary: `touch::`
+
+Optional token on the task line: the files the work is allowed to change.
+
+```markdown
+- [ ] #task owner::agent status::in-progress priority::high type::feature slug::rate-limit touch::src/api/**,tests/api/*
+```
+
+When a task declares `touch::`, the verification runner lists what the work actually changed
+(`git diff --name-only HEAD` plus untracked files) and refuses to stamp `outcome passed` when a
+path falls outside the list. The receipt says which ones:
+
+```markdown
+  **Run:** verified 2026-12-07 10:02 · outcome failed · boundary: tests/run.sh
+```
+
+Two reasons this exists. The cheap one is review: a diff that stays inside the files the task was
+about is a diff a person can actually read. The expensive one is the failure that makes people
+distrust unattended loops: an agent that edits the test that grades it, or the workflow that
+decides whether it passed. `touch::` cannot stop a determined agent by itself — Markdown has no
+permissions — but it makes the change visible in the verdict instead of hidden in a diff nobody
+opened.
+
+A task without `touch::` behaves exactly as before. `touch::` on a project with no git repository
+is an error rather than a silent pass, because there is nothing to compare against.
+
 A failed verification is not a reason to move the task forward: it stays where it is with a
 failed verdict, and the morning sees `outcome failed` instead of a task that quietly lost its
 evidence. `medha-lint.sh` warns when a `review` task has no verdict **and** something is
