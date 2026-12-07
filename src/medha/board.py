@@ -540,6 +540,27 @@ def repo_of(path: str) -> str:
     return f"{parts[-2]}/{parts[-1]}" if len(parts) >= 2 else ""
 
 
+# A blocker that is not a task: a fact about the world that only the owner can change.
+# `blocked_by::external:pypi-trusted-publisher` reads as "this cannot start until that is
+# true", so the board can say why a high-priority task is not running instead of leaving it
+# looking ready for ever.
+EXTERNAL = "external:"
+
+
+def split_blockers(task: dict) -> tuple[list[str], list[str]]:
+    """The task slugs and the external blockers named in ``blocked_by``, kept apart."""
+    slugs: list[str] = []
+    outside: list[str] = []
+    for entry in task.get("blocked_by", []):
+        if entry.startswith(EXTERNAL):
+            name = entry[len(EXTERNAL):].strip()
+            if name:
+                outside.append(name)
+        else:
+            slugs.append(entry)
+    return slugs, outside
+
+
 def blocker_satisfied(task: dict) -> bool:
     """A dependency is met when the blocker is done, or reviewed with a passing receipt.
 
@@ -553,7 +574,8 @@ def blocker_satisfied(task: dict) -> bool:
 
 
 def _unmet(task: dict, by_slug: dict[str, dict]) -> list[str]:
-    return [slug for slug in task.get("blocked_by", []) if not blocker_satisfied(by_slug.get(slug, {"status": ""}))]
+    slugs, _outside = split_blockers(task)
+    return [slug for slug in slugs if not blocker_satisfied(by_slug.get(slug, {"status": ""}))]
 
 
 def ready_tasks(project: str | None = None, vault: str | Path | None = None) -> list[dict]:
@@ -575,6 +597,10 @@ def ready_tasks(project: str | None = None, vault: str | Path | None = None) -> 
             if task["status"] != "backlog" or task.get("owner") != "agent":
                 continue
             if _unmet(task, by_slug):
+                continue
+            if split_blockers(task)[1]:
+                # Waiting on the world is not waiting on this agent: it never becomes ready
+                # on its own, and an overnight loop that picked it would burn a budget.
                 continue
             results.append({"project": slug, **task})
     order = {name: index for index, name in enumerate(("high", "medium", "low"))}
@@ -756,6 +782,12 @@ def start_task(project: str, slug: str, run: str = "",
             f"task '{slug}' is waiting on: {', '.join(unmet)} (blocked_by). "
             "Start or close them first, or remove them from blocked_by if the dependency is gone."
         )
+    _slugs, outside = split_blockers(task)
+    if outside:
+        raise MedhaError(
+            f"task '{slug}' is waiting on the world: {', '.join(outside)}. "
+            "No run can make that true; remove it from blocked_by once it is."
+        )
 
     lines = text.splitlines()
     start, end = task["line"], task["block_end"]
@@ -790,6 +822,7 @@ def status_report(vault: str | Path | None = None) -> dict:
     counts = {status: 0 for status in STATUSES}
     projects: list[dict] = []
     problems: list[str] = []
+    waiting_on_world: list[dict] = []
     for path, frontmatter, text in _project_entries(root):
         slug = _project_slug(path, frontmatter)
         per = {status: 0 for status in STATUSES}
@@ -805,6 +838,15 @@ def status_report(vault: str | Path | None = None) -> dict:
             "counts": per,
             "total": sum(per.values()),
         })
+        for task in parse_tasks(text):
+            _slugs, outside = split_blockers(task)
+            if outside and task["status"] not in ("done",):
+                waiting_on_world.append({
+                    "project": slug,
+                    "slug": task["slug"],
+                    "status": task["status"],
+                    "blockers": outside,
+                })
 
     # A folder is a project only when it holds a project.md. `medha harvest` writes
     # `sessions/` next to the boards, and calling that a broken project made `medha status`
@@ -832,6 +874,7 @@ def status_report(vault: str | Path | None = None) -> dict:
         "projects_without_notes": missing_notes,
         "stale_logs": _stale_logs(root),
         "not_a_project": not_a_project,
+        "waiting_on_world": waiting_on_world,
         "problems": problems,
         # The exit status follows the problems, not the presence of folders: a caller that
         # sees 0 can act on the report, and a vault with a real inconsistency still fails.

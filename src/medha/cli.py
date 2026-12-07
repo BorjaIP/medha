@@ -121,6 +121,9 @@ def cmd_status(args) -> int:
         counts = project["counts"]
         summary = " ".join(f"{k}={v}" for k, v in counts.items() if v)
         print(f"  {project['project']:<20} {summary}")
+    for wait in report.get("waiting_on_world", []):
+        print(f"waiting on the world: {', '.join(wait['blockers'])} holds "
+              f"{wait['project']}/{wait['slug']} at {wait['status']}")
     if report.get("not_a_project"):
         print(f"not a project: {', '.join(report['not_a_project'])}")
     for problem in report.get("problems", []):

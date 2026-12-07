@@ -69,6 +69,28 @@ open(os.path.join(vault, "medha", "atlas", "project.md"), "w", encoding="utf-8")
 ready = [t["slug"] for t in board.ready_tasks(project="atlas", vault=vault)]
 ok("a review without a receipt does not count as settled") if "dep-mid" not in ready else bad("advanced without a receipt")
 
+# A blocker that is a fact about the world, not a task: never ready, never a lint error,
+# and named in `status` so a high-priority task does not look abandoned.
+text = open(os.path.join(vault, "medha", "atlas", "project.md"), encoding="utf-8").read()
+text += "\n- [ ] #task owner::agent status::backlog priority::high type::feature slug::needs-credential blocked_by::external:pypi-trusted-publisher\n  **Title:** needs the owner\n"
+open(os.path.join(vault, "medha", "atlas", "project.md"), "w", encoding="utf-8").write(text)
+
+ready = [t["slug"] for t in board.ready_tasks(project="atlas", vault=vault)]
+ok("an external blocker keeps the task out of ready") if "needs-credential" not in ready else bad("an external blocker was ignored")
+
+report = board.status_report(vault)
+waiting = {(w["project"], w["slug"]): w["blockers"] for w in report.get("waiting_on_world", [])}
+if waiting.get(("atlas", "needs-credential")) == ["pypi-trusted-publisher"]:
+    ok("status names the world blocker")
+else:
+    bad("status did not report the world blocker: %s" % waiting)
+
+try:
+    board.start_task(project="atlas", slug="needs-credential", vault=vault)
+    bad("a task waiting on the world started")
+except board.MedhaError:
+    ok("a task waiting on the world cannot start")
+
 sys.exit(1 if fails else 0)
 PY
 [ $? -eq 0 ] || fails=$((fails + 1))
@@ -105,6 +127,9 @@ check_lint() {
     bad "lint $name (rc=$rc)"
   fi
 }
+p_world="$(mk world '- [ ] #task owner::agent status::backlog priority::high type::feature slug::a blocked_by::external:contract
+  **Title:** a')"
+check_lint world "$p_world" pass
 check_lint unknown "$p_unknown" fail
 check_lint self "$p_self" fail
 check_lint cycle "$p_cycle" fail
