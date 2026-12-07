@@ -12,6 +12,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   and slugged to `notes/lessons.md` without ever rewriting an older block, and link it from the
   task's `**Trace:**`. `--weekly` prints the week's lessons and then `candidates for a rule:` with
   every older lesson no rule mentions.
+- **A nightly round refuses to start on a broken environment.** `scripts/medha-preflight.sh` checks
+  a clean tree, a green baseline, a readable config, a free lock, the executor host and the KPI
+  command, stops at the first failure with exit 8 and writes the reason to
+  `~/.local/state/medha/preflight.log`. A missing `host::` is a warning: turning it into an error
+  would make every older project unrunnable.
 - **The trust surface is measurable**: OpenSSF Scorecard runs weekly and on `.github/**` PRs,
   `SECURITY.md` names the private reporting path, and 16 actions are pinned by full SHA with a
   version comment. `docs/trust.md` records `score:: unknown (not read)` until someone reads it, and
