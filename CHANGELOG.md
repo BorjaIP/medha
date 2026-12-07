@@ -7,6 +7,13 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **`medha status` no longer fails a healthy vault.** `medha harvest` writes
+  `medha/sessions/<harness>/`, and `status` treated every folder under `medha/` as a project, so
+  it reported `sessions: project folder without project.md` on a vault with nothing wrong. A
+  folder is a project only when it holds a `project.md`; anything else is listed once under
+  `not a project:`, and a folder with `notes/` or `logs/` but no board is still an error. The
+  report also carries `ok`, so the exit status finally follows the problems instead of always
+  being 0.
 - **The lock can no longer be taken twice or lost on the way in.** `mkdir` then four writes
   meant the lock directory existed before it named an owner: on a slow runner a second writer
   judged it abandoned, reclaimed it and the first read "lost the lock immediately after taking

@@ -806,12 +806,20 @@ def status_report(vault: str | Path | None = None) -> dict:
             "total": sum(per.values()),
         })
 
+    # A folder is a project only when it holds a project.md. `medha harvest` writes
+    # `sessions/` next to the boards, and calling that a broken project made `medha status`
+    # fail on a healthy vault: a health command that always fails is one nobody reads.
     folder = root / "medha"
     known = {slug["project"] for slug in projects}
+    not_a_project: list[str] = []
     if folder.is_dir():
         for child in sorted(folder.iterdir()):
-            if child.is_dir() and child.name not in known and not (child / "project.md").is_file():
-                problems.append(f"{child.name}: project folder without project.md")
+            if not child.is_dir() or child.name in known or (child / "project.md").is_file():
+                continue
+            if (child / "notes").is_dir() or (child / "logs").is_dir():
+                problems.append(f"{child.name}: has notes/ or logs/ but no project.md")
+            else:
+                not_a_project.append(child.name)
 
     missing_notes = [_project_slug(p, f) for p, f, _t in _project_entries(root)
                      if not (p.parent / "notes").is_dir()]
@@ -823,7 +831,11 @@ def status_report(vault: str | Path | None = None) -> dict:
         "total": sum(counts.values()),
         "projects_without_notes": missing_notes,
         "stale_logs": _stale_logs(root),
+        "not_a_project": not_a_project,
         "problems": problems,
+        # The exit status follows the problems, not the presence of folders: a caller that
+        # sees 0 can act on the report, and a vault with a real inconsistency still fails.
+        "ok": not problems,
     }
 
 
