@@ -35,7 +35,7 @@ flowchart LR
   A -->|writes| L[Ledger<br/>Medha · what was done]
   A -->|proposes| S[(Store<br/>your vault · what is known)]
   L --- S
-  R[Recall<br/>reads, writes nothing] -.-> S
+  R[Chakshu<br/>reads, writes nothing] -.-> S
   R -.-> L
   A --> R
   S --> Y
@@ -44,6 +44,8 @@ flowchart LR
 Five parts, one owner each. The store is the centre because it is the only part that
 survives replacing every tool around it. Medha is the ledger and nothing else.
 [Who owns what](docs/boundaries.md).
+
+> Medha holds the record; Chakshu reads it.
 
 ## Why
 
