@@ -15,6 +15,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from medha import harvest  # noqa: E402
+from medha.cli import main  # noqa: E402
 
 
 def claude_jsonl(path: Path, session_id: str = "abc-123") -> None:
@@ -145,6 +146,54 @@ class Harvest(unittest.TestCase):
         empty = Path(self.tmp.name) / "empty"
         empty.mkdir()
         self.assertEqual(harvest.detect(empty), [])
+
+
+
+    def test_import_uses_every_reader_not_three(self):
+        """The bug that shipped: detect saw Pi, import only knew claude-code/codex/hermes."""
+        home = self.home
+        sessions = home / ".config" / "pi" / "gentle-agents" / "sessions"
+        sessions.mkdir(parents=True)
+        (sessions / "2026-12-01_abc.jsonl").write_text("\n".join([
+            json.dumps({"type": "session", "version": 3, "id": "s1",
+                        "timestamp": "2026-12-01T10:00:00Z", "cwd": "/home/bis/app"}),
+            json.dumps({"type": "message", "id": "e1", "parentId": None,
+                        "timestamp": "2026-12-01T10:00:01Z",
+                        "message": {"role": "user", "content": [{"text": "hola desde pi"}]}}),
+        ]), encoding="utf-8")
+        out = self.out
+        code = main(["harvest", "import", "--root", str(home), "--out", str(out), "--write"])
+        self.assertEqual(code, 0)
+        written = [p for p in (out / "pi").glob("*.md") if p.name != "index.md"]
+        self.assertEqual(len(written), 1)
+        self.assertIn("hola desde pi", written[0].read_text(encoding="utf-8"))
+
+
+
+    def test_the_index_is_rebuilt_from_the_notes(self):
+        folder = self.out / "pi"
+        folder.mkdir(parents=True)
+        for name, date in (("2026-12-01-a.md", "2026-12-01"), ("2026-11-02-b.md", "2026-11-02")):
+            (folder / name).write_text(
+                f"---\ndate: {date}\nharness: pi\nproject: atlas\nmessages: 4\n---\n\n# x\n",
+                encoding="utf-8")
+        rebuilt = harvest.rebuild_indexes(self.out)
+        self.assertEqual(rebuilt, {"pi": 2})
+        index = (folder / "index.md").read_text(encoding="utf-8")
+        self.assertLess(index.index("2026-12-01-a"), index.index("2026-11-02-b"))
+        self.assertIn("2 transcripts", index)
+
+
+
+    def test_two_identical_conversations_both_survive(self):
+        from medha.formats import Session
+        twin = lambda i: Session(harness="pi", session_id=i, source=f"/x/{i}.jsonl",  # noqa: E731
+                                 project="/app", title="misma", started="2026-12-01T10:00:00Z",
+                                 messages=[("user", "hola"), ("assistant", "adios")])
+        report = harvest.import_sessions([twin("a"), twin("b")], self.out, write=True)
+        self.assertEqual(report["new"], 2)
+        notes = [p for p in (self.out / "pi").glob("*.md") if p.name != "index.md"]
+        self.assertEqual(len(notes), 2)
 
 
 if __name__ == "__main__":

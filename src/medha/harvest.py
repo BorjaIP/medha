@@ -83,14 +83,17 @@ def save_state(out: Path, state: dict) -> None:
     (out / STATE_FILE).write_text(json.dumps(state, indent=1, sort_keys=True), encoding="utf-8")
 
 
-def import_sessions(sessions: list[Session], out: Path, write: bool = False) -> dict:
+def import_sessions(sessions: list[Session], out: Path, write: bool = False,
+                    refresh: bool = False) -> dict:
     """Write one note per unseen session, plus an index per harness. Idempotent by hash."""
     state = load_state(out)
     seen = state.setdefault("seen", {})
-    new, known = [], 0
+    new, known, refreshed = [], 0, []
     for session in sessions:
         if session.fingerprint in seen:
             known += 1
+            if refresh:  # the format or a reader changed: rewrite the note where it already lives
+                refreshed.append(session)
             continue
         new.append(session)
 
@@ -109,15 +112,26 @@ def import_sessions(sessions: list[Session], out: Path, write: bool = False) -> 
             folder.mkdir(parents=True, exist_ok=True)
             for session in group:
                 target = folder / session.note_name
-                if target.exists():
-                    target = folder / f"{session.note_name[:-3]}-{session.fingerprint[:6]}.md"
+                if target.exists():  # same title, different conversation: keep both
+                    stem = f"{session.note_name[:-3]}-{session.fingerprint[:6]}"
+                    target = folder / f"{stem}.md"
+                    counter = 2
+                    while target.exists():  # two sessions with identical first turns
+                        target = folder / f"{stem}-{counter}.md"
+                        counter += 1
                 target.write_text(render_note(session), encoding="utf-8")
                 seen[session.fingerprint] = {"note": str(target.relative_to(out)),
                                              "source": session.source}
             everything = [s for s in sessions if s.harness == harness]
             (folder / "index.md").write_text(render_index(harness, everything), encoding="utf-8")
+        for session in refreshed:
+            recorded = seen.get(session.fingerprint, {}).get("note", "")
+            target = (out / recorded) if recorded else (out / session.harness / session.note_name)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(render_note(session), encoding="utf-8")
         save_state(out, state)
-    return {"new": len(new), "known": known, "harnesses": {h: len(g) for h, g in by_harness.items()}}
+    return {"new": len(new), "known": known, "refreshed": len(refreshed) if write else 0,
+            "harnesses": {h: len(g) for h, g in by_harness.items()}}
 
 
 def curated_notes(sessions_root: Path) -> int:
@@ -140,6 +154,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--root", default="", help="home to scan (default: $HOME)")
     parser.add_argument("--only", default="", help="comma-separated harness names")
     parser.add_argument("--write", action="store_true", help="actually write; default is a dry run")
+    parser.add_argument("--refresh", action="store_true",
+                        help="rewrite known notes too, after the format or a reader changes")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
 
@@ -161,7 +177,7 @@ def main(argv: list[str] | None = None) -> int:
     only = tuple(n.strip() for n in args.only.split(",") if n.strip())
     sessions, skipped = collect(home, only=only)
     out = Path(args.out).expanduser() if args.out else board.vault_root() / layout.ROOT / "sessions"
-    report = import_sessions(sessions, out, write=args.write)
+    report = import_sessions(sessions, out, write=args.write, refresh=args.refresh)
     if args.json:
         print(json.dumps({**report, "out": str(out), "skipped": skipped},
                          indent=2, ensure_ascii=False))
@@ -177,3 +193,38 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+def rebuild_indexes(out: Path) -> dict:
+    """Rewrite every `<harness>/index.md` from the notes themselves.
+
+    An index built while importing only knows the session that just arrived. Once the archive is
+    assembled on more than one machine, the notes are the only complete view, so the index is
+    derived from their frontmatter instead of from the readers.
+    """
+    import re as _re
+    rebuilt = {}
+    if not out.is_dir():
+        return rebuilt
+    for folder in sorted(p for p in out.iterdir() if p.is_dir()):
+        entries = []
+        for note in sorted(folder.glob("*.md")):
+            if note.name == "index.md":
+                continue
+            head = note.read_text(encoding="utf-8", errors="replace").split("---")[1] \
+                if note.read_text(encoding="utf-8", errors="replace").startswith("---") else ""
+            def field(name: str, default: str = "") -> str:
+                found = _re.search(rf"^{name}:\s*(.+)$", head, _re.M)
+                return found.group(1).strip() if found else default
+            entries.append({"date": field("date"), "project": field("project", "unknown"),
+                            "messages": field("messages", "0"), "note": note.stem})
+        if not entries:
+            continue
+        lines = [f"# {folder.name} sessions", "",
+                 f"{len(entries)} transcripts, newest first. Rebuilt by `medha harvest index` "
+                 "from the notes; do not edit by hand.", ""]
+        for entry in sorted(entries, key=lambda e: e["date"], reverse=True):
+            lines.append(f"- [[{entry['note']}]] · {entry['project']} · {entry['messages']} turns")
+        lines.append("")
+        (folder / "index.md").write_text("\n".join(lines), encoding="utf-8")
+        rebuilt[folder.name] = len(entries)
+    return rebuilt
