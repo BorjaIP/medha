@@ -59,6 +59,22 @@ When the run ends, the agent fills the receipt:
   **Trace:** commit 18dbffe · diffstat 39 files, 688+/688− · tests/run.sh passed
 ```
 
+Before the task can leave `review`, someone runs the acceptance command you wrote:
+
+```markdown
+# medha/atlas/verify.md
+command: bash tests/run.sh
+```
+
+```markdown
+  **Run:** verified 2026-11-30 23:41 · outcome passed
+```
+
+The agent can ask for that check. It cannot choose what the check is, because the command is a
+file you wrote and not an argument it passes. A `review` task only settles the tasks waiting on
+it when the verdict is `passed`, so a night of work advances the graph on evidence instead of on
+an agent saying it is done.
+
 Four ownership classes and only one of them is the agent's:
 
 | Class | Who writes it | Who closes it |
