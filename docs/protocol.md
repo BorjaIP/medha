@@ -110,9 +110,25 @@ Blocks are indented by two spaces and follow the task line. Order: Title, Descri
   **Acceptance:** <definition of done>          (optional)
   **Run:** started <YYYY-MM-DD HH:MM> · ended <YYYY-MM-DD HH:MM> · repo <path> · branch <name> · base <sha>
   **Trace:** [<label>](<link>) · engram <topic_key> · commits <sha, sha> · PR <#n or url>
+  **Rejected:** <attempt> · <what was proposed> · <why it was refused>
 ```
 
 All dates use ISO format `YYYY-MM-DD HH:MM` (24 hour, local time). Segments are separated by ` · `.
+
+### Rejected
+
+Written by whoever sends a task back, one line per refused round, and read before the next
+attempt starts:
+
+```
+**Rejected:** 1 · commit abc1234 (PR #1) · resolved the conflict by deleting the test
+```
+
+Without it the third attempt is the first one again: the next run sees the criterion and not the
+dead end, so it re-proposes what a reviewer already killed. `scripts/medha-review.sh --back`
+appends the line (idempotently: the same round twice is one line), `medha-start.sh` prints the
+list before the work resumes, and `medha-lint` warns when a task has more than one `**Run:**` and
+no rejection recorded.
 
 ### Acceptance
 
