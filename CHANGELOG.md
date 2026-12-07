@@ -7,6 +7,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **A harvested transcript says what it is**: `untrusted: true`, a "Quoted material" blockquote
+  above the content, and a `wrote <path>` line per file in the receipt. `medha-lint` warns when a
+  task's `**Trace:**` points into `private/sessions/`, and `medha-verify.sh` exits 7 rather than
+  stamp a verdict onto one, because a transcript is the accused, not the witness. `docs/protocol.md`
+  §14 says it once, where the rules live.
 - **`docs/protocol.md` §13 carries D9-D15** next to the mechanism that enforces each, and the
   README limits now state the single-host rule, that the worker can read the acceptance command,
   and that budgets live outside the model. A promise without a mechanism is what the section is

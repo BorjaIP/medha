@@ -322,6 +322,11 @@ for f in "$@"; do
     }
     in_task && /^[ \t]+\*\*Rejected:\*\*/ { has_rejected = 1; next }
     in_task && /^[ \t]+\*\*Run:\*\*/   { has_run = 1; runs++; if ($0 ~ /\boutcome[ \t]+(passed|failed|budget-stop|aborted)\b/) has_outcome = 1; next }
+    # A harvested transcript is quoted material written by another model. Citing it as the
+    # trace of an outcome is citing the accused as the witness.
+    in_task && /^[ \t]+\*\*Trace:\*\*/ && /(private\/)?sessions\// {
+      printf "%s:%d: warning: %s traces to a session transcript; that is quoted material, not evidence of an outcome\n", FILENAME, NR, f_["slug"]
+    }
     in_task && /^[ \t]+\*\*Trace:\*\*/ { has_trace = 1; in_trace = 1; if (verifiable($0)) trace_ok = 1; next }
     in_task && in_trace && /^[ \t]+[^ \t]/ { if (verifiable($0)) trace_ok = 1; next }
     in_task && /^[ \t]/ { next }
