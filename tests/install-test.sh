@@ -137,13 +137,15 @@ h="$(newhome)"; run_install "$h" --obsidian "$v3" --dry-run
 tmprepo="$work/hookrepo"
 mkdir -p "$tmprepo"
 git -C "$tmprepo" init -q
-if [ -f "$tmprepo/.git/hooks/commit-msg" ]; then fail=$((fail + 1)); echo "FAIL a plain install wrote a git hook"; fi
+h1="$work/home-plain"; mkdir -p "$h1"
+HOME="$h1" bash "$root/install.sh" --source "$root" --tool claude >/dev/null 2>&1
+if [ -f "$tmprepo/.git/hooks/commit-msg" ]; then bad "a plain install wrote a git hook"; else pass "a plain install writes no git hook"; fi
 h2="$work/home-hooks"; mkdir -p "$h2"
 if HOME="$h2" bash "$root/install.sh" --source "$root" --tool claude --hooks "$tmprepo" >/dev/null 2>&1; then
   if [ -f "$tmprepo/.git/hooks/commit-msg" ] && grep -q medha-hook "$tmprepo/.git/hooks/commit-msg"; then
-    :
+    pass "--hooks installs the commit-msg hook"
   else
-    fail=$((fail + 1)); echo "FAIL --hooks did not install the commit-msg hook"
+    bad "--hooks did not install the commit-msg hook"
   fi
 else
   fail=$((fail + 1)); echo "FAIL --hooks made the installer fail"
