@@ -39,7 +39,7 @@ That is why the contract is files and text, and why every part is replaceable wi
 
 ## What is missing
 
-Exactly one part: **Chakshu**. It walks the store and the ledger, prints the hits and a verdict on whether the store can answer at all, and writes nothing. Everything else on the table above already exists.
+Exactly one part: **Chakshu**. It has a repository and a first implementation now: [BorjaIP/chakshu](https://github.com/BorjaIP/chakshu). It walks the store and the ledger, prints the hits and a verdict on whether the store can answer at all, and writes nothing. Everything else on the table above already exists.
 
 ## The names
 
