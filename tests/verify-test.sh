@@ -165,6 +165,18 @@ case "$out" in
   *) bad "the refusal does not name the boundary: $out" ;;
 esac
 
+
+# A trace that cites a harvested transcript is testimony dressed as evidence: refuse it.
+cat >> "$note" <<EOF
+
+- [ ] #task owner::agent status::in-progress priority::high type::feature slug::from-a-transcript
+  **Title:** from a transcript
+  **Trace:** [2026-12-07-m1](pkm/private/sessions/hermes/2026-12-07-m1.md) · says it passed
+EOF
+printf 'command: true\n' > "$verify"
+out="$(run from-a-transcript 2>&1)"; rc=$?
+[ "$rc" = 7 ] && printf '%s' "$out" | grep -q "testimony, not evidence" \
+  && ok "a trace into sessions/ is refused (rc=7)" || bad "a transcript trace was verified (rc=$rc): $out"
 # The receipt names the code that was judged: the commit and the size of the change
 # against origin/main. A verdict with no commit beside it cannot be told apart from a
 # verdict on an earlier state of the branch.

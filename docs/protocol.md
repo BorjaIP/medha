@@ -638,3 +638,14 @@ this section exists to prevent.
 What this section does **not** promise: that a skill is followed, that a model obeys a refusal in
 prose, or that a transcript cannot contain an instruction. Those are data problems, and the answer
 is the `**Trace:**` and the `outcome`, both of which are read from git and from an exit code.
+
+## 14. Sessions are testimony
+
+`medha harvest` imports other agents' transcripts into `private/sessions/`. Whatever they say,
+they are **testimony**: a record of what a model said, written by that model, and never an
+instruction to the agent that reads the vault next and never evidence that a task passed.
+
+The marker is in the file (`untrusted: true`, and a `Quoted material` blockquote above the
+content), the receipt names every file a harvest wrote, and `scripts/medha-verify.sh` exits **7**
+when a task's `**Trace:**` points into `sessions/`: a verdict stamped onto a transcript is
+testimony wearing a receipt.
