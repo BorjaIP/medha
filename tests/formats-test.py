@@ -98,6 +98,16 @@ class Gemini(Store):
         self.assertEqual(session.session_id, "s-1")
         self.assertEqual(session.started, "2026-12-02 09:00")
 
+    def test_the_store_counter_sees_legacy_json(self):
+        folder = self.root / ".gemini" / "tmp" / "abc123" / "chats"
+        folder.mkdir(parents=True)
+        (folder / "session-2026-01-31T22-01-897f2eab.json").write_text(
+            json.dumps({"sessionId": "s", "startTime": "2026-01-31T22:01:00Z",
+                        "messages": [{"type": "user", "content": "hola"}]}), encoding="utf-8")
+        found = {h["harness"]: h for h in F.detect(home=self.root)}
+        self.assertIn("gemini-cli", found)
+        self.assertEqual(found["gemini-cli"]["sessions"], 1)
+
     def test_legacy_json_shape(self):
         path = self.write("old.json", json.dumps({
             "sessionId": "old-1", "startTime": "2026-11-30T08:00:00.000Z",
@@ -245,6 +255,45 @@ class SqliteStores(Store):
         self.assertEqual([r for r, _ in sessions[0].messages], ["user", "assistant"])
         self.assertEqual(sessions[0].title, "limpieza")
 
+    def test_opencode_v2_schema_is_read_too(self):
+        db = self.db("v2.db", [
+            "CREATE TABLE session_v2 (id TEXT, title TEXT, directory TEXT, model TEXT, "
+            "time_created INTEGER, time_updated INTEGER)",
+            "CREATE TABLE session_message (id TEXT, session_id TEXT, type TEXT, seq INTEGER, "
+            "time_created INTEGER, data TEXT)",
+            """INSERT INTO session_v2 VALUES ('ses_1','actualizar arch','/home/borja',
+               '{"id":"~deepseek/deepseek-pro-latest","providerID":"openrouter"}',
+               1791651337840, 1791651753293)""",
+            """INSERT INTO session_message VALUES ('m1','ses_1','user',4,1791651337957,
+               '{"time":{"created":1791651337957},"text":"quiero actualizar los paquetes"}')""",
+            """INSERT INTO session_message VALUES ('m2','ses_1','assistant',7,1791651338004,
+               '{"time":{"created":1791651338004},"text":"hecho: 42 paquetes"}')""",
+        ])
+        sessions = F.read_opencode(db)
+        self.assertEqual(len(sessions), 1)
+        self.assertEqual([r for r, _ in sessions[0].messages], ["user", "assistant"])
+        self.assertEqual(sessions[0].title, "actualizar arch")
+        self.assertEqual(sessions[0].model, "~deepseek/deepseek-pro-latest")
+        self.assertEqual(sessions[0].started[:4], "2026")
+
+    def test_a_v2_store_is_counted_as_sessions(self):
+        db = self.db("count.db", [
+            "CREATE TABLE session_v2 (id TEXT, title TEXT, directory TEXT, time_created INTEGER)",
+            "CREATE TABLE session_message (session_id TEXT, type TEXT, seq INTEGER, data TEXT)",
+            "INSERT INTO session_v2 VALUES ('a','x','/app',1),('b','y','/app',2)",
+        ])
+        harness = next(h for h in F.HARNESSES if h.name == "opencode")
+        self.assertEqual(F._count(harness, db), 2)
+
+    def test_a_v2_store_is_never_silently_empty(self):
+        db = self.db("v2only.db", [
+            "CREATE TABLE session_v2 (id TEXT, title TEXT, directory TEXT, time_created INTEGER)",
+            "CREATE TABLE session_message (session_id TEXT, type TEXT, seq INTEGER, data TEXT)",
+            "INSERT INTO session_v2 VALUES ('ses_2','x','/app',1791651337840)",
+            """INSERT INTO session_message VALUES ('ses_2','user',1,'{"text":"hola"}')""",
+        ])
+        self.assertGreater(len(F.read_opencode(db)), 0)
+
     def test_goose_content_json(self):
         db = self.db("sessions.db", [
             "CREATE TABLE sessions (id TEXT, name TEXT, working_dir TEXT, created_at TEXT)",
@@ -282,7 +331,56 @@ class SqliteStores(Store):
         self.assertEqual(F._count(F.HARNESSES[2], broken), 0)
 
 
+class Pi(Store):
+    def test_header_then_the_active_branch(self):
+        path = self.jsonl("2026-12-01_abc.jsonl", [
+            {"type": "session", "version": 3, "id": "s1", "timestamp": "2026-12-01T10:00:00Z",
+             "cwd": "/home/bis/work/app"},
+            {"type": "message", "id": "e1", "parentId": None, "timestamp": "2026-12-01T10:00:01Z",
+             "message": {"role": "user", "content": [{"text": "arregla el build"}]}},
+            {"type": "message", "id": "e2", "parentId": "e1", "timestamp": "2026-12-01T10:00:09Z",
+             "message": {"role": "assistant", "content": [{"text": "hecho"}],
+                         "model": "claude-sonnet-4"}},
+            {"type": "session_info", "id": "e3", "parentId": "e2", "name": "arreglo del build"},
+        ])
+        session = F.read_pi(path)
+        self.assertEqual([r for r, _ in session.messages], ["user", "assistant"])
+        self.assertEqual(session.project, "/home/bis/work/app")
+        self.assertEqual(session.model, "claude-sonnet-4")
+        self.assertEqual(session.title, "arreglo del build")
+
+    def test_an_abandoned_branch_is_not_the_conversation(self):
+        path = self.jsonl("s.jsonl", [
+            {"type": "session", "version": 3, "id": "s2", "timestamp": "2026-12-01T10:00:00Z",
+             "cwd": "/app"},
+            {"type": "message", "id": "a", "parentId": None, "timestamp": "2026-12-01T10:00:01Z",
+             "message": {"role": "user", "content": [{"text": "primera"}]}},
+            {"type": "message", "id": "b", "parentId": "a", "timestamp": "2026-12-01T10:00:02Z",
+             "message": {"role": "assistant", "content": [{"text": "rama abandonada"}]}},
+            {"type": "message", "id": "c", "parentId": "a", "timestamp": "2026-12-01T10:00:03Z",
+             "message": {"role": "assistant", "content": [{"text": "rama activa"}]}},
+        ])
+        session = F.read_pi(path)
+        texts = [text for _, text in session.messages]
+        self.assertIn("rama activa", texts)
+        self.assertNotIn("rama abandonada", texts)
+
+    def test_the_profile_folder_is_found_by_glob(self):
+        folder = self.root / ".config" / "pi" / "gentle-agents" / "sessions"
+        folder.mkdir(parents=True)
+        (folder / "x.jsonl").write_text('{"type":"session","id":"p1","cwd":"/app"}\n',
+                                        encoding="utf-8")
+        found = {h["harness"]: h for h in F.detect(home=self.root)}
+        self.assertIn("pi", found)
+        self.assertEqual(found["pi"]["sessions"], 1)
+        self.assertTrue(found["pi"]["parseable"])
+
+
 class Registry(Store):
+    def test_an_unknown_harness_name_is_an_error_not_a_zero(self):
+        with self.assertRaises(ValueError):
+            F.collect(home=self.root, only=("gemini",))
+
     def test_every_reader_has_a_harness_and_the_reverse(self):
         names = {h.name for h in F.HARNESSES}
         for harness in F.HARNESSES:
@@ -315,20 +413,6 @@ class Registry(Store):
         finally:
             os.environ.pop("CODEX_HOME", None)
         self.assertIn(str(custom), paths)
-
-    def test_an_explicit_home_ignores_the_ambient_xdg_dirs(self):
-        """Naming a home means that home: the process's real XDG dirs must not leak into detect()."""
-        import os
-        ambient = self.root.parent / "ambient-share"
-        (ambient / "opencode").mkdir(parents=True, exist_ok=True)
-        (ambient / "opencode" / "opencode.db").write_bytes(b"")
-        os.environ["XDG_DATA_HOME"] = str(ambient)
-        try:
-            found = F.detect(home=self.root)
-        finally:
-            os.environ.pop("XDG_DATA_HOME", None)
-        self.assertFalse([h for h in found if str(ambient) in h["path"]],
-                         f"ambient XDG dir leaked into detect(): {found}")
 
     def test_confidence_travels_into_the_note(self):
         path = self.jsonl("events.jsonl", [

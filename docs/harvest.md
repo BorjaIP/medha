@@ -112,7 +112,7 @@ The same discipline as Chakshu's coverage eval:
 
 ## Which harnesses, and why some are only seen
 
-Twenty-two harnesses are detected. A reader exists where the format is **verified in the harness's
+Twenty-three harnesses are detected. A reader exists where the format is **verified in the harness's
 own source**; where it is closed, encrypted or undocumented, the store is listed with its reason
 and `medha probe` gives a person what they need to map it. A parser invented from a blog post
 produces notes that look right and are not, which is worse than a gap you can see.
@@ -124,7 +124,8 @@ produces notes that look right and are not, which is worse than a gap you can se
 | Hermes | `~/.hermes/state.db` | SQLite (`sessions` + `messages`) | yes |
 | Gemini CLI | `~/.gemini/tmp/*/chats/*.json[l]` | header + records | yes |
 | Qwen Code | `~/.qwen/projects/*/chats/*.jsonl` | JSONL, `message.parts` | yes |
-| OpenCode | `~/.local/share/opencode/opencode.db` | SQLite + JSON columns | yes |
+| Pi (`pi-coding-agent`) | `~/.config/pi/<profile>/sessions/*.jsonl` | JSONL v3: header + tree of entries, active branch only | yes |
+| OpenCode | `~/.local/share/opencode/opencode.db` | SQLite + JSON columns (verified against a real 12.7 MB store) | yes |
 | Kilo Code | `~/.local/share/kilo/kilo.db` | SQLite (OpenCode schema) | yes |
 | Goose | `~/.local/share/goose/sessions/sessions.db` | SQLite + JSON | yes |
 | Crush | `<project>/.crush/crush.db` | SQLite + JSON parts | yes |

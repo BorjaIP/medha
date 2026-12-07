@@ -16,6 +16,7 @@ Three rules, and the third is the one that keeps the repo honest:
 
 from __future__ import annotations
 
+import glob
 import hashlib
 import json
 import os
@@ -109,6 +110,11 @@ def _sqlite_ro(path: Path):
         conn.close()
 
 
+def _columns(db: Path, table: str) -> set[str]:
+    """What a table actually has: harness schemas move between minor versions."""
+    return {row[1] for row in _rows(db, f"PRAGMA table_info({table})")}
+
+
 def _rows(db: Path, sql: str, args: tuple = ()) -> list[tuple]:
     with _sqlite_ro(db) as conn:
         try:
@@ -167,6 +173,7 @@ class Harness:
     kind: str                 # jsonl | json-dir | sqlite | task-dirs | conv-dirs | markdown | cloud
     paths: dict[str, str]     # keyed by sys.platform family: linux, darwin, win32
     reader: str = ""          # key in READERS; empty means detected but not parsed
+    pattern: str = "*.jsonl"  # what one session file looks like inside the store
     evidence: str = "verified"
     docs: str = ""
     why: str = ""             # when reader is empty: the reason, in the harness's own terms
@@ -200,7 +207,7 @@ HARNESSES: tuple[Harness, ...] = (
     Harness(
         "gemini-cli", "jsonl",
         {"linux": "%H%/.gemini/tmp", "darwin": "%H%/.gemini/tmp", "win32": "%H%/.gemini/tmp"},
-        reader="gemini",
+        reader="gemini", pattern="session-*.json*",
         docs="https://github.com/google-gemini/gemini-cli/blob/main/packages/core/src/services/chatRecordingService.ts",
     ),
     Harness(
@@ -210,6 +217,15 @@ HARNESSES: tuple[Harness, ...] = (
          "win32": "%QWEN_RUNTIME_DIR%/projects|%H%/.qwen/projects"},
         reader="qwen",
         docs="https://github.com/QwenLM/qwen-code/blob/main/packages/core/src/services/chatRecordingService.ts",
+    ),
+    Harness(
+        "pi", "jsonl",
+        {"linux": "%H%/.config/pi/*/sessions|%PI_HOME%/sessions",
+         "darwin": "%H%/.config/pi/*/sessions|%PI_HOME%/sessions",
+         "win32": "%H%/.config/pi/*/sessions|%PI_HOME%/sessions"},
+        reader="pi",
+        docs="https://github.com/earendil-works/pi-coding-agent",
+        why="one JSONL per session under a profile folder (`gentle-agents/sessions`)",
     ),
     Harness(
         "opencode", "sqlite",
@@ -394,6 +410,12 @@ def expand_paths(harness: Harness, home: Path | None = None) -> list[Path]:
         text = os.path.expandvars(text)
         if not text or "%" in text:
             continue  # an env var that is not set: skip the alternative, do not guess
+        if "*" in text:  # a profile folder: `~/.config/pi/<profile>/sessions`
+            for match in sorted(glob.glob(text)):
+                candidate = Path(match)
+                if candidate.exists() and candidate not in out:
+                    out.append(candidate)
+            continue
         path = Path(text).expanduser()
         if path.exists() and path not in out:
             out.append(path)
@@ -420,9 +442,10 @@ def _jsonl_rows(path: Path):
 
 
 def _finish(session: Session) -> Session:
+    """Cap what a note carries: the archive is for grepping, not for replaying."""
     session.messages = session.messages[:MAX_MESSAGES_PER_NOTE]
-    session.tools = sorted(set(session.tools))
-    session.files = sorted(set(session.files))
+    session.tools = sorted(set(session.tools))[:40]
+    session.files = sorted(set(session.files))[:60]
     session.commands = sorted(set(session.commands))[:20]
     if not session.title and session.messages:
         session.title = _trim(session.messages[0][1], 80)
@@ -647,6 +670,34 @@ def read_aider(path: Path) -> list[Session]:
     return sessions
 
 
+def _tool_residue(payload) -> tuple[list[str], list[str], list[str]]:
+    """Tool calls, reduced to names, files and commands: most of the bytes, none of the meaning."""
+    tools: list[str] = []
+    files: list[str] = []
+    commands: list[str] = []
+    calls = payload if isinstance(payload, list) else _json_or_none(payload) or []
+    for call in calls if isinstance(calls, list) else []:
+        if not isinstance(call, dict):
+            continue
+        function = call.get("function") if isinstance(call.get("function"), dict) else call
+        name = function.get("name") or call.get("name") or ""
+        if name:
+            tools.append(str(name))
+        args = function.get("arguments") or function.get("input") or {}
+        if isinstance(args, str):
+            args = _json_or_none(args) or {}
+        if not isinstance(args, dict):
+            continue
+        for key in ("file_path", "path", "target_file", "notebook_path"):
+            value = args.get(key)
+            if isinstance(value, str) and "/" in value:
+                files.append(value)
+        command = args.get("command") or args.get("cmd")
+        if isinstance(command, str) and command.strip():
+            commands.append(_trim(command.strip(), 200))
+    return tools, files, commands
+
+
 def read_hermes(db: Path) -> list[Session]:
     """Hermes: metadata in `sessions`, turns in `messages`, both in one read-only SQLite.
 
@@ -670,13 +721,18 @@ def read_hermes(db: Path) -> list[Session]:
         item.ended = _epoch(ended) or item.started
         if tool_names:
             item.tools = sorted({part.strip() for part in str(tool_names).split(",") if part.strip()})
-        for role, content, tool_name, created in _rows(
-                db, "SELECT role, content, coalesce(tool_name,''), timestamp FROM messages "
-                    "WHERE session_id = ? ORDER BY id", (session_id,)):
+        for role, content, tool_name, tool_calls, created in _rows(
+                db, "SELECT role, content, coalesce(tool_name,''), coalesce(tool_calls,''), "
+                    "timestamp FROM messages WHERE session_id = ? ORDER BY id", (session_id,)):
             stamp = _epoch(created)
             if stamp:
                 item.started = item.started or stamp
                 item.ended = max(item.ended, stamp)
+            if tool_calls:
+                names, touched, ran = _tool_residue(tool_calls)
+                item.tools.extend(names)
+                item.files.extend(touched)
+                item.commands.extend(ran)
             if tool_name:
                 item.tools.append(str(tool_name))
                 continue
@@ -699,22 +755,85 @@ def hermes_counts(db: Path) -> dict:
 
 
 def _read_opencode_shape(db: Path, harness: str) -> list[Session]:
-    """OpenCode and Kilo v5 share one schema: session / message(data JSON) / part(data JSON)."""
+    """OpenCode and Kilo share a schema that moved: v2 (`session_v2`/`session_message`) and v1
+    (`session`/`message`/`part`). Both are read, in that order, because a running install can have
+    either and a silent zero is the one answer that is always wrong."""
+    tables = {row[0] for row in _rows(db, "SELECT name FROM sqlite_master WHERE type='table'")}
+    if "session_v2" in tables and "session_message" in tables:
+        return _read_opencode_v2(db, harness)
+    return _read_opencode_v1(db, harness)
+
+
+def _read_opencode_v2(db: Path, harness: str) -> list[Session]:
     sessions: dict[str, Session] = {}
-    for session_id, title, directory, created in _rows(
-            db, "SELECT id, title, directory, time_created FROM session ORDER BY time_created"):
+    columns = _columns(db, "session_v2")
+    selected = [c for c in ("id", "title", "directory", "time_created", "time_updated", "model")
+                if c in columns]
+    for row in _rows(db, f"SELECT {', '.join(selected)} FROM session_v2 ORDER BY time_created"):
+        row = dict(zip(selected, row))
+        session_id = row.get("id")
+        title = row.get("title")
+        directory = row.get("directory")
+        created = row.get("time_created")
+        updated = row.get("time_updated") or created
+        model = row.get("model")
         session = Session(harness=harness, session_id=str(session_id),
                           source=f"{db}#{session_id}", title=(title or "")[:120],
                           project=directory or "")
         session.started = _epoch(created) or ""
+        session.ended = _epoch(updated) or session.started
+        model_data = _json_or_none(model) if isinstance(model, str) else model
+        if isinstance(model_data, dict):
+            session.model = str(model_data.get("id") or "")
         sessions[str(session_id)] = session
     if not sessions:
+        total = _rows(db, "SELECT COUNT(*) FROM session_v2")
+        if total and total[0][0]:
+            raise ValueError(f"{total[0][0]} sessions in session_v2 but none could be read "
+                             f"(columns: {sorted(columns)})")
         return []
-    rows = _rows(db, "SELECT m.session_id, json_extract(m.data,'$.role'), "
-                     "json_extract(p.data,'$.text'), m.time_created "
-                     "FROM message m LEFT JOIN part p ON p.message_id = m.id "
-                     "AND json_extract(p.data,'$.type') = 'text' ORDER BY m.time_created")
-    for session_id, role, text, stamp in rows:
+    for session_id, kind, seq, stamp, data in _rows(
+            db, "SELECT session_id, type, seq, time_created, data FROM session_message "
+                "ORDER BY session_id, seq"):
+        session = sessions.get(str(session_id))
+        if session is None:
+            continue
+        payload = _json_or_none(data) if isinstance(data, str) else data
+        if stamp:
+            session.started = session.started or _epoch(stamp)
+            session.ended = max(session.ended, _epoch(stamp) or "")
+        if kind in ("user", "assistant"):
+            text = _text_blocks(payload) if not isinstance(payload, dict) else (
+                _text_blocks(payload.get("text")) or _text_blocks(payload.get("content")) or
+                _text_blocks(payload.get("parts")))
+            if text:
+                session.messages.append((kind, _trim(text)))
+    return [_finish(s) for s in sessions.values()]
+
+
+def _read_opencode_v1(db: Path, harness: str) -> list[Session]:
+    """The pre-v2 schema: `session` / `message(data JSON)` / `part(data JSON)`."""
+    sessions: dict[str, Session] = {}
+    columns = _columns(db, "session")
+    selected = [c for c in ("id", "title", "directory", "time_created") if c in columns]
+    for row in _rows(db, f"SELECT {', '.join(selected)} FROM session ORDER BY time_created"):
+        row = dict(zip(selected, row))
+        session_id = row.get("id")
+        session = Session(harness=harness, session_id=str(session_id),
+                          source=f"{db}#{session_id}",
+                          title=(row.get("title") or "")[:120], project=row.get("directory") or "")
+        session.started = _epoch(row.get("time_created")) or ""
+        sessions[str(session_id)] = session
+    if not sessions:
+        total = _rows(db, "SELECT COUNT(*) FROM session")
+        if total and total[0][0]:
+            raise ValueError(f"{total[0][0]} sessions in `session` but none could be read")
+        return []
+    for session_id, role, text, stamp in _rows(
+            db, "SELECT m.session_id, json_extract(m.data,'$.role'), "
+                "json_extract(p.data,'$.text'), m.time_created "
+                "FROM message m LEFT JOIN part p ON p.message_id = m.id "
+                "AND json_extract(p.data,'$.type') = 'text' ORDER BY m.time_created"):
         session = sessions.get(str(session_id))
         if session is None:
             continue
@@ -898,6 +1017,49 @@ def read_claude_code(path: Path) -> Session:
     return session
 
 
+def read_pi(path: Path) -> Session:
+    """Pi v3: a header line and a tree of entries; only the active branch is the conversation."""
+    rows = list(_jsonl_rows(path))
+    if not rows:
+        return _finish(Session(harness="pi", session_id=path.stem, source=str(path)))
+    header = rows[0]
+    session = Session(harness="pi", session_id=str(header.get("id") or path.stem),
+                      source=str(path), project=str(header.get("cwd") or ""))
+    session.started = _utc(header.get("timestamp")) or ""
+    session.ended = session.started
+    entries = [row for row in rows[1:] if row.get("id")]
+    by_id = {str(row["id"]): row for row in entries}
+    active: list[dict] = []
+    cursor = entries[-1] if entries else None
+    seen: set[str] = set()
+    while isinstance(cursor, dict):
+        entry_id = str(cursor.get("id"))
+        if entry_id in seen:
+            break
+        seen.add(entry_id)
+        active.append(cursor)
+        parent = cursor.get("parentId")
+        cursor = by_id.get(str(parent)) if parent else None
+    for entry in reversed(active):  # root first
+        kind = entry.get("type")
+        stamp = _utc(entry.get("timestamp"))
+        if stamp:
+            session.started = session.started or stamp
+            session.ended = max(session.ended, stamp)
+        if kind == "session_info" and entry.get("name"):
+            session.title = _trim(str(entry["name"]), 80)
+        elif kind == "model_change":
+            session.model = str(entry.get("modelId") or session.model)
+        elif kind == "message" and isinstance(entry.get("message"), dict):
+            message = entry["message"]
+            role = message.get("role")
+            session.model = str(message.get("model") or session.model)
+            text = _text_blocks(message.get("content"))
+            if role in ("user", "assistant") and text:
+                session.messages.append((role, _trim(text)))
+    return _finish(session)
+
+
 READERS.update({
     "claude-code": read_claude_code,
     "codex": read_codex,
@@ -914,6 +1076,7 @@ READERS.update({
     "crush": read_crush,
     "zed": read_zed,
     "copilot-cli": read_copilot,
+    "pi": read_pi,
 })
 
 
@@ -924,7 +1087,7 @@ def _count(harness: Harness, path: Path) -> int:
     if harness.kind == "jsonl":
         if path.is_file():
             return 1
-        return sum(1 for p in path.rglob("*.jsonl"))
+        return sum(1 for p in path.rglob(harness.pattern))
     if harness.kind == "json-dir":
         return sum(1 for p in path.glob("*.json") if p.name != "sessions.json")
     if harness.kind == "task-dirs":
@@ -936,12 +1099,15 @@ def _count(harness: Harness, path: Path) -> int:
     if harness.kind == "markdown":
         return 1
     if harness.kind == "sqlite":
-        table = {"hermes": "sessions", "opencode": "session", "kilo": "session",
-                 "goose": "sessions", "crush": "sessions", "zed": "threads"}.get(harness.name)
-        if not table:
-            return 0
-        rows = _rows(path, f"SELECT COUNT(*) FROM {table}")
-        return rows[0][0] if rows else 0
+        known = {"hermes": ("sessions",), "opencode": ("session", "session_v2"),
+                 "kilo": ("session", "session_v2"), "goose": ("sessions",),
+                 "crush": ("sessions",), "zed": ("threads",)}.get(harness.name, ())
+        tables = {row[0] for row in _rows(path, "SELECT name FROM sqlite_master WHERE type='table'")}
+        for table in known:
+            if table in tables:  # the schema moves; the first table that exists is the store
+                rows = _rows(path, f"SELECT COUNT(*) FROM {table}")
+                return rows[0][0] if rows else 0
+        return 0
     return 0
 
 
@@ -1002,6 +1168,11 @@ def collect(home: Path | None = None, only: tuple[str, ...] = ()) -> tuple[list[
     """Read every parseable store. Returns the sessions and the report of what was skipped."""
     sessions: list[Session] = []
     skipped: list[dict] = []
+    if only:  # a typo in --only must not read nothing in silence
+        unknown = sorted(set(only) - {h.name for h in HARNESSES})
+        if unknown:
+            raise ValueError(f"unknown harness(es): {', '.join(unknown)}. "
+                             f"Known: {', '.join(h.name for h in HARNESSES)}")
     for item in detect(home):
         harness = next((h for h in HARNESSES if h.name == item["harness"]), None)
         if harness is None:
@@ -1015,7 +1186,7 @@ def collect(home: Path | None = None, only: tuple[str, ...] = ()) -> tuple[list[
         path = Path(item["path"])
         try:
             if harness.kind == "jsonl":
-                files = [path] if path.is_file() else sorted(path.rglob("*.jsonl"))
+                files = [path] if path.is_file() else sorted(path.rglob(harness.pattern))
                 for file in files:
                     session = READERS[harness.reader](file)
                     sessions.extend(session if isinstance(session, list) else [session])
