@@ -7,6 +7,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **`skills/medha-run`: one place that says what each harness brings and what Medha asks.** The
+  table now has a row per harness with its parallelism, its worktrees, the flow it brings and its
+  board access, then the same three requirements in every row. Cells that are the harness's
+  decision say `your call` instead of describing something this repository never ran.
 - **The receipt keeps a `**Rejected:**` line per refused round.** A review that sends work back
   now records `<attempt> · <what was proposed> · <why>`, `medha-start.sh` prints the list before
   the next attempt starts, and `medha-lint` warns when a task has more than one `**Run:**` and
