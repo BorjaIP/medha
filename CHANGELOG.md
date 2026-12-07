@@ -7,6 +7,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **Closing a task costs one lesson.** `medha-review.sh --accept` and `--accept-merged --yes` now
+  require `--lesson "<what you would want to know next time>"` (exit 9 without it), append it dated
+  and slugged to `notes/lessons.md` without ever rewriting an older block, and link it from the
+  task's `**Trace:**`. `--weekly` prints the week's lessons and then `candidates for a rule:` with
+  every older lesson no rule mentions.
 - **The trust surface is measurable**: OpenSSF Scorecard runs weekly and on `.github/**` PRs,
   `SECURITY.md` names the private reporting path, and 16 actions are pinned by full SHA with a
   version comment. `docs/trust.md` records `score:: unknown (not read)` until someone reads it, and
