@@ -7,6 +7,24 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-07
+
+### Added
+
+- **`touch::` on the task line: the files the work may change.** When a task declares it, the
+  verification runner lists what actually changed (`git diff --name-only HEAD` plus untracked
+  files) and refuses `outcome passed` when a path falls outside the list, naming the paths in the
+  receipt: `· boundary: tests/run.sh`. A task without `touch::` behaves as before, and `touch::`
+  in a project with no repository is an error instead of an unchecked pass.
+  It is not a permission system (Markdown has none); it is the difference between a change that
+  is visible in the verdict and one hidden in a diff nobody opened.
+- Shell globs are matched with pathname expansion switched off: without that, `touch::src/**` is
+  silently rewritten to the files in the current directory that match it, and the boundary
+  widens to whatever happens to be there. Found by the test that puts a `src/` in the working
+  directory.
+- Three checks in `tests/verify-test.sh`: a change inside the boundary passes, a change outside
+  fails and names the file, and the refusal quotes the boundary.
+
 ## [0.6.1] - 2026-12-07
 
 ### Added

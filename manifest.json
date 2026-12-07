@@ -1,7 +1,7 @@
 {
   "id": "medha",
   "name": "Medha",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "minAppVersion": "1.4.0",
   "description": "A task board any agent can sign, kept as plain Markdown in your vault and readable from any editor.",
   "author": "BorjaIP",

@@ -117,6 +117,54 @@ case "$out" in
   *) ok "after a pass the warning is gone" ;;
 esac
 
+
+# The boundary: a pass that also rewrote something it was not allowed to touch is not
+# a pass. This is the guard that stops an agent from editing the tests that grade it.
+repo="$tmp/repo"
+git -C "$repo" init -q
+git -C "$repo" config user.email test@example.com
+git -C "$repo" config user.name test
+mkdir -p "$repo/src"
+printf 'x = 1\n' > "$repo/src/app.py"
+printf 'readme\n' > "$repo/README.md"
+git -C "$repo" add -A && git -C "$repo" commit -qm base
+
+bound="$tmp/vault/medha/bound"
+mkdir -p "$bound"
+cat > "$bound/project.md" <<EOF
+---
+title: bound
+project: bound
+status: active
+repo: $repo
+---
+
+# bound
+
+- [ ] #task owner::agent status::in-progress priority::high type::feature slug::inside touch::src/**
+  **Title:** inside
+- [ ] #task owner::agent status::in-progress priority::high type::feature slug::outside touch::src/**
+  **Title:** outside
+EOF
+printf 'command: true\n' > "$bound/verify.md"
+
+printf 'x = 2\n' > "$repo/src/app.py"
+out="$(bash "$root/scripts/medha-verify.sh" "$bound/project.md" inside 2>&1)"; rc=$?
+[ "$rc" = 0 ] && grep -q "outcome passed" "$bound/project.md" \
+  && ok "a change inside touch:: passes" || bad "an inside change failed (rc=$rc): $out"
+
+printf 'readme changed\n' > "$repo/README.md"
+out="$(bash "$root/scripts/medha-verify.sh" "$bound/project.md" outside 2>&1)"; rc=$?
+if [ "$rc" = 5 ] && grep -q "boundary: README.md" "$bound/project.md"; then
+  ok "a change outside touch:: fails and names the file"
+else
+  bad "the boundary was not enforced (rc=$rc): $out / $(grep outside -A2 "$bound/project.md")"
+fi
+case "$out" in
+  *"changed files outside touch::src/**"*) ok "the refusal says what the boundary was" ;;
+  *) bad "the refusal does not name the boundary: $out" ;;
+esac
+
 if [ "$fails" -gt 0 ]; then
   echo "$fails check(s) failed"
   exit 1
