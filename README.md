@@ -84,6 +84,14 @@ Markdown in the vault, so any agent that can write a file can keep the ledger.
 ## Install
 
 ```bash
+uvx medha init my-app --vault ~/Documents/vault   # any OS, no clone
+```
+
+The package is the same ledger as the scripts, so the board and the CLI read the same
+`medha/` folder. For a machine that will run the skills from Claude Code or Codex, use the
+installer instead:
+
+```bash
 bash <(curl -fsSL https://raw.githubusercontent.com/BorjaIP/medha/main/install.sh)
 ```
 
