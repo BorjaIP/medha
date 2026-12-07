@@ -27,10 +27,10 @@ one folder inside it:
     └── inbox/                    proposals waiting for a person (distill output)
 ```
 
-Nothing outside `medha/` is written by Medha. Ever. That is the whole promise, and it is what
+Nothing outside `medha/` is written by Medha. Ever. That is the whole promise and it is what
 makes the tool safe to point at a vault that also holds things it must not touch.
 
-## The four folders, and what each one is for
+## The four folders and what each one is for
 
 | Folder | Written by | Contents | Editable by hand |
 |---|---|---|---|
@@ -73,9 +73,9 @@ inside is unchanged.
 | a vault already organised differently | `medha layout` | nothing: it reports, it never moves |
 | a static site | put `medha/` in the ignore list | the check above |
 
-## What `medha layout` reports, and what it will not do
+## What `medha layout` reports and what it will not do
 
-It prints one line per deviation, with the fix named, and exits non-zero only on errors:
+It prints one line per deviation, with the fix named and exits non-zero only on errors:
 
 | Code | Level | Meaning |
 |---|---|---|

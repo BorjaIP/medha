@@ -3,7 +3,7 @@ name: medha-track
 model: low
 description: >
   Medha tracking skill. Makes sure the work an agent is about to do exists as a task before it
-  starts, and that anything discovered on the way becomes a task instead of a lost thought. Use
+  starts and that anything discovered on the way becomes a task instead of a lost thought. Use
   at the start of any session that touches a repository with a Medha project, when the user says
   "track this", "add it to medha", "what am I working on", or runs `/medha-track`.
 ---
@@ -41,7 +41,7 @@ knows what happened and why.
 2. Match what the agent is about to do against that list, by meaning, not by wording:
    - **There is a task for it** -> use it. Do not create a duplicate. If it is `backlog`, start it
      (`medha_start`, or the `/medha-run` skill), which writes the `**Run:**` block before any work.
-   - **There is a task that covers part of it** -> narrow the work to the task, and add the rest as
+   - **There is a task that covers part of it** -> narrow the work to the task and add the rest as
      a separate task.
    - **There is no task** -> create one with the `/medha-add` skill (type inferred, priority
      `medium` unless the user said otherwise), then start it.
@@ -56,7 +56,7 @@ knows what happened and why.
 
 ## Rules
 
-- Never create a task for something already done, and never reopen a `done` task to add work: a
+- Never create a task for something already done and never reopen a `done` task to add work: a
   new task is cheaper and tells the truth.
 - Never set `priority`. The agent may suggest, the human ranks.
 - Never mark anything `done`. `review` is as far as an agent goes.

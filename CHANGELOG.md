@@ -12,12 +12,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - **`scripts/medha-audit.sh`: the ledger checks itself against the commits.** For every commit
-  in a range it wants a `Medha-Task: <slug>` trailer or that sha in a task's `**Trace:**`, and
+  in a range it wants a `Medha-Task: <slug>` trailer or that sha in a task's `**Trace:**` and
   reports the ones that have neither. `--strict` exits 1, so a release checklist can refuse.
   It reports and does not repair: a task written after the fact by the process that forgot it is
   not evidence.
 - **`scripts/medha-hook.sh install <repo>`: the commit-msg hook.** It finds the project whose
-  `repo:` matches the checkout, appends `Medha-Task: <slug>` for the task in progress, and
+  `repo:` matches the checkout, appends `Medha-Task: <slug>` for the task in progress and
   refuses the commit when there is none (`MEDHA_HOOK_ALLOW=1` gets through). Six merges went by
   with two of them recorded nowhere, because editing the note by hand was faster than calling the
   tool; a gate that depends on remembering is not a gate.
@@ -92,7 +92,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `medha-lint.sh` warns when a `review` task that something is blocked by has no verdict: that
   is the exact shape of the deadlock, said before it happens.
 - `tests/verify-test.sh`: pass, fail, backlog, done, unknown slug, missing `verify.md`, a second
-  argument refused, the verdict replaced instead of duplicated, two verifications at once, and
+  argument refused, the verdict replaced instead of duplicated, two verifications at once and
   the lint warning appearing and then disappearing after a pass.
 
 ## [0.5.6] - 2026-12-06
@@ -386,7 +386,7 @@ green on the release job and red on the tests job, minutes apart.
 
 ### Fixed
 
-- `medha-lock.sh`: a lock is only released or reclaimed by the process that owns it, and
+- `medha-lock.sh`: a lock is only released or reclaimed by the process that owns it and
   the vault is identified by the last two path components (a checkout at
   `.../medha/medha/` was read as the vault).
 
@@ -405,7 +405,7 @@ green on the release job and red on the tests job, minutes apart.
 - `scripts/medha-lock.sh`: one writer per vault, taken with `mkdir` so it works on macOS
   and Linux without `flock`, with the state kept outside the vault so it is not synced
   between machines.
-- `scripts/medha-status.sh`: says whether the vault, the skills and the config agree, and
+- `scripts/medha-status.sh`: says whether the vault, the skills and the config agree and
   exits non-zero when they do not.
 - `install.sh --uninstall` and `--dry-run` and an end-to-end test that installs, uses and
   uninstalls in a throwaway HOME.
