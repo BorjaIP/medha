@@ -7,6 +7,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **The lock can no longer be taken twice or lost on the way in.** `mkdir` then four writes
+  meant the lock directory existed before it named an owner: on a slow runner a second writer
+  judged it abandoned, reclaimed it and the first read "lost the lock immediately after taking
+  it". The lock is now a symlink to a directory that is already complete, created in one atomic
+  step, and the reclaim path no longer acts on a plain directory by accident: `ln -s` into an
+  existing directory puts the link *inside* it, which made a stale lock look held forever. This
+  is the red nightly of 2026-12-07 (`FAIL parallel: both writers exit 0 (got 0, 3)`), not a slow
+  machine. Thirty-two concurrent copies of the lock suite, zero failures.
 ### Added
 
 - **`scripts/medha-nightly.sh install <vault>`**: the vault runs the tip of `main` on purpose.
