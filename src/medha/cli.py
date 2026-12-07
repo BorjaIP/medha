@@ -13,7 +13,7 @@ from datetime import date
 from pathlib import Path
 import os
 
-from . import __version__, board, formats, harvest, layout, probe
+from . import __version__, board, brief, formats, harvest, layout, probe
 
 try:  # `distill` lives on its own branch until it merges; the CLI must import without it
     from . import distill
@@ -109,6 +109,31 @@ def cmd_done(args) -> int:
     task = board.done_task(_project(args), args.slug, args.trace, args.run or "", _vault(args))
     print(task["status"])
     return 0
+
+
+def cmd_brief(args) -> int:
+    """Write the one file a worker needs, next to the working tree."""
+    root = board.vault_root(_vault(args))
+    projects = [args.project] if args.project else [
+        project["project"] for project in board.status_report(_vault(args))["projects"]]
+    for project in projects:
+        try:
+            _path, _frontmatter, text = board._find_project(root, project)
+        except board.MedhaError:
+            continue
+        # `list_tasks` returns a summary; the brief needs the block, so it parses the note.
+        for task in board.parse_tasks(text):
+            if task["slug"] != args.slug:
+                continue
+            try:
+                path = brief.write(task, project, root)
+            except FileNotFoundError as err:
+                print(f"medha: {err}", file=sys.stderr)
+                return 2
+            print(str(path))
+            return 0
+    print(f"medha: no task '{args.slug}'", file=sys.stderr)
+    return 1
 
 
 def cmd_status(args) -> int:
@@ -257,6 +282,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--trace", required=True, help="what proves it: commit, PR, run")
     p.add_argument("--run", default="")
     p.set_defaults(func=cmd_done)
+
+    p = sub.add_parser("brief", help="write the one file a worker needs", parents=[common])
+    p.add_argument("slug")
+    p.add_argument("--project")
+    p.set_defaults(func=cmd_brief)
 
     p = sub.add_parser("status", help="is the ledger coherent?", parents=[common])
     p.add_argument("--json", action="store_true")
