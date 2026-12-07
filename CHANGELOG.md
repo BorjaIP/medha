@@ -7,6 +7,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **`docs/protocol.md` §13 carries D9-D15** next to the mechanism that enforces each, and the
+  README limits now state the single-host rule, that the worker can read the acceptance command,
+  and that budgets live outside the model. A promise without a mechanism is what the section is
+  there to prevent.
 - **`docs/integrations.md` has four rows that each name their commands**, including the generic
   one: OpenClaw (or any harness) gets the clone, the skill path and the three runtime scripts
   instead of "not verified" three times. The Hermes row lists all six tools, `medha_ready`
