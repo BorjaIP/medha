@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import sys
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -141,6 +142,22 @@ class Harvest(unittest.TestCase):
         counts = harvest.hermes_counts(broken)
         self.assertEqual(counts["sessions"], 0)
         self.assertFalse(counts.get("parseable", True))
+
+    def test_an_explicit_home_ignores_the_ambient_environment(self):
+        """`--root` means "this is the machine": env vars must not pull in the real stores."""
+        empty = Path(self.tmp.name) / "pretend"
+        (empty / ".local" / "state").mkdir(parents=True)
+        # Point every variable a harness honours at a store that really exists: the leak is
+        # invisible if the variable points at nothing.
+        os.environ["XDG_STATE_HOME"] = str(self.home / ".local" / "state")
+        os.environ["HERMES_HOME"] = str(self.home / ".hermes")
+        try:
+            found = harvest.detect(empty)
+        finally:
+            os.environ.pop("XDG_STATE_HOME", None)
+            os.environ.pop("HERMES_HOME", None)
+        outside = [item for item in found if str(self.home) in item["path"]]
+        self.assertEqual(outside, [], "detect read a store outside the home it was given")
 
     def test_detect_on_an_empty_home_finds_nothing(self):
         empty = Path(self.tmp.name) / "empty"
