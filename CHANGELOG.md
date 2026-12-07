@@ -7,6 +7,25 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **`scripts/medha-nightly.sh install <vault>`**: the vault runs the tip of `main` on purpose.
+  It copies the three files of the `nightly` prerelease into `.obsidian/plugins/medha`, records the
+  commit it came from and refuses a folder that is not a vault. `check` says what the vault has
+  against what the nightly is. A bug is cheap to find on Tuesday, not in a release.
+- **`docs/versions.md`**: the three rings — your vault on the nightly, CI on every push and pull
+  request, a release only when someone decides the accumulated thing is a version.
+
+### Fixed
+
+- **A failing suite now says why.** `tests/run.sh` printed the last twenty lines of a failing
+  suite: on `lock-test.sh` those were the surviving `ok` lines and the count, with the four `FAIL`
+  lines above the cut. The nightly went red on 2026-12-07 and the log named no failing assertion.
+  Short suites print whole, long ones print head and tail with the elided count.
+- **`lock-test.sh` no longer depends on the speed of the machine.** The parallel writers inherited
+  the default ten second lock timeout, so a two-core runner turned a slow writer into "lost the
+  lock". Sixty seconds by default, overridable.
+
 ## [0.6.3] - 2026-12-07
 
 ### Added
