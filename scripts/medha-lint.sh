@@ -134,6 +134,11 @@ for f in "$@"; do
           rest = tail
         }
       }
+      # A second attempt that records nothing refused is a second attempt that learned nothing:
+      # the reason the reviewer gave lives nowhere, so the next round repeats it.
+      if (runs > 1 && !has_rejected)
+        warn(t_line, f_["slug"] " has " runs " runs and no **Rejected:** line; the next attempt cannot know what was already refused")
+      runs = 0; has_rejected = 0
       acc_text = ""; acc_line = 0
       delete f_
       has_run = has_trace = 0
@@ -205,7 +210,8 @@ for f in "$@"; do
       a = $0; sub(/^[ \t]+\*\*Acceptance:\*\*[ ]*/, "", a)
       acc_text = a; acc_line = NR; next
     }
-    in_task && /^[ \t]+\*\*Run:\*\*/   { has_run = 1; if ($0 ~ /\boutcome[ \t]+(passed|failed|budget-stop|aborted)\b/) has_outcome = 1; next }
+    in_task && /^[ \t]+\*\*Rejected:\*\*/ { has_rejected = 1; next }
+    in_task && /^[ \t]+\*\*Run:\*\*/   { has_run = 1; runs++; if ($0 ~ /\boutcome[ \t]+(passed|failed|budget-stop|aborted)\b/) has_outcome = 1; next }
     in_task && /^[ \t]+\*\*Trace:\*\*/ { has_trace = 1; next }
     in_task && /^[ \t]/ { next }
     /^[ \t]*$/ { next }

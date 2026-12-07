@@ -7,6 +7,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **The receipt keeps a `**Rejected:**` line per refused round.** A review that sends work back
+  now records `<attempt> · <what was proposed> · <why>`, `medha-start.sh` prints the list before
+  the next attempt starts, and `medha-lint` warns when a task has more than one `**Run:**` and
+  nothing rejected: without it the third attempt is the first one again.
 - **`medha brief <slug>`**: writes `<repo>/odd/tasks/<slug>.md` with what done means, the
   command that decides it, the context and where the board is, so a worker starts from one file
   instead of the vault. Regenerating is a no-op (no timestamps), and the grading command is quoted
