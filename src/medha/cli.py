@@ -13,7 +13,12 @@ from datetime import date
 from pathlib import Path
 import os
 
-from . import __version__, board, harvest, layout
+from . import __version__, board, formats, harvest, layout, probe
+
+try:  # `distill` lives on its own branch until it merges; the CLI must import without it
+    from . import distill
+except ImportError:  # pragma: no cover - the import guard is the point
+    distill = None
 
 
 def _vault(args) -> str | None:
@@ -130,6 +135,31 @@ def cmd_layout(args) -> int:
     return 1 if report["counts"].get("errors") else 0
 
 
+def cmd_distill(args) -> int:
+    """Forward to the distill layer, which owns its own flags and its own report."""
+    argv = ["--vault", str(board.vault_root(_vault(args)))]
+    for flag, value in (("--signals", args.signals), ("--project", args.project),
+                        ("--accept", args.accept), ("--drop", args.drop)):
+        if value:
+            argv += [flag, value]
+    if args.limit:
+        argv += ["--limit", str(args.limit)]
+    for flag, given in (("--write", args.write), ("--list", args.list), ("--json", args.json)):
+        if given:
+            argv.append(flag)
+    return distill.main(argv)
+
+
+def cmd_probe(args) -> int:
+    """An unknown store, described: what files, what keys, what a record looks like."""
+    report = probe.probe(Path(args.path))
+    if args.json:
+        print(json.dumps(report, indent=2, ensure_ascii=False, default=str))
+    else:
+        print(probe.render(report))
+    return 1 if "error" in report else 0
+
+
 def cmd_harvest(args) -> int:
     """`detect` prints stores; `import` reads them, and writes nothing unless --write."""
     found = harvest.detect(Path(args.root).expanduser() if args.root else Path.home())
@@ -147,22 +177,27 @@ def cmd_harvest(args) -> int:
         return 0
 
     out = Path(args.out).expanduser() if args.out else board.vault_root(_vault(args)) / layout.ROOT / "sessions"
-    sessions = []
-    for item in found:
-        if not item.get("parseable", True):
-            continue
-        if item["harness"] == "claude-code":
-            sessions += [harvest.read_claude_code(p)
-                         for p in harvest._claude_files(Path(item["path"]))]
-        elif item["harness"] == "codex":
-            sessions += [harvest.read_codex(p) for p in sorted(Path(item["path"]).rglob("*.jsonl"))]
-        elif item["harness"] == "hermes":
-            sessions += harvest.read_hermes(Path(item["path"]))
-    report = harvest.import_sessions(sessions, out, write=args.write)
+    if args.action == "index":
+        rebuilt = harvest.rebuild_indexes(out)
+        if not rebuilt:
+            print(f"nothing to index under {out}")
+            return 0
+        for name, count in sorted(rebuilt.items()):
+            print(f"{name:14} {count} transcripts")
+        return 0
+    # One reader layer: whatever `formats.collect` can read is what the archive gets. The old
+    # three-way branch here is how Pi, OpenCode and Gemini were detected but silently never imported.
+    sessions, skipped = formats.collect(
+        home=Path(args.root).expanduser() if args.root else None,
+        only=tuple(args.only.split(",")) if getattr(args, "only", None) else ())
+    report = harvest.import_sessions(sessions, out, write=args.write,
+                                     refresh=getattr(args, "refresh", False))
     if args.json:
         print(json.dumps({**report, "out": str(out)}, indent=2, ensure_ascii=False))
         return 0
     print(f"{len(sessions)} sessions read · {report['new']} new · {report['known']} already known")
+    for item in skipped:
+        print(f"  skipped {item['harness']:12} {item['reason'][:60]}")
     for name, count in sorted(report["harnesses"].items()):
         print(f"  {name:14} {count} to write")
     print(f"written to {out}" if args.write else f"dry run: nothing written (would go to {out})")
@@ -228,11 +263,31 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=cmd_layout)
 
+    if distill is not None:  # a branch without the second layer gets no verb, not a traceback
+        p = sub.add_parser("distill", help="propose what is worth keeping from the archive",
+                           parents=[common])
+        p.add_argument("--write", action="store_true", help="write the queue; default is a dry run")
+        p.add_argument("--signals", default="", help="echo,loose-end,decision,command")
+        p.add_argument("--limit", type=int, default=0)
+        p.add_argument("--list", action="store_true", help="what is pending")
+        p.add_argument("--accept", default="", help="accept a proposal id")
+        p.add_argument("--drop", default="", help="drop a proposal id")
+        p.add_argument("--project", default="")
+        p.add_argument("--json", action="store_true")
+        p.set_defaults(func=cmd_distill)
+
+    p = sub.add_parser("probe", help="describe a store nobody has mapped yet", parents=[common])
+    p.add_argument("path")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_probe)
+
     p = sub.add_parser("harvest", help="import harness sessions into the vault", parents=[common])
-    p.add_argument("action", nargs="?", default="detect", choices=["detect", "import"])
+    p.add_argument("action", nargs="?", default="detect", choices=["detect", "import", "index"])
     p.add_argument("--out", default="", help=f"default: <vault>/{layout.ROOT}/sessions")
     p.add_argument("--root", default="", help="home to scan (default: $HOME)")
     p.add_argument("--write", action="store_true", help="actually write; default is a dry run")
+    p.add_argument("--only", default="", help="comma-separated harnesses, e.g. pi,opencode")
+    p.add_argument("--refresh", action="store_true", help="rewrite notes that already exist")
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=cmd_harvest)
     return parser

@@ -109,3 +109,98 @@ The same discipline as Chakshu's coverage eval:
 - `harvest` is the only piece that touches files outside the vault and it only ever reads them.
 - Nothing here runs on a timer: like the rest of the vault tooling, it is a command a person
   asks for.
+
+## Which harnesses, and why some are only seen
+
+Twenty-three harnesses are detected. A reader exists where the format is **verified in the harness's
+own source**; where it is closed, encrypted or undocumented, the store is listed with its reason
+and `medha probe` gives a person what they need to map it. A parser invented from a blog post
+produces notes that look right and are not, which is worse than a gap you can see.
+
+| Harness | Store | Format | Reader |
+|---|---|---|---|
+| Claude Code | `~/.claude/projects/**/*.jsonl` | JSONL, mixed record types | yes |
+| Codex CLI | `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl` | JSONL, `{timestamp,type,payload}` | yes |
+| Hermes | `~/.hermes/state.db` | SQLite (`sessions` + `messages`) | yes |
+| Gemini CLI | `~/.gemini/tmp/*/chats/*.json[l]` | header + records | yes |
+| Qwen Code | `~/.qwen/projects/*/chats/*.jsonl` | JSONL, `message.parts` | yes |
+| Pi (`pi-coding-agent`) | `~/.config/pi/<profile>/sessions/*.jsonl` | JSONL v3: header + tree of entries, active branch only | yes |
+| OpenCode | `~/.local/share/opencode/opencode.db` | SQLite + JSON columns (verified against a real 12.7 MB store) | yes |
+| Kilo Code | `~/.local/share/kilo/kilo.db` | SQLite (OpenCode schema) | yes |
+| Goose | `~/.local/share/goose/sessions/sessions.db` | SQLite + JSON | yes |
+| Crush | `<project>/.crush/crush.db` | SQLite + JSON parts | yes |
+| Zed | `~/.local/share/zed/threads/threads.db` | SQLite + **zstd** blobs | yes (needs `zstandard`) |
+| Continue | `~/.continue/sessions/*.json` | JSON per session | yes |
+| Cline | `…/globalStorage/saoudrizwan.claude-dev/tasks/*/` | two JSON files per task | yes |
+| Roo Code | `…/rooveterinaryinc.roo-cline/tasks/*/` | same shape | yes |
+| OpenHands | `~/.openhands/conversations/*/events/*.json` | one JSON per event | yes |
+| Aider | `<repo>/.aider.chat.history.md` | Markdown, one heading per chat | yes |
+| GitHub Copilot CLI | `~/.copilot/session-state/*/events.jsonl` | JSONL, payload undocumented | best effort, marked `confidence: inferred` |
+| Cursor | `…/Cursor/User/globalStorage/state.vscdb` | closed key/value SQLite | no: bubbles change shape per release |
+| Warp | `~/.local/state/warp-terminal/warp.sqlite` | serialised closed payload | no |
+| Antigravity | `~/.gemini/antigravity/conversations/*.pb` | protobuf, no schema | no |
+| Windsurf | `~/.codeium/windsurf/cascade/*.pb` | encrypted protobuf | no |
+| Factory Droid | `~/.factory/sessions/*.jsonl` | JSONL, field names unpublished | no |
+| Amp | none — cloud | Markdown export by URL | no need |
+
+Three rules the table enforces:
+
+1. **Read only.** Every SQLite opens `mode=ro`; nothing in the reader has a write handle.
+2. **One note per conversation**, identified by the harness plus the first ten turns. A resumed
+   session is one note; a re-run changes nothing (measured: 101 sessions, second pass 0 new).
+3. **Evidence travels.** A note from an inferred format carries `confidence: inferred` in its
+   frontmatter, so nobody mistakes a guess for a parse.
+
+## When a store is unknown
+
+```bash
+medha probe ~/.cursor/projects
+```
+
+It prints the extensions, the biggest file, and for a sample the record types, the key frequency
+and the shape of the first record. Enough to write a reader; useless as a transcript. That is how
+Cursor, Warp and Antigravity were classified as closed rather than guessed.
+
+## Adding a harness
+
+1. `medha probe` the store and keep the output in the PR description.
+2. Find the code that writes it (the harness's repository, not a blog post) and paste the link.
+3. Add a `Harness` row in `formats.py` with `reader=` empty first, so `detect` already reports it.
+4. Write the reader, and a fixture in `tests/formats-test.py` built from the schema — not from a
+   recording, so the test proves the parser matches the documented format.
+5. Only then set `reader=`.
+
+## Prior art, and a correction
+
+Before writing a reader, look at what already parses that format. A survey of 43 projects verified
+against their repositories on 2026-12-07 found:
+
+| Project | Language | Harnesses | What it is |
+|---|---|---|---|
+| [session-migrate](https://github.com/xhluca/session-migrate) | Python, MIT, on PyPI | 18 | `formats/<harness>.py::parse()`, one uniform `Session` object; includes Cursor (clean-room SQLite/protobuf), Antigravity, Copilot CLI, Devin, Hermes |
+| [AgentsView](https://github.com/kenn-io/agentsview) | Go, MIT | 84 agent types | the widest parser collection and a large fixture corpus; a reference to port from |
+| [deja-vu](https://github.com/vshulcz/deja-vu) | **Go**, MIT | 53 | architecture reference: declarative harness table, WAL/byte-offset delta parsing, sidecar metadata fingerprints, and `deja audit` for unread stores — the same problems this repository solves, already solved |
+| [agent-sessions](https://github.com/alimoradi296/agent-sessions) | Python | 3 (Claude Code, Codex, Cursor) | `analysis/obsidian.py` writes Zettelkasten notes per session — the closest prior art to `journal/` |
+| [Chat Wizard](https://github.com/Veverke/ChatWizard) | TypeScript | 11 | `src/export/obsidianExporter.ts`: one `.md` per session with YAML frontmatter and file paths turned into `[[wikilinks]]` |
+| [SpecStory CLI](https://github.com/specstoryai/getspecstory) | Go, Apache-2.0 | 14 | per-session Markdown under `.specstory/history/` — repo-local, not a vault |
+| [cass](https://github.com/Dicklesworthstone/coding_agent_session_search) | Rust | many | per-hit trust verdicts (`trust_tier`, `confidence`) — the closest prior art to Chakshu's verdict |
+
+**The correction:** the rows above marked "closed" (Cursor, Warp, Antigravity, Windsurf, Factory)
+are not closed. Open-source parsers exist for them — Cursor's `state.vscdb` and Antigravity's
+protobuf have been reverse-engineered in the open. What is true is narrower and worth saying
+precisely: *this repository does not parse them, because adding a parser without a fixture and a
+source is how a note becomes a guess.* Borrowing is a decision, guessing is not.
+
+No project combines all three things Medha has: broad multi-harness coverage, the vault layout with
+its audit, and a coverage verdict. Two of them do one each.
+
+The nuance that survived checking: **eight** projects report a *read-coverage* verdict, and they
+are worth knowing by name — `cass` (`trust_tier`, stale reason, confidence per hit), `retro-agent`
+(`retro parity`: per-adapter field coverage percentages, e.g. Cursor 0% tokens), `agent-sessions`
+(search coverage across local history, "honest boundaries" in analytics), `seshkit` (`coverage`
+next to usage totals so a partial read is never shown as a total), Omnilogue (`ScanReport`: every
+unreadable directory, file or SQLite it skipped), `relayhistory` (`shallow_only`), `clawmetry`
+(`/api/context-coverage`), `ai-code-sessions` (high/medium/low repository matching, low confidence
+skipped). What none of them
+reports is an **answerability** verdict: whether the vault can answer a question. That is Chakshu's
+niche, and it is narrower than "nobody measures coverage"
