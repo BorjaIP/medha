@@ -210,6 +210,36 @@ The receipt is written into the task's `**Run:**`, replacing any previous verdic
 | 3 | The task is already `done`. |
 | 2 | No `verify.md`, no `command:` line, or a bad invocation. |
 
+### The queue: what needs a person
+
+`scripts/medha-review.sh` prints every task in `review` across the vault, with the verdict
+and the evidence already on the task, ordered by what it costs to ignore:
+
+```
+$ scripts/medha-review.sh
+atlas      failed-one             failed
+           commit aa11bb2 · verified 2026-12-07 08:00
+atlas      naked-one              no verdict
+           commit ccc3333
+atlas      passed-one             passed
+           commit 9a1c2f1 · diffstat 4 files, 61+/12- · verified 2026-12-07 09:10
+
+3 waiting
+```
+
+A failed verdict comes first: that work is waiting on a decision, not on a read. Then the ones
+with no verdict, which cannot settle anything they block. Then the passes.
+
+| Command | What it does |
+|---|---|
+| `medha-review.sh` | the queue for the whole vault |
+| `medha-review.sh atlas` | the queue for one project |
+| `medha-review.sh --accept atlas wire-it` | closes it: `status::done` and the checkbox, nothing else |
+| `medha-review.sh --back atlas wire-it "reason"` | returns it to `in-progress` and appends `· back: reason` to the `**Run:**` |
+
+Accepting a task that has no `**Trace:**` is refused (exit 5). The queue exists to answer
+"is it verified", so it must not be the way an unverified task becomes done.
+
 A failed verification is not a reason to move the task forward: it stays where it is with a
 failed verdict, and the morning sees `outcome failed` instead of a task that quietly lost its
 evidence. `medha-lint.sh` warns when a `review` task has no verdict **and** something is

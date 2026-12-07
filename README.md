@@ -127,6 +127,14 @@ Open a new agent session afterwards: a running session keeps the skills it loade
 /medha-done add-rate-limiting    # accept the result after reviewing it
 ```
 
+Or from a terminal, without asking an agent anything:
+
+```
+scripts/medha-review.sh                             # everything waiting on you, with evidence
+scripts/medha-review.sh --accept atlas add-rate-limiting
+scripts/medha-review.sh --back   atlas add-rate-limiting "the 429 path has no test"
+```
+
 ## Use it from Hermes
 
 The agent side ships as a Hermes plugin in [`hermes/`](hermes): `medha_list`, `medha_ready`,
