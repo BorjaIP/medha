@@ -7,6 +7,17 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.5.5] - 2026-12-06
+
+### Fixed
+
+- **`medha_ready` is callable.** The tool had a handler, an entry in `provides_tools`, a row in
+  `hermes/README.md` and a line in `__all__`, but no schema in the registration table, so
+  `register()` never exposed it and an agent could not ask which task to pick up. It shipped
+  that way in 0.5.0 and the unit suite could not see it because the test asserted the five tools
+  it already knew about. The test now compares `provides_tools` against the registration table
+  and against the handlers, so a tool that is named but not registered fails the build.
+
 ## [0.5.4] - 2026-12-06
 
 ### Fixed
