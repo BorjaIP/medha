@@ -102,38 +102,54 @@ MEDHA_LOCK_GRACE_SECONDS="${MEDHA_LOCK_GRACE_SECONDS:-${MEDHA_LOCK_STALE_SECONDS
 # what the reclaim actually honours, so a dead writer never blocks for minutes.
 case "$MEDHA_LOCK_GRACE_SECONDS" in 300) MEDHA_LOCK_GRACE_SECONDS=2 ;; esac
 
-# set: MEDHA_LOCK_OWNER (pid, may be empty) and MEDHA_LOCK_AGE.
+# The directory that holds the lock's data. A new lock is a symlink to a uniquely named
+# directory that was filled before the name appeared; an older lock is a plain directory.
+medha_lock_data() {
+  local lock="$1" target
+  target="$(readlink "$lock" 2>/dev/null)"
+  if [ -n "$target" ]; then printf '%s\n' "$target"; else printf '%s\n' "$lock"; fi
+}
+
+# set: MEDHA_LOCK_OWNER (pid, may be empty), MEDHA_LOCK_AGE and MEDHA_LOCK_DATA.
 # True when the lock is provably abandoned: either the owner gate passed and no
 # such process exists, or the directory has been sitting there with nobody in it
 # for longer than the grace period.
 # A pid that is still running is never stale, whatever its age: a long command
 # under `run` is slow, not dead.
 medha_lock_is_stale() {
-  local lock="$1" pid started now
-  pid="$(cat "$lock/pid" 2>/dev/null)"
+  local lock="$1" data pid started now
+  data="$(medha_lock_data "$lock")"
+  pid="$(cat "$data/pid" 2>/dev/null)"
   case "$pid" in ''|*[!0-9]*) pid="" ;; esac
-  started="$(cat "$lock/started" 2>/dev/null)"
+  started="$(cat "$data/started" 2>/dev/null)"
   case "$started" in ''|*[!0-9]*) started="$(medha_lock_mtime "$lock")" ;; esac
   case "$started" in ''|*[!0-9]*) return 1 ;; esac
   now="$(date +%s)"
   MEDHA_LOCK_OWNER="$pid"
+  MEDHA_LOCK_DATA="$data"
   MEDHA_LOCK_AGE=$((now - started))
   if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then return 1; fi
   [ "$MEDHA_LOCK_AGE" -ge "$MEDHA_LOCK_GRACE_SECONDS" ] || return 1
   return 0
 }
 
-# Only reclaim what was inspected: re-read the pid and give up if the lock was
-# replaced meanwhile, so a live writer is never moved aside.
+# Only reclaim what was inspected: re-read what the name points at and give up if it
+# changed meanwhile, so a live writer is never moved aside. Removing the name is one
+# atomic step (`rm -f` on a symlink), which is what stops a fresh lock from being
+# deleted by a reclaimer that read the old one.
 medha_lock_reclaim() {
-  local lock="$1" pid age aside
-  pid="$(cat "$lock/pid" 2>/dev/null)"
-  case "$pid" in ''|*[!0-9]*) pid="" ;; esac
-  [ "$pid" = "$MEDHA_LOCK_OWNER" ] || return 1
+  local lock="$1" data age aside
+  data="$(medha_lock_data "$lock")"
+  [ "$data" = "$MEDHA_LOCK_DATA" ] || return 1
   age="$MEDHA_LOCK_AGE"
-  aside="$lock.stale.$$.$RANDOM"
-  mv "$lock" "$aside" 2>/dev/null || return 1
-  rm -rf "$aside"
+  if [ -L "$lock" ]; then
+    rm -f "$lock" 2>/dev/null || return 1
+    rm -rf "$data" 2>/dev/null
+  else
+    aside="$lock.stale.$$.$RANDOM"
+    mv "$lock" "$aside" 2>/dev/null || return 1
+    rm -rf "$aside"
+  fi
   medha_lock_msg "reclaimed stale lock $lock (pid ${MEDHA_LOCK_OWNER:-unknown} is gone, age ${age}s)"
   return 0
 }
@@ -168,28 +184,37 @@ medha_lock_acquire() {
 
   start="$(date +%s)"
   while :; do
-    if mkdir "$lock" 2>/dev/null; then
-      token="$$.$RANDOM.$(date +%s)"
-      printf '%s\n' "$$" > "$lock/pid" 2>/dev/null
-      printf '%s\n' "$(date +%s)" > "$lock/started" 2>/dev/null
-      printf '%s\n' "$token" > "$lock/owner" 2>/dev/null
-      medha_lock_vault "$dir" > "$lock/vault" 2>/dev/null
-      # The directory is ours only if it still carries the token we just wrote.
-      # An unknown filesystem or a replaced directory must stop the write here
-      # instead of letting two commands share one lock.
-      if [ "$(cat "$lock/owner" 2>/dev/null)" != "$token" ]; then
-        medha_lock_msg "lost the lock immediately after taking it: $lock"
-        sleep 0.1 2>/dev/null || sleep 1
-        continue
+    # The name appears only when the directory behind it is complete: `ln -s` is atomic
+    # and fails when the name exists, on every filesystem this project runs on. `mkdir`
+    # followed by four writes left a window in which the lock looked ownerless, a second
+    # writer reclaimed it, and the first one read "lost the lock immediately after taking
+    # it" and waited out the timeout: the red nightly of 2026-12-07.
+    token="$lock.$$.$RANDOM"
+    if mkdir "$token" 2>/dev/null; then
+      printf '%s\n' "$$" > "$token/pid" 2>/dev/null
+      printf '%s\n' "$(date +%s)" > "$token/started" 2>/dev/null
+      printf '%s\n' "$$.$RANDOM" > "$token/owner" 2>/dev/null
+      medha_lock_vault "$dir" > "$token/vault" 2>/dev/null
+      # Only try the name when it is free. `ln -s` into an existing directory would put
+      # the link *inside* it, so a stale lock left as a plain directory would look held
+      # forever: that is the reclaim path's job, not ours.
+      if [ ! -e "$lock" ] && [ ! -L "$lock" ] && ln -s "$token" "$lock" 2>/dev/null; then
+        if [ "$(cat "$lock/pid" 2>/dev/null)" = "$$" ]; then
+          MEDHA_LOCK_HELD="$lock"
+          MEDHA_LOCK_PID="$$"
+          MEDHA_LOCK_DATA="$token"
+          export MEDHA_LOCK_HELD MEDHA_LOCK_PID MEDHA_LOCK_DATA
+          trap 'medha_lock_release' EXIT
+          trap 'exit 130' INT TERM HUP
+          [ "${MEDHA_LOCK_DEBUG:-0}" = 1 ] && medha_lock_msg "acquired $lock ($token)"
+          return 0
+        fi
+        # A reclaimer inspected the previous lock a moment before the name appeared and
+        # removed it: the name is not ours, so take it back out and try again.
+        [ "$(readlink "$lock" 2>/dev/null)" = "$token" ] && rm -f "$lock"
       fi
-      MEDHA_LOCK_HELD="$lock"
-      MEDHA_LOCK_PID="$$"
-      MEDHA_LOCK_TOKEN="$token"
-      export MEDHA_LOCK_HELD MEDHA_LOCK_PID MEDHA_LOCK_TOKEN
-      trap 'medha_lock_release' EXIT
-      trap 'exit 130' INT TERM HUP
-      [ "${MEDHA_LOCK_DEBUG:-0}" = 1 ] && medha_lock_msg "acquired $lock (token $token)"
-      return 0
+      # Somebody else holds it: our fully written directory is garbage, not a lock.
+      rm -rf "$token"
     fi
     if medha_lock_is_stale "$lock"; then
       medha_lock_reclaim "$lock"
@@ -204,18 +229,22 @@ medha_lock_acquire() {
 }
 
 medha_lock_release() {
-  local lock="${MEDHA_LOCK_HELD:-}"
+  local lock="${MEDHA_LOCK_HELD:-}" data="${MEDHA_LOCK_DATA:-}" aside
   [ -n "$lock" ] || return 0
-  # Another writer may have reclaimed this lock and taken a new one at the same
-  # path; only remove a lock that still names this process.
-  # mv is atomic: the name leaves the namespace in one step, so a writer that
-  # is about to mkdir the same path cannot have its fresh lock deleted here.
-  if [ "$(cat "$lock/pid" 2>/dev/null)" = "$$" ]; then
-    mv "$lock" "$lock.released.$$" 2>/dev/null && rm -rf "$lock.released.$$"
+  # Another writer may have reclaimed this lock and taken a new one at the same name;
+  # only remove what this process created.
+  if [ -n "$data" ]; then
+    if [ "$(readlink "$lock" 2>/dev/null)" = "$data" ]; then
+      rm -f "$lock" 2>/dev/null
+    fi
+    rm -rf "$data" 2>/dev/null
+  elif [ "$(cat "$lock/pid" 2>/dev/null)" = "$$" ]; then
+    aside="$lock.released.$$"
+    mv "$lock" "$aside" 2>/dev/null && rm -rf "$aside"
   fi
   MEDHA_LOCK_HELD=""
   MEDHA_LOCK_PID=""
-  MEDHA_LOCK_TOKEN=""
+  MEDHA_LOCK_DATA=""
   [ "${MEDHA_LOCK_DEBUG:-0}" = 1 ] && medha_lock_msg "released $lock"
   return 0
 }
@@ -228,8 +257,8 @@ medha_lock_run() {
   [ "$#" -ge 1 ] || medha_lock_usage
   medha_lock_acquire "$dir" || return $?
   # Belt and braces: the command only runs while the lock still names us.
-  if [ -n "${MEDHA_LOCK_TOKEN:-}" ] \
-     && [ "$(cat "$MEDHA_LOCK_HELD/owner" 2>/dev/null)" != "$MEDHA_LOCK_TOKEN" ]; then
+  if [ -n "${MEDHA_LOCK_DATA:-}" ] \
+     && [ "$(readlink "$MEDHA_LOCK_HELD" 2>/dev/null)" != "$MEDHA_LOCK_DATA" ]; then
     medha_lock_msg "refusing to run without a lock: ${MEDHA_LOCK_HELD} is owned by someone else"
     return 4
   fi
