@@ -23,7 +23,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   tool; a gate that depends on remembering is not a gate.
 - The protocol now documents both and the cost fields (`tokens`, `wall`, `calls`) as an
   extension point that nothing writes yet: a field the writer cannot observe is worse than none.
-- The audit only credits two places: a `**Trace:**` line, and the archived block in `logs/`, where
+- The audit only credits two places: a `**Trace:**` line and the archived block in `logs/`, where
   a task goes when it is done. Any other hex in a note (a build id in prose) is not a receipt.
   Without the `logs/` half the release checklist would turn red the first time the ledger was
   tidied.
@@ -34,7 +34,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `install.sh --hooks <repo>`: the hook is opt-in and never arrives with a plain install, since a
   hook that shows up because you installed some skills is code you did not agree to run. It lives
   in `.git/hooks`, so it is not versioned and not synced; a worktree shares it, a clone does not.
-- A `**Trace:**` line may carry wikilinks (`[[pr-29-ledger-audit]]`), and the shape this project
+- A `**Trace:**` line may carry wikilinks (`[[pr-29-ledger-audit]]`) and the shape this project
   uses is one note per pull request under `notes/` with the URL, the commit and what changed.
   Obsidian puts task and note in the same graph and the parser needs nothing new: it is text on
   the line where the receipt already lives.
