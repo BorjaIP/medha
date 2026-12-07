@@ -516,7 +516,37 @@ weekly() {
   if [ -n "$recent" ]; then printf '%s' "$recent" | sort; else echo "no lessons this week"; fi
   echo "candidates for a rule:"
   [ -z "$old" ] || printf '%s' "$old" | sort
+  weekly_blind_spots "$only"
   exit 0
+}
+
+# weekly_blind_spots [<project>]: every KPI beside the blind spot it declares. A number without
+# its blind spot is the half of the picture that flatters, so the line is printed even when there
+# is no number to put next to it. The command is never run here: this reads what the last run
+# recorded (`value::`), and says `unknown` when nothing did.
+weekly_blind_spots() {
+  local only="${1:-}" note dir project loop
+  for note in "$MEDHA_VAULT"/medha/*/project.md; do
+    [ -f "$note" ] || continue
+    dir="$(dirname "$note")"
+    project="$(basename "$dir")"
+    if [ -n "$only" ] && [ "$project" != "$only" ]; then continue; fi
+    loop="$dir/loop.md"
+    [ -f "$loop" ] || continue
+    awk -v project="$project" '
+      /^[ \t]*(-[ \t]+)?kpi::/ {
+        line = $0
+        sub(/^[ \t]*(-[ \t]+)?kpi::[ \t]*/, "", line)
+        cmd = line; sub(/[ \t]+(direction|blind|value)::.*$/, "", cmd)
+        blind = line
+        if (line ~ /[ \t]blind::/) { sub(/^.*[ \t]blind::[ \t]*/, "", blind); sub(/[ \t]+value::.*$/, "", blind) }
+        else blind = "(no blind:: declared; medha-lint fails this)"
+        value = "unknown"
+        if (line ~ /[ \t]value::/) { value = line; sub(/^.*[ \t]value::[ \t]*/, "", value); sub(/[ \t]+$/, "", value) }
+        printf "%s: kpi %s: %s · blind: %s\n", project, cmd, value, blind
+      }
+    ' "$loop"
+  done
 }
 
 # refuse <code> <message>: one slug that will not be closed. The others still are;

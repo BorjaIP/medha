@@ -221,6 +221,7 @@ suite "vault-e2e.js" node "$root/tests/vault-e2e.js"
 suite "pypi-test.py" python3 "$root/tests/pypi-test.py"
 suite "formats-test.py" python3 "$root/tests/formats-test.py"
 suite "harvest-test.py" python3 "$root/tests/harvest-test.py"
+suite "blind-spot-test.sh" bash "$root/tests/blind-spot-test.sh"
 suite "pins-test.sh" bash "$root/tests/pins-test.sh"
 suite "lesson-test.sh" bash "$root/tests/lesson-test.sh"
 
