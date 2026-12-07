@@ -113,7 +113,7 @@ The same discipline as Chakshu's coverage eval:
 ## Which harnesses, and why some are only seen
 
 Twenty-two harnesses are detected. A reader exists where the format is **verified in the harness's
-own source**; where it is closed, encrypted or undocumented, the store is listed with its reason
+own source**; where it is encrypted or documented nowhere, the store is listed with its reason
 and `medha probe` gives a person what they need to map it. A parser invented from a blog post
 produces notes that look right and are not, which is worse than a gap you can see.
 
@@ -135,11 +135,11 @@ produces notes that look right and are not, which is worse than a gap you can se
 | OpenHands | `~/.openhands/conversations/*/events/*.json` | one JSON per event | yes |
 | Aider | `<repo>/.aider.chat.history.md` | Markdown, one heading per chat | yes |
 | GitHub Copilot CLI | `~/.copilot/session-state/*/events.jsonl` | JSONL, payload undocumented | best effort, marked `confidence: inferred` |
-| Cursor | `…/Cursor/User/globalStorage/state.vscdb` | closed key/value SQLite | no: bubbles change shape per release |
-| Warp | `~/.local/state/warp-terminal/warp.sqlite` | serialised closed payload | no |
-| Antigravity | `~/.gemini/antigravity/conversations/*.pb` | protobuf, no schema | no |
-| Windsurf | `~/.codeium/windsurf/cascade/*.pb` | encrypted protobuf | no |
-| Factory Droid | `~/.factory/sessions/*.jsonl` | JSONL, field names unpublished | no |
+| Cursor | `…/Cursor/User/globalStorage/state.vscdb` | key/value SQLite, schema undocumented | no here: bubbles change shape per release; parsed in the open by session-migrate |
+| Warp | `~/.local/state/warp-terminal/warp.sqlite` | SQLite, serialised payload, undocumented | no here: parsed in the open by agentsview |
+| Antigravity | `~/.gemini/antigravity/conversations/*.pb` | protobuf; AES-GCM on older releases, SQLite on newer | no here: parsed in the open by session-migrate and agentsview (`agy-reader` decrypts) |
+| Windsurf | `~/.codeium/windsurf/cascade/*.pb` | encrypted protobuf | no here: third-party readers cover the `User/` store, not `cascade/` |
+| Factory Droid | `~/.factory/sessions/*.jsonl` | JSONL, field names undocumented | no here: parsed in the open by agentsview |
 | Amp | none — cloud | Markdown export by URL | no need |
 
 Three rules the table enforces:
@@ -157,8 +157,10 @@ medha probe ~/.cursor/projects
 ```
 
 It prints the extensions, the biggest file, and for a sample the record types, the key frequency
-and the shape of the first record. Enough to write a reader; useless as a transcript. That is how
-Cursor, Warp and Antigravity were classified as closed rather than guessed.
+and the shape of the first record. Enough to write a reader; useless as a transcript. That is why
+Cursor, Warp and Antigravity are listed here as unread rather than guessed — not because nobody
+parses them (the prior art below does), but because a reader written from a probe and nothing else
+is a guess with a schema.
 
 ## Adding a harness
 
@@ -168,3 +170,28 @@ Cursor, Warp and Antigravity were classified as closed rather than guessed.
 4. Write the reader, and a fixture in `tests/formats-test.py` built from the schema — not from a
    recording, so the test proves the parser matches the documented format.
 5. Only then set `reader=`.
+
+## Prior art, and a correction
+
+Before writing a reader, look at what already parses that format. Five projects were read against
+their repositories on 2026-12-07 (source, licence and harness counts taken from the repo, not from
+a summary):
+
+| Project | Language, licence | Harnesses | What it is |
+|---|---|---|---|
+| [session-migrate](https://github.com/xhluca/session-migrate) | Python, MIT, on PyPI | 18 | `src/session_migrate/formats/<harness>.py::parse()` — one uniform `Session` object; Cursor, Antigravity, Copilot CLI, Devin and Hermes among them |
+| [agentsview](https://github.com/kenn-io/agentsview) | Go, MIT | 73 stores in its README table | the widest parser collection plus `testdata/`; the one to port from when a format is added here |
+| [deja-vu](https://github.com/vshulcz/deja-vu) | Go, MIT, one binary | 53 | architecture reference: a declarative per-agent registry, a 590-token MCP schema, sub-millisecond search |
+| [agent-sessions](https://github.com/alimoradi296/agent-sessions) | Python, MIT | 3 (Claude Code, Codex, Cursor) | `agent_sessions/analysis/obsidian.py` writes Zettelkasten notes per session — the closest prior art to `journal/` |
+| [cass](https://github.com/Dicklesworthstone/coding_agent_session_search) | Rust | 30+ | per-hit trust verdicts (`TrustTier`, `trust_tier`, `confidence` in `src/search/trust_scoring.rs`) — the closest prior art to Chakshu's verdict |
+
+**The correction:** the formats this document called "closed" (Cursor, Warp, Antigravity, Windsurf,
+Factory Droid) are not closed. Each has at least one open reader: Cursor's `state.vscdb` and
+Factory Droid's JSONL are parsed by agentsview, Warp's `warp.sqlite` likewise, Antigravity's
+protobuf by both agentsview (with `agy-reader` decrypting the older AES-GCM `.pb`) and
+session-migrate. What is true is narrower, and worth saying precisely: *this repository does not
+parse them, because a parser without a fixture and a source is how a note becomes a guess.*
+Borrowing is a decision; guessing is not.
+
+No project combines what Medha has: broad multi-harness coverage, the vault layout with its audit,
+and a coverage verdict. Each of them does one of the three.
