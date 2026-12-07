@@ -79,9 +79,22 @@ def main() -> int:
 
     ctx = RecordingContext()
     plugin.register(ctx)
-    check("register() declares the five tools",
-          sorted(ctx.tools) == ["medha_add", "medha_done", "medha_list", "medha_start", "medha_status"],
-          str(ctx.tools))
+    declared = ["medha_add", "medha_done", "medha_list", "medha_ready", "medha_start", "medha_status"]
+    check("register() declares every tool it names", sorted(ctx.tools) == declared, str(ctx.tools))
+
+    # A tool that exists as a handler and as a line in provides_tools but not in the
+    # registration table is invisible to the agent, and nothing else in the suite can
+    # see it: this is how medha_ready shipped in 0.5.0 without ever being callable.
+    yaml_text = (Path(plugin.__file__).parent / "plugin.yaml").read_text()
+    provided = sorted(
+        line.strip().strip("- ").split(":")[0].strip()
+        for line in yaml_text.splitlines()
+        if line.strip().startswith("- name:") or line.strip().startswith("- medha_")
+    )
+    check("provides_tools names exactly the registered tools", provided == declared, str(provided))
+    check("every provided tool has a handler",
+          all(name in plugin._HANDLERS for name in provided),
+          str(sorted(plugin._HANDLERS)))
 
     with tempfile.TemporaryDirectory(prefix="medha-plugin-test-") as tmp:
         vault = make_vault(Path(tmp))

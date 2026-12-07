@@ -113,8 +113,23 @@ _STATUS_SCHEMA = {
     "parameters": {"type": "object", "properties": {}},
 }
 
+_READY_SCHEMA = {
+    "name": "medha_ready",
+    "description": ("The tasks an agent may pick up now: backlog, unblocked, owner agent. "
+                    "Use it before asking which task to do; asking the board is cheaper than "
+                    "asking the person."),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "project": _PROJECT,
+            "vault": _VAULT,
+        },
+    },
+}
+
 _TOOLS = (
     ("medha_list", _LIST_SCHEMA),
+    ("medha_ready", _READY_SCHEMA),
     ("medha_add", _ADD_SCHEMA),
     ("medha_start", _START_SCHEMA),
     ("medha_done", _DONE_SCHEMA),
