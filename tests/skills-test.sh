@@ -79,6 +79,13 @@ fi
 # A durable decision belongs in a note, not only in the conversation.
 has "$run_skill" '/medha-note <topic>' && pass "medha-run: sends durable decisions to /medha-note" || bad "medha-run: missing the /medha-note step after the run"
 
+# The durable note is its own step: when to write it, where and what it is not.
+has "$run_skill" '### 6. Write the durable note' && pass "medha-run: durable note step" || bad "medha-run: missing '### 6. Write the durable note'"
+has "$run_skill" 'create the file if the topic is new' && has "$run_skill" 'append if a note on that topic already exists' \
+  && pass "medha-run: names the append-or-create rule" || bad "medha-run: missing the append-or-create rule"
+has "$run_skill" 'not a log of the run' && pass "medha-run: a note is not a log of the run" || bad "medha-run: missing 'not a log of the run'"
+has "$run_skill" 'not a summary of the diff' && pass "medha-run: a note is not a summary of the diff" || bad "medha-run: missing 'not a summary of the diff'"
+
 # No skill references retired terms.
 for s in "${skills[@]}"; do
   if grep -nEi 'planning|approved|medha-plan|medha-approve|medha-reviewer|medha-checkpoint|medha-generator|medha-loop|medha-load|medha-sync' "$sk/$s/SKILL.md" >/dev/null; then
