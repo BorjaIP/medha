@@ -1,4 +1,4 @@
-"""Medha for Hermes: the board's four tools over the vault's ``project.md`` notes.
+"""Medha for Hermes: the board's tools over the vault's ``project.md`` notes.
 
 The board is for the human; these tools are the agent's side of the same ledger. They read
 ``vault:`` from ``~/.config/medha/config.md`` and touch nothing outside it: no network, no
@@ -127,6 +127,35 @@ _READY_SCHEMA = {
     },
 }
 
+_REVIEW_SCHEMA = {
+    "name": "medha_review",
+    "description": ("The review queue: what is waiting on the person, with the verdict, the "
+                    "evidence and what closing would cost (class merged, reversible or inspect; "
+                    "stale when the verdict is about an older commit). action=list reads it. "
+                    "accept closes the given slugs, accept_merged closes what is already on "
+                    "origin/main (a plan unless yes is true), back returns one slug to "
+                    "in-progress with a reason. Closing is the person's decision: call accept, "
+                    "accept_merged or back only when they asked for it. A task with no "
+                    "**Trace:** is refused, and so is a stale or failed verdict unless force "
+                    "is true."),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "action": {"type": "string", "enum": ["list", "accept", "accept_merged", "back"],
+                       "description": "What to do; list when omitted."},
+            "project": _PROJECT,
+            "slugs": {"type": "array", "items": {"type": "string"},
+                      "description": "Task slugs: one or more for accept, exactly one for back."},
+            "reason": {"type": "string", "description": "Why the task goes back (action=back)."},
+            "yes": {"type": "boolean",
+                    "description": "accept_merged writes only when true; otherwise it returns the plan."},
+            "force": {"type": "boolean",
+                      "description": "accept closes a stale or failed verdict only when true."},
+            "vault": _VAULT,
+        },
+    },
+}
+
 _TOOLS = (
     ("medha_list", _LIST_SCHEMA),
     ("medha_ready", _READY_SCHEMA),
@@ -134,6 +163,7 @@ _TOOLS = (
     ("medha_start", _START_SCHEMA),
     ("medha_done", _DONE_SCHEMA),
     ("medha_status", _STATUS_SCHEMA),
+    ("medha_review", _REVIEW_SCHEMA),
 )
 
 
@@ -183,6 +213,36 @@ def handle_status(args):
     return _call(board.status_report, vault=args.get("vault") or None)
 
 
+def handle_review(args):
+    action = args.get("action") or "list"
+    project = args.get("project") or ""
+    vault = args.get("vault") or None
+    slugs = args.get("slugs") or []
+    if isinstance(slugs, str):
+        slugs = [slugs]
+    if action == "list":
+        return _call(board.review_tasks, project=project or None, vault=vault)
+    if action == "accept":
+        try:
+            result = board.accept(project, slugs, force=bool(args.get("force")), vault=vault)
+        except board.MedhaError as exc:
+            return json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False)
+        if result["refused"]:
+            # The valid slugs are closed; the answer still says no, with every reason.
+            error = "; ".join(entry["reason"] for entry in result["refused"])
+            return json.dumps({"ok": False, "error": error, "result": result}, ensure_ascii=False)
+        return json.dumps({"ok": True, "result": result}, ensure_ascii=False)
+    if action == "accept_merged":
+        return _call(board.accept_merged, project=project, yes=bool(args.get("yes")), vault=vault)
+    if action == "back":
+        if len(slugs) != 1:
+            return json.dumps({"ok": False, "error": "back takes exactly one slug"})
+        return _call(board.back_task, project=project, slug=slugs[0],
+                     reason=args.get("reason") or "", vault=vault)
+    return json.dumps({"ok": False, "error": f"unknown action '{action}' "
+                                             "(expected: list, accept, accept_merged, back)"})
+
+
 _HANDLERS = {
     "medha_list": handle_list,
     "medha_ready": handle_ready,
@@ -190,14 +250,16 @@ _HANDLERS = {
     "medha_start": handle_start,
     "medha_done": handle_done,
     "medha_status": handle_status,
+    "medha_review": handle_review,
 }
 
 
 def register(ctx) -> None:
-    """Register the four board tools (called once by the Hermes plugin loader)."""
+    """Register the board tools (called once by the Hermes plugin loader)."""
     for name, schema in _TOOLS:
         ctx.register_tool(name=name, toolset=TOOLSET, schema=schema,
                           handler=_HANDLERS[name], description=schema["description"])
 
 
-__all__ = ["register", "handle_add", "handle_done", "handle_list", "handle_ready", "handle_status"]
+__all__ = ["register", "handle_add", "handle_done", "handle_list", "handle_ready",
+           "handle_review", "handle_status"]

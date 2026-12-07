@@ -13,10 +13,11 @@ import os
 import random
 import re
 import stat
+import subprocess
 import tempfile
 import time
 from contextlib import contextmanager
-from datetime import date
+from datetime import date, datetime
 from functools import wraps
 from pathlib import Path
 
@@ -28,6 +29,10 @@ TYPES = ("feature", "fix", "research", "review", "chore")
 # threshold scripts/medha-status.sh uses.
 STALE_LOG_DAYS = 31
 
+# How many tasks a project may hold in review before an agent's next task is refused,
+# unless the note says otherwise with `review_wip_cap:` in its frontmatter.
+REVIEW_WIP_CAP = 5
+
 _SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 _TASK_LINE_RE = re.compile(r"^- \[[ xX]\] #task(?:\s|$)")
 _CHECKBOX_RE = re.compile(r"^- \[[ xX]\]")
@@ -36,6 +41,12 @@ _FIELD_RE = re.compile(r"\b(\w+)::(\S+)")
 _STATUS_FIELD_RE = re.compile(r"\bstatus::\S+")
 # Written by the verification runner, never by the model: "outcome passed".
 _OUTCOME_RE = re.compile(r"\boutcome\s+(passed|failed|budget-stop|aborted)\b")
+# Written beside the outcome by scripts/medha-verify.sh: the commit that was judged.
+_SHA_TOKEN_RE = re.compile(r"(?:^|\s)sha:([0-9a-f]+)")
+# Anything in a **Trace:** that could be a commit: 7 to 40 hex digits standing alone.
+_HEX_RE = re.compile(r"(?<![A-Za-z0-9])[0-9a-f]{7,40}(?![A-Za-z0-9])")
+# Verdicts that are not a pass: closing on one of them takes a person saying so.
+RED_OUTCOMES = ("failed", "budget-stop", "aborted")
 _TASK_HEADING_RE = re.compile(r"^##\s+Tasks\s*$")
 _BLOCK_LINE_RE = re.compile(r"^  \*\*(Title|Description|Acceptance|Run|Trace|Note):\*\*\s?(.*)$")
 _DATED_ENTRY_RE = re.compile(r"^(?:- |## )(\d{4}-\d{2}-\d{2})(?:\s|$)")
@@ -49,6 +60,12 @@ _TAG_RUN_RE = re.compile(r"</?[A-Za-z][^<>`]*?>[^<>`]+?</[A-Za-z][^<>`]*?>")
 
 class MedhaError(Exception):
     """A problem the caller can fix: bad slug, missing project, missing config."""
+
+
+class WipCapError(MedhaError):
+    """The review queue of the project is at its cap; scripts/medha-start.sh exits 7 on it."""
+
+    code = 7
 
 
 # ─── Configuration ───────────────────────────────────────────────────────────
@@ -511,7 +528,6 @@ def repo_of(path: str) -> str:
     Accepts a file path (its own repository) and returns '' when there is none,
     so a caller can pass its working directory and get the project for free.
     """
-    import subprocess
     target = Path(path)
     if target.is_file():
         target = target.parent
@@ -610,15 +626,23 @@ def ready_tasks(project: str | None = None, vault: str | Path | None = None) -> 
 
 def list_tasks(project: str | None = None, status: str | None = None,
                repo: str | None = None,
-               vault: str | Path | None = None) -> list[dict]:
+               vault: str | Path | None = None,
+               waiting_on: str | None = None) -> list[dict]:
     """Tasks of one project or of the whole vault, optionally filtered by status.
 
     ``repo`` narrows to the project whose frontmatter links that repository, so
     an agent can ask "what am I working on" with its own cwd.
+
+    ``waiting_on="me"`` answers "what is waiting on the person": every task in
+    ``review``, whoever owns it. An agent's task in review is the agent's work and the
+    human's move, and ``owner::`` cannot say that. It is a projection: nothing is
+    written, and ``owner::`` stays what it was.
     """
     root = vault_root(vault)
     if status is not None and status not in STATUSES:
         raise MedhaError(f"unknown status '{status}' (expected one of: {', '.join(STATUSES)})")
+    if waiting_on is not None and waiting_on != "me":
+        raise MedhaError(f"unknown waiting_on '{waiting_on}' (expected: me)")
     if repo and project is None:
         project = project_for_repo(repo)
         if project is None:
@@ -632,14 +656,292 @@ def list_tasks(project: str | None = None, status: str | None = None,
         for task in parse_tasks(text):
             if status is not None and task["status"] != status:
                 continue
-            out.append({
+            if waiting_on == "me" and task["status"] != "review":
+                continue
+            entry = {
                 "project": slug,
                 "slug": task["slug"],
                 "status": task["status"] or "unknown",
                 "priority": task["priority"],
                 "title": task["title"],
-            })
+            }
+            if waiting_on:
+                entry["owner"] = task["owner"]
+                entry["waiting_on"] = waiting_on
+            out.append(entry)
     return out
+
+
+# ─── Review: what is waiting on a person, and what closing it would cost ─────
+
+
+def _git(repo: Path, *args: str) -> tuple[int, str]:
+    """Exit status and stdout of one git command; a missing git is a failure, not a crash."""
+    try:
+        done = subprocess.run(["git", "-C", str(repo), *args],
+                              capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return 1, ""
+    return done.returncode, done.stdout.strip()
+
+
+def repo_dir(path: Path, frontmatter: dict[str, str]) -> Path | None:
+    """The git repository the note's ``repo:`` names on this machine, or None.
+
+    A path is used as written (a relative one is tried beside the note first); a URL or an
+    ``owner/name`` is mapped by its last segment to ``$MEDHA_REPOS/<name>``, default
+    ``~/projects``. None means "cannot tell" and is never read as drift: the same board is
+    opened on machines that do not hold the clone.
+    """
+    raw = (frontmatter.get("repo") or "").strip()
+    if not raw:
+        return None
+    if raw.startswith("/"):
+        candidate = Path(raw)
+    elif raw.startswith("~/"):
+        candidate = Path(os.path.expanduser(raw))
+    else:
+        candidate = path.parent / raw
+        if not candidate.is_dir():
+            name = raw.rstrip("/")
+            if name.endswith(".git"):
+                name = name[:-4]
+            name = name.rsplit("/", 1)[-1].rsplit(":", 1)[-1]
+            if not name:
+                return None
+            base = os.environ.get("MEDHA_REPOS") or os.path.join(os.path.expanduser("~"), "projects")
+            candidate = Path(base) / name
+    return candidate if _git(candidate, "rev-parse", "--git-dir")[0] == 0 else None
+
+
+def stamped_sha(task: dict) -> str:
+    """The ``sha:`` the verification runner wrote in the **Run:** line, or ''."""
+    found = _SHA_TOKEN_RE.search(task.get("run", ""))
+    return found.group(1) if found else ""
+
+
+def _is_stale(repo: Path | None, sha: str) -> bool:
+    """The verdict was given on a commit that is no longer the head.
+
+    A commit that already reached origin/main is exempt: the head moving on is then main
+    moving on, not work changing under its verdict.
+    """
+    if repo is None or not sha:
+        return False
+    status, head = _git(repo, "rev-parse", "HEAD")
+    if status != 0:
+        return False
+    status, full = _git(repo, "rev-parse", "--verify", "-q", f"{sha}^{{commit}}")
+    if status != 0:
+        full = ""
+    if full == head:
+        return False
+    if full and _git(repo, "merge-base", "--is-ancestor", full, "origin/main")[0] == 0:
+        return False
+    return True
+
+
+def _reversible_path(name: str) -> bool:
+    """Documentation and tests: a change that can be undone without anyone noticing."""
+    return (name.startswith(("docs/", "tests/", "CHANGELOG")) or name.endswith(".md"))
+
+
+def classify(repo: Path | None, task: dict) -> tuple[str, bool]:
+    """``(class, stale)`` of a task in review, derived now and never written.
+
+    ``merged``: the stamped sha, or a sha named in the Trace, is an ancestor of origin/main.
+    ``reversible``: not merged, a pass on the current head, and every file changed against
+    origin/main is documentation or a test. ``inspect``: everything else, and anything
+    stale or failed. The class is '' when the repository is not on this machine. This is
+    the same rule as scripts/medha-review.sh, so the two surfaces cannot disagree.
+    """
+    if repo is None:
+        return "", False
+    outcome = task.get("outcome", "")
+    if outcome in RED_OUTCOMES:
+        return "inspect", False
+    sha = stamped_sha(task)
+    for candidate in ([sha] if sha else []) + _HEX_RE.findall(task.get("trace", "")):
+        if _git(repo, "merge-base", "--is-ancestor", f"{candidate}^{{commit}}", "origin/main")[0] == 0:
+            return "merged", False
+    if outcome != "passed":
+        return "inspect", False
+    if _is_stale(repo, sha):
+        return "inspect", True
+    if not sha:  # a pass with no commit beside it cannot be tied to the head
+        return "inspect", False
+    status, names = _git(repo, "diff", "--name-only", "origin/main...HEAD")
+    changed = [name for name in names.splitlines() if name]
+    if status != 0 or not changed:
+        return "inspect", False
+    return ("reversible" if all(_reversible_path(name) for name in changed) else "inspect"), False
+
+
+def review_tasks(project: str | None = None, vault: str | Path | None = None) -> list[dict]:
+    """Every task in ``review`` with its verdict, its evidence, its class and whether the
+    verdict went stale. Read-only; the order is the one scripts/medha-review.sh prints:
+    failed or stale first, then no verdict, then the passes, and inside each of those
+    merged, reversible, inspect.
+    """
+    root = vault_root(vault)
+    entries = [_find_project(root, project)] if project is not None else _project_entries(root)
+    out: list[dict] = []
+    for path, frontmatter, text in entries:
+        slug = _project_slug(path, frontmatter)
+        repo = repo_dir(path, frontmatter)
+        for task in parse_tasks(text):
+            if task["status"] != "review":
+                continue
+            kind, stale = classify(repo, task)
+            out.append({
+                "project": slug,
+                "slug": task["slug"],
+                "title": task["title"],
+                "owner": task["owner"],
+                "priority": task["priority"],
+                "outcome": task["outcome"],
+                "sha": stamped_sha(task),
+                "trace": task["trace"],
+                "class": kind,
+                "stale": stale,
+            })
+
+    def urgency(entry: dict) -> int:
+        if entry["stale"] or entry["outcome"] in RED_OUTCOMES:
+            return 0
+        return 1 if not entry["outcome"] else 2
+
+    order = {"merged": 0, "reversible": 1, "inspect": 2}
+    out.sort(key=lambda e: (urgency(e), order.get(e["class"], 3), e["project"], e["slug"]))
+    return out
+
+
+@_locked
+def accept(project: str, slugs: str | list[str], force: bool = False,
+           vault: str | Path | None = None, only_merged: bool = False) -> dict:
+    """Close one or more tasks that are in review: the human's decision, written once.
+
+    Every slug is judged on its own, under one lock, and the note is rewritten once. A
+    slug that is already done is reported and left alone, so calling this twice changes
+    nothing and logs nothing twice. A slug that cannot be closed does not hold the others
+    back: it comes back under ``refused`` with the reason and the exit code the shell
+    script uses (3 not found, 4 not in review, 5 no Trace, 6 the verdict does not match
+    the head). ``force`` closes a stale or failed verdict; ``only_merged`` refuses
+    anything that cannot be proven an ancestor of origin/main.
+    """
+    wanted: list[str] = []
+    for slug in ([slugs] if isinstance(slugs, str) else list(slugs or [])):
+        slug = str(slug).strip()
+        if slug and slug not in wanted:
+            wanted.append(slug)
+    if not wanted:
+        raise MedhaError("at least one slug is required")
+
+    root = vault_root(vault)
+    path, frontmatter, text = _find_project(root, project)
+    project_slug = _project_slug(path, frontmatter)
+    repo = repo_dir(path, frontmatter)
+    by_slug = {task["slug"]: task for task in parse_tasks(text)}
+    lines = text.splitlines()
+
+    closed: list[str] = []
+    already: list[str] = []
+    refused: list[dict] = []
+
+    def refuse(slug: str, code: int, reason: str) -> None:
+        refused.append({"slug": slug, "code": code, "reason": reason})
+
+    for slug in wanted:
+        task = by_slug.get(slug)
+        if task is None:
+            refuse(slug, 3, f"task '{slug}' not found in project '{project_slug}'")
+            continue
+        if task["status"] == "done":
+            already.append(slug)
+            continue
+        if task["status"] != "review":
+            refuse(slug, 4, f"task '{slug}' is not in review")
+            continue
+        if not task["trace"]:
+            refuse(slug, 5, f"task '{slug}' has no **Trace:**, so there is nothing to close on")
+            continue
+        kind, stale = classify(repo, task)
+        if only_merged and kind != "merged":
+            refuse(slug, 6, f"refusing: '{slug}' cannot be proven an ancestor of origin/main")
+            continue
+        if not force and task["outcome"] in RED_OUTCOMES:
+            refuse(slug, 6, f"refusing: the verdict does not match the head "
+                            f"('{slug}' is [{task['outcome']}]; force closes it anyway)")
+            continue
+        if not force and stale:
+            refuse(slug, 6, f"refusing: the verdict does not match the head ('{slug}' is "
+                            f"[stale]: verified at {stamped_sha(task)}; verify again, or force)")
+            continue
+        head = _CHECKBOX_RE.sub("- [x]", lines[task["line"]], count=1)
+        lines[task["line"]] = _STATUS_FIELD_RE.sub("status::done", head, count=1)
+        closed.append(slug)
+
+    if closed:
+        _write_note(path, lines, text.endswith("\n") or not text)
+        for slug in closed:
+            _append_log(path.parent, f"- {_now()} · done · {slug}")
+
+    return {
+        "project": project_slug,
+        "closed": closed,
+        "already_done": already,
+        "refused": refused,
+        "code": max((entry["code"] for entry in refused), default=0),
+        "path": str(path),
+    }
+
+
+def accept_merged(project: str, yes: bool = False, vault: str | Path | None = None) -> dict:
+    """Close the tasks in review that are already on origin/main, and only those.
+
+    Without ``yes`` this is the plan: what would be closed, nothing written. The close
+    goes through ``accept(only_merged=True)``, which proves each task again under the lock.
+    """
+    root = vault_root(vault)
+    path, frontmatter, text = _find_project(root, project)
+    project_slug = _project_slug(path, frontmatter)
+    repo = repo_dir(path, frontmatter)
+    if repo is None:
+        raise MedhaError(
+            f"the repository of project '{project_slug}' is not on this machine, "
+            "so nothing can be proven merged")
+    merged = [task["slug"] for task in parse_tasks(text)
+              if task["status"] == "review" and classify(repo, task)[0] == "merged"]
+    report = {"project": project_slug, "merged": merged, "closed": [], "refused": [],
+              "written": False}
+    if yes and merged:
+        result = accept(project, merged, vault=vault, only_merged=True)
+        report.update(closed=result["closed"], refused=result["refused"], written=True)
+    return report
+
+
+@_locked
+def back_task(project: str, slug: str, reason: str,
+              vault: str | Path | None = None) -> dict:
+    """Send a task in review back to ``in-progress`` and write down why."""
+    reason = _safe_text(reason)
+    if not reason:
+        raise MedhaError("a reason is required: the next session reads it to know why it came back")
+    root = vault_root(vault)
+    path, frontmatter, text = _find_project(root, project)
+    project_slug = _project_slug(path, frontmatter)
+    task = next((t for t in parse_tasks(text) if t["slug"] == slug), None)
+    if task is None or task["status"] != "review":
+        raise MedhaError(f"task '{slug}' is not in review")
+    lines = text.splitlines()
+    lines[task["line"]] = _STATUS_FIELD_RE.sub("status::in-progress", lines[task["line"]], count=1)
+    for index in range(task["line"] + 1, task["block_end"] + 1):
+        if lines[index].startswith("  **Run:**"):
+            lines[index] = f"{lines[index]} · back: {reason}"
+            break
+    _write_note(path, lines, text.endswith("\n") or not text)
+    return {"project": project_slug, "slug": slug, "status": "in-progress",
+            "reason": reason, "path": str(path)}
 
 
 @_locked
@@ -755,14 +1057,21 @@ def done_task(project: str, slug: str, trace: str, run: str = "",
 
 @_locked
 def start_task(project: str, slug: str, run: str = "",
-               vault: str | Path | None = None) -> dict:
+               vault: str | Path | None = None, override_wip: str = "") -> dict:
     """Move a task to ``in-progress`` and stamp when the work started.
 
     A task that is being worked on and still says ``backlog`` makes the board lie
     for as long as the work lasts, and a stale ``in-progress`` is only detectable
     if the start was written down.
+
+    The review queue has a cap and this is where it holds: an ``owner::agent`` task is
+    refused with ``WipCapError`` while the project has ``review_wip_cap`` tasks in review
+    (frontmatter of the note, 5 when unset). ``override_wip`` is the reason that starts
+    it anyway, appended to the month log as ``override-wip: <slug> · <reason> · <date>``.
+    A person's task is never capped.
     """
     run = _safe_text(run)
+    override_wip = _safe_text(override_wip)
 
     root = vault_root(vault)
     path, frontmatter, text = _find_project(root, project)
@@ -789,6 +1098,22 @@ def start_task(project: str, slug: str, run: str = "",
             "No run can make that true; remove it from blocked_by once it is."
         )
 
+    # Only an agent's task that is not already running is held back; a task that is
+    # itself in review is leaving the queue, not adding to it.
+    overridden = False
+    if task["owner"] == "agent" and task["status"] not in ("in-progress", "review"):
+        in_review = [other["slug"] for other in tasks if other["status"] == "review"]
+        cap = _review_wip_cap(frontmatter)
+        if len(in_review) >= cap:
+            if not override_wip:
+                raise WipCapError(
+                    f"task '{slug}' cannot start: {len(in_review)} task(s) of project "
+                    f"'{project_slug}' are in review (review_wip_cap {cap}): "
+                    f"{', '.join(in_review)}. Review them first (medha-review.sh "
+                    f"{path.parent.name}); a person can start it anyway with "
+                    "--override-wip \"<reason>\".")
+            overridden = True
+
     lines = text.splitlines()
     start, end = task["line"], task["block_end"]
     before = "\n".join(lines[start:end + 1])
@@ -805,6 +1130,8 @@ def start_task(project: str, slug: str, run: str = "",
     lines[start:end + 1] = region
     if "\n".join(region) != before:
         _write_note(path, lines, text.endswith("\n") or not text)
+    if overridden:
+        _append_log(path.parent, f"- override-wip: {slug} · {override_wip} · {_now()[:10]}")
 
     return {
         "project": project_slug,
@@ -933,6 +1260,40 @@ def _set_block_line(block: list[str], name: str, value: str) -> list[str]:
                 return block
     block.append(line)
     return block
+
+
+def _review_wip_cap(frontmatter: dict[str, str]) -> int:
+    """``review_wip_cap:`` of the note when it is a number, else the default."""
+    value = (frontmatter.get("review_wip_cap") or "").strip()
+    return int(value) if value.isdigit() else REVIEW_WIP_CAP
+
+
+def _now() -> str:
+    """``YYYY-MM-DD HH:MM``; ``MDN_NOW`` overrides the clock, as it does for medha-log.sh."""
+    override = os.environ.get("MDN_NOW", "")
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}", override):
+        return override
+    return datetime.now().strftime("%Y-%m-%d %H:%M")
+
+
+def _append_log(project_dir: Path, entry: str) -> None:
+    """One line in ``logs/<YYYY-MM>.md``, the file scripts/medha-log.sh appends to.
+
+    Called under the vault lock. A log that cannot be written never undoes the change it
+    records: the board is the ledger, the log is its history.
+    """
+    month = _now()[:7]
+    try:
+        logs = project_dir / "logs"
+        logs.mkdir(exist_ok=True)
+        target = logs / f"{month}.md"
+        fresh = not target.exists()
+        with open(target, "a", encoding="utf-8", newline="\n") as fh:
+            if fresh:
+                fh.write(f"# Log {month}\n\n")
+            fh.write(entry + "\n")
+    except OSError:
+        pass
 
 
 def _stale_logs(root: Path) -> list[dict]:

@@ -4,8 +4,11 @@
 # Usage:
 #   medha-review.sh [<project>] [--no-color]   the queue
 #   medha-review.sh --review <project> <slug>  in-progress -> review, only with a passing receipt
-#   medha-review.sh --accept <project> <slug>  close it as done
+#   medha-review.sh --accept <project> <slug>... [--force]   close one or more as done
+#   medha-review.sh --accept-merged <project> [--yes] [--dry-run]
+#                                              close what is already on origin/main
 #   medha-review.sh --back   <project> <slug> <reason>   send it back to in-progress
+#   medha-review.sh --digest [<project>]       the queue in a few lines, for a message
 #
 # A board answers "what is happening". This answers the only question the morning
 # actually has: what needs me, and is it verified. Nothing here is a new field: the
@@ -17,10 +20,55 @@
 # cannot settle anything they block; then the passes. Inside a rank, project and slug,
 # so the list is stable between runs.
 #
+# A verdict belongs to a commit. medha-verify.sh stamps `sha:<short>` beside the
+# outcome, and the queue compares it with the head of the project's repository (the
+# `repo:` of the note: a path, or a URL or owner/name whose last segment is looked up
+# under $MEDHA_REPOS, default ~/projects). When the head has moved past the stamped
+# commit and that commit is not on origin/main yet, the pass is printed as `[stale]`:
+# it was true of some other code. A repository that cannot be found is not evidence of
+# drift, so the sha is printed as it is and the verdict is left alone.
+#
+# Closing costs what undoing it would cost, so every line says which kind it is. The
+# class is derived when the queue is read and is never written anywhere:
+#   merged      the stamped sha, or a sha named in the **Trace:**, is an ancestor of
+#               origin/main: the decision was already taken when it was merged
+#   reversible  not merged, a pass on the current head, and every file changed against
+#               origin/main is documentation or a test (docs/**, *.md, tests/**,
+#               CHANGELOG*)
+#   inspect     everything else, and anything stale or failed
+# The class is printed in front of the line when the repository is found and nothing
+# is printed when it is not. The order stays urgency first, then merged, reversible,
+# inspect.
+#
+# --accept takes several slugs, holds the vault lock once and rewrites the note once.
+# It is idempotent: a slug that is already done prints `already done` and is neither
+# rewritten nor logged again. Each task it closes gets one `done` line in logs/. When
+# some slugs cannot be closed the others still are, each refusal is reported by name
+# and the exit status is the highest of their codes.
+# --accept-merged closes only the tasks classified merged. Without --yes (or with
+# --dry-run) it prints what it would close and writes nothing.
+#
+# A queue that only grows is a queue nobody reads, so each line carries how long it
+# has waited. The age is derived from the **Run:** line (`ended YYYY-MM-DD HH:MM`,
+# else the first date on that line, else unknown) and never written: past 48 hours the
+# line says `[aging]`, past 7 days `[aging] [stale]`.
+#
+# --digest prints the same queue as a short grouped summary: one line of counts per
+# project, then at most ten tasks under `1) failed/stale`, `2) already on main` and
+# `3) needs eyes`, then `+N more`. No color. When nothing is in review it prints
+# nothing at all and exits 1, so a scheduler can send the output as it is and stay
+# silent on an empty queue.
+#
+# MDN_NOW="YYYY-MM-DD HH:MM" overrides the clock (tests).
+#
 # Exit status: 0 listed or changed, 1 nothing to do, 2 usage, 3 task not found,
 #              4 the task is not in review, 5 refusing: no **Trace:** to close on,
-#              6 refusing: no passing receipt to move it to review.
-# Requires bash, awk and sed; the writes take the same lock as every other writer.
+#              6 refusing on the receipt: --review found no passing receipt to move
+#                the task to review (nothing overrides that), or --accept found a
+#                verdict that does not match the head (stale or failed; --force
+#                closes it anyway).
+# Requires bash, awk and sed, git for the freshness check and GNU date for the age;
+# the writes take the same lock as every other writer.
 
 set -u
 
@@ -31,12 +79,24 @@ usage() {
   cat >&2 <<'EOF'
 usage: medha-review.sh [<project>] [--no-color]
        medha-review.sh --review <project> <slug>
-       medha-review.sh --accept <project> <slug>
+       medha-review.sh --accept <project> <slug>... [--force]
+       medha-review.sh --accept-merged <project> [--yes] [--dry-run]
        medha-review.sh --back <project> <slug> <reason>
+       medha-review.sh --digest [<project>]
 
-Lists the tasks in review with their verdict and evidence, or closes one, or sends
-it back. Exit status: 0 ok, 1 nothing to review, 2 usage, 3 no such task,
-4 not in review, 5 no Trace to close on.
+Lists the tasks in review with their verdict, class (merged, reversible, inspect)
+and evidence, or closes some, or sends one back. A task waiting more than 48 hours
+is marked [aging], more than 7 days [aging] [stale]. --digest prints a grouped
+summary of at most ten tasks, and nothing at all (exit 1) when the queue is empty.
+--review moves an in-progress task to review only when its last Run says
+`outcome passed`. A pass whose stamped sha is no
+longer the head of the repo is shown as [stale]; --accept refuses a stale or failed
+verdict unless --force is given, and says `already done` for a closed task.
+--accept-merged closes only what is already on origin/main, and only with --yes.
+Exit status: 0 ok, 1 nothing to do, 2 usage, 3 no such task, 4 not in review
+(or, for --review, not in-progress), 5 no Trace to close on, 6 no passing receipt
+to review on, or the verdict does not match the head. With several slugs
+the valid ones are closed and the status is the highest code among the refusals.
 EOF
   exit 2
 }
@@ -103,17 +163,126 @@ task_status() {
   ' "$1"
 }
 
-queue_line() {
-  local note="$1" project="$2"
-  awk -v project="$project" '
+# note_repo <note>: the git repository the project's `repo:` names, or nothing.
+# A path is used as written (relative ones are tried beside the note first); a URL or
+# an owner/name is mapped by its last segment to $MEDHA_REPOS/<name>. Anything that is
+# not a git repository on this machine resolves to nothing, and the callers treat
+# nothing as "cannot tell", never as drift.
+note_repo() {
+  local note="$1" raw dir name
+  raw="$(frontmatter_get "$note" repo)"
+  raw="${raw%%[[:space:]]#*}"
+  raw="$(trim "$raw")"
+  raw="${raw#[\"\']}"
+  raw="${raw%[\"\']}"
+  [ -n "$raw" ] || return 0
+  case "$raw" in
+    /*) dir="$raw" ;;
+    "~/"*) dir="$HOME/${raw#"~/"}" ;;
+    *)
+      dir="$(dirname "$note")/$raw"
+      if [ ! -d "$dir" ]; then
+        name="${raw%/}"
+        name="${name%.git}"
+        name="${name##*/}"
+        name="${name##*:}"
+        [ -n "$name" ] || return 0
+        dir="${MEDHA_REPOS:-$HOME/projects}/$name"
+      fi
+      ;;
+  esac
+  git -C "$dir" rev-parse --git-dir >/dev/null 2>&1 || return 0
+  printf '%s' "$dir"
+}
+
+# verdict_is_stale <repo> <sha>: true when the verdict was given on a commit that is
+# no longer the head. A commit that already reached origin/main is exempt: the head
+# moving on is then main moving on, not work changing under its verdict.
+verdict_is_stale() {
+  local repo="$1" sha="$2" head full
+  [ -n "$repo" ] && [ -n "$sha" ] || return 1
+  head="$(git -C "$repo" rev-parse HEAD 2>/dev/null)" || return 1
+  full="$(git -C "$repo" rev-parse --verify -q "${sha}^{commit}" 2>/dev/null)" || full=""
+  [ "$full" = "$head" ] && return 1
+  if [ -n "$full" ] && git -C "$repo" merge-base --is-ancestor "$full" origin/main 2>/dev/null; then
+    return 1
+  fi
+  return 0
+}
+
+# classify <repo> <outcome> <sha> <trace-shas>: the class of a close. Sets CLASS
+# (merged, reversible, inspect, or empty when the repository cannot be found), STALE
+# (1 when the pass was given on a commit that is no longer the head) and PROOF (the
+# sha that was found on origin/main). One function for the queue and for the accept
+# path, so what is printed and what is enforced cannot disagree.
+classify() {
+  local repo="$1" outcome="$2" sha="$3" tshas="$4" c path paths
+  CLASS=""; STALE=0; PROOF=""
+  [ -n "$repo" ] || return 0
+  CLASS="inspect"
+  case "$outcome" in failed|budget-stop|aborted) return 0 ;; esac
+  for c in $sha ${tshas//,/ }; do
+    if git -C "$repo" merge-base --is-ancestor "${c}^{commit}" origin/main 2>/dev/null; then
+      CLASS="merged"; PROOF="$c"
+      return 0
+    fi
+  done
+  [ "$outcome" = "passed" ] || return 0
+  if verdict_is_stale "$repo" "$sha"; then STALE=1; return 0; fi
+  # A pass with no sha beside it cannot be tied to the head it would be reversible on.
+  [ -n "$sha" ] || return 0
+  paths="$(git -C "$repo" diff --name-only origin/main...HEAD 2>/dev/null)" || return 0
+  [ -n "$paths" ] || return 0
+  while IFS= read -r path; do
+    case "$path" in
+      docs/*|*.md|tests/*|CHANGELOG*) ;;
+      *) return 0 ;;
+    esac
+  done <<< "$paths"
+  CLASS="reversible"
+  return 0
+}
+
+# age_of <when>: how long ago `YYYY-MM-DD[ HH:MM]` was. Sets AGE_S (seconds, empty
+# when it cannot be told) and AGE (`3d`, `5h`, or `unknown`). Derived, never written.
+NOW_S="$(date -d "${MDN_NOW:-now}" +%s 2>/dev/null)" || NOW_S="$(date +%s)"
+AGING_S=172800
+STALE_S=604800
+age_of() {
+  local when="$1" then hours
+  AGE_S=""; AGE="unknown"
+  [ -n "$when" ] || return 0
+  then="$(date -d "$when" +%s 2>/dev/null)" || return 0
+  AGE_S=$(( NOW_S - then ))
+  [ "$AGE_S" -ge 0 ] || AGE_S=0
+  hours=$(( AGE_S / 3600 ))
+  if [ "$hours" -ge 24 ]; then AGE="$(( hours / 24 ))d"; else AGE="${hours}h"; fi
+  return 0
+}
+
+# task_rows <note>: one line per task,
+# `slug|status|outcome|sha|trace-shas|has_trace|when|diff|evidence`. `when` is the
+# stamp the age is derived from, `diff` the size the verifier stamped. The evidence is
+# last because it is free text and may hold the separator.
+task_rows() {
+  awk '
     function clean(s) { sub(/^[ \t]*\*\*[A-Za-z]+:\*\*[ \t]*/, "", s); return s }
+    # Every token of the Trace that could be a commit: 7 to 40 hex digits.
+    function hexes(s,    n, tok, i, out) {
+      n = split(s, tok, /[^A-Za-z0-9]+/); out = ""
+      for (i = 1; i <= n; i++)
+        if (length(tok[i]) >= 7 && length(tok[i]) <= 40 && tok[i] ~ /^[0-9a-f]+$/)
+          out = out (out == "" ? "" : ",") tok[i]
+      return out
+    }
     /^- \[[ xX]\] #task/ {
       if (cur != "") emit()
       cur = ""
       if (match($0, /slug::[a-z0-9-]+/)) cur = substr($0, RSTART + 6, RLENGTH - 6)
       st = ""
       if (match($0, /status::[a-z-]+/)) st = substr($0, RSTART + 8, RLENGTH - 8)
-      run = ""; trace = ""; outcome = ""; stamp = ""
+      run = ""; trace = ""; outcome = ""; stamp = ""; sha = ""; has_trace = 0
+      when = ""; diff = ""
       next
     }
     cur != "" && /^[ \t]+\*\*Run:\*\*/ {
@@ -122,93 +291,283 @@ queue_line() {
         outcome = substr(run, RSTART + 8, RLENGTH - 8)
       }
       if (match(run, /verified[ \t][0-9-]+[ \t][0-9:]+/)) stamp = substr(run, RSTART + 9, RLENGTH - 9)
+      if (match(run, /(^|[ \t])sha:[0-9a-f]+/)) {
+        sha = substr(run, RSTART, RLENGTH)
+        sub(/^[ \t]*sha:/, "", sha)
+      }
+      if (match(run, /(^|[ \t])diff:[^ \t]+/)) {
+        diff = substr(run, RSTART, RLENGTH)
+        sub(/^[ \t]*diff:/, "", diff)
+      }
+      # When the wait began: the end of the run, else the first date on the line.
+      if (match(run, /ended[ \t]+[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9][ \t]+[0-9][0-9]:[0-9][0-9]/)) {
+        when = substr(run, RSTART, RLENGTH)
+        sub(/^ended[ \t]+/, "", when)
+      } else if (match(run, /[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]([ \t]+[0-9][0-9]:[0-9][0-9])?/)) {
+        when = substr(run, RSTART, RLENGTH)
+      }
       next
     }
-    cur != "" && /^[ \t]+\*\*Trace:\*\*/ { trace = clean($0); next }
-    function emit(   rank, evidence) {
-      if (cur == "" || st != "review") return
-      if (outcome == "failed" || outcome == "budget-stop" || outcome == "aborted") rank = 0
-      else if (outcome == "") rank = 1
-      else rank = 2
+    cur != "" && /^[ \t]+\*\*Trace:\*\*/ { trace = clean($0); has_trace = 1; next }
+    cur != "" && !/^  / { emit(); cur = "" }
+    function emit(   evidence) {
+      if (cur == "") return
       evidence = trace
       if (stamp != "" && evidence != "") evidence = evidence " · verified " stamp
       else if (stamp != "") evidence = "verified " stamp
+      if (sha != "") evidence = (evidence == "" ? "" : evidence " · ") "sha " sha
       if (evidence == "") evidence = "no evidence yet"
-      printf "%d|%s|%s|%s|%s\n", rank, project, cur, (outcome == "" ? "NO VERDICT" : outcome), evidence
+      printf "%s|%s|%s|%s|%s|%d|%s|%s|%s\n", cur, st, outcome, sha, hexes(trace), has_trace, when, diff, evidence
     }
     END { if (cur != "") emit() }
-  ' "$note"
+  ' "$1"
 }
 
 list_queue() {
-  local only="${1:-}" rows="" note project
+  local only="${1:-}" rows="" note project repo
+  local slug status outcome sha tshas has_trace when diff evidence verdict rank order tags
   for note in "$MEDHA_VAULT"/medha/*/project.md; do
     [ -f "$note" ] || continue
     project="$(basename "$(dirname "$note")")"
     if [ -n "$only" ] && [ "$project" != "$only" ]; then continue; fi
-    local part
-    part="$(queue_line "$note" "$project")"
-    [ -n "$part" ] && rows="$rows$part"$'\n'
+    repo="$(note_repo "$note")"
+    while IFS='|' read -r slug status outcome sha tshas has_trace when diff evidence; do
+      [ "$status" = "review" ] || continue
+      classify "$repo" "$outcome" "$sha" "$tshas"
+      verdict="$outcome"
+      [ "$STALE" = 1 ] && verdict="stale"
+      # The wait is said on the line and changes nothing else: the order is still
+      # the verdict's, so a queue read twice in a week keeps its shape.
+      age_of "$when"
+      tags=""
+      if [ -n "$AGE_S" ] && [ "$AGE_S" -gt "$AGING_S" ]; then
+        tags=" [aging]"
+        if [ "$AGE_S" -gt "$STALE_S" ] && [ "$verdict" != "stale" ]; then tags="$tags [stale]"; fi
+      fi
+      # A stale pass ranks with the failures: both wait on a decision, not on a read.
+      case "$verdict" in
+        failed|budget-stop|aborted|stale) rank=0 ;;
+        "") rank=1 ;;
+        *) rank=2 ;;
+      esac
+      case "$CLASS" in
+        merged) order=0 ;;
+        reversible) order=1 ;;
+        inspect) order=2 ;;
+        *) order=3 ;;
+      esac
+      rows="$rows$rank|$order|$project|$slug|$verdict|$CLASS|$tags|$evidence"$'\n'
+    done < <(task_rows "$note")
   done
-  rows="$(printf '%s' "$rows" | grep -v '^$' | sort -t'|' -k1,1n -k2,2 -k3,3)"
+  rows="$(printf '%s' "$rows" | grep -v '^$' | sort -t'|' -k1,1n -k2,2n -k3,3 -k4,4)"
 
   if [ -z "$rows" ]; then
     echo "nothing to review"
     exit 1
   fi
 
-  local color=1
-  [ -t 1 ] && [ -z "${NO_COLOR:-}" ] || color=0
-  printf '%s\n' "$rows" | awk -F'|' -v color="$color" '
-    BEGIN {
-      green = "\033[32m"; red = "\033[31m"; yellow = "\033[33m"; off = "\033[0m"
-      if (color == 0) { green = ""; red = ""; yellow = ""; off = "" }
-    }
-    {
-      if ($4 == "passed") label = green "passed" off
-      else if ($4 == "failed" || $4 == "budget-stop" || $4 == "aborted") label = red $4 off
-      else label = yellow "no verdict" off
-      printf "%-10s %-28s %s\n           %s\n", $2, $3, label, $5
-    }
-  '
+  local green="\033[32m" red="\033[31m" yellow="\033[33m" off="\033[0m" label class
+  if ! [ -t 1 ] || [ -n "${NO_COLOR:-}" ]; then green=""; red=""; yellow=""; off=""; fi
+  local tags
+  while IFS='|' read -r rank order project slug verdict class tags evidence; do
+    case "$verdict" in
+      passed) label="${green}passed${off}" ;;
+      stale) label="${red}[stale]${off}" ;;
+      failed|budget-stop|aborted) label="${red}${verdict}${off}" ;;
+      *) label="${yellow}no verdict${off}" ;;
+    esac
+    printf '%s%-10s %-28s %b%s\n           %s\n' "${class:+$class · }" "$project" "$slug" "$label" "$tags" "$evidence"
+  done <<< "$rows"
   local n
   n="$(printf '%s\n' "$rows" | wc -l | tr -d ' ')"
   printf '\n%s waiting\n' "$n"
   exit 0
 }
 
-accept_task() {
-  local project="$1" slug="$2" note
+# refuse <code> <message>: one slug that will not be closed. The others still are;
+# the exit status is the highest code seen.
+refuse() {
+  echo "${0##*/}: $2" >&2
+  [ "$1" -gt "$worst" ] && worst="$1"
+  return 0
+}
+
+# accept_tasks <project> <force> <only-merged> <slug>...: close every slug that can
+# be closed, under one lock and with one rewrite of the note.
+accept_tasks() {
+  local project="$1" force="$2" only_merged="$3"
+  shift 3
+  local note dir repo rows row slug seen=" " closing="" worst=0
+  local status outcome sha tshas has_trace evidence
   note="$(find_note "$project")"
   [ -n "$note" ] || die "no project $project in $MEDHA_VAULT/medha"
-  [ "$(task_status "$note" "$slug")" = "review" ] || { echo "${0##*/}: $slug is not in review" >&2; exit 4; }
+  dir="$(dirname "$note")"
 
-  # Closing on nothing is how a ledger starts lying: the trace has to exist before
-  # the box is ticked.
-  local has_trace
-  has_trace="$(awk -v slug="$slug" '
-    $0 ~ /^- \[[ xX]\] #task/ && $0 ~ ("slug::" slug "([ \t]|$)") { inside = 1; next }
-    inside && /^  / { if ($0 ~ /\*\*Trace:\*\*/) { print "yes"; exit } ; next }
-    inside { exit }
-  ' "$note")"
-  [ "$has_trace" = "yes" ] || { echo "${0##*/}: $slug has no **Trace:**, so there is nothing to close on" >&2; exit 5; }
-
+  # Read, decide and write under the same lock: a decision taken on a note that
+  # another writer is about to change is a decision about a task that no longer exists.
   # shellcheck source=medha-lock.sh
   . "$here/medha-lock.sh"
-  medha_lock_acquire "$(dirname "$note")" || exit $?
+  medha_lock_acquire "$dir" || exit $?
 
-  # One awk pass, matched on the exact slug: a sed pattern anchored on `slug::one`
-  # also rewrites `slug::one-two`, and this is the guard that decides what is closed.
-  awk -v slug="$slug" '
-    $0 ~ /^- \[[ xX]\] #task/ && $0 ~ ("slug::" slug "([ \t]|$)") {
-      sub(/^- \[ \]/, "- [x]")
-      sub(/status::review/, "status::done")
-      print
-      next
-    }
-    { print }
-  ' "$note" > "${note}.new" && mv -f "${note}.new" "$note" || exit 1
-  printf '%s: done\n' "$slug"
+  repo="$(note_repo "$note")"
+  rows="$(task_rows "$note")"
+  for slug in "$@"; do
+    case "$seen" in *" $slug "*) continue ;; esac
+    seen="$seen$slug "
+    row="$(printf '%s\n' "$rows" | awk -F'|' -v slug="$slug" '$1 == slug { print; exit }')"
+    if [ -z "$row" ]; then refuse 3 "$slug not found in $project"; continue; fi
+    IFS='|' read -r _ status outcome sha tshas has_trace _ _ evidence <<< "$row"
+    if [ "$status" = "done" ]; then printf '%s: already done\n' "$slug"; continue; fi
+    if [ "$status" != "review" ]; then refuse 4 "$slug is not in review"; continue; fi
+    # Closing on nothing is how a ledger starts lying: the trace has to exist before
+    # the box is ticked.
+    if [ "$has_trace" != 1 ]; then
+      refuse 5 "$slug has no **Trace:**, so there is nothing to close on"
+      continue
+    fi
+    classify "$repo" "$outcome" "$sha" "$tshas"
+    if [ "$only_merged" = 1 ] && [ "$CLASS" != "merged" ]; then
+      refuse 6 "refusing: $slug cannot be proven an ancestor of origin/main"
+      continue
+    fi
+    # A verdict that is not a pass on the current head is not a reason to close: the
+    # person can still decide to, and says so with --force.
+    if [ "$force" != 1 ]; then
+      case "$outcome" in
+        failed|budget-stop|aborted)
+          refuse 6 "refusing: the verdict does not match the head ($slug is [$outcome]; --force closes it anyway)"
+          continue ;;
+      esac
+      if [ "$STALE" = 1 ]; then
+        refuse 6 "refusing: the verdict does not match the head ($slug is [stale]: verified at $sha; verify again, or --force)"
+        continue
+      fi
+    fi
+    closing="$closing$slug,"
+  done
+
+  if [ -n "$closing" ]; then
+    # One awk pass, matched on the exact slug: a pattern anchored on `slug::one` also
+    # rewrites `slug::one-two`, and this is the guard that decides what is closed.
+    awk -v list="$closing" '
+      BEGIN { n = split(list, name, ","); for (i = 1; i <= n; i++) if (name[i] != "") want[name[i]] = 1 }
+      /^- \[[ xX]\] #task/ && /status::review/ && match($0, /slug::[a-z0-9-]+/) {
+        if (substr($0, RSTART + 6, RLENGTH - 6) in want) {
+          sub(/^- \[ \]/, "- [x]")
+          sub(/status::review/, "status::done")
+        }
+      }
+      { print }
+    ' "$note" > "${note}.new" && mv -f "${note}.new" "$note" || exit 1
+    local IFS=','
+    for slug in $closing; do
+      [ -n "$slug" ] || continue
+      printf '%s: done\n' "$slug"
+      # The log line is written under the same lock as the note. Logging never fails
+      # the close: the task is done whether or not the line landed.
+      if [ -r "$here/medha-log.sh" ]; then
+        bash "$here/medha-log.sh" event "$dir" done "$slug" >/dev/null 2>&1 \
+          || echo "${0##*/}: warning: $slug is done but was not logged" >&2
+      fi
+    done
+  fi
+  exit "$worst"
+}
+
+# accept_merged <project> <yes>: the tasks in review that are already on origin/main.
+# A plan unless <yes> is 1; the close itself goes through accept_tasks, which proves
+# each one again under the lock.
+accept_merged() {
+  local project="$1" yes="$2" note repo plan="" slugs=()
+  local slug status outcome sha tshas has_trace evidence
+  note="$(find_note "$project")"
+  [ -n "$note" ] || die "no project $project in $MEDHA_VAULT/medha"
+  repo="$(note_repo "$note")"
+  if [ -z "$repo" ]; then
+    echo "${0##*/}: the repository of $project is not on this machine, so nothing can be proven merged" >&2
+    exit 1
+  fi
+  while IFS='|' read -r slug status outcome sha tshas has_trace _ _ evidence; do
+    [ "$status" = "review" ] || continue
+    classify "$repo" "$outcome" "$sha" "$tshas"
+    [ "$CLASS" = "merged" ] || continue
+    slugs+=("$slug")
+    plan="$plan  $slug · sha $PROOF"$'\n'
+  done < <(task_rows "$note")
+  if [ "${#slugs[@]}" -eq 0 ]; then
+    echo "nothing in review in $project is on origin/main"
+    exit 1
+  fi
+  if [ "$yes" != 1 ]; then
+    printf '%s: %s task(s) in review are already on origin/main\n%s' "$project" "${#slugs[@]}" "$plan"
+    echo "nothing written; run again with --yes to close them"
+    exit 0
+  fi
+  accept_tasks "$project" 0 1 "${slugs[@]}"
+}
+
+# digest [<project>]: the queue as a message. Groups by what the person has to do:
+# decide on a red or stale verdict, tick what main already holds, read the rest.
+# Oldest first inside a group. Prints nothing and exits 1 when nothing is in review.
+digest() {
+  local only="${1:-}" rows="" counts="" note project repo n
+  local slug status outcome sha tshas has_trace when diff evidence group label ref detail
+  for note in "$MEDHA_VAULT"/medha/*/project.md; do
+    [ -f "$note" ] || continue
+    project="$(basename "$(dirname "$note")")"
+    if [ -n "$only" ] && [ "$project" != "$only" ]; then continue; fi
+    repo="$(note_repo "$note")"
+    n=0
+    while IFS='|' read -r slug status outcome sha tshas has_trace when diff evidence; do
+      [ "$status" = "review" ] || continue
+      n=$((n + 1))
+      classify "$repo" "$outcome" "$sha" "$tshas"
+      age_of "$when"
+      case "$outcome" in
+        failed|budget-stop|aborted) group=1; label="$outcome" ;;
+        *)
+          if [ "$CLASS" = "merged" ]; then
+            group=2; label="merged"
+          elif [ "$STALE" = 1 ] || { [ -n "$AGE_S" ] && [ "$AGE_S" -gt "$STALE_S" ]; }; then
+            group=1; label="[stale]"
+          else
+            group=3; label="${CLASS:-${outcome:-no verdict}}"
+          fi ;;
+      esac
+      ref="$sha"
+      [ -n "$ref" ] || ref="$PROOF"
+      [ -n "$ref" ] || ref="${tshas%%,*}"
+      if [ "$group" = 3 ] && [ -n "$diff" ]; then detail="diff $diff"
+      elif [ -n "$ref" ]; then detail="sha $ref"
+      else detail=""
+      fi
+      rows="$rows$group|${AGE_S:--1}|$project|$slug|$AGE|$label|$detail"$'\n'
+    done < <(task_rows "$note")
+    [ "$n" -gt 0 ] && counts="$counts$n|$project"$'\n'
+  done
+  [ -n "$rows" ] || exit 1
+
+  printf '%s' "$counts" | sort -t'|' -k1,1nr -k2,2 | awk -F'|' '
+    { line = line (NR > 1 ? " · " : "") $2 ": " $1 }
+    END { print line }
+  '
+  local shown=0 total=0 last="" age
+  while IFS='|' read -r group _ project slug age label detail; do
+    [ -n "$group" ] || continue
+    total=$((total + 1))
+    [ "$shown" -lt 10 ] || continue
+    if [ "$group" != "$last" ]; then
+      case "$group" in
+        1) echo "1) failed/stale" ;;
+        2) echo "2) already on main" ;;
+        3) echo "3) needs eyes" ;;
+      esac
+      last="$group"
+    fi
+    printf '   - %s · %s · %s%s\n' "$slug" "$age" "$label" "${detail:+ · $detail}"
+    shown=$((shown + 1))
+  done < <(printf '%s' "$rows" | sort -t'|' -k1,1n -k2,2nr -k3,3 -k4,4)
+  [ "$total" -le "$shown" ] || printf '+%s more\n' "$((total - shown))"
   exit 0
 }
 
@@ -329,15 +688,48 @@ review_task() {
 mode="list"
 case "${1:-}" in
   --accept) mode="accept"; shift ;;
+  --accept-merged) mode="accept-merged"; shift ;;
   --back)   mode="back";   shift ;;
+  --digest) mode="digest"; shift ;;
   --review) mode="review"; shift ;;
   -h|--help) usage ;;
 esac
 
 case "$mode" in
   accept)
-    [ "$#" -eq 2 ] || usage
-    accept_task "$1" "$2"
+    force=0
+    args=()
+    for arg in "$@"; do
+      case "$arg" in
+        --force) force=1 ;;
+        -*) usage ;;
+        *) args+=("$arg") ;;
+      esac
+    done
+    [ "${#args[@]}" -ge 2 ] || usage
+    accept_tasks "${args[0]}" "$force" 0 "${args[@]:1}"
+    ;;
+  accept-merged)
+    yes=0
+    dry=0
+    args=()
+    for arg in "$@"; do
+      case "$arg" in
+        --yes) yes=1 ;;
+        --dry-run) dry=1 ;;
+        -*) usage ;;
+        *) args+=("$arg") ;;
+      esac
+    done
+    [ "${#args[@]}" -eq 1 ] || usage
+    # --dry-run wins over --yes: asking for both is asking to look.
+    [ "$dry" = 1 ] && yes=0
+    accept_merged "${args[0]}" "$yes"
+    ;;
+  digest)
+    [ "$#" -le 1 ] || usage
+    case "${1:-}" in -*) usage ;; esac
+    digest "${1:-}"
     ;;
   back)
     [ "$#" -eq 3 ] || usage

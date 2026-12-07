@@ -9,7 +9,12 @@
 # repository; this script only makes sure the folder exists. Idempotent: an
 # existing folder or notes/ is left untouched.
 #
-# Requires only bash and mkdir.
+# It also writes verify.md when there is none, with the acceptance command commented
+# out: scripts/medha-verify.sh refuses a file with no `command:` line, so a fresh
+# project cannot look verified before a person has said what verification means. An
+# existing verify.md is never rewritten.
+#
+# Requires only bash, mkdir and printf.
 
 set -u
 
@@ -27,3 +32,16 @@ if ! mkdir -p "${dir}/notes"; then
 fi
 
 printf 'notes: %s/notes\n' "$dir"
+
+verify="${dir}/verify.md"
+if [ ! -e "$verify" ]; then
+  name="${dir##*/}"
+  if ! printf '%s\n' \
+    "# medha/${name}/verify.md" \
+    "# The acceptance command for this project. Uncomment and edit; the agent cannot pass one in." \
+    "# command: bash tests/run.sh" > "$verify"; then
+    echo "${0##*/}: cannot create ${verify}" >&2
+    exit 1
+  fi
+  printf 'verify: %s (the command is commented out; a person writes it)\n' "$verify"
+fi

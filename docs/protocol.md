@@ -242,6 +242,16 @@ work unblock its children. `medha_ready` returns the ready queue in priority ord
 begins. Without it the board keeps saying `backlog` for the whole execution and a stuck task
 looks exactly like an untouched one.
 
+The review queue has a cap, and the start is where it holds. Before an `owner::agent` task
+moves to `in-progress`, the tasks of the same project in `status::review` are counted; at or
+above the cap the start is refused (`medha-start.sh` and `medha start` exit 7,
+`board.start_task()` raises `WipCapError`), naming the tasks in review and the command that
+reviews them. The cap is `review_wip_cap:` in the frontmatter of `project.md`, 5 when it is
+not set. It is soft: `--override-wip "<reason>"` (`override_wip=` in Python) starts the task
+anyway and appends `override-wip: <slug> · <reason> · <date>` to `logs/<YYYY-MM>.md`, so an
+override is a decision that can be counted later. A person's task (`owner::me`) is never
+capped, and neither is a task that is already `in-progress`.
+
 Add a `**Note:**` line to a task when `blocked` to record why.
 
 ### Verification: the command is written by a person
@@ -269,8 +279,19 @@ wire-it: passed in 41s (rc=0, log .verify/wire-it.log, sha 4f2a91c0d3e1)
 The receipt is written into the task's `**Run:**`, replacing any previous verdict:
 
 ```markdown
-  **Run:** verified 2026-12-06 23:41 · outcome passed
+  **Run:** verified 2026-12-06 23:41 · outcome passed · sha:31167ee · diff:+61/-12,4f
 ```
+
+A verdict belongs to a commit, so the receipt names it. `sha:` is the short `HEAD` of the
+repository the command ran in. `diff:+A/-D,Nf` is the size of the change against
+`origin/main` (against `HEAD~1` when there is no `origin/main`), with `+dirty` appended
+when the working tree held uncommitted changes. Verifying again replaces both tokens.
+Outside a git repository the receipt says `sha:none`, carries no `diff:`, and the exit
+status is the one the command earned.
+
+`scripts/medha-init.sh` writes `verify.md` for a new project with the command commented
+out, and the runner refuses a file with no `command:` line, so a project nobody has
+configured cannot look verified.
 
 | Exit | Meaning |
 |---|---|
@@ -300,15 +321,87 @@ atlas      passed-one             passed
 A failed verdict comes first: that work is waiting on a decision, not on a read. Then the ones
 with no verdict, which cannot settle anything they block. Then the passes.
 
+The queue reads the `sha:` of the receipt and compares it with the head of the project's
+repository. The repository is the `repo:` of the note: a path, or a URL or `owner/name`
+whose last segment is looked up under `$MEDHA_REPOS` (default `~/projects`). When the head
+has moved past the stamped commit, and that commit is not on `origin/main` yet, the pass is
+printed as `[stale]` and listed with the failures: it was true of other code. When the
+repository cannot be found the sha is printed as it is and the verdict is left alone, because
+a missing clone is not evidence of drift.
+
 | Command | What it does |
 |---|---|
 | `medha-review.sh` | the queue for the whole vault |
 | `medha-review.sh atlas` | the queue for one project |
-| `medha-review.sh --accept atlas wire-it` | closes it: `status::done` and the checkbox, nothing else |
+| `medha-review.sh --accept atlas wire-it [more-slugs...]` | closes them: `status::done`, the checkbox and one `done` line in `logs/`, under one lock |
+| `medha-review.sh --accept atlas wire-it --force` | closes it even when the verdict is `[stale]` or failed |
+| `medha-review.sh --accept-merged atlas` | prints the tasks already on `origin/main`; writes nothing |
+| `medha-review.sh --accept-merged atlas --yes` | closes those, and only those (`--dry-run` wins over `--yes`) |
 | `medha-review.sh --back atlas wire-it "reason"` | returns it to `in-progress` and appends `· back: reason` to the `**Run:**` |
 
 Accepting a task that has no `**Trace:**` is refused (exit 5). The queue exists to answer
-"is it verified", so it must not be the way an unverified task becomes done.
+"is it verified", so it must not be the way an unverified task becomes done. For the same
+reason a `[stale]` or failed verdict is refused with exit 6 ("the verdict does not match the
+head"); `--force` is how a person says they looked and are closing it anyway.
+
+Each line also says how long the task has waited. The age is derived from the `**Run:**` line
+every time the queue is read (`ended YYYY-MM-DD HH:MM`, else the first `YYYY-MM-DD` on that
+line, else unknown) and is never written to the board: past 48 hours the line carries
+`[aging]`, past 7 days `[aging] [stale]`. The age does not change the order.
+
+`medha-review.sh --digest [<project>]` prints the same queue as a short message: one line of
+counts per project, then at most ten tasks grouped by what the person has to do, oldest
+first, then `+N more`. No color, one line per task.
+
+```
+$ scripts/medha-review.sh --digest
+medha: 8 · chakshu: 8 · budget-app: 6
+1) failed/stale
+   - notes-panel-collapse · 3d · [stale] · sha 31167ee
+2) already on main
+   - pypi-package · 9d · merged · sha fd3bb75
+3) needs eyes
+   - harvest-sessions · 2d · inspect · diff +2646/-321,11f
+```
+
+`1) failed/stale` holds the red verdicts, the passes whose commit is no longer the head and
+anything unmerged that has waited more than 7 days; `2) already on main` holds the `merged`
+class whatever its age; `3) needs eyes` holds the rest. When nothing is in review the digest
+prints nothing at all and exits 1, so a scheduler can forward its output unchanged and stay
+silent on an empty queue.
+
+Each line of the queue is prefixed with what closing it would cost, when the repository is on
+this machine (nothing is printed when it is not):
+
+| Class | When |
+|---|---|
+| `merged` | the stamped `sha:`, or a sha named in the `**Trace:**`, is an ancestor of `origin/main` |
+| `reversible` | not merged, `outcome passed` on the current head, and every file changed against `origin/main` matches `docs/**`, `*.md`, `tests/**` or `CHANGELOG*` |
+| `inspect` | everything else, and anything `[stale]` or failed |
+
+The class is derived when the queue is read and is never written to the board. The order is
+still urgency first; inside the same urgency, `merged` comes before `reversible` and
+`reversible` before `inspect`.
+
+`--accept` is idempotent: a slug that is already `done` prints `already done`, exits 0 and
+adds no second line to `logs/`. With several slugs the valid ones are closed, each refusal is
+named, and the exit status is the highest code among them (3 no such task, 4 not in review,
+5 no `**Trace:**`, 6 the verdict does not match the head). `--accept-merged` refuses any task
+whose sha cannot be proven an ancestor of `origin/main`; a failed verdict is never `merged`.
+A person still closes every task: nothing here accepts on its own.
+
+The same queue is `review_tasks()` in `board.py` (with `class` and `stale` on every entry),
+`accept()` takes a list of slugs, and `list_tasks(waiting_on="me")` returns every task in
+`review` whoever owns it, because an agent's task in review is the person's move. In the
+Hermes plugin this is the `medha_review` tool.
+
+`scripts/medha-lint.sh` adds two warnings, neither of which changes its exit status: a
+project with a task in `review` and no `verify.md` beside `project.md`, and an agent's
+`review` task whose `**Trace:**` names nothing checkable (a commit sha of 7 or more hex
+digits, `#<number>`, an `https://` URL or a path under `.verify/`). Both are raised only
+where the evidence could be checked, that is, when the note's `repo:` is a git repository on
+this machine; a board whose clone lives elsewhere is not warned about what nobody here could
+run.
 
 ### The boundary: `touch::`
 

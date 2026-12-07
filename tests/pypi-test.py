@@ -66,6 +66,22 @@ with tempfile.TemporaryDirectory() as vault, tempfile.TemporaryDirectory() as ho
     status = run("status", "--vault", vault)
     check("status exits 0 on a coherent vault", "atlas" in status, status)
 
+    # The review cap has its own exit status on this surface too: 7, as in medha-start.sh.
+    note_path = Path(vault) / "medha" / "atlas" / "project.md"
+    run("add", "One more", "--project", "atlas", "--vault", vault)
+    waiting = "".join(
+        f"- [ ] #task owner::agent status::review priority::low type::chore slug::waiting-{n}\n"
+        f"  **Title:** waiting {n}\n  **Trace:** commit abc1234\n" for n in range(1, 6))
+    note_path.write_text(note_path.read_text().rstrip("\n") + "\n" + waiting)
+    run("start", "one-more", "--project", "atlas", "--vault", vault, expect=7)
+    listing = json.loads(run("list", "--vault", vault, "--status", "backlog", "--json"))
+    check("medha start exits 7 at the review cap and starts nothing",
+          [t["slug"] for t in listing] == ["one-more"], str(listing))
+    run("start", "one-more", "--project", "atlas", "--vault", vault, "--override-wip", "hotfix")
+    logs = "".join(f.read_text() for f in (note_path.parent / "logs").glob("*.md"))
+    check("--override-wip starts it and logs the reason",
+          "- override-wip: one-more · hotfix · " in logs, logs)
+
 if failures:
     print(f"{len(failures)} package test(s) failed")
     raise SystemExit(1)

@@ -36,6 +36,10 @@ The format of the project note and its blocks is defined in `docs/protocol.md`. 
   three things: a task is `in-progress` before its first write, one board write at a time
   (`medha-start.sh` and `medha_log` take the lock themselves) and every closed task carries
   its Run/Trace.
+- When `medha-start.sh` exits 7 the review queue of the project is at its cap
+  (`review_wip_cap`, 5 by default): stop and show the person the queue
+  (`medha-review.sh <project>`). `--override-wip "<reason>"` is theirs to ask for; never pass
+  it on your own.
 - Use the flow the harness already has (ODD, a `/review` skill, TDD) instead of inventing one,
   and never reimplement a review or a test loop inside Medha.
 - Never set `status::done`. Only the human does that, from `review`.
