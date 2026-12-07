@@ -11,9 +11,10 @@
 # verdict is `outcome passed|failed` that scripts/medha-verify.sh wrote, the evidence
 # is the **Trace:** the agent wrote, and the age is the stamp on the **Run:** line.
 #
-# Order is by urgency, not by name: a failed verdict first, because that work is
+# Order is by urgency, not by date: a failed verdict first, because that work is
 # waiting on a decision rather than on a read; then the ones with no verdict, which
-# cannot settle anything they block; then the passes, newest evidence last.
+# cannot settle anything they block; then the passes. Inside a rank, project and slug,
+# so the list is stable between runs.
 #
 # Exit status: 0 listed or changed, 1 nothing to do, 2 usage, 3 task not found,
 #              4 the task is not in review, 5 refusing: no **Trace:** to close on.
@@ -91,8 +92,8 @@ find_note() {
 
 # task_status <file> <slug>: the status:: value of the task line.
 task_status() {
-  awk -v s="slug::$2" '
-    $0 ~ /^- \[[ xX]\] #task/ && index($0, s) > 0 {
+  awk -v slug="$2" '
+    $0 ~ /^- \[[ xX]\] #task/ && $0 ~ ("slug::" slug "([ \t]|$)") {
       if (match($0, /status::[a-z-]+/)) { print substr($0, RSTART + 8, RLENGTH - 8); exit }
       exit
     }
@@ -182,8 +183,8 @@ accept_task() {
   # Closing on nothing is how a ledger starts lying: the trace has to exist before
   # the box is ticked.
   local has_trace
-  has_trace="$(awk -v s="slug::$slug" '
-    $0 ~ /^- \[[ xX]\] #task/ && index($0, s) > 0 { inside = 1; next }
+  has_trace="$(awk -v slug="$slug" '
+    $0 ~ /^- \[[ xX]\] #task/ && $0 ~ ("slug::" slug "([ \t]|$)") { inside = 1; next }
     inside && /^  / { if ($0 ~ /\*\*Trace:\*\*/) { print "yes"; exit } ; next }
     inside { exit }
   ' "$note")"
@@ -193,12 +194,17 @@ accept_task() {
   . "$here/medha-lock.sh"
   medha_lock_acquire "$(dirname "$note")" || exit $?
 
-  # status:: comes before slug:: on the line, so both expressions anchor on that order.
-  sed -i.bak \
-    -e "s/^- \[ \] \(#task.*status::review.*slug::${slug}.*\)$/- [x] \1/" \
-    -e "s/^\(.*#task.*status::\)review\(.*slug::${slug}.*\)$/\1done\2/" \
-    "$note" || exit 1
-  rm -f "${note}.bak"
+  # One awk pass, matched on the exact slug: a sed pattern anchored on `slug::one`
+  # also rewrites `slug::one-two`, and this is the guard that decides what is closed.
+  awk -v slug="$slug" '
+    $0 ~ /^- \[[ xX]\] #task/ && $0 ~ ("slug::" slug "([ \t]|$)") {
+      sub(/^- \[ \]/, "- [x]")
+      sub(/status::review/, "status::done")
+      print
+      next
+    }
+    { print }
+  ' "$note" > "${note}.new" && mv -f "${note}.new" "$note" || exit 1
   printf '%s: done\n' "$slug"
   exit 0
 }
@@ -213,13 +219,20 @@ back_task() {
   . "$here/medha-lock.sh"
   medha_lock_acquire "$(dirname "$note")" || exit $?
 
-  sed -i.bak "s/^\(.*#task.*status::\)review\(.*slug::${slug}.*\)$/\1in-progress\2/" "$note" || exit 1
+  awk -v slug="$slug" '
+    $0 ~ /^- \[[ xX]\] #task/ && $0 ~ ("slug::" slug "([ \t]|$)") {
+      sub(/status::review/, "status::in-progress")
+      print
+      next
+    }
+    { print }
+  ' "$note" > "${note}.new" && mv -f "${note}.new" "$note" || exit 1
   rm -f "${note}.bak"
 
   # The reason goes on the Run line so the next session reads why it came back.
   if grep -q '^\s*\*\*Run:\*\*' "$note"; then
-    awk -v s="slug::$slug" -v why="$reason" '
-      $0 ~ /^- \[[ xX]\] #task/ && index($0, s) > 0 { inside = 1; print; next }
+    awk -v slug="$slug" -v why="$reason" '
+      $0 ~ /^- \[[ xX]\] #task/ && $0 ~ ("slug::" slug "([ \t]|$)") { inside = 1; print; next }
       inside && /^[ \t]+\*\*Run:\*\*/ { print $0 " · back: " why; inside = 0; next }
       inside && /^  / { print; next }
       { inside = 0; print }

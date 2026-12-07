@@ -42,6 +42,12 @@ status: active
   **Title:** not yet
 - [ ] #task owner::agent status::review priority::high type::chore slug::no-trace
   **Title:** no trace
+- [ ] #task owner::agent status::review priority::low type::chore slug::one
+  **Title:** one
+  **Trace:** commit eee5555
+- [ ] #task owner::agent status::review priority::low type::chore slug::one-two
+  **Title:** one two
+  **Trace:** commit fff6666
 EOF
 cat > "$tmp/vault/medha/mail/project.md" <<'EOF'
 ---
@@ -64,12 +70,9 @@ out="$(review)"; rc=$?
 [ "$rc" = 0 ] || bad "the queue exited $rc: $out"
 order="$(printf '%s\n' "$out" | grep -E '^(atlas|mail) ' | awk '{print $2}' | paste -sd, -)"
 case "$order" in
-  failed-one,naked-one,no-trace,passed-one,other-project)
+  failed-one,naked-one,no-trace,one,one-two,passed-one,other-project)
     ok "failed, then no verdict, then passes; the other project is included" ;;
   *) bad "unexpected order: $order" ;;
-esac
-case "$out" in
-  *"4 waiting"*) : ;;  # atlas alone would be 4
 esac
 printf '%s\n' "$out" | grep -q "no verdict" && ok "a review without a verdict says so" || bad "the missing verdict is not visible"
 printf '%s\n' "$out" | grep -q "commit aa11bb2" && ok "the evidence travels with the line" || bad "the trace is not shown"
@@ -96,6 +99,13 @@ grep -q "back: the fixture fails on main" "$atlas" \
 
 out="$(review --back atlas notreview "not in review" 2>&1)"; rc=$?
 [ "$rc" = 4 ] && ok "back on a task that is not in review is refused" || bad "expected 4 for a task not in review, got $rc: $out"
+
+# A slug that is the prefix of another must not drag the wrong task: the guard that
+# decides what can be closed is the one place this cannot be approximate.
+out="$(review --accept atlas one 2>&1)"; rc=$?
+[ "$rc" = 0 ] && grep -q "status::done .*slug::one$" "$atlas" \
+  && grep -q "status::review .*slug::one-two" "$atlas" \
+  && ok "a short slug does not close the longer one" || bad "slug prefix collision: $(grep -E 'slug::one' "$atlas")"
 
 # Two people clicking accept at once must not both believe they won.
 cp "$atlas" "$tmp/before.md"

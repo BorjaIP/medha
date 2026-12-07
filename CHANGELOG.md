@@ -21,7 +21,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `--back <project> <slug> <reason>` returns it to `in-progress` and records the reason on the
   `**Run:**`, so the next session reads why it came back instead of guessing.
 - `tests/review-test.sh`: the ordering, the per-project filter, accept, the refusal without a
-  trace, back with its reason, a task that is not in review, and two accepts racing.
+  trace, back with its reason, a task that is not in review, a short slug that must not close a
+  longer one, and two accepts racing.
 
 ## [0.6.0] - 2026-12-07
 
