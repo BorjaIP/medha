@@ -12,8 +12,10 @@ trap 'rm -rf "$tmp"' EXIT
 export XDG_STATE_HOME="$tmp/state"
 fail=0
 
-pass() { printf 'ok   %s\n' "$1"; }
-bad()  { printf 'FAIL %s\n' "$1"; fail=$((fail + 1)); }
+passed=0
+failed=""
+pass() { printf 'ok   %s\n' "$1"; passed=$((passed + 1)); }
+bad()  { printf 'FAIL %s\n' "$1"; fail=$((fail + 1)); failed="$failed$1"$'\n'; }
 check() { if [ "$2" = 0 ]; then pass "$1"; else bad "$1"; fi; }
 
 vault="$tmp/vault"; proj="$vault/medha/atlas"; mkdir -p "$proj"
@@ -150,4 +152,12 @@ check "scope: an unrelated directory has its own lock" "$?"
 out="$(MEDHA_LOCK_TIMEOUT=lots bash "$log" event "$proj" created writer-one 2>&1)"; rc=$?
 [ "$rc" = 2 ] && printf '%s\n' "$out" | grep -q 'invalid MEDHA_LOCK_TIMEOUT'; check "bad MEDHA_LOCK_TIMEOUT exits 2" "$?"
 
-if [ "$fail" -eq 0 ]; then echo "all tests passed"; else echo "$fail test(s) failed"; exit 1; fi
+echo
+if [ "$fail" -eq 0 ]; then
+  echo "all tests passed ($passed checks)"
+else
+  # CI logs have swallowed these lines before: repeat them where nothing can drop them.
+  printf 'failed checks (%s of %s):\n' "$fail" "$((fail + passed))"
+  printf '%s' "$failed" | sed 's/^/  - /'
+  exit 1
+fi
