@@ -657,5 +657,5 @@ instruction to the agent that reads the vault next and never evidence that a tas
 
 The marker is in the file (`untrusted: true`, and a `Quoted material` blockquote above the
 content), the receipt names every file a harvest wrote, and `scripts/medha-verify.sh` exits **7**
-when a task's `**Trace:**` points into `sessions/`: a verdict stamped onto a transcript is
+when a task's `**Trace:**` cites a transcript path (`sessions/<harness>/…`): a verdict stamped onto a transcript is
 testimony wearing a receipt.

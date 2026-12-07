@@ -24,6 +24,40 @@ if [ "$#" -eq 0 ]; then
   exit 2
 fi
 
+# lint_loop <project.md>: a KPI is a lens, and every lens hides something. `loop.md` lives
+# next to the project note and may declare `kpi:: <command> direction:: <up|down> blind:: <sentence>`.
+# A KPI without a blind spot is either trivial or misunderstood, so the missing line is an error
+# and a placeholder ("none", "n/a", five words) is the same error.
+lint_loop() {
+  local note="$1" dir loop
+  dir="$(dirname "$note")"
+  loop="$dir/loop.md"
+  [ -f "$loop" ] || return 0
+  awk '
+    function words(s,   n) { n = split(s, a, /[ \t]+/); return n }
+    /^[ \t]*(-[ \t]+)?kpi::/ {
+      line = $0
+      sub(/^[ \t]*(-[ \t]+)?kpi::[ \t]*/, "", line)
+      cmd = line
+      sub(/[ \t]+(direction|blind|value)::.*$/, "", cmd)
+      if (line !~ /[ \t]blind::/) {
+        printf "%s:%d: error: kpi %s has no blind:: line; a KPI with no blind spot is a metric whose cost is invisible\n", FILENAME, NR, cmd
+        bad = 1
+        next
+      }
+      blind = line
+      sub(/^.*[ \t]blind::[ \t]*/, "", blind)
+      sub(/[ \t]+value::.*$/, "", blind)
+      if (words(blind) < 6) {
+        printf "%s:%d: error: kpi %s declares a blind:: of %d words; a placeholder is not a blind spot\n", FILENAME, NR, cmd, words(blind)
+        bad = 1
+      }
+    }
+    END { exit bad }
+  ' "$loop" || return 1
+  return 0
+}
+
 # repo_here <file>: true when the frontmatter `repo:` of the note names a git
 # repository that exists on this machine. Same mapping as scripts/medha-review.sh.
 repo_here() {
@@ -406,5 +440,6 @@ done
       exit bad
     }
   ' "$f" || status=1
+  lint_loop "$f" || status=1
 
 exit "$status"

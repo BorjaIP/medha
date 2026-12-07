@@ -7,6 +7,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **A KPI must say what it makes invisible.** `loop.md` accepts
+  `kpi:: <command> direction:: <up|down> blind:: <sentence>`, and `medha-lint` fails a KPI with no
+  `blind::` or one under six words. `--weekly` prints every KPI beside its blind spot, with the
+  recorded `value::` or `unknown`, and never runs the command itself.
 - **Closing a task costs one lesson.** `medha-review.sh --accept` and `--accept-merged --yes` now
   require `--lesson "<what you would want to know next time>"` (exit 9 without it), append it dated
   and slugged to `notes/lessons.md` without ever rewriting an older block, and link it from the
