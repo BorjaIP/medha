@@ -259,6 +259,8 @@ verified: [docs/integrations.md](docs/integrations.md).
 
 Medha does not store knowledge, hold working memory or index anything. That is [who owns what](docs/boundaries.md), not a missing feature.
 
+Recall — which notes answer a question, and whether they answer it at all — is [Chakshu](https://github.com/BorjaIP/chakshu). It reads the store and writes nothing; the ledger records what was done, the eye reads what is known.
+
 - Markdown is a ledger, not a database: no queries across projects and one writer at a
   time per vault (the lock serialises them instead of merging them).
 - The model can ignore the slug; Medha then records the document name it actually finds.
