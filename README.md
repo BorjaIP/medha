@@ -105,8 +105,8 @@ Open a new agent session afterwards: a running session keeps the skills it loade
 
 ## Use it from Hermes
 
-The agent side ships as a Hermes plugin in [`hermes/`](hermes): `medha_list`, `medha_add`,
-`medha_start`, `medha_done` and `medha_status` read the same notes, with `vault:` taken from
+The agent side ships as a Hermes plugin in [`hermes/`](hermes): `medha_list`, `medha_ready`,
+`medha_add`, `medha_start`, `medha_done` and `medha_status` read the same notes, with `vault:` taken from
 `~/.config/medha/config.md` and touch nothing else. A call may pass `vault=<path>` instead,
 provided it is that vault or one listed under `vaults:` in the same file. The config is the
 default, not the ceiling and the write lock follows whichever vault was used.
@@ -149,6 +149,22 @@ install.sh --uninstall --dry-run
 be read or the plugin manifest is not valid JSON. Uninstalling removes the skills and the
 scripts; the vault, `config.md` and the templates are left alone.
 
+## Where it sits
+
+| | Medha | [Backlog.md](https://github.com/MrLesk/Backlog.md) | [Task Master](https://github.com/eyaltoledano/claude-task-master) | [Beads](https://github.com/steveyegge/beads) / Gas Town |
+|---|---|---|---|---|
+| Where the state lives | a folder in **your** vault | a `backlog/` folder in the repo | `.taskmaster/` in the repo | a Dolt database |
+| Needs a server or a binary | no | no | no | yes |
+| Works with any agent | yes, it is files | mostly | via MCP or its CLI | mostly |
+| Who can close a task | **only you** | the agent can | the agent can | the agent can |
+| The receipt | commit, PR, run, files | notes | none | database rows |
+
+The point is not the board. It is that the ledger outlives the agent: change harness, change
+machine, change model, the notes and their receipts stay.
+
+Checked by hand on 2026-12-06 against each project's README. If a cell stops being true, delete
+the row instead of softening it.
+
 ## Integrations
 
 | Agent | What works | Install |
@@ -156,7 +172,14 @@ scripts; the vault, `config.md` and the templates are left alone.
 | **Claude Code** | the full loop: `/medha-init`, `/medha-run`, `/medha-done`, `/medha-daily` | `install.sh` (default) |
 | **Codex** | skills and scripts; you drive the run yourself | `install.sh --tool codex` |
 | **Hermes** | the six board tools, as a plugin | `hermes plugins install BorjaIP/medha#hermes` |
+| **GitHub Copilot** | no adapter needed: it runs `medha-*.sh` like any other command (not verified by us yet) | point it at the repo |
+| **Cursor** | no adapter needed: the skills are plain `SKILL.md` files (not verified by us yet) | `install.sh` |
+| **Gemini CLI** | no adapter needed: the scripts, no plugin (not verified by us yet) | `install.sh --tool codex` |
 | **Any other** | a CLI and a Markdown folder | `medha-*.sh` from `scripts/` |
+
+No adapter is required by any of them: the ledger is Markdown and the writes go through
+`medha-*.sh`, so a harness that can run a shell command can use it. The Hermes plugin is the
+only one that also gets a typed tool surface.
 
 Exact commands per harness, what each one can and cannot do with the ledger and what is
 verified: [docs/integrations.md](docs/integrations.md).
@@ -182,8 +205,8 @@ verified: [docs/integrations.md](docs/integrations.md).
 
 ## Limits
 
-- Markdown is a ledger, not a database: no queries across projects, no concurrent
-  writers. One agent per file, always.
+- Markdown is a ledger, not a database: no queries across projects and one writer at a
+  time per vault (the lock serialises them instead of merging them).
 - The model can ignore the slug; Medha then records the document name it actually finds.
 - Small tasks produce no task document, so the trace carries commits and a diffstat only.
 - Skill steps are instructions, not guarantees. The receipt is what makes the difference
