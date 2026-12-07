@@ -50,6 +50,28 @@ A file is a Medha project if its frontmatter has `project:` and `status:`. The f
 
 The ledger is that one file. Its folder also holds two optional subfolders: `logs/` for receipts by date (section 8) and `notes/` for knowledge by subject (section 9). Neither is required for a project to be valid.
 
+### 2.1 The root
+
+Everything Medha reads or writes lives under `<vault>/medha/`. An adapter must never write
+outside it, and must never assume the vault keeps its private material in a folder called
+`private` or any other name: the root is relative to the vault, and the vault is whatever the
+config says it is.
+
+```text
+<vault>/medha/
+├── <project>/project.md      the board
+├── <project>/logs/           receipts by date
+├── <project>/notes/          knowledge by subject
+├── sessions/<harness>/       transcripts (written by `medha harvest`, not by hand)
+├── journal/                  one curated note per session worth keeping
+└── inbox/                    proposals awaiting a person
+```
+
+`sessions`, `journal`, `inbox`, `templates`, `logs` and `notes` are reserved and cannot be
+project slugs. `medha layout` audits a vault against this and reports every deviation; it never
+moves a file. The full contract, including the privacy rule and the checker's codes, is
+`docs/layout.md`.
+
 ---
 
 ## 3. Task Line
