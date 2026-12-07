@@ -7,6 +7,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **`medha brief <slug>`**: writes `<repo>/odd/tasks/<slug>.md` with what done means, the
+  command that decides it, the context and where the board is, so a worker starts from one file
+  instead of the vault. Regenerating is a no-op (no timestamps), and the grading command is quoted
+  but never inlined. It refuses to invent `odd/` rather than creating a folder the layout does not
+  own.
 - **`harvest detect --root <dir>` no longer reads this machine's real stores.** A path template
   that names `%HERMES_HOME%`, `%CODEX_HOME%`, `%PI_HOME%` and friends was resolved from the
   ambient environment even when the caller had named a home, so `harvest-test.py` passed on a box

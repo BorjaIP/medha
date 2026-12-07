@@ -218,6 +218,7 @@ suite "formats-test.py" python3 "$root/tests/formats-test.py"
 suite "harvest-test.py" python3 "$root/tests/harvest-test.py"
 suite "layout-test.py" python3 "$root/tests/layout-test.py"
 suite "status-test.py" python3 "$root/tests/status-test.py"
+suite "brief-test.py" python3 "$root/tests/brief-test.py"
 suite "probe-test.py" python3 "$root/tests/probe-test.py"
 
 # The Hermes plugin manifest and the app manifest are read by two different
