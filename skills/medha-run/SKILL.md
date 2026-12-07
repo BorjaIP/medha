@@ -79,10 +79,6 @@ The same three things in every harness, and the only three:
 A harness with no subagents runs the batch in one thread and the contract is unchanged; a harness
 that fans out to ten worktrees satisfies it by writing the board once per task, not once per wave.
 
-What "one writer at a time" means in practice: `medha-start.sh` and `medha-log.sh` take the
-vault lock themselves and two workers must never touch the same file. What it does not mean:
-the harness has to serialise everything. It may run as much in parallel as it can keep apart.
-
 ## Init guard
 
 Before the steps below, check that Medha is initialized:
