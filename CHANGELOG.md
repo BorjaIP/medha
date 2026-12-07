@@ -7,6 +7,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **`harvest detect --root <dir>` no longer reads this machine's real stores.** A path template
+  that names `%HERMES_HOME%`, `%CODEX_HOME%`, `%PI_HOME%` and friends was resolved from the
+  ambient environment even when the caller had named a home, so `harvest-test.py` passed on a box
+  with those variables unset and failed on one where `HERMES_HOME` pointed at a real database with
+  227 sessions. With an explicit home the environment is no longer an answer.
 - **An acceptance item has to name the command that decides it.** `medha-lint` now warns per
   item of a `review` task when the item names no command, with the slug and the item number:
   "the board shows the tasks" cannot fail, so it cannot pass either, and a receipt that stamps
