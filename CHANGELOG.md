@@ -7,6 +7,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **The trust surface is measurable**: OpenSSF Scorecard runs weekly and on `.github/**` PRs,
+  `SECURITY.md` names the private reporting path, and 16 actions are pinned by full SHA with a
+  version comment. `docs/trust.md` records `score:: unknown (not read)` until someone reads it, and
+  `tests/pins-test.sh` fails the suite if a pin loses its SHA.
 - **A harvested transcript says what it is**: `untrusted: true`, a "Quoted material" blockquote
   above the content, and a `wrote <path>` line per file in the receipt. `medha-lint` warns when a
   task's `**Trace:**` points into `private/sessions/`, and `medha-verify.sh` exits 7 rather than
