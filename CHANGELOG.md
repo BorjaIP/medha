@@ -7,6 +7,23 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-07
+
+### Added
+
+- **`scripts/medha-review.sh`, the morning queue.** Every task in `review`, with the verdict and
+  the evidence already written on it, ordered by what it costs to ignore: a failed verdict first,
+  then the ones with no verdict (they cannot settle anything they block), then the passes. The
+  human gate did not disappear with agentic loops, it moved and it grew; this is the half of the
+  loop nobody else optimises.
+- `--accept <project> <slug>` closes a task (status and checkbox together) and **refuses when the
+  task has no `**Trace:**`**, because a box ticked on nothing is how a ledger starts lying.
+- `--back <project> <slug> <reason>` returns it to `in-progress` and records the reason on the
+  `**Run:**`, so the next session reads why it came back instead of guessing.
+- `tests/review-test.sh`: the ordering, the per-project filter, accept, the refusal without a
+  trace, back with its reason, a task that is not in review, a short slug that must not close a
+  longer one, and two accepts racing.
+
 ## [0.6.0] - 2026-12-07
 
 ### Added
