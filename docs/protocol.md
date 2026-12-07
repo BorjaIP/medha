@@ -333,10 +333,11 @@ a missing clone is not evidence of drift.
 |---|---|
 | `medha-review.sh` | the queue for the whole vault |
 | `medha-review.sh atlas` | the queue for one project |
-| `medha-review.sh --accept atlas wire-it [more-slugs...]` | closes them: `status::done`, the checkbox and one `done` line in `logs/`, under one lock |
-| `medha-review.sh --accept atlas wire-it --force` | closes it even when the verdict is `[stale]` or failed |
+| `medha-review.sh --accept atlas wire-it [more-slugs...] --lesson "..."` | closes them: `status::done`, the checkbox and one `done` line in `logs/`, under one lock |
+| `medha-review.sh --accept atlas wire-it --force --lesson "..."` | closes it even when the verdict is `[stale]` or failed |
 | `medha-review.sh --accept-merged atlas` | prints the tasks already on `origin/main`; writes nothing |
-| `medha-review.sh --accept-merged atlas --yes` | closes those, and only those (`--dry-run` wins over `--yes`) |
+| `medha-review.sh --accept-merged atlas --yes --lesson "..."` | closes those and only those (`--dry-run` wins over `--yes`) |
+| `medha-review.sh --weekly [atlas]` | the lessons of the last seven days, then the older ones that are candidates for a rule |
 | `medha-review.sh --back atlas wire-it "reason"` | returns it to `in-progress` and appends `· back: reason` to the `**Run:**` |
 
 Accepting a task that has no `**Trace:**` is refused (exit 5). The queue exists to answer
@@ -386,9 +387,18 @@ still urgency first; inside the same urgency, `merged` comes before `reversible`
 `--accept` is idempotent: a slug that is already `done` prints `already done`, exits 0 and
 adds no second line to `logs/`. With several slugs the valid ones are closed, each refusal is
 named, and the exit status is the highest code among them (3 no such task, 4 not in review,
-5 no `**Trace:**`, 6 the verdict does not match the head). `--accept-merged` refuses any task
+5 no `**Trace:**`, 6 the verdict does not match the head, 9 no usable lesson). `--accept-merged` refuses any task
 whose sha cannot be proven an ancestor of `origin/main`; a failed verdict is never `merged`.
 A person still closes every task: nothing here accepts on its own.
+
+Closing also costs one sentence: `--lesson` is mandatory because a close that teaches nothing is a
+close that can be repeated for free. The receipt records what happened; the lesson records what to
+know next time, so a blank one or one that restates the title is refused (exit 9). It goes to
+`notes/lessons.md` with the close date and the slug, the `**Trace:**` links it as
+`[[notes/lessons#<slug>]]` and `--weekly` keeps showing the older ones until a rule in `docs/` or
+`loop.md` quotes the sentence or its first six words.
+
+`notes/lessons.md` is append-only: nothing already written there is ever rewritten.
 
 The same queue is `review_tasks()` in `board.py` (with `class` and `stale` on every entry),
 `accept()` takes a list of slugs, and `list_tasks(waiting_on="me")` returns every task in

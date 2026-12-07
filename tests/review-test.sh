@@ -67,6 +67,8 @@ status: active
 EOF
 
 review() { bash "$root/scripts/medha-review.sh" "$@"; }
+# A close costs a lesson; what it says is lesson-test.sh's business.
+lesson="Read the evidence before closing."
 
 out="$(review)"; rc=$?
 [ "$rc" = 0 ] || bad "the queue exited $rc: $out"
@@ -83,7 +85,7 @@ out="$(review atlas)"; rc=$?
 printf '%s\n' "$out" | grep -q "other-project" && bad "--project did not filter: $out" || ok "one project can be asked for on its own"
 
 # Accept: the box and the status move together, and nothing else changes.
-out="$(review --accept atlas passed-one)"; rc=$?
+out="$(review --accept atlas passed-one --lesson "$lesson")"; rc=$?
 [ "$rc" = 0 ] && grep -q "^- \[x\] #task .*status::done .*slug::passed-one" "$atlas" \
   && ok "accept closes the task" || bad "accept did not close it (rc=$rc): $(grep passed-one "$atlas")"
 
@@ -109,15 +111,15 @@ out="$(review --back atlas notreview "not in review" 2>&1)"; rc=$?
 
 # A slug that is the prefix of another must not drag the wrong task: the guard that
 # decides what can be closed is the one place this cannot be approximate.
-out="$(review --accept atlas one 2>&1)"; rc=$?
+out="$(review --accept atlas one --lesson "$lesson" 2>&1)"; rc=$?
 [ "$rc" = 0 ] && grep -q "status::done .*slug::one$" "$atlas" \
   && grep -q "status::review .*slug::one-two" "$atlas" \
   && ok "a short slug does not close the longer one" || bad "slug prefix collision: $(grep -E 'slug::one' "$atlas")"
 
 # Two people clicking accept at once must not both believe they won.
 cp "$atlas" "$tmp/before.md"
-( review --accept atlas naked-one >/dev/null 2>&1 ) &
-( review --accept atlas naked-one >/dev/null 2>&1 ) &
+( review --accept atlas naked-one --lesson "$lesson" >/dev/null 2>&1 ) &
+( review --accept atlas naked-one --lesson "$lesson" >/dev/null 2>&1 ) &
 wait
 grep -c "status::done .*slug::naked-one" "$atlas" | grep -qx 1 \
   && ok "two accepts leave one done" || bad "two accepts produced $(grep -c 'slug::naked-one' "$atlas") changes"
@@ -207,13 +209,13 @@ esac
 out="$(review --accept fresh broken 2>&1)"; rc=$?
 [ "$rc" = 6 ] && grep -q "status::review .*slug::broken" "$fresh" \
   && ok "accept refuses a failed verdict with exit 6" || bad "expected 6 for failed, got $rc: $out"
-out="$(review --accept fresh judged --force 2>&1)"; rc=$?
+out="$(review --accept fresh judged --force --lesson "$lesson" 2>&1)"; rc=$?
 [ "$rc" = 0 ] && grep -q "^- \[x\] #task .*status::done .*slug::judged" "$fresh" \
   && ok "--force closes a stale verdict" || bad "--force did not close it (rc=$rc): $out"
-out="$(review --accept --force fresh broken 2>&1)"; rc=$?
+out="$(review --accept --force fresh broken --lesson "$lesson" 2>&1)"; rc=$?
 [ "$rc" = 0 ] && grep -q "^- \[x\] #task .*status::done .*slug::broken" "$fresh" \
   && ok "--force closes a failed verdict" || bad "--force did not close the failure (rc=$rc): $out"
-out="$(review --accept gone judged 2>&1)"; rc=$?
+out="$(review --accept gone judged --lesson "$lesson" 2>&1)"; rc=$?
 [ "$rc" = 0 ] && ok "a missing clone does not block accept" || bad "expected 0 with no clone, got $rc: $out"
 
 # What closing costs is what undoing it would cost, so the queue says which kind each
@@ -301,7 +303,7 @@ fi
 out="$(review --accept-merged paper --yes --dry-run 2>&1)"; rc=$?
 [ "$rc" = 0 ] && cmp -s "$docs" "$tmp/paper-before.md" \
   && ok "--dry-run writes nothing even with --yes" || bad "--dry-run wrote (rc=$rc): $out"
-out="$(review --accept-merged paper --yes 2>&1)"; rc=$?
+out="$(review --accept-merged paper --yes --lesson "$lesson" 2>&1)"; rc=$?
 [ "$rc" = 0 ] && grep -q "^- \[x\] #task .*status::done .*slug::cc-landed" "$docs" \
   && grep -q "^- \[x\] #task .*status::done .*slug::dd-bytrace" "$docs" \
   && ok "--accept-merged --yes closes the merged tasks" || bad "merged tasks not closed (rc=$rc): $out"
@@ -317,13 +319,15 @@ out="$(review --accept-merged gone --yes 2>&1)"; rc=$?
 
 # Several slugs: one lock, one rewrite, and a second run that changes nothing.
 log_lines() { cat "$tmp"/vault/medha/paper/logs/*.md 2>/dev/null | grep -c " · done · $1\$"; }
-out="$(MEDHA_LOCK_DEBUG=1 review --accept paper bb-docs aa-nosha 2>&1)"; rc=$?
+out="$(MEDHA_LOCK_DEBUG=1 review --accept paper bb-docs aa-nosha --lesson "$lesson" 2>&1)"; rc=$?
 [ "$rc" = 0 ] && grep -q "status::done .*slug::bb-docs" "$docs" && grep -q "status::done .*slug::aa-nosha" "$docs" \
   && ok "two slugs are closed by one call" || bad "batch accept failed (rc=$rc): $out"
 [ "$(printf '%s\n' "$out" | grep -c 'acquired ')" = 1 ] \
   && ok "the batch takes the vault lock once" || bad "expected one lock acquisition: $out"
 [ "$(log_lines bb-docs)" = 1 ] && [ "$(log_lines aa-nosha)" = 1 ] && [ "$(log_lines cc-landed)" = 1 ] \
   && ok "each close is logged once" || bad "log lines: bb-docs=$(log_lines bb-docs) aa-nosha=$(log_lines aa-nosha) cc-landed=$(log_lines cc-landed)"
+[ "$(grep -cE '`(bb-docs|aa-nosha)` · Read the evidence' "$tmp/vault/medha/paper/notes/lessons.md")" = 2 ] \
+  && ok "a batch records one lesson block per task" || bad "the batch did not record one block per task"
 cp "$docs" "$tmp/paper-closed.md"
 out="$(review --accept paper bb-docs aa-nosha 2>&1)"; rc=$?
 if [ "$rc" = 0 ] && cmp -s "$docs" "$tmp/paper-closed.md" && [ "$(log_lines bb-docs)" = 1 ] \
@@ -334,7 +338,7 @@ else
 fi
 
 # One bad slug does not hold the good ones back, and it is named.
-out="$(review --accept paper ee-unmerged gg-no-trace nope 2>&1)"; rc=$?
+out="$(review --accept paper ee-unmerged gg-no-trace nope --lesson "$lesson" 2>&1)"; rc=$?
 if [ "$rc" = 5 ] && grep -q "status::done .*slug::ee-unmerged" "$docs" \
   && grep -q "status::review .*slug::gg-no-trace" "$docs" \
   && printf '%s\n' "$out" | grep -q "gg-no-trace has no" && printf '%s\n' "$out" | grep -q "nope not found"; then
