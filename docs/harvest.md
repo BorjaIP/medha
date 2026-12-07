@@ -193,10 +193,13 @@ source is how a note becomes a guess.* Borrowing is a decision, guessing is not.
 No project combines all three things Medha has: broad multi-harness coverage, the vault layout with
 its audit, and a coverage verdict. Two of them do one each.
 
-The nuance that survived checking: **eight** projects report a *read-coverage* verdict — `cass`
-(`trust_tier`, stale reason, confidence per hit), `seshkit` (`coverage` next to usage totals so a
-partial read is never shown as a total), Omnilogue (`ScanReport`: every unreadable directory, file
-or SQLite it skipped), `relayhistory` (`shallow_only`), `clawmetry` (`/api/context-coverage`),
-`ai-code-sessions` (high/medium/low repository matching, low confidence skipped). What none of them
+The nuance that survived checking: **eight** projects report a *read-coverage* verdict, and they
+are worth knowing by name — `cass` (`trust_tier`, stale reason, confidence per hit), `retro-agent`
+(`retro parity`: per-adapter field coverage percentages, e.g. Cursor 0% tokens), `agent-sessions`
+(search coverage across local history, "honest boundaries" in analytics), `seshkit` (`coverage`
+next to usage totals so a partial read is never shown as a total), Omnilogue (`ScanReport`: every
+unreadable directory, file or SQLite it skipped), `relayhistory` (`shallow_only`), `clawmetry`
+(`/api/context-coverage`), `ai-code-sessions` (high/medium/low repository matching, low confidence
+skipped). What none of them
 reports is an **answerability** verdict: whether the vault can answer a question. That is Chakshu's
 niche, and it is narrower than "nobody measures coverage"
