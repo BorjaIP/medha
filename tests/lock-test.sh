@@ -89,7 +89,9 @@ MEDHA_LOCK_TIMEOUT=1 bash "$lock" run "$proj" -- true >/dev/null 2>&1; rc=$?
 [ "$rc" = 3 ]; check "held lock: run exits 3 too (rc=$rc)" "$?"
 rm -rf "$held"
 
-# C. A lock older than 300s whose owner pid is gone is reclaimed and reported.
+# C. A lock whose owner pid is gone is reclaimed and reported. The age here is
+#    seconds, not minutes: once the process is provably dead there is nothing to
+#    wait for, and waiting five minutes is what turned a crash into a CI timeout.
 sleep 0.05 & dead=$!
 wait "$dead" 2>/dev/null
 mkdir -p "$held"
@@ -100,6 +102,25 @@ out="$(MDN_NOW="2026-11-21 09:00" MEDHA_LOCK_TIMEOUT=2 bash "$log" event "$proj"
 printf '%s\n' "$out" | grep -qF "reclaimed stale lock $held"; check "stale lock: reclaim reported on stderr" "$?"
 grep -q '· reopened · writer-one · stale lock' "$proj/logs/2026-11.md"; check "stale lock: event appended" "$?"
 [ ! -e "$held" ]; check "stale lock: lock removed after the write" "$?"
+
+# C2. The same lock, only 5 seconds old, is reclaimed too: the grace covers the
+#     mkdir-to-pid window, it is not a second staleness threshold.
+sleep 0.05 & dead=$!
+wait "$dead" 2>/dev/null
+mkdir -p "$held"
+printf '%s\n' "$dead" > "$held/pid"
+printf '%s\n' "$(( $(date +%s) - 5 ))" > "$held/started"
+out="$(MDN_NOW="2026-11-21 09:01" MEDHA_LOCK_TIMEOUT=2 bash "$log" event "$proj" reopened writer-one "fresh orphan" 2>&1)"; rc=$?
+[ "$rc" = 0 ]; check "orphan lock 5s old: reclaimed without waiting 300s (rc=$rc)" "$?"
+grep -q '· reopened · writer-one · fresh orphan' "$proj/logs/2026-11.md"; check "orphan lock 5s old: event appended" "$?"
+
+# C3. A directory that exists but carries no pid yet is a writer mid-acquire:
+#     another writer must wait, not steal it. Stealing it here is the race that
+#     produced "lost the lock immediately after taking it" on a slow runner.
+mkdir -p "$held"
+MEDHA_LOCK_GRACE_SECONDS=30 MEDHA_LOCK_TIMEOUT=1 bash "$lock" run "$proj" -- true >/dev/null 2>"$tmp/c3.err"; rc=$?
+[ "$rc" = 3 ] && [ -d "$held" ]; check "half-taken lock: contender waits instead of stealing (rc=$rc)" "$?"
+rm -rf "$held"
 
 # D. A normal write leaves no lock directory behind.
 bash "$log" event "$proj" review writer-two; rc=$?

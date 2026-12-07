@@ -7,6 +7,23 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.5.4] - 2026-12-06
+
+### Fixed
+
+- **The lock no longer steals itself from a writer that is still taking it.** Between `mkdir` and
+  the moment the `pid` file lands, a lock looks ownerless to everyone else. Another writer could
+  judge it stale and move it aside, both writers lost, and the test that runs two writers at once
+  went red on slow CI runners with `lost the lock immediately after taking it` followed by
+  `lock timed out after 10s`. The reclaim path now waits a **two second grace**
+  (`MEDHA_LOCK_GRACE_SECONDS`) before calling an ownerless lock abandoned, and a lock whose owner
+  pid is gone is reclaimed after that grace instead of after five minutes — a crashed writer no
+  longer blocks the next one for the rest of its timeout. The Python writer in `hermes/board.py`
+  follows the same rule, so the shell and the plugin cannot disagree.
+- Tests: the orphan case now covers a five second old lock (not only a 400 second old one), and a
+  new case holds a half-taken lock to prove a second writer waits instead of stealing it. 32
+  concurrent runs of the lock suite, zero failures, zero `lost the lock` messages.
+
 ## [0.5.3] - 2026-12-05
 
 ### Fixed
