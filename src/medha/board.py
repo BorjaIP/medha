@@ -1,0 +1,924 @@
+"""Read and write the Medha board: one Markdown note per project in the vault.
+
+The format is the one in ``docs/protocol.md``: ``<vault>/medha/<project>/project.md``,
+one ``- [ ] #task key::value`` line per task and an indented block under it. Only the
+standard library is used and only paths under the configured vault are touched, so the
+plugin needs no service, database or network.
+"""
+
+from __future__ import annotations
+
+import inspect
+import os
+import random
+import re
+import stat
+import tempfile
+import time
+from contextlib import contextmanager
+from datetime import date
+from functools import wraps
+from pathlib import Path
+
+STATUSES = ("backlog", "in-progress", "review", "done", "blocked")
+PRIORITIES = ("high", "medium", "low")
+TYPES = ("feature", "fix", "research", "review", "chore")
+
+# A log whose last dated entry is older than this is reported by status_report(), the same
+# threshold scripts/medha-status.sh uses.
+STALE_LOG_DAYS = 31
+
+_SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+_TASK_LINE_RE = re.compile(r"^- \[[ xX]\] #task(?:\s|$)")
+_CHECKBOX_RE = re.compile(r"^- \[[ xX]\]")
+_CHECKED_RE = re.compile(r"^- \[[xX]\]")
+_FIELD_RE = re.compile(r"\b(\w+)::(\S+)")
+_STATUS_FIELD_RE = re.compile(r"\bstatus::\S+")
+# Written by the verification runner, never by the model: "outcome passed".
+_OUTCOME_RE = re.compile(r"\boutcome\s+(passed|failed|budget-stop|aborted)\b")
+_TASK_HEADING_RE = re.compile(r"^##\s+Tasks\s*$")
+_BLOCK_LINE_RE = re.compile(r"^  \*\*(Title|Description|Acceptance|Run|Trace|Note):\*\*\s?(.*)$")
+_DATED_ENTRY_RE = re.compile(r"^(?:- |## )(\d{4}-\d{2}-\d{2})(?:\s|$)")
+# Wrapped in backticks on write: Obsidian reads a bare <tag> as an unclosed HTML tag and
+# stops rendering the rest of the note (protocol.md section 10).
+_TAG_LIKE_RE = re.compile(r"</?[A-Za-z][A-Za-z0-9._:-]*(?:[ \t][^<>`]*)?/?>")
+# A whole element (`<b>x</b>`) is wrapped once: wrapping each tag on its own leaves the
+# pair split across two code spans, which reads as garbage in the note.
+_TAG_RUN_RE = re.compile(r"</?[A-Za-z][^<>`]*?>[^<>`]+?</[A-Za-z][^<>`]*?>")
+
+
+class MedhaError(Exception):
+    """A problem the caller can fix: bad slug, missing project, missing config."""
+
+
+# ─── Configuration ───────────────────────────────────────────────────────────
+
+
+# ── the write lock ────────────────────────────────────────────────────────────
+# Two agents appending to project.md at once interleave their blocks and one of
+# them silently wins. scripts/medha-lock.sh serialises the shell scripts with a
+# mkdir lock named after the cksum of the vault path; this is the same lock, in
+# Python, so a Hermes tool call and a shell script exclude each other. The Obsidian
+# plugin writes through Obsidian's own file API and does not take it: an external
+# write landing between its read and its write can still be lost. The name must
+# stay byte-identical to the shell one: a second namespace would mean a second
+# lock.
+# A lock is stale as soon as its owner is provably gone, but not before a short
+# grace: a writer holds the directory from mkdir until its pid file lands, and
+# stealing it inside that window is what made two writers both lose the lock on
+# a slow runner. The old 300s name is kept for configs that still export it.
+MEDHA_LOCK_GRACE_SECONDS = float(os.environ.get("MEDHA_LOCK_GRACE_SECONDS", "2"))
+MEDHA_LOCK_STALE_SECONDS = 300
+
+_CKSUM_TABLE = []
+for _i in range(256):
+    _c = _i << 24
+    for _ in range(8):
+        _c = ((_c << 1) ^ 0x04C11DB7) & 0xFFFFFFFF if _c & 0x80000000 else (_c << 1) & 0xFFFFFFFF
+    _CKSUM_TABLE.append(_c)
+
+
+def cksum(data: bytes) -> int:
+    """POSIX cksum: the CRC the shell lock uses in the lock directory name."""
+    crc = 0
+    for byte in data:
+        crc = ((crc << 8) & 0xFFFFFFFF) ^ _CKSUM_TABLE[((crc >> 24) ^ byte) & 0xFF]
+    length = len(data)
+    while length:
+        crc = ((crc << 8) & 0xFFFFFFFF) ^ _CKSUM_TABLE[((crc >> 24) ^ (length & 0xFF)) & 0xFF]
+        length >>= 8
+    return ~crc & 0xFFFFFFFF
+
+
+def lock_dir() -> Path:
+    explicit = os.environ.get("MEDHA_LOCK_DIR")
+    if explicit:
+        return Path(explicit)
+    state = os.environ.get("XDG_STATE_HOME") or str(Path.home() / ".local" / "state")
+    return Path(state) / "medha" / "locks"
+
+
+def lock_path(vault: Path) -> Path:
+    return lock_dir() / f"{cksum(str(Path(vault).resolve()).encode())}.lock"
+
+
+_held: dict[str, str] = {}
+
+
+def _stale(lock: Path) -> bool:
+    """Old enough and its owner is gone: nobody live can still be holding it."""
+    try:
+        pid = (lock / "pid").read_text().strip()
+        started = int((lock / "started").read_text().strip())
+    except (OSError, ValueError):
+        try:
+            started = int(lock.stat().st_mtime)
+        except OSError:
+            return False
+        pid = ""
+    if not pid.isdigit():
+        pid = ""
+    if pid:
+        try:
+            os.kill(int(pid), 0)
+        except ProcessLookupError:
+            pass
+        except PermissionError:
+            return False
+        else:
+            return False  # alive: slow, not dead
+    # Ownerless: give the writer that just mkdir'd time to write its pid.
+    return time.time() - started >= MEDHA_LOCK_GRACE_SECONDS
+
+
+def _reclaim(lock: Path, seen_pid: str) -> bool:
+    """Move aside only the lock that was inspected: a live one may have replaced it."""
+    try:
+        if lock.is_symlink():
+            return False
+        if (lock / "pid").read_text().strip() != seen_pid:
+            return False
+        aside = lock.with_name(f"{lock.name}.stale.{os.getpid()}.{random.randrange(100000)}")
+        lock.rename(aside)
+        try:
+            # Another waiter may have reclaimed and re-created it in the window above:
+            # only delete the directory this call actually inspected.
+            if (aside / "pid").read_text().strip() != seen_pid:
+                if not lock.exists():
+                    aside.rename(lock)
+                return False
+        except OSError:
+            pass
+        for child in aside.iterdir():
+            if child.is_symlink() or child.is_file():
+                child.unlink()
+        aside.rmdir()
+        return True
+    except OSError:
+        return False
+
+
+@contextmanager
+def vault_lock(vault: Path | None = None, timeout: float | None = None):
+    """Hold the vault write lock for the duration of the block."""
+    vault = Path(vault or vault_root()).resolve()
+    lock = lock_path(vault)
+    key = str(lock)
+    if key in _held:  # this process already holds it: nesting must not deadlock
+        yield
+        return
+    limit = timeout if timeout is not None else float(os.environ.get("MEDHA_LOCK_TIMEOUT", "10"))
+    token = f"{os.getpid()}.{random.randrange(100000)}.{int(time.time())}"
+    deadline = time.monotonic() + limit
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    while True:
+        try:
+            lock.mkdir()
+        except FileExistsError:
+            try:
+                pid = (lock / "pid").read_text().strip()
+            except OSError:
+                pid = ""
+            if _stale(lock):
+                _reclaim(lock, pid)
+                continue
+            if time.monotonic() >= deadline:
+                raise MedhaError(
+                    f"lock timed out after {int(limit)}s: {lock} "
+                    f"(held by pid {pid or 'unknown'}); remove the directory if that process is gone, "
+                    f"or raise MEDHA_LOCK_TIMEOUT")
+            time.sleep(0.1)
+            continue
+        (lock / "pid").write_text(f"{os.getpid()}\n")
+        (lock / "started").write_text(f"{int(time.time())}\n")
+        (lock / "owner").write_text(token + "\n")
+        (lock / "vault").write_text(str(vault) + "\n")
+        try:
+            owned = (lock / "owner").read_text().strip() == token
+        except OSError:
+            owned = False
+        if owned:
+            break
+        time.sleep(0.1)
+    _held[key] = token
+    try:
+        yield
+    finally:
+        _held.pop(key, None)
+        try:
+            if (lock / "pid").read_text().strip() == str(os.getpid()):
+                aside = lock.with_name(f"{lock.name}.released.{os.getpid()}")
+                lock.rename(aside)
+                for child in aside.iterdir():
+                    child.unlink()
+                aside.rmdir()
+        except OSError:
+            pass
+
+
+def _locked(function):
+    """Run a mutating board function under the vault write lock."""
+    signature = inspect.signature(function)
+
+    @wraps(function)
+    def wrapper(*args, **kwargs):
+        bound = signature.bind_partial(*args, **kwargs)
+        root = vault_root(bound.arguments.get("vault"))
+        with vault_lock(root):
+            return function(*args, **kwargs)
+    return wrapper
+
+
+def config_path() -> Path:
+    """``${XDG_CONFIG_HOME:-~/.config}/medha/config.md`` (protocol.md section 1)."""
+    base = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
+    return Path(base) / "medha" / "config.md"
+
+
+def _clean_value(raw: str) -> str:
+    """Strip spaces, a trailing `` # comment`` and one pair of quotes from a YAML scalar."""
+    value = raw.strip()
+    comment = value.find(" #")
+    if comment != -1:
+        value = value[:comment].rstrip()
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+        value = value[1:-1]
+    return value.strip()
+
+
+def config_vaults(path: Path) -> tuple[Path | None, list[Path]]:
+    """``(default, allowed)`` from the config: ``vault:`` and the extra ``vaults:`` list.
+
+    ``vault:`` is the vault the tools use when the call names none. ``vaults:`` is the
+    owner-set allowlist: a call may name any path in it, and nothing else. Both accept an
+    inline list (``[a, b]`` or ``a, b``) and ``vaults:`` also accepts one ``- path`` per line.
+    """
+    default: str = ""
+    extra: list[str] = []
+    in_list = False
+    for raw in path.read_text(encoding="utf-8-sig").splitlines():
+        line = raw.split(" #", 1)[0].rstrip()
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        indented = line[:1] in (" ", "\t")
+        item = line.lstrip()
+
+        if not indented and item.startswith("vaults:"):
+            in_list = True
+            inline = _clean_value(item[len("vaults:"):])
+            if inline.startswith("[") and inline.endswith("]"):
+                inline = inline[1:-1]
+            for part in inline.split(","):
+                value = _clean_value(part)
+                if value:
+                    extra.append(value)
+            continue
+
+        if in_list and item.startswith("- "):
+            value = _clean_value(item[2:])
+            if value:
+                extra.append(value)
+            continue
+
+        in_list = False
+        if not indented and item.startswith("vault:"):
+            default = _clean_value(item[len("vault:"):])
+
+    def as_path(value: str) -> Path:
+        return Path(os.path.expanduser(value))
+
+    return (as_path(default) if default else None), [as_path(v) for v in extra]
+
+
+def _resolved(path: Path) -> Path | None:
+    """``path`` with symlinks resolved, or None when it does not exist."""
+    try:
+        return path.resolve(strict=True)
+    except (OSError, ValueError):  # ValueError: NUL byte in the path
+        return None
+
+
+def vault_root(explicit: str | Path | None = None) -> Path:
+    """The vault: ``explicit`` when given, otherwise ``vault:`` from the config file.
+
+    An explicit path wins over the config so one session can touch two vaults, but only
+    when the owner allowed it: it has to be the configured vault or a path listed under
+    ``vaults:`` in that same file. A tool the model can drive must not be able to name an
+    arbitrary folder and have ``medha/*/project.md`` notes written there.
+    """
+    path = config_path()
+    if not path.is_file():
+        if explicit is None:
+            raise MedhaError(
+                f"no Medha config at {path}: add 'vault: <path>' to it (or run /medha-init)")
+        default, allowed = None, []
+    else:
+        default, allowed = config_vaults(path)
+
+    if explicit is None:
+        if default is None:
+            raise MedhaError(f"no 'vault:' value in {path}")
+        if not default.is_dir():
+            raise MedhaError(f"vault not found: {default} (from {path})")
+        return default
+
+    wanted = _resolved(Path(os.path.expanduser(str(explicit))))
+    if wanted is None:
+        raise MedhaError(f"vault not found: {explicit} (from the vault argument)")
+    permitted = [p for p in (_resolved(c) for c in ([default] if default else []) + allowed)
+                 if p is not None]
+    if wanted not in permitted:
+        listed = ", ".join(sorted(str(p) for p in permitted)) or "none"
+        raise MedhaError(
+            f"vault not allowed: {wanted}. Medha writes only inside the vault named in {path} "
+            f"and the paths listed under 'vaults:' there (allowed: {listed}). "
+            "Add it to that list if you own the machine.")
+    return wanted
+
+
+# ─── Parsing ─────────────────────────────────────────────────────────────────
+
+
+def read_frontmatter(text: str) -> dict[str, str]:
+    """The ``key: value`` scalars of a YAML frontmatter block; nested lists are ignored."""
+    lines = text.splitlines()
+    if not lines or lines[0].strip() != "---":
+        return {}
+    out: dict[str, str] = {}
+    for line in lines[1:]:
+        if line.strip() == "---":
+            break
+        key, sep, value = line.partition(":")
+        if sep and key and not key.startswith((" ", "\t")):
+            out[key.strip()] = _clean_value(value)
+    return out
+
+
+def _tasks_start(lines: list[str]) -> int:
+    """Line after the ``## Tasks`` heading, or after the frontmatter when it is absent."""
+    start = 0
+    if lines and lines[0].strip() == "---":
+        for i in range(1, len(lines)):
+            if lines[i].strip() == "---":
+                start = i + 1
+                break
+    for i in range(start, len(lines)):
+        if _TASK_HEADING_RE.match(lines[i]):
+            return i + 1
+    return start
+
+
+def _block_fields(block: list[str]) -> dict[str, str]:
+    """``**Field:**`` values; an indented line below one continues it."""
+    out: dict[str, str] = {}
+    current = ""
+    for line in block:
+        match = _BLOCK_LINE_RE.match(line)
+        if match:
+            current = match.group(1).lower()
+            out[current] = match.group(2).strip()
+        elif current and line.strip():
+            out[current] = (out[current] + " " + line.strip()).strip()
+    return out
+
+
+def parse_tasks(text: str) -> list[dict]:
+    """Every task below ``## Tasks``, with the line indexes needed to edit it in place."""
+    lines = text.splitlines()
+    tasks: list[dict] = []
+    fence = False
+    i = _tasks_start(lines)
+    while i < len(lines):
+        line = lines[i]
+        if line.startswith("```"):
+            fence = not fence
+            i += 1
+            continue
+        if fence or not _TASK_LINE_RE.match(line):
+            i += 1
+            continue
+        fields = {key: value for key, value in _FIELD_RE.findall(line)}
+        block: list[str] = []
+        j = i + 1
+        while j < len(lines) and lines[j].startswith("  "):
+            block.append(lines[j])
+            j += 1
+        values = _block_fields(block)
+        blocked_by = [slug for slug in fields.get("blocked_by", "").split(",") if slug]
+        outcome = ""
+        for candidate in (values.get("run", ""), values.get("note", "")):
+            found = _OUTCOME_RE.search(candidate)
+            if found:
+                outcome = found.group(1)
+                break
+        tasks.append({
+            "slug": fields.get("slug", ""),
+            "owner": fields.get("owner", ""),
+            "status": fields.get("status", ""),
+            "priority": fields.get("priority", ""),
+            "type": fields.get("type", ""),
+            "milestone": fields.get("milestone", ""),
+            "blocked_by": blocked_by,
+            "outcome": outcome,
+            "title": values.get("title", ""),
+            "description": values.get("description", ""),
+            "acceptance": values.get("acceptance", ""),
+            "run": values.get("run", ""),
+            "trace": values.get("trace", ""),
+            "note": values.get("note", ""),
+            "checked": bool(_CHECKED_RE.match(line)),
+            "line": i,
+            "block_end": j - 1,
+        })
+        i = j
+    return tasks
+
+
+# ─── Projects ────────────────────────────────────────────────────────────────
+
+
+def _project_entries(root: Path) -> list[tuple[Path, dict[str, str], str]]:
+    """``(path, frontmatter, text)`` for every ``medha/*/project.md``.
+
+    A symlink under the vault is not the vault: ``medha/`` or ``medha/<project>`` pointing
+    somewhere else would turn a board read or write into a write outside it, so each entry
+    is resolved and dropped unless it lands inside the resolved root.
+    """
+    folder = root / "medha"
+    if not folder.is_dir():
+        return []
+    base = root.resolve()
+    entries: list[tuple[Path, dict[str, str], str]] = []
+    for path in sorted(folder.glob("*/project.md")):
+        try:
+            path.resolve().relative_to(base)
+        except (OSError, ValueError):
+            continue
+        if path.is_file():
+            text = path.read_text(encoding="utf-8-sig")
+            entries.append((path, read_frontmatter(text), text))
+    return entries
+
+
+def _project_slug(path: Path, frontmatter: dict[str, str]) -> str:
+    """The ``project:`` field is canonical; the folder name is the fallback."""
+    return frontmatter.get("project") or path.parent.name
+
+
+def _find_project(root: Path, project: str) -> tuple[Path, dict[str, str], str]:
+    entries = _project_entries(root)
+    for path, frontmatter, text in entries:
+        if _project_slug(path, frontmatter) == project or path.parent.name == project:
+            return path, frontmatter, text
+    available = ", ".join(sorted({_project_slug(p, f) for p, f, _ in entries})) or "none"
+    raise MedhaError(
+        f"project '{project}' not found in {root / 'medha'} (available: {available})")
+
+
+# ─── Public operations ───────────────────────────────────────────────────────
+
+
+def project_for_repo(repo: str, vault: str | Path | None = None) -> str | None:
+    """The project whose frontmatter ``repo:`` matches ``owner/name``, if any.
+
+    The slug travels between machines, an absolute path does not: the same board
+    is read from Arch (``/home/borja/projects/medha``) and from Lilith
+    (``/home/bis/work/medha``), so a path cannot be the key.
+    """
+    root = vault_root(vault)
+    want = repo.strip().lower().rstrip("/")
+    if want.endswith(".git"):
+        want = want[:-4]
+    for path, frontmatter, _ in _project_entries(root):
+        declared = (frontmatter.get("repo") or "").strip().lower().rstrip("/")
+        if declared.endswith(".git"):
+            declared = declared[:-4]
+        if not declared:
+            continue
+        if declared == want:
+            return _project_slug(path, frontmatter)
+        # A board written before the slug rule may carry an absolute path.
+        if want.endswith("/" + "/".join(declared.split("/")[-2:])):
+            return _project_slug(path, frontmatter)
+        if declared.endswith("/" + "/".join(want.split("/")[-2:])):
+            return _project_slug(path, frontmatter)
+    return None
+
+
+def repo_of(path: str) -> str:
+    """``owner/name`` of the git repository at ``path``, read from its remote.
+
+    Accepts a file path (its own repository) and returns '' when there is none,
+    so a caller can pass its working directory and get the project for free.
+    """
+    import subprocess
+    target = Path(path)
+    if target.is_file():
+        target = target.parent
+    if not target.is_dir():
+        return ""
+    try:
+        url = subprocess.run(
+            ["git", "-C", str(target), "remote", "get-url", "origin"],
+            capture_output=True, text=True, timeout=5).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    if not url:
+        return ""
+    url = url.rstrip("/")
+    if url.endswith(".git"):
+        url = url[:-4]
+    for sep in ("://", ":"):
+        if sep in url:
+            tail = url.split(sep, 1)[1]
+            parts = [x for x in tail.split("/") if x]
+            if len(parts) >= 3:  # host/owner/name
+                return f"{parts[-2]}/{parts[-1]}"
+            if sep == ":" and len(parts) >= 2:  # user@host:owner/name
+                return f"{parts[-2]}/{parts[-1]}"
+    parts = [x for x in url.split("/") if x]
+    return f"{parts[-2]}/{parts[-1]}" if len(parts) >= 2 else ""
+
+
+def blocker_satisfied(task: dict) -> bool:
+    """A dependency is met when the blocker is done, or reviewed with a passing receipt.
+
+    Requiring ``done`` alone deadlocks every graph that runs unattended: nothing is closed
+    overnight, so wave one runs and the rest waits for ever. Requiring only ``review`` would
+    let unverified work unblock its children, so the receipt is the difference.
+    """
+    if task.get("status") == "done":
+        return True
+    return task.get("status") == "review" and task.get("outcome") == "passed"
+
+
+def _unmet(task: dict, by_slug: dict[str, dict]) -> list[str]:
+    return [slug for slug in task.get("blocked_by", []) if not blocker_satisfied(by_slug.get(slug, {"status": ""}))]
+
+
+def ready_tasks(project: str | None = None, vault: str | Path | None = None) -> list[dict]:
+    """Tasks an agent may start now: backlog, unclaimed, every blocker satisfied.
+
+    Ordered by priority and then by position in the file, which is the only ordering the
+    format has. A task whose ``blocked_by`` names a slug that does not exist is reported by
+    lint, not silently treated as ready.
+    """
+    root = vault_root(vault)
+    results: list[dict] = []
+    for path, frontmatter, text in _project_entries(root):
+        slug = _project_slug(path, frontmatter)
+        if project and slug != project:
+            continue
+        tasks = parse_tasks(text)
+        by_slug = {task["slug"]: task for task in tasks}
+        for task in tasks:
+            if task["status"] != "backlog" or task.get("owner") != "agent":
+                continue
+            if _unmet(task, by_slug):
+                continue
+            results.append({"project": slug, **task})
+    order = {name: index for index, name in enumerate(("high", "medium", "low"))}
+    results.sort(key=lambda task: (order.get(task.get("priority", ""), 9), task["project"], task["line"]))
+    return results
+
+
+def list_tasks(project: str | None = None, status: str | None = None,
+               repo: str | None = None,
+               vault: str | Path | None = None) -> list[dict]:
+    """Tasks of one project or of the whole vault, optionally filtered by status.
+
+    ``repo`` narrows to the project whose frontmatter links that repository, so
+    an agent can ask "what am I working on" with its own cwd.
+    """
+    root = vault_root(vault)
+    if status is not None and status not in STATUSES:
+        raise MedhaError(f"unknown status '{status}' (expected one of: {', '.join(STATUSES)})")
+    if repo and project is None:
+        project = project_for_repo(repo)
+        if project is None:
+            raise MedhaError(
+                f"no project in {root / 'medha'} declares repo: {repo} "
+                f"(add 'repo: {repo}' to its project.md frontmatter)")
+    entries = [_find_project(root, project)] if project is not None else _project_entries(root)
+    out: list[dict] = []
+    for path, frontmatter, text in entries:
+        slug = _project_slug(path, frontmatter)
+        for task in parse_tasks(text):
+            if status is not None and task["status"] != status:
+                continue
+            out.append({
+                "project": slug,
+                "slug": task["slug"],
+                "status": task["status"] or "unknown",
+                "priority": task["priority"],
+                "title": task["title"],
+            })
+    return out
+
+
+@_locked
+def add_task(
+    project: str,
+    title: str,
+    slug: str | None = None,
+    priority: str = "medium",
+    type: str = "chore",
+    description: str = "",
+    acceptance: str = "",
+    vault: str | Path | None = None,
+) -> dict:
+    """Append a backlog task owned by the agent to the project note."""
+    raw_title = " ".join(str(title).split())
+    title = _safe_text(raw_title)
+    if not title:
+        raise MedhaError("title is required")
+    if priority not in PRIORITIES:
+        raise MedhaError(f"unknown priority '{priority}' (expected one of: {', '.join(PRIORITIES)})")
+    if type not in TYPES:
+        raise MedhaError(f"unknown type '{type}' (expected one of: {', '.join(TYPES)})")
+    # The slug comes from the title before the backticks are added, so it stays readable.
+    slug = (slug or _slugify(raw_title)).strip()
+    if not _SLUG_RE.match(slug):
+        raise MedhaError(
+            f"slug '{slug}' is not kebab-case (pattern: ^[a-z0-9]+(-[a-z0-9]+)*$)")
+
+    root = vault_root(vault)
+    path, frontmatter, text = _find_project(root, project)
+    project_slug = _project_slug(path, frontmatter)
+    tasks = parse_tasks(text)
+    if any(task["slug"] == slug for task in tasks):
+        raise MedhaError(f"slug '{slug}' already exists in project '{project_slug}'")
+
+    lines = text.splitlines()
+    block = _render_task(slug, title, priority, type, description, acceptance)
+    heading = next((i for i, line in enumerate(lines) if _TASK_HEADING_RE.match(line)), None)
+    if tasks:
+        at = tasks[-1]["block_end"] + 1
+    elif heading is not None:
+        at = heading + 1
+        while at < len(lines) and not lines[at].strip():
+            at += 1
+    else:
+        while lines and not lines[-1].strip():
+            lines.pop()
+        lines.extend(["", "## Tasks", ""])
+        at = len(lines)
+    insert = list(block)
+    if at > 0 and lines[at - 1].strip():
+        insert.insert(0, "")
+    if at < len(lines) and lines[at].strip():
+        insert.append("")
+    lines[at:at] = insert
+    _write_note(path, lines, text.endswith("\n") or not text)
+
+    return {
+        "project": project_slug,
+        "slug": slug,
+        "status": "backlog",
+        "priority": priority,
+        "title": title,
+        "path": str(path),
+    }
+
+
+@_locked
+def done_task(project: str, slug: str, trace: str, run: str = "",
+              vault: str | Path | None = None) -> dict:
+    """Close a task: checkbox, ``status::done``, and the Run/Trace receipt."""
+    trace = _safe_text(trace)
+    if not trace:
+        raise MedhaError("trace is required: point at the evidence (a commit, a diffstat, a test run)")
+    run = _safe_text(run)
+
+    root = vault_root(vault)
+    path, frontmatter, text = _find_project(root, project)
+    project_slug = _project_slug(path, frontmatter)
+    tasks = parse_tasks(text)
+    task = next((t for t in tasks if t["slug"] == slug), None)
+    if task is None:
+        known = ", ".join(t["slug"] for t in tasks) or "none"
+        raise MedhaError(f"task '{slug}' not found in project '{project_slug}' (tasks: {known})")
+
+    lines = text.splitlines()
+    start, end = task["line"], task["block_end"]
+    already_done = task["status"] == "done" and task["checked"]
+    before = "\n".join(lines[start:end + 1])
+
+    head = _CHECKBOX_RE.sub("- [x]", lines[start], count=1)
+    if "status::" not in head:
+        raise MedhaError(f"task '{slug}' has no status:: field, so it cannot be closed")
+    head = _STATUS_FIELD_RE.sub("status::done", head, count=1)
+
+    block = lines[start + 1:end + 1]
+    if run:
+        block = _set_block_line(block, "Run", run)
+    block = _set_block_line(block, "Trace", trace)
+    region = [head, *block]
+    lines[start:end + 1] = region
+    _write_note(path, lines, text.endswith("\n") or not text)
+
+    return {
+        "project": project_slug,
+        "slug": slug,
+        "status": "done",
+        "title": task["title"],
+        "path": str(path),
+        "changed": not already_done or "\n".join(region) != before,
+    }
+
+
+@_locked
+def start_task(project: str, slug: str, run: str = "",
+               vault: str | Path | None = None) -> dict:
+    """Move a task to ``in-progress`` and stamp when the work started.
+
+    A task that is being worked on and still says ``backlog`` makes the board lie
+    for as long as the work lasts, and a stale ``in-progress`` is only detectable
+    if the start was written down.
+    """
+    run = _safe_text(run)
+
+    root = vault_root(vault)
+    path, frontmatter, text = _find_project(root, project)
+    project_slug = _project_slug(path, frontmatter)
+    tasks = parse_tasks(text)
+    task = next((t for t in tasks if t["slug"] == slug), None)
+    if task is None:
+        known = ", ".join(t["slug"] for t in tasks) or "none"
+        raise MedhaError(f"task '{slug}' not found in project '{project_slug}' (tasks: {known})")
+    if task["status"] == "done":
+        raise MedhaError(f"task '{slug}' is already done; reopen it before starting it again")
+
+    by_slug = {other["slug"]: other for other in tasks}
+    unmet = _unmet(task, by_slug)
+    if unmet:
+        raise MedhaError(
+            f"task '{slug}' is waiting on: {', '.join(unmet)} (blocked_by). "
+            "Start or close them first, or remove them from blocked_by if the dependency is gone."
+        )
+
+    lines = text.splitlines()
+    start, end = task["line"], task["block_end"]
+    before = "\n".join(lines[start:end + 1])
+    head = lines[start]
+    if "status::" not in head:
+        raise MedhaError(f"task '{slug}' has no status:: field, so it cannot be started")
+    head = _STATUS_FIELD_RE.sub("status::in-progress", head, count=1)
+
+    block = lines[start + 1:end + 1]
+    existing = "\n".join(block)
+    if "**Run:**" not in existing and run:
+        block = _set_block_line(block, "Run", run)
+    region = [head, *block]
+    lines[start:end + 1] = region
+    if "\n".join(region) != before:
+        _write_note(path, lines, text.endswith("\n") or not text)
+
+    return {
+        "project": project_slug,
+        "slug": slug,
+        "status": "in-progress",
+        "title": task["title"],
+        "path": str(path),
+        "changed": "\n".join(region) != before,
+    }
+
+
+def status_report(vault: str | Path | None = None) -> dict:
+    """Counts per status, projects without ``notes/``, logs idle for more than a month."""
+    root = vault_root(vault)
+    counts = {status: 0 for status in STATUSES}
+    projects: list[dict] = []
+    problems: list[str] = []
+    for path, frontmatter, text in _project_entries(root):
+        slug = _project_slug(path, frontmatter)
+        per = {status: 0 for status in STATUSES}
+        for task in parse_tasks(text):
+            if task["status"] in per:
+                per[task["status"]] += 1
+                counts[task["status"]] += 1
+            else:
+                problems.append(f"{slug}: task '{task['slug']}' has no valid status::")
+        projects.append({
+            "project": slug,
+            "status": frontmatter.get("status") or "-",
+            "counts": per,
+            "total": sum(per.values()),
+        })
+
+    folder = root / "medha"
+    known = {slug["project"] for slug in projects}
+    if folder.is_dir():
+        for child in sorted(folder.iterdir()):
+            if child.is_dir() and child.name not in known and not (child / "project.md").is_file():
+                problems.append(f"{child.name}: project folder without project.md")
+
+    missing_notes = [_project_slug(p, f) for p, f, _t in _project_entries(root)
+                     if not (p.parent / "notes").is_dir()]
+
+    return {
+        "vault": str(root),
+        "projects": projects,
+        "counts": counts,
+        "total": sum(counts.values()),
+        "projects_without_notes": missing_notes,
+        "stale_logs": _stale_logs(root),
+        "problems": problems,
+    }
+
+
+# ─── Helpers ─────────────────────────────────────────────────────────────────
+
+
+def _slugify(title: str) -> str:
+    """A readable slug: at most 48 characters, cut at a word, never mid-word."""
+    slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")
+    if len(slug) <= 48:
+        return slug
+    cut = slug[:48].rsplit("-", 1)[0].strip("-")
+    return cut or slug[:48].strip("-")
+
+
+def _safe_text(value: str) -> str:
+    """One line, with tag-like tokens in backticks so Obsidian keeps rendering (section 10)."""
+    def wrap(segment: str) -> str:
+        return _TAG_LIKE_RE.sub(lambda m: f"`{m.group(0)}`", segment)
+
+    text = _TAG_RUN_RE.sub(lambda m: f"`{m.group(0)}`", " ".join(str(value).split()))
+    parts = text.split("`")
+    for i in range(0, len(parts), 2):  # odd indexes are already inside inline code
+        parts[i] = wrap(parts[i])
+    return "`".join(parts)
+
+
+def _render_task(slug, title, priority, type, description, acceptance) -> list[str]:
+    block = [
+        f"- [ ] #task owner::agent status::backlog priority::{priority} type::{type} slug::{slug}",
+        f"  **Title:** {title}",
+    ]
+    if description:
+        block.append(f"  **Description:** {_safe_text(description)}")
+    if acceptance:
+        block.append(f"  **Acceptance:** {_safe_text(acceptance)}")
+    return block
+
+
+def _set_block_line(block: list[str], name: str, value: str) -> list[str]:
+    """Replace ``**Name:**`` in place, or add it in the documented block order."""
+    line = f"  **{name}:** {value}"
+    for i, existing in enumerate(block):
+        if existing.startswith(f"  **{name}:**"):
+            block[i] = line
+            return block
+    if name == "Run":
+        # Run comes before Trace; anything else already present stays where it is.
+        for i, existing in enumerate(block):
+            if existing.startswith("  **Trace:**"):
+                block.insert(i, line)
+                return block
+    block.append(line)
+    return block
+
+
+def _stale_logs(root: Path) -> list[dict]:
+    out: list[dict] = []
+    today = date.today()
+    for path in sorted((root / "medha").glob("*/logs/*.md")):
+        last = ""
+        for line in path.read_text(encoding="utf-8-sig").splitlines():
+            match = _DATED_ENTRY_RE.match(line)
+            if match:
+                last = match.group(1)
+        if not last:
+            out.append({"project": path.parent.parent.name, "log": str(path),
+                        "last_entry": "", "days": None})
+            continue
+        try:
+            age = (today - date.fromisoformat(last)).days
+        except ValueError:
+            continue  # a hand-written or injected date is not a reason to fail the report
+        if age > STALE_LOG_DAYS:
+            out.append({"project": path.parent.parent.name, "log": str(path),
+                        "last_entry": last, "days": age})
+    return out
+
+
+def _write_note(path: Path, lines: list[str], trailing_newline: bool) -> None:
+    """Write through a Syncthing-ignored sibling file: the vault may be replicating."""
+    content = "\n".join(lines) + ("\n" if trailing_newline else "")
+    try:
+        mode = stat.S_IMODE(path.stat().st_mode)
+    except OSError:
+        mode = None
+    handle, tmp = tempfile.mkstemp(dir=str(path.parent), prefix="~syncthing~medha-", suffix=".tmp")
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(content)
+            fh.flush()
+            os.fsync(fh.fileno())
+        if mode is not None:
+            os.chmod(tmp, mode)  # mkstemp is 0600; a shared vault keeps its own mode
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
