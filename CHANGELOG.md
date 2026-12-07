@@ -7,6 +7,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **The trust surface is measurable**: OpenSSF Scorecard runs weekly and on `.github/**` PRs,
+  `SECURITY.md` names the private reporting path, and 16 actions are pinned by full SHA with a
+  version comment. `docs/trust.md` records `score:: unknown (not read)` until someone reads it, and
+  `tests/pins-test.sh` fails the suite if a pin loses its SHA.
 - **A run that decides something leaves a note.** `skills/medha-run` step 6 replaces the old
   one-line "if you decided something, run /medha-note" with a rule: append a dated block to
   `notes/<topic>.md` (create if new, append if it exists), link it once, and write nothing when
