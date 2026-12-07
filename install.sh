@@ -240,7 +240,10 @@ esac
 
 echo "Installing scripts -> ${CONFIG_DIR}/scripts"
 act mkdir -p "${CONFIG_DIR}/scripts"
-for f in "${SRC}"/scripts/*.sh; do
+# Only medha-*.sh: the same glob --uninstall removes, so nothing installed here outlives it.
+# Repository tooling that lives next to them (scripts/check-pr-body.sh, the CI check) is
+# not a runtime script and stays in the checkout.
+for f in "${SRC}"/scripts/medha-*.sh; do
   act install -m 0755 "$f" "${CONFIG_DIR}/scripts/$(basename "$f")"
   echo "  + $(basename "$f")"
 done

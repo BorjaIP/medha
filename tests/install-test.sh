@@ -29,8 +29,8 @@ h="$(newhome)"; run_install "$h"
 if [ "$rc" -eq 0 ]; then pass "fresh install exits 0"; else bad "fresh install exit $rc: $out"; fi
 ok=1; for s in "${skills[@]}"; do [ -s "$h/.claude/skills/$s/SKILL.md" ] || ok=0; done
 [ "$ok" -eq 1 ] && pass "7 skills installed for claude" || bad "missing skills under .claude/skills"
-ok=1; for s in "$root"/scripts/*.sh; do [ -x "$h/.config/medha/scripts/$(basename "$s")" ] || ok=0; done
-want=$(ls "$root"/scripts/*.sh | wc -l)
+ok=1; for s in "$root"/scripts/medha-*.sh; do [ -x "$h/.config/medha/scripts/$(basename "$s")" ] || ok=0; done
+want=$(ls "$root"/scripts/medha-*.sh | wc -l)
 [ "$ok" -eq 1 ] && [ "$(ls "$h/.config/medha/scripts" | wc -l)" -eq "$want" ] && pass "$want scripts installed and executable" || bad "scripts missing or not executable"
 [ -s "$h/.config/medha/templates/Project.md" ] && pass "template installed" || bad "template missing"
 [ ! -e "$h/.codex" ] && pass "claude install does not touch .codex" || bad ".codex created by claude install"

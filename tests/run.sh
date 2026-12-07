@@ -205,6 +205,9 @@ suite "skills-test.sh" bash "$root/tests/skills-test.sh"
 suite "skill-desc-test.sh" bash "$root/tests/skill-desc-test.sh"
 suite "gate-test.sh" bash "$root/tests/gate-test.sh"
 
+# The PR template: the renderer fills it and the CI check rejects a body that skips it.
+suite "pr-template-test.sh" bash "$root/tests/pr-template-test.sh"
+
 # Installer tests (temp HOME, local source).
 suite "install-test.sh" bash "$root/tests/install-test.sh"
 

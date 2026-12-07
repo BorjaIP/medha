@@ -16,6 +16,19 @@ and are synthetic. CI runs the same command on push to `main` and on every pull 
 Run the suite before you open a pull request and paste its last lines in the
 "How it was verified" section.
 
+## Pull requests start from the template
+
+`gh pr create --body "…"` does not load `.github/pull_request_template.md`; only the web UI
+does. Render it instead:
+
+```bash
+scripts/medha-pr.sh --title "feat(x): what moved" \
+  --what-file /tmp/what.md --why-file /tmp/why.md --verified-file /tmp/verified.txt
+```
+
+`scripts/check-pr-body.sh` runs in CI on every PR: a body without the four headings or with
+the checklist unticked fails the `pr-template` workflow.
+
 ## Commits
 
 [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/):
