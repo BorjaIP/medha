@@ -42,3 +42,10 @@ jobs:
           CONFIG__MODEL: openrouter/z-ai/glm-5.3
           CONFIG__FALLBACK_MODELS: '["openrouter/z-ai/glm-5.3-flash"]'
           CONFIG__CUSTOM_MODEL_MAX_TOKENS: "32000"
+          # Bootstrap only: .pr_agent.toml is read from the default branch, and it is not
+          # there until this pull request merges. These four mirror it so the reviewer and
+          # its verdict work from the first PR; drop them once the file is on main.
+          GITHUB_ACTION_CONFIG__PR_ACTIONS: '["opened","reopened","ready_for_review","synchronize"]'
+          PR_REVIEWER__REQUIRE_MERGE_RECOMMENDATION: "true"
+          PR_REVIEWER__PUBLISH_MERGE_RECOMMENDATION_STATUS: "true"
+          PR_REVIEWER__NUM_MAX_FINDINGS: "5"
