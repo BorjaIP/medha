@@ -4,8 +4,8 @@
 
 # Medha
 
-**A task does not close on the agent's word, the same way nobody is hired on one.** Medha is the
-ledger that makes that true: what was asked, when it ran and where the evidence is.
+**Every agent says it is done. Medha asks for the receipt.** A task does not close on the agent's
+word: it closes with what was asked, when it ran and where the evidence is.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-black.svg)](LICENSE)
 [![Markdown only](https://img.shields.io/badge/storage-Markdown-black)](docs/protocol.md)
