@@ -3,8 +3,8 @@
 # everywhere else on purpose.
 
 [config]
-model = "openrouter/z-ai/glm-5.3"
-fallback_models = ["openrouter/z-ai/glm-5.3-flash"]
+model = "openrouter/z-ai/glm-5.3-flash"
+fallback_models = []
 custom_model_max_tokens = 32000
 response_language = "en-US"
 # Which model answered explains a thin review without opening the run log.
