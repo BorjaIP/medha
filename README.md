@@ -41,12 +41,6 @@ cannot answer *what did they actually do?*
 Medha answers that with the smallest possible thing: who did it, how, when and what proves
 it.
 
-Other agent task trackers, Task Master and Beads among them, ask for three things before
-they help: something to run, an MCP server or a Dolt database; a model call to plan the work;
-and a workflow of their own. Medha asks for none of it. The ledger is a Markdown file in your
-Obsidian vault, read by Claude Code, Codex or Hermes, and the plan stays whatever TDD or ODD
-you already use.
-
 - **Your method, not theirs.** [ODD](https://github.com/Gentleman-Programming/gentle-ai),
   TDD (yours or the one your harness ships), a review skill or none: the receipt is the
   same whatever drove the work.
