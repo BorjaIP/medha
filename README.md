@@ -252,8 +252,6 @@ That column is human-in-the-loop, which is what ships today. The agentic loop â€
 Checked by hand on 2026-12-06 against each project's README. If a cell stops being true, delete
 the row instead of softening it.
 
-Long version, including when each of the others is the better choice: [docs/comparison.md](docs/comparison.md).
-
 ## Integrations
 
 | Agent | What works | Install |
