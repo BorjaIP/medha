@@ -4,11 +4,11 @@
 # Usage: medha-loop.sh [--project <name|dir>] <command>
 #   kpi                  print `<value> <direction> <delta-vs-previous-round>`
 #   round-start          count a new round: KPI, baseline, one **Round:** line
-#   round-end --kpi <v>  record what the round ended at, and the delta
+#   round-end --kpi <v>  record the KPI, delta and failing count (--failing <n> gives it)
 #   status               one line per round; `incomplete` when it never ended
 #   plan-stamp <slug>    hash the `## Proposal` of .medha/plans/<slug>.md into the task
 #   plan-verify <slug>   exit 6 when that text is no longer the stamped one
-#   check                print `go`, or `stop <condition> · <spent>/<cap>`
+#   check                print `go`, or `stop <condition> · <detail>`
 #   stop <condition>     write the **Stop:** line into loop.md
 #
 # The project is --project (or $MEDHA_PROJECT), else the current folder when it holds
@@ -29,8 +29,8 @@
 #   11 budget-wall      seconds from round-start to now, or to round-end
 #   12 budget-calls     like the tokens
 #   13 budget-attempts  runs medha-exec.sh launched in the round
-#   14 stall            the last two rounds that ended did so on the same failing slugs and
-#                       sha, and nothing has moved since
+#   14 stall            of the last three recorded failing counts, the newest is not below
+#                       the oldest; a count of 0 is never a stall
 #   15 regression       the KPI moved against its direction
 #   16 red-baseline     `bash tests/run.sh` failed at round-start
 #   17 gate             medha-review.sh refused a close (5, 6) or medha-start.sh hit the
@@ -40,6 +40,9 @@
 #
 # Exit status: 0 ok or go, 1 task not found, 2 usage or nothing to act on, 3 lock timeout,
 #              4 loop.md or the KPI cannot be read, 6 the plan gate, 10-17 a stop.
+# The failing count is what round-end was given with --failing, else the lines of
+# `bash tests/run.sh` that start with FAIL or `not ok` (at least 1 when it exits non-zero),
+# kept in .medha/loop-suite-<round>.log.
 # MDN_NOW="YYYY-MM-DD HH:MM" overrides the clock (tests).
 # Requires bash, awk, GNU date, git when the repository has it, sha256sum or shasum.
 
@@ -66,11 +69,14 @@ now() { printf '%s' "${MDN_NOW:-$(date '+%Y-%m-%d %H:%M')}"; }
 selected="${MEDHA_PROJECT:-}"
 kpi_given=""
 kpi_set=0
+failing_given=""
+failing_set=0
 args=()
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --project) [ "$#" -ge 2 ] || usage; selected="$2"; shift 2 ;;
     --kpi) [ "$#" -ge 2 ] || usage; kpi_given="$2"; kpi_set=1; shift 2 ;;
+    --failing) [ "$#" -ge 2 ] || usage; failing_given="$2"; failing_set=1; shift 2 ;;
     -*) usage ;;
     *) args+=("$1"); shift ;;
   esac
@@ -83,7 +89,7 @@ case "$command" in
   plan-stamp|plan-verify|stop) [ "${#args[@]}" -eq 2 ] || usage ;;
   *) usage ;;
 esac
-[ "$kpi_set" = 0 ] || [ "$command" = "round-end" ] || usage
+[ "$kpi_set$failing_set" = 00 ] || [ "$command" = "round-end" ] || usage
 
 vault_root() {
   local v="${MEDHA_VAULT:-}" config="${XDG_CONFIG_HOME:-$HOME/.config}/medha/config.md"
@@ -266,43 +272,41 @@ delta_of() { # delta_of <value> <previous>
   awk -v a="$1" -v b="$2" 'BEGIN { d = a - b; printf (d > 0 ? "+%.10g" : "%.10g"), d }'
 }
 
-head_sha() { git -C "$run_dir" rev-parse --short=12 HEAD 2>/dev/null || printf 'no-git'; }
+head_sha() { git -C "$run_dir" rev-parse --short=7 HEAD 2>/dev/null || printf 'no-git'; }
 
-# The slugs not done whose last Run failed or whose last run was stopped by a budget.
-failing_slugs() {
-  awk '
-    function flush() { if (slug != "" && !closed && (failed || stopped)) print slug; slug = "" }
-    /^- \[[ xX]\] #task/ {
-      flush()
-      failed = stopped = 0
-      closed = ($0 ~ /status::done/)
-      if (match($0, /slug::[a-z0-9-]+/)) slug = substr($0, RSTART + 6, RLENGTH - 6)
-      next
-    }
-    !/^  / { flush(); next }
-    /^[ \t]+\*\*Run:\*\*/ { failed = ($0 ~ /outcome[ \t]+(failed|budget-stop|aborted)/) }
-    /^[ \t]+\*\*Budget:\*\*/ { stopped = ($0 ~ /stop (tokens|wall|calls|attempts) · /) }
-    END { flush() }
-  ' "$note" | LC_ALL=C sort | paste -sd, -
+# suite_failing <round>: runs the suite, keeps its log and prints how many criteria failed.
+suite_failing() {
+  local suite_log="${log%/*}/loop-suite-$1.log" rc count
+  [ -d "$run_dir" ] || die 4 "the suite would run in $run_dir, which does not exist"
+  mkdir -p "${log%/*}" || die 2 "cannot create ${log%/*}"
+  echo "medha-loop.sh: running the suite in $run_dir: bash tests/run.sh" >&2
+  (cd "$run_dir" && bash tests/run.sh) </dev/null >"$suite_log" 2>&1
+  rc=$?
+  count="$(grep -acE '^(FAIL|FAILED|not ok)([[:space:]:]|$)' "$suite_log")"
+  [ -n "$count" ] || die 2 "cannot read $suite_log"
+  # A suite that died without naming a failure is still not green.
+  [ "$rc" = 0 ] || [ "$count" -gt 0 ] || count=1
+  printf '%s' "$count"
 }
 
 # read_log <round>: sets r_* for that round, p_kpi (what the one before it ended at, else
-# started at) and the states of the last two rounds that ended, for the stall: a round that
-# never ended recorded no result and does not reset it. Spend and launches stop counting at
-# round-end.
+# started at) and r_counts, the last three failing counts recorded up to it, oldest first:
+# a round that never ended recorded none and does not reset the stall. Spend and launches
+# stop counting at round-end.
 read_log() {
   local name value
   r_start="" r_start_kpi="" r_baseline="" r_gates=0 r_end="" r_end_kpi="" p_kpi=""
-  r_tokens=0 r_calls=0 r_attempts=0
-  e_last_state="" e_prev_state=""
+  r_tokens=0 r_calls=0 r_attempts=0 r_counts=""
   [ -f "$log" ] || return 0
   while IFS=$'\t' read -r name value; do
     printf -v "$name" '%s' "$value"
   done < <(awk -F' · ' -v want="$1" '
     function after(s, word) { return substr(s, length(word) + 2) }
     { sub(/\r$/, ""); split($1, head, " ") }
+    head[1] == "**Round:**" && $2 ~ /^failing / { failing[head[2] + 0] = after($2, "failing"); next }
     head[1] == "**Round:**" {
       cur = head[2] + 0
+      delete failing[cur]
       started[cur] = after($2, "started"); value[cur] = after($3, "kpi")
       baseline[cur] = ""; gates[cur] = 0; ended[cur] = ""; closing[cur] = ""
       tokens[cur] = calls[cur] = attempts[cur] = 0
@@ -318,7 +322,6 @@ read_log() {
     head[1] == "**Round-end:**" {
       n = head[2] + 0
       ended[n] = after($2, "ended"); closing[n] = after($3, "kpi")
-      state[n] = after($5, "sha") " " after($6, "failing")
     }
     END {
       if (!(want in started)) exit
@@ -331,8 +334,9 @@ read_log() {
       print "r_end_kpi\t" closing[want]
       p = want - 1
       if (p in started) print "p_kpi\t" (closing[p] != "" ? closing[p] : value[p])
-      for (n = want; n >= 1 && found < 2; n--)
-        if (ended[n] != "") print (++found == 1 ? "e_last_state" : "e_prev_state") "\t" state[n]
+      for (n = want; n >= 1 && found < 3; n--)
+        if (n in failing) counts = failing[n] (found++ ? "," : "") counts
+      print "r_counts\t" counts
     }
   ' "$log")
 }
@@ -355,11 +359,10 @@ measure() {
     budget-calls) detail="$r_calls/${c[calls]}"; [ "$r_calls" -ge "${c[calls]}" ] ;;
     budget-attempts) detail="$r_attempts/${c[attempts]}"; [ "$r_attempts" -ge "${c[attempts]}" ] ;;
     stall)
-      detail="0/2"
-      [ -n "$e_last_state" ] && [ "${e_last_state#* }" != "none" ] && [ "$e_last_state" = "$e_prev_state" ] || return 1
-      value="$(failing_slugs)"
-      [ "$e_last_state" = "$(head_sha) ${value:-none}" ] || return 1
-      detail="2/2" ;;
+      detail="${r_counts:-unknown}"
+      [[ "$r_counts" =~ ^([0-9]+),[0-9]+,([0-9]+)$ ]] || return 1
+      # With nothing failing there is nothing left to shrink.
+      [ "${BASH_REMATCH[2]}" -gt 0 ] && [ "${BASH_REMATCH[2]}" -ge "${BASH_REMATCH[1]}" ] ;;
     regression)
       value="${r_end_kpi:-$r_start_kpi}"
       previous="${p_kpi:-$r_start_kpi}"
@@ -401,17 +404,24 @@ round_start() {
 }
 
 round_end() {
-  local delta failing sha
+  local delta count="" sha
   [ -n "$kpi_given" ] || usage
   is_number "$kpi_given" || die 2 "--kpi takes one number, got \"$kpi_given\""
+  if [ "$failing_set" = 1 ]; then
+    [[ "$failing_given" =~ ^[0-9]{1,9}$ ]] || die 2 "--failing takes a count, got \"$failing_given\""
+    count=$((10#$failing_given))
+  fi
+  current_round
+  [ -z "$r_end" ] || die 2 "round ${c[round]} already ended"
+  # The suite runs outside the lock, so the round is read again under it.
+  [ -n "$count" ] || count="$(suite_failing "${c[round]}")" || exit $?
   lock
   current_round
   [ -z "$r_end" ] || die 2 "round ${c[round]} already ended"
   delta="$(delta_of "$kpi_given" "${p_kpi:-$r_start_kpi}")"
-  failing="$(failing_slugs)"
   sha="$(head_sha)"
-  printf '**Round-end:** %s · ended %s · kpi %s · delta %s · sha %s · failing %s\n' \
-    "${c[round]}" "$(now)" "$kpi_given" "$delta" "$sha" "${failing:-none}" >>"$log" || die 2 "cannot write $log"
+  printf '**Round:** %s · failing %s · sha %s\n**Round-end:** %s · ended %s · kpi %s · delta %s\n' \
+    "${c[round]}" "$count" "$sha" "${c[round]}" "$(now)" "$kpi_given" "$delta" >>"$log" || die 2 "cannot write $log"
   echo "round ${c[round]} ended · kpi $kpi_given · delta $delta"
 }
 
@@ -419,7 +429,7 @@ status() {
   if [ ! -f "$log" ]; then echo "no round has been started"; return 0; fi
   awk -F' · ' '
     { sub(/\r$/, ""); split($1, head, " ") }
-    head[1] == "**Round:**" { n = head[2] + 0; if (!(n in line)) order[++count] = n; line[n] = "incomplete · " $3 }
+    head[1] == "**Round:**" && $2 ~ /^started / { n = head[2] + 0; if (!(n in line)) order[++count] = n; line[n] = "incomplete · " $3 }
     head[1] == "**Round-end:**" { line[head[2] + 0] = $2 " · " $3 " · " $4 }
     END { for (i = 1; i <= count; i++) printf "round %d · %s\n", order[i], line[order[i]] }
   ' "$log"
@@ -442,6 +452,7 @@ check() {
   wall="$(round_wall)"
   for condition in $CONDITIONS; do
     if measure "$condition"; then
+      [ "$condition" != stall ] || detail="$detail · 2 rounds without shrinking"
       echo "stop $condition · $detail"
       exit "$code"
     fi
