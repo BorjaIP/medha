@@ -465,9 +465,22 @@ medha: 8 · chakshu: 8 · budget-app: 6
 
 `1) failed/stale` holds the red verdicts, the passes whose commit is no longer the head and
 anything unmerged that has waited more than 7 days; `2) already on main` holds the `merged`
-class whatever its age; `3) needs eyes` holds the rest. When nothing is in review the digest
-prints nothing at all and exits 1, so a scheduler can forward its output unchanged and stay
-silent on an empty queue.
+class whatever its age; `3) needs eyes` holds the rest.
+
+After the queue come the projects whose latest [loop](#the-loop) round has a `**Stop:**` line in
+`loop.md`, a stall and a spent budget in separate groups. The next `round-start` clears them.
+
+```
+stalled rounds
+   - atlas · stop stall · 4,4,4 · 2 rounds without shrinking
+rounds out of budget
+   - borealis · stop budget-tokens · 300000/250000
+rounds stopped
+   - cirrus · stop gate · 1/0
+```
+
+When nothing is in review and no round is stopped the digest prints nothing at all and exits 1,
+so a scheduler can forward its output unchanged and stay silent.
 
 Each line of the queue is prefixed with what closing it would cost, when the repository is on
 this machine (nothing is printed when it is not):
@@ -793,9 +806,9 @@ The command runs in the project's `repo:`, must exit 0 and print one number.
 |---|---|
 | `kpi` | Prints `<value> <direction> <delta-vs-previous-round>`; the delta is `unknown` before the first round. |
 | `round-start` | Runs the KPI and `bash tests/run.sh`, then, under the vault lock, adds one to `round` (nothing else writes it) and appends `**Round:** N · started <date> · kpi <value>` to `.medha/loop-log.md`. |
-| `round-end --kpi <value>` | Appends the value, its delta, the head sha and the failing slugs. |
+| `round-end --kpi <value> [--failing <n>]` | Appends `**Round:** N · failing K · sha <7>` and the value with its delta. Without `--failing` it runs `bash tests/run.sh` to [count](#the-stall-rule). |
 | `status` | One line per round. A round with no `round-end` is still counted and says `incomplete`. |
-| `check` | Prints one line, `go` or `stop <condition> · <spent>/<cap>`, and exits with the code below. |
+| `check` | Prints one line, `go` or `stop <condition> · <detail>`, and exits with the code below. The detail is `<spent>/<cap>`, except for `stall`. |
 | `stop <condition>` | Appends `**Stop:** <condition> · <date> · <detail>` to `loop.md`. The milestone stays open. |
 
 The order is `round-start`, `check`, the work (with `check` between tasks), `round-end`,
@@ -822,7 +835,7 @@ Nothing is normalised: a changed blank line is a changed plan.
 | 11 | `budget-wall` | Seconds since `round-start` (until `round-end` once it ended) ≥ `budget.wall`. |
 | 12 | `budget-calls` | Calls, summed the same way, ≥ `budget.calls`. |
 | 13 | `budget-attempts` | Runs `medha-exec.sh` launched in the round ≥ `budget.attempts`. |
-| 14 | `stall` | The last two rounds that ended did so on the same non-empty set of failing slugs and the same sha, and neither has changed since. |
+| 14 | `stall` | The newest failing count is above 0 and not below the count two recorded rounds ago ([the stall rule](#the-stall-rule)). |
 | 15 | `regression` | The round's KPI moved against `--direction` from the previous round's (for the first round, from its own start). |
 | 16 | `red-baseline` | `bash tests/run.sh` exited non-zero at `round-start`. |
 | 17 | `gate` | During the round `medha-review.sh` refused a close (5 or 6), or `medha-start.sh` refused on the review WIP cap (7). |
@@ -832,6 +845,29 @@ counts, with or without `budget::`, and the note's own `**Budget:**` line being 
 nothing. What the numbers cannot see: work run outside `medha-exec.sh`, the spend of a harness
 that reports no usage or of an interrupted run, and a start refused by the board's
 `medha_start`, which is not recorded for `gate`.
+
+### The stall rule
+
+`round-end` records how many criteria fail. With `--failing <n>` that is the number; without it
+the script runs the suite, keeps the output in `.medha/loop-suite-<round>.log` and counts the
+lines that start with `FAIL` or `not ok` (a suite that exits non-zero and names none counts 1).
+
+With three counts recorded, `stall` holds when the newest is greater than or equal to the one two
+rounds before it: two rounds without a net improvement.
+
+| Counts | `check` | Why |
+|---|---|---|
+| `4, 4, 4` | `stop stall` | flat |
+| `4, 2, 1` | `go` | shrinking |
+| `4, 3, 4` | `stop stall` | oscillation: fixing one broke another and the count came back |
+| `4, 4, 3` | `go` | `3 < 4` |
+
+Two counts are never enough, and `0, 0, 0` is not a stall: nothing is left to shrink. A new
+commit does not lift it and neither does a `round-start` that never ends; only a later
+`round-end` with a smaller count does. `check` prints
+`stop stall · 4,4,4 · 2 rounds without shrinking`, and `stop stall` writes
+`**Stop:** stall · <date> · 4,4,4` into `loop.md`. A number passed with `--failing` is taken as
+given: nothing compares it with the suite.
 
 ### The loop never writes `done`
 
