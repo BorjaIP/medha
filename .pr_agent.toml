@@ -1,0 +1,57 @@
+# PR-Agent configuration. Read from the default branch, so a pull request cannot change
+# the policy it is reviewed with. Every override below has a reason; the defaults are kept
+# everywhere else on purpose.
+
+[config]
+model = "openrouter/z-ai/glm-5.3-flash"
+fallback_models = []
+custom_model_max_tokens = 32000
+response_language = "en-US"
+# Which model answered explains a thin review without opening the run log.
+output_run_details = true
+# Generated PRs nobody wants reviewed. The first pattern is PR-Agent's own default,
+# which setting this key would otherwise drop.
+ignore_pr_title = ["^\\[Auto\\]", "^Releasing v", "^nightly"]
+
+[pr_reviewer]
+# The verdict, not the prose, is what a human acts on: it is what the required check reads.
+require_merge_recommendation = true
+publish_merge_recommendation_status = true
+require_risk_assessment = true
+# A PR over this many added+removed lines cannot be "no concerns found" — it needs eyes.
+# The default (100) is too tight for a refactor and too loose for a red flag.
+max_changed_lines = 600
+# Five findings is what a person reads. Six is where the list stops being a review.
+num_max_findings = 5
+# The usage guide is noise on every review; the commands are in the workflow file.
+enable_help_text = false
+# An updated review replaces its comment in place instead of stacking a second one.
+persistent_comment = true
+final_update_message = false
+# One comment per push, edited in place: an inline thread per finding turns a re-reviewed
+# PR into a dozen "outdated" conversations nobody closes.
+inline_key_issues = false
+# The long-form policy, included as repository context (shared line budget, so it goes
+# first and stays the only file named here).
+repo_context_files = ["docs/review-contract.md"]
+extra_instructions = """
+Follow `docs/review-contract.md`, included below as repository context. In short:
+
+- Block-worthy, and say so plainly: a secret in the diff; a path that acts without an
+  authorization check; untrusted input reaching a shell, SQL, path or template; a
+  destructive migration or an unguarded delete; data from outside used without validation.
+- Call out, but do not treat as blocking: a layout that hides pieces which must change
+  together, a file pushed past 1 000 lines, ad-hoc branches added to a busy flow, feature
+  logic leaked into a shared path, a pass-through wrapper, a duplicate of a canonical helper,
+  and new non-trivial logic with no test at all.
+- Cite every finding as `path:line` with a one-line fix. Drop anything cosmetic instead of
+  padding the list. If the diff is documentation only, say so and stop.
+- Never describe behaviour the diff does not show. Write "not visible in the diff" instead.
+"""
+
+[pr_description]
+# The PR body already follows this repository's template; a generated summary on top of it
+# is noise unless somebody asks for /describe.
+publish_labels = false
+add_original_user_description = true
+keep_original_user_title = true
