@@ -67,9 +67,9 @@ Claude Code, one line:
 /plugin install medha --marketplace BorjaIP/medha
 ```
 
-Codex: `codex /plugins`, add the marketplace `BorjaIP/medha`, install. Then `/medha-status` in
-Claude Code, `$medha-status` in Codex. Nine skills, no server, no background process. Details:
-[docs/harnesses.md](docs/harnesses.md).
+Codex: `codex plugin marketplace add BorjaIP/medha` and `codex plugin add medha@medha`. Then
+`/medha-status` in Claude Code, `$medha-status` in Codex. Nine skills, no server, no background
+process. Details: [docs/harnesses.md](docs/harnesses.md).
 
 ## How it works
 
