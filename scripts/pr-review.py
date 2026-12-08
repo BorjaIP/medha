@@ -58,29 +58,39 @@ def git(*args, required=True):
     return result.stdout
 
 
+def file_of(part):
+    head = part.split("\n", 1)[0]
+    return head.split(" b/")[-1] if " b/" in head else head[:80]
+
+
 def trim_diff(raw, limit):
-    """Trim a diff to `limit` characters on file boundaries; name the files left out."""
+    """Trim a diff to `limit` characters on file boundaries; name the files left out.
+
+    A single file larger than the whole budget is kept truncated at a hunk boundary rather
+    than dropped: dropping it would review nothing while reporting success.
+    """
     if len(raw) <= limit:
         return raw, []
     parts = raw.split("\ndiff --git ")
-    kept, dropped = [parts[0]], []
-    size = len(kept[0])
-    for part in parts[1:]:
-        size += 12 + len(part)
-        if size <= limit:
-            kept.append(part)
+    kept, dropped, size = [], [], 0
+    for index, part in enumerate(parts):
+        chunk = part if index == 0 else "\ndiff --git " + part
+        if size + len(chunk) <= limit:
+            kept.append(chunk)
+            size += len(chunk)
         else:
-            size -= 12 + len(part)
-            head = part.split("\n", 1)[0]
-            dropped.append(head.split(" b/")[-1] if " b/" in head else head[:80])
-    return "\ndiff --git ".join(kept), dropped
+            dropped.append(file_of(part))
+    if not kept:
+        first = parts[0]
+        cut = first.rfind("\n@@", 0, limit)
+        kept.append(first[:cut] if cut > 200 else first[:limit])
+        dropped = [file_of(first) + " (truncated)"]
+    return "".join(kept), dropped
 
 
 def diff_text(base, head, limit):
-    """The diff between two commits, trimmed on file boundaries."""
+    """The diff between two commits. An empty three-dot diff means nothing to review."""
     raw = git("diff", "--no-color", "--no-ext-diff", "--unified=3", f"{base}...{head}")
-    if not raw.strip():
-        raw = git("diff", "--no-color", "--no-ext-diff", "--unified=3", base, head)
     return trim_diff(raw, limit)
 
 
@@ -113,6 +123,10 @@ def http(url, method="GET", token=None, payload=None, accept="application/vnd.gi
             last = detail
         except urllib.error.URLError as error:
             last = f"{method} {url} -> {error.reason}"
+        except OSError as error:
+            # a socket timeout or reset while the body is read is an OSError, not a URLError,
+            # and the retry loop has to see it too — a crash would exit 1, i.e. "block"
+            last = f"{method} {url} -> {error}"
         if attempt < 3:
             print(f"pr-review: retrying ({last})", file=sys.stderr)
             time.sleep(2 * attempt)
@@ -208,7 +222,8 @@ def render(data, head, dropped):
     lines += ["", "### Risk", clean(data.get("risk"), 400) or "none", ""]
     note = f"Reviewed `{head[:7]}`"
     if dropped:
-        note += f" · {len(dropped)} file(s) not reviewed (diff too large): {', '.join(dropped[:6])}"
+        names = ", ".join(clean(name, 80) for name in dropped[:6])
+        note += f" · {len(dropped)} file(s) not reviewed (diff too large): {names}"
     lines.append(f"<sub>{note} · contract: `{CONTRACT}`</sub>")
     return verdict, "\n".join(lines)
 
@@ -273,7 +288,7 @@ def main():
                     "### Verdict: **block**",
                     "",
                     "### Findings",
-                    f"- `{files[0]}` — the diff carries {', '.join(leaked)}. "
+                    f"- `{clean(files[0], 200)}` — the diff carries {', '.join(leaked)}. "
                     "Fix: remove it and rotate the credential.",
                     "",
                     "### Risk",
