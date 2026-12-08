@@ -31,6 +31,12 @@ API = "https://api.github.com"
 OPENROUTER = "https://openrouter.ai/api/v1/chat/completions"
 CONTRACT = "docs/review-contract.md"
 
+# The docs-only shortcut skips the model, not the guardrail a diff can break without one.
+SECRETS = [
+    (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"), "a private key"),
+    (re.compile(r"\b(?:sk-[A-Za-z0-9]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})\b"), "an API token"),
+]
+
 
 def env(name, default=None, required=False):
     value = os.environ.get(name, default)
@@ -58,11 +64,13 @@ def trim_diff(raw, limit):
         return raw, []
     parts = raw.split("\ndiff --git ")
     kept, dropped = [parts[0]], []
+    size = len(kept[0])
     for part in parts[1:]:
-        candidate = "\ndiff --git ".join(kept + [part])
-        if len(candidate) <= limit:
+        size += 12 + len(part)
+        if size <= limit:
             kept.append(part)
         else:
+            size -= 12 + len(part)
             head = part.split("\n", 1)[0]
             dropped.append(head.split(" b/")[-1] if " b/" in head else head[:80])
     return "\ndiff --git ".join(kept), dropped
@@ -234,7 +242,10 @@ def main():
     base = env("BASE_SHA", required=not dry_run) or git("merge-base", "origin/main", "HEAD").strip()
     head = env("HEAD_SHA") or git("rev-parse", "HEAD").strip()
     model = env("REVIEW_MODEL", "z-ai/glm-5.3-flash")
-    limit = int(env("REVIEW_MAX_DIFF", "60000"))
+    try:
+        limit = int(env("REVIEW_MAX_DIFF", "60000"))
+    except ValueError:
+        die(f"REVIEW_MAX_DIFF is not a number: {env('REVIEW_MAX_DIFF')!r}")
     key = env("OPENROUTER_API_KEY", required=True)
 
     if not os.path.exists(CONTRACT):
@@ -250,15 +261,38 @@ def main():
         sys.exit(0)
 
     if files and all(path.endswith(".md") for path in files):
-        verdict, body = "pass", (
-            f"{MARKER}\n### What it solves\ndocs only — {len(files)} markdown file(s), no code review.\n"
-            "\n### Verdict: **pass**\n\n### Risk\nnone\n"
-        )
-        print("pr-review: docs-only diff, pass without a model call")
+        leaked = sorted({name for pattern, name in SECRETS if pattern.search(diff)})
+        if leaked:
+            verdict = "block"
+            body = "\n".join(
+                [
+                    MARKER,
+                    "### What it solves",
+                    f"docs only — {len(files)} markdown file(s).",
+                    "",
+                    "### Verdict: **block**",
+                    "",
+                    "### Findings",
+                    f"- `{files[0]}` — the diff carries {', '.join(leaked)}. "
+                    "Fix: remove it and rotate the credential.",
+                    "",
+                    "### Risk",
+                    "A secret in a documentation diff is a secret in the repository history.",
+                    "",
+                    f"<sub>Reviewed `{head[:7]}` · contract: `{CONTRACT}`</sub>",
+                ]
+            )
+            print("pr-review: docs-only diff carrying a secret -> block")
+        else:
+            verdict, body = "pass", (
+                f"{MARKER}\n### What it solves\ndocs only — {len(files)} markdown file(s), no code review.\n"
+                "\n### Verdict: **pass**\n\n### Risk\nnone\n"
+            )
+            print("pr-review: docs-only diff, pass without a model call")
     else:
         prompt = "\n".join(
             [
-                f"Pull request #{env('PR_NUMBER', '?')} in {env('GITHUB_REPOSITORY', 'this repo')}",
+                f"Pull request #{number or '?'} in {repo or 'this repo'}",
                 f"Files changed ({len(files)}): {', '.join(files[:40]) or 'unknown'}",
                 f"Not reviewed, diff too large: {', '.join(dropped) or 'none'}",
                 "",
