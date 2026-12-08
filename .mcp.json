@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "medha": {
+      "command": "bash",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/medha-mcp.sh"],
+      "env": {}
+    }
+  }
+}

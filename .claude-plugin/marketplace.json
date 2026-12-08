@@ -1,0 +1,18 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "medha",
+  "description": "The Medha ledger: tasks that close on evidence, not on an agent's word.",
+  "owner": {
+    "name": "Borja Irigoyen",
+    "url": "https://github.com/BorjaIP/medha"
+  },
+  "plugins": [
+    {
+      "name": "medha",
+      "source": "./",
+      "description": "A task ledger as plain Markdown, with receipts. The same seven tools the Hermes plugin exposes, over MCP, plus the medha-* skills.",
+      "category": "productivity",
+      "homepage": "https://github.com/BorjaIP/medha"
+    }
+  ]
+}

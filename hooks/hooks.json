@@ -1,0 +1,17 @@
+{
+  "description": "Open a session knowing what the ledger holds: what is in flight, what waits on the person, and what is ready to start.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/medha-session.sh\" claude",
+            "timeout": 15,
+            "statusMessage": "Reading the Medha board"
+          }
+        ]
+      }
+    ]
+  }
+}

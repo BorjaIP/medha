@@ -1,0 +1,6 @@
+# The ledger as a Codex MCP server. `git rev-parse` keeps the script path stable when Codex is
+# started from a subdirectory, which is the usual way it gets started.
+[mcp_servers.medha]
+command = "bash"
+args = ["-c", "exec \"$(git rev-parse --show-toplevel)/scripts/medha-mcp.sh\""]
+enabled = true

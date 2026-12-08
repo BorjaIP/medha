@@ -1,0 +1,19 @@
+{
+  "description": "Open a Codex session knowing what the ledger holds.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$(git rev-parse --show-toplevel)/scripts/medha-session.sh\" codex",
+            "timeout": 10,
+            "statusMessage": "Reading the Medha board",
+            "additionalContextLimit": 2000
+          }
+        ]
+      }
+    ]
+  }
+}
