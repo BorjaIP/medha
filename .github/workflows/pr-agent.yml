@@ -36,3 +36,9 @@ jobs:
         env:
           OPENROUTER__KEY: ${{ secrets.OPENROUTER_API_KEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # .pr_agent.toml is read from the default branch, so on the pull request that
+          # introduces it the file is not there yet and PR-Agent would fall back to its
+          # default OpenAI model. These two keep the model on any branch.
+          CONFIG__MODEL: openrouter/z-ai/glm-5.3
+          CONFIG__FALLBACK_MODELS: '["openrouter/z-ai/glm-5.3-flash"]'
+          CONFIG__CUSTOM_MODEL_MAX_TOKENS: "32000"
