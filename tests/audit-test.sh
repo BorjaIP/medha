@@ -56,33 +56,18 @@ printf -- '- [ ] #task owner::agent status::done priority::low type::chore slug:
 out="$(bash "$root/scripts/medha-audit.sh" --repo "$repo" --vault "$tmp/vault" --since '10 years ago' --strict 2>&1)"; rc=$?
 [ "$rc" = 0 ] && ok "a Trace naming the sha claims it" || bad "a Trace did not claim the commit: $out"
 
-# The hook: refused while nothing is in progress.
-bash "$root/scripts/medha-hook.sh" install "$repo" >/dev/null 2>&1
+# No hook anywhere: a commit is claimed by the sha written into a task's Trace.
 printf 'second\n' > "$repo/b.txt"
 git -C "$repo" add -A
-if git -C "$repo" commit -qm "second commit" 2>"$tmp/err.txt"; then
-  bad "the commit went through with no task in progress"
-else
-  grep -q "no task is in progress" "$tmp/err.txt" && ok "the commit is refused when no task is in progress" \
-    || bad "the refusal does not say why: $(cat "$tmp/err.txt")"
-fi
-
-# And allowed, with the trailer, once the task says in-progress.
-sed -i.bak 's/status::backlog priority::high type::fix slug::wire-it/status::in-progress priority::high type::fix slug::wire-it/' "$note"
-rm -f "${note}.bak"
-if git -C "$repo" commit -qm "second commit" 2>"$tmp/err2.txt"; then
-  ok "the commit goes through once a task is in progress"
-else
-  bad "the commit was refused anyway: $(cat "$tmp/err2.txt")"
-fi
-git -C "$repo" log -1 --format=%B | grep -q "^Medha-Task: wire-it$" \
-  && ok "the hook appended the trailer" || bad "no trailer in: $(git -C "$repo" log -1 --format=%B | tail -3)"
+git -C "$repo" commit -qm "second commit" --no-verify
+sha="$(git -C "$repo" rev-parse --short HEAD)"
 
 out="$(bash "$root/scripts/medha-audit.sh" --repo "$repo" --vault "$tmp/vault" --since '10 years ago' --strict 2>&1)"; rc=$?
-[ "$rc" = 0 ] && ok "the trailer alone claims the commit" || bad "the trailer was not picked up: $out"
+[ "$rc" = 1 ] && ok "a commit no task claims is reported" || bad "expected 1 with --strict, got $rc"
 
-MEDHA_HOOK_ALLOW=1 git -C "$repo" commit -q --allow-empty -m "chore: no task" 2>/dev/null \
-  && ok "MEDHA_HOOK_ALLOW is the way through" || bad "the escape hatch does not work"
+printf -- '- [ ] #task owner::agent status::done priority::high type::fix slug::wire-it\n  **Title:** wire it\n  **Trace:** commit %s\n' "$sha" >> "$note"
+out="$(bash "$root/scripts/medha-audit.sh" --repo "$repo" --vault "$tmp/vault" --since '10 years ago' --strict 2>&1)"; rc=$?
+[ "$rc" = 0 ] && ok "the Trace alone claims the commit" || bad "the Trace did not claim it: $out"
 
 
 # A hex string that is not a receipt must not count. The audit reads Trace lines and
@@ -105,28 +90,6 @@ case "$out" in
   *"trace"*) ok "an archived task still claims its commit" ;;
   *) bad "archiving lost the receipt: $out" ;;
 esac
-
-# MEDHA_HOOK_ALLOW=0 must read as "off", not as "present, therefore on". With the task
-# back in backlog there is nothing to claim the commit, so only the flag can let it in.
-sed -i.bak 's/status::in-progress priority::high type::fix slug::wire-it/status::backlog priority::high type::fix slug::wire-it/' "$note"
-rm -f "${note}.bak"
-printf 'third\n' > "$repo/c.txt"
-git -C "$repo" add -A
-if MEDHA_HOOK_ALLOW=0 git -C "$repo" commit -qm "third commit" 2>/dev/null; then
-  bad "MEDHA_HOOK_ALLOW=0 let the commit through"
-else
-  ok "MEDHA_HOOK_ALLOW=0 is still a refusal"
-fi
-git -C "$repo" reset -q
-
-# A worktree has a .git file, not a directory: the hook has to land in the shared hooks dir.
-git -C "$repo" worktree add -q "$tmp/wt" -b side 2>/dev/null
-if bash "$root/scripts/medha-hook.sh" install "$tmp/wt" >/dev/null 2>&1 \
-   && [ -f "$(git -C "$tmp/wt" rev-parse --git-path hooks)/commit-msg" ]; then
-  ok "a worktree gets a working hook"
-else
-  bad "the hook did not install in a worktree"
-fi
 
 if [ "$fails" -gt 0 ]; then
   echo "$fails check(s) failed"

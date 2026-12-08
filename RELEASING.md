@@ -33,15 +33,16 @@ fixture test that calls `parseProject(text)` never touches the API that broke.
 
 Merge only when the check is green. Do not push to `main` directly; the protection rejects it.
 
-Before tagging, the ledger has to answer for every commit in the release:
+Before tagging, read the ledger's report for the release:
 
 ```bash
-scripts/medha-audit.sh --repo . --since "14 days ago" --strict
+scripts/medha-audit.sh --repo . --since "14 days ago"
 ```
 
-A commit with `NO TASK` means the work happened and the record did not. Fix the record, do not
-tag over it: a release whose changelog is precise and whose ledger is empty is a release nobody
-can audit.
+It is a report, not a gate: a commit is claimed when a task's `**Trace:**` names its sha, and
+colouring the release red over a missing line would only teach people to skip the step. Read
+the `NO TASK` list, and if the work behind a commit was never a task, say so in the release
+notes rather than inventing the task after the fact.
 
 ## 2. The nightly
 

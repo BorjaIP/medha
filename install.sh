@@ -4,7 +4,7 @@
 #
 # Usage:
 #   bash <(curl -fsSL https://raw.githubusercontent.com/BorjaIP/medha/main/install.sh)
-#   bash install.sh [--tool claude|codex|all] [--source <dir>] [--obsidian [<vault>]] [--hooks <repo>] [--dry-run]
+#   bash install.sh [--tool claude|codex|all] [--source <dir>] [--obsidian [<vault>]] [--dry-run]
 #   bash install.sh --uninstall [--tool claude|codex|all] [--dry-run]
 #
 # Options:
@@ -15,9 +15,6 @@
 #   --obsidian [v] also install the Obsidian board plugin into <v>/.obsidian/plugins/medha
 #                  (<v> defaults to `vault:` in the Medha config); enable it in
 #                  Obsidian under Settings > Community plugins
-#   --hooks <repo> also install the optional commit-msg hook in <repo>: the commit carries
-#                  the task that claims it. Nothing else depends on it; the audit still
-#                  works without it, which is why it is not installed by default.
 #   --dry-run      print what would happen, change nothing
 #
 # Environment (optional model names written into the `model:` frontmatter hints):
@@ -45,7 +42,6 @@ while [[ $# -gt 0 ]]; do
     --obsidian)
       OBSIDIAN=1; shift
       if [[ $# -gt 0 && "$1" != --* ]]; then OBSIDIAN_VAULT="$1"; shift; fi ;;
-    --hooks)   [[ $# -ge 2 ]] || { usage >&2; exit 1; }; HOOKS_REPO="$2"; shift 2 ;;
     --dry-run) DRY=1; shift ;;
     --uninstall) UNINSTALL=1; shift ;;
     -h|--help) usage; exit 0 ;;
@@ -254,10 +250,6 @@ for f in "${SRC}"/templates/*.md; do
   act install -m 0644 "$f" "${CONFIG_DIR}/templates/$(basename "$f")"
   echo "  + $(basename "$f")"
 done
-
-if [[ -n "${HOOKS_REPO:-}" ]]; then
-  act "${CONFIG_DIR}/scripts/medha-hook.sh" install "$HOOKS_REPO"
-fi
 
 # Templates of the retired plan/task format: move aside, never delete.
 for t in Plan.md Task.md; do
