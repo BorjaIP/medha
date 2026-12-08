@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **The ledger is visible inside Claude Code and Codex, not only in Hermes.** `medha mcp` serves
+  the seven tools over stdio JSON-RPC with no new dependency, and `medha digest` prints what a
+  session should open with. The repository is now a Claude Code plugin (`.claude-plugin/`, nine
+  skills, one `SessionStart` hook, one MCP server) and a Codex project layer (`.codex/`), both
+  pointing at the same `src/medha/mcp.py`; `tests/mcp-test.py` starts the server as a subprocess
+  and `tests/run.sh` now checks a fourth manifest version against the other three.
 
 - **The loop has a contract, and the contract decides when it stops.** `scripts/medha-loop.sh`
   reads the frontmatter of `loop.md` (an unknown or missing key is exit **4**), counts rounds in

@@ -59,6 +59,19 @@ What that buys you, in the order it matters:
   one without a trace. The ledger cannot inflate itself.
 - **Agnostic by construction.** One Markdown file, read by any agent that can read a file.
 
+## Inside Claude Code and Codex
+
+The same seven ledger tools Hermes already has, over MCP:
+
+```
+/plugin marketplace add BorjaIP/medha
+/plugin install medha --marketplace BorjaIP/medha
+```
+
+Codex reads `.codex/config.toml` and `.codex/hooks.json` from this repository; copy them to
+`~/.codex/` to have the board in every project. Details, and what each tool answers:
+[docs/harnesses.md](docs/harnesses.md).
+
 ## How it works
 
 A task in `medha/<project>/project.md`:
