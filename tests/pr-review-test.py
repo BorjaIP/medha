@@ -74,10 +74,11 @@ class Render(unittest.TestCase):
         self.assertLess(body.index("high.py"), body.index("f0.py"))
         self.assertIn("+2 more, not shown", body)
 
-    def test_dropped_files_are_named(self):
-        _, body = pr_review.render({"verdict": "pass", "solves": "x"}, "abc1234", ["big.py", "other.py"])
+    def test_dropped_files_are_named_and_escaped(self):
+        _, body = pr_review.render({"verdict": "pass", "solves": "x"}, "abc1234", ["big.py", "<b>evil</b>.py"])
         self.assertIn("2 file(s) not reviewed", body)
         self.assertIn("big.py", body)
+        self.assertIn("&lt;b&gt;evil&lt;/b&gt;.py", body)
 
     def test_risk_defaults(self):
         _, body = pr_review.render({"verdict": "pass", "solves": "x", "risk": ""}, "abc1234", [])
@@ -112,6 +113,16 @@ class TrimDiff(unittest.TestCase):
     def test_small_diff_untouched(self):
         raw = "diff --git a/a.py b/a.py\n+1\n"
         self.assertEqual(pr_review.trim_diff(raw, 1000), (raw, []))
+
+    def test_oversized_first_file_is_truncated_not_dropped(self):
+        big = "diff --git a/big.py b/big.py\n" + "@@ -1 +1 @@\n" + "+x\n" * 200
+        text, dropped = pr_review.trim_diff(big, 300)
+        self.assertTrue(text.strip(), "an oversized first file must still be reviewed")
+        self.assertEqual(len(text), 300)
+        self.assertEqual(dropped, ["big.py (truncated)"])
+
+    def test_empty_diff_stays_empty(self):
+        self.assertEqual(pr_review.trim_diff("", 1000), ("", []))
 
     def test_cuts_on_file_boundary_and_names_the_rest(self):
         first = "diff --git a/a.py b/a.py\n" + "+x\n" * 10
