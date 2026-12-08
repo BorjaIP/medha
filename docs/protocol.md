@@ -103,7 +103,7 @@ Parsing rule: extract tokens with `/\b(\w+)::(\S+)/g` from the checkbox line.
 
 ## 4. Blocks
 
-Blocks are indented by two spaces and follow the task line. Order: Title, Description, Acceptance, Run, Trace. `**Baseline:**` is written by `scripts/medha-start.sh` after `**Run:**` and `**Budget:**` by the runner at the end of the block.
+Blocks are indented by two spaces and follow the task line. Order: Title, Description, Acceptance, Run, Trace. `**Baseline:**` is written by `scripts/medha-start.sh` after `**Run:**` and `**Budget:**` by the runner at the end of the block, as is `**Plan:**` by [the loop](#the-loop).
 
 ```
   **Title:** <imperative string>
@@ -114,6 +114,7 @@ Blocks are indented by two spaces and follow the task line. Order: Title, Descri
   **Trace:** [<label>](<link>) · engram <topic_key> · commits <sha, sha> · PR <#n or url>
   **Rejected:** <attempt> · <what was proposed> · <why it was refused>
   **Budget:** opened <YYYY-MM-DD HH:MM> · <caps> · spent <tokens> tokens, <calls> calls, <seconds>s
+  **Plan:** sha256:<64 hex> · <YYYY-MM-DD HH:MM>
 ```
 
 All dates use ISO format `YYYY-MM-DD HH:MM` (24 hour, local time). Segments are separated by ` · `.
@@ -744,3 +745,92 @@ The marker is in the file (`untrusted: true`, and a `Quoted material` blockquote
 content), the receipt names every file a harvest wrote, and `scripts/medha-verify.sh` exits **7**
 when a task's `**Trace:**` cites a transcript path (`sessions/<harness>/…`): a verdict stamped onto a transcript is
 testimony wearing a receipt.
+
+## The loop
+
+A task has a budget; a **round** is the level above it: what may happen across several tasks in
+one sitting, and when it has to stop. The contract is the frontmatter of
+`medha/<project>/loop.md`, and `scripts/medha-loop.sh` is what reads it. The body is prose for
+humans and is never parsed.
+
+```markdown
+---
+project: medha
+milestone: m2
+round: 0
+kpi: "bash scripts/medha-kpi.sh --direction up"
+gates: [plan, review]
+budget:
+  tokens: 400k
+  wall: 3h
+  calls: 400
+  attempts: 9
+stages:
+  plan:   {model: opus, tokens: 60k}
+  apply:  {model: sonnet, tokens: 300k}
+  verify: {model: none, tokens: 40k}
+---
+
+# Loop
+```
+
+Nothing is defaulted. An unknown key, a missing key (all seven, and all four budgets), a cap
+that cannot be read, a `--direction` that is not `up|down|none`, or a stage without `model` is
+**exit 4**. Token and wall caps use the grammar of [`budget::`](#the-budget-budget); `calls` and
+`attempts` are plain integers. `gates` and `stages` are validated and are for whoever drives the
+loop: the script does not pick a model or meter a stage.
+
+The `--direction` at the end of `kpi` is read by the script and **not passed** to the command.
+The command runs in the project's `repo:`, must exit 0 and print one number.
+
+### A round
+
+| Command | What it does |
+|---|---|
+| `kpi` | Prints `<value> <direction> <delta-vs-previous-round>`; the delta is `unknown` before the first round. |
+| `round-start` | Runs the KPI and `bash tests/run.sh`, then, under the vault lock, adds one to `round` (nothing else writes it) and appends `**Round:** N · started <date> · kpi <value>` to `.medha/loop-log.md`. |
+| `round-end --kpi <value>` | Appends the value, its delta, the head sha and the failing slugs. |
+| `status` | One line per round. A round with no `round-end` is still counted and says `incomplete`. |
+| `check` | Prints one line, `go` or `stop <condition> · <spent>/<cap>`, and exits with the code below. |
+| `stop <condition>` | Appends `**Stop:** <condition> · <date> · <detail>` to `loop.md`. The milestone stays open. |
+
+The order is `round-start`, `check`, the work (with `check` between tasks), `round-end`,
+`check`. Any non-zero exit means do not go on. `--project <name|dir>` selects the project;
+without it the one whose `repo:` is the current repository is used.
+
+### The plan gate
+
+`plan-stamp <slug>` hashes the exact bytes under the `## Proposal` heading of
+`.medha/plans/<slug>.md` (up to the next level 1 or 2 heading outside a code fence), writes
+`**Plan:** sha256:<64 hex> · <date>` into the task and prints the hash. `plan-verify <slug>`
+hashes again. Subsections of the proposal use `###`: a `##` ends it. An empty proposal is not
+stamped. A different hash, a missing file, no stamp, or not exactly one `## Proposal` is
+**exit 6** (`plan changed after the stamp: <old7> -> <new7>`), and the plan must not be applied.
+Nothing is normalised: a changed blank line is a changed plan.
+
+### The eight stops
+
+`check` evaluates them in this order and reports the first one that holds.
+
+| Exit | Condition | Decided by |
+|---|---|---|
+| 10 | `budget-tokens` | Sum of the `**Budget:** spent` lines of the round in `.medha/loop-log.md` ≥ `budget.tokens`. |
+| 11 | `budget-wall` | Seconds since `round-start` (until `round-end` once it ended) ≥ `budget.wall`. |
+| 12 | `budget-calls` | Calls, summed the same way, ≥ `budget.calls`. |
+| 13 | `budget-attempts` | Runs `medha-exec.sh` launched in the round ≥ `budget.attempts`. |
+| 14 | `stall` | The last two rounds that ended did so on the same non-empty set of failing slugs and the same sha, and neither has changed since. |
+| 15 | `regression` | The round's KPI moved against `--direction` from the previous round's (for the first round, from its own start). |
+| 16 | `red-baseline` | `bash tests/run.sh` exited non-zero at `round-start`. |
+| 17 | `gate` | During the round `medha-review.sh` refused a close (5 or 6), or `medha-start.sh` refused on the review WIP cap (7). |
+
+`medha-exec.sh` writes the spend and the launches into the log as they happen, so every run
+counts, with or without `budget::`, and the note's own `**Budget:**` line being replaced loses
+nothing. What the numbers cannot see: work run outside `medha-exec.sh`, the spend of a harness
+that reports no usage or of an interrupted run, and a start refused by the board's
+`medha_start`, which is not recorded for `gate`.
+
+### The loop never writes `done`
+
+No command of `medha-loop.sh` writes a `status::` field. Closing is `medha-review.sh`'s job,
+with a receipt, invoked by the human. `tests/loop-test.sh` snapshots every `status::done` line
+around a simulated round and asserts the set is unchanged.
