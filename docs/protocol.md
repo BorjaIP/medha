@@ -8,6 +8,8 @@ Validate any project file with `scripts/medha-lint.sh <project.md>`. Read a dige
 
 What refuses what is listed in [guardrails.md](guardrails.md): one row per guardrail with its scope, the file that enforces it, the signal a refusal produces, who may override it and what it does not cover. The table is the index; the sections below define the behaviour. A row without a signal is a bug in the row.
 
+Who may write what (the person, a delegated coding agent, the vault agent, Medha at runtime) is in [delegation.md](delegation.md).
+
 ---
 
 ## 1. Configuration Resolution
