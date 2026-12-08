@@ -26,6 +26,11 @@
 # status: scripts/medha-verify.sh decides that. A task with no `budget::` is run and logged,
 # and its note is not written at all.
 #
+# Once the project has a loop round (.medha/loop-log.md), every launch also appends an
+# **Attempt:** line there and every finished or stopped run a **Budget:** spent line, with
+# or without `budget::`: the line in the note is replaced by the next run, and
+# scripts/medha-loop.sh has to sum all of them.
+#
 # Exit status:
 #   0  the command finished inside every budget (its own exit status is printed, not returned)
 #   1  the task was not found
@@ -63,6 +68,8 @@ here="$(cd "$(dirname "$0")" && pwd)"
 . "$here/medha-lock.sh"
 # shellcheck source=medha-budget.sh
 . "$here/medha-budget.sh"
+# shellcheck source=medha-acceptance.sh
+. "$here/medha-acceptance.sh"
 
 project_dir="$(cd "$(dirname "$file")" && pwd)"
 pid=""
@@ -197,6 +204,7 @@ opened="opened ${MDN_NOW:-$(date '+%Y-%m-%d %H:%M')}"
 [ -z "$cap_attempts" ] || opened="$opened · attempts $attempt/$cap_attempts"
 [ -z "$cap_calls" ] || opened="$opened · calls $cap_calls"
 printf -- '--- %s\n' "$opened" >>"$log" || die "cannot write $log"
+medha_loop_record "$project_dir" "**Attempt:** $slug · ${opened#opened }"
 if [ "$declared" = 1 ]; then write_task "$opened" || die "cannot write $file"; fi
 unlock
 
@@ -345,6 +353,7 @@ if [ -n "$meter_pid" ]; then
 fi
 [ "$used_tokens" != "-" ] || used_tokens="unknown"
 [ "$used_calls" != "-" ] || used_calls="unknown"
+medha_loop_record "$project_dir" "**Budget:** spent $used_tokens tokens, $used_calls calls, ${seconds}s · $slug · ${MDN_NOW:-$(date '+%Y-%m-%d %H:%M')}"
 
 # ── close ────────────────────────────────────────────────────────────────────
 # The command is already over, so waiting longer for a busy vault costs nothing.

@@ -563,6 +563,8 @@ weekly_blind_spots() {
 # the exit status is the highest code seen.
 refuse() {
   echo "${0##*/}: $2" >&2
+  # `dir` and `slug` are those of accept_tasks, the only caller.
+  case "$1" in 5|6) medha_loop_refused "$dir" "$1" "$slug" ;; esac
   [ "$1" -gt "$worst" ] && worst="$1"
   return 0
 }
@@ -872,6 +874,7 @@ check_baseline() {
     echo "checks-fail-first: $slug has no baseline" >&2
     echo "  medha-start.sh writes it before the work; for one already under way:" >&2
     echo "  scripts/medha-start.sh $file $slug --no-baseline \"<reason>\"" >&2
+    medha_loop_refused "$(dirname "$file")" 5 "$slug"
     exit 5
   fi
   case "$baseline" in "red · "*) ;; *) return 0 ;; esac
@@ -893,6 +896,7 @@ check_baseline() {
   fi
   echo "checks-fail-first: $slug was red at $base_sha and its pass is stamped ${sha:-with no sha}" >&2
   echo "  commit the work, then run scripts/medha-verify.sh $file $slug again" >&2
+  medha_loop_refused "$(dirname "$file")" 6 "$slug"
   exit 6
 }
 
@@ -917,6 +921,7 @@ review_task() {
   if [ "$receipt" != "passed" ]; then
     echo "${0##*/}: refusing to review '$slug': the receipt says '${receipt:-nothing}'." >&2
     echo "  Run scripts/medha-verify.sh $project $slug first; a review without a pass is a claim." >&2
+    medha_loop_refused "$(dirname "$file")" 6 "$slug"
     exit 6
   fi
   check_baseline "$file" "$slug"

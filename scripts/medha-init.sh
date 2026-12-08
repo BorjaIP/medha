@@ -14,6 +14,10 @@
 # project cannot look verified before a person has said what verification means. An
 # existing verify.md is never rewritten.
 #
+# It also writes loop.md when there is none: the contract scripts/medha-loop.sh reads, at
+# `round: 0` with `--direction up`. The KPI script it names is the project's own, so no
+# round can start until a person has written one. An existing loop.md is never rewritten.
+#
 # Requires only bash, mkdir and printf.
 
 set -u
@@ -44,4 +48,34 @@ if [ ! -e "$verify" ]; then
     exit 1
   fi
   printf 'verify: %s (the command is commented out; a person writes it)\n' "$verify"
+fi
+
+loop="${dir}/loop.md"
+if [ ! -e "$loop" ]; then
+  name="${dir##*/}"
+  if ! printf '%s\n' \
+    "---" \
+    "project: ${name}" \
+    "milestone: m1" \
+    "round: 0" \
+    "kpi: \"bash scripts/medha-kpi.sh --direction up\"" \
+    "gates: [plan, review]" \
+    "budget:" \
+    "  tokens: 400k" \
+    "  wall: 3h" \
+    "  calls: 400" \
+    "  attempts: 9" \
+    "stages:" \
+    "  plan:   {model: opus, tokens: 60k}" \
+    "  apply:  {model: sonnet, tokens: 300k}" \
+    "  verify: {model: none, tokens: 40k}" \
+    "---" \
+    "" \
+    "# Loop" \
+    "" \
+    "Prose for humans only. The script never parses this body." > "$loop"; then
+    echo "${0##*/}: cannot create ${loop}" >&2
+    exit 1
+  fi
+  printf 'loop: %s (write the KPI command before the first round)\n' "$loop"
 fi

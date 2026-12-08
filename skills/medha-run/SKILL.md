@@ -86,6 +86,22 @@ The same three things in every harness and the only three:
 A harness with no subagents runs the batch in one thread and the contract is unchanged; a harness
 that fans out to ten worktrees satisfies it by writing the board once per task, not once per wave.
 
+## The loop
+
+Running several tasks in one sitting under a `loop.md` contract is `medha-loop.sh` (resolve it
+like the other scripts), not a ritual you perform from memory. Its exit status is the decision:
+
+1. `medha-loop.sh round-start`, then `medha-loop.sh check`.
+2. Per task: write the plan under `## Proposal` in `<vault>/medha/<project>/.medha/plans/<slug>.md`,
+   run `medha-loop.sh plan-stamp <slug>`, and run `medha-loop.sh plan-verify <slug>` right before
+   applying it. When `gates` has `plan`, the person approves between the two. Exit 6: do not apply.
+3. `medha-loop.sh check` between tasks.
+4. `medha-loop.sh round-end --kpi <value>` (the first field of `medha-loop.sh kpi`), then `check`.
+
+Run the tasks through `medha-exec.sh`: work outside it is not counted against the round. Any
+non-zero exit ends the round: on 10 to 17 record `round-end` if work was done, run
+`medha-loop.sh stop <condition>` and report the line. Never edit `loop.md`, the plan stamp or the loop log to get a `go`.
+
 ## Init guard
 
 Before the steps below, check that Medha is initialized:
