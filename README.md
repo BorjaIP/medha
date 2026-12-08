@@ -10,10 +10,11 @@ finished has to show it.
 
 > A task does not close on the agent's word, the same way nobody is hired on one.
 
-[![License: MIT](https://img.shields.io/badge/license-MIT-black.svg)](LICENSE)
-[![Markdown only](https://img.shields.io/badge/storage-Markdown-black)](docs/protocol.md)
-[![No database](https://img.shields.io/badge/database-none-black)](docs/concepts.md)
-[![Agents](https://img.shields.io/badge/agents-claude%20code%20%C2%B7%20codex%20%C2%B7%20hermes-black)](docs/skills.md)
+[![release](https://img.shields.io/github/v/release/BorjaIP/medha?filter=!nightly)](https://github.com/BorjaIP/medha/releases)
+[![tests](https://github.com/BorjaIP/medha/actions/workflows/tests.yml/badge.svg)](https://github.com/BorjaIP/medha/actions/workflows/tests.yml)
+[![license](https://img.shields.io/github/license/BorjaIP/medha)](LICENSE)
+[![Obsidian](https://img.shields.io/badge/Obsidian-community-7C3AED?logo=obsidian&logoColor=white)](https://community.obsidian.md/plugins/medha)
+[![Hermes](https://img.shields.io/badge/Hermes-marketplace-black)](https://hermesagent.com/marketplace/medha)
 
 </div>
 
@@ -40,12 +41,11 @@ cannot answer *what did they actually do?*
 Medha answers that with the smallest possible thing: who did it, how, when and what proves
 it.
 
-The closest thing to this is an agent task manager. All of them ask for the same before
-they help: something to run (an MCP server, a Dolt database, hooks in every repo) plus a
-model call to plan your work, parsing a PRD, scoring complexity, expanding subtasks. Each
-one brings its own method too, a TDD state machine you did not choose. Medha asks for none
-of that. Nothing runs, nothing calls a model and the plan stays the one your harness
-already has.
+Other agent task trackers, Task Master and Beads among them, ask for three things before
+they help: something to run, an MCP server or a Dolt database; a model call to plan the work;
+and a workflow of their own. Medha asks for none of it. The ledger is a Markdown file in your
+Obsidian vault, read by Claude Code, Codex or Hermes, and the plan stays whatever TDD or ODD
+you already use.
 
 - **Your method, not theirs.** [ODD](https://github.com/Gentleman-Programming/gentle-ai),
   TDD (yours or the one your harness ships), a review skill or none: the receipt is the
