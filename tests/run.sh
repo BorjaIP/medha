@@ -245,17 +245,26 @@ suite "status-test.py" python3 "$root/tests/status-test.py"
 suite "brief-test.py" python3 "$root/tests/brief-test.py"
 suite "probe-test.py" python3 "$root/tests/probe-test.py"
 
+# The harness manifests are three JSON files nobody parses until a harness loads them, and a
+# harness that loads nothing says nothing.
+suite "plugin-manifest-test.sh" bash "$root/tests/plugin-manifest-test.sh"
+
 # The Hermes plugin manifest and the app manifest are read by two different
 # installers; when they drift, one of them ships a version number that is a lie.
 het_version="$(sed -n 's/^version: *//p' hermes/plugin.yaml)"
 app_version="$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' manifest.json)"
 plug_version="$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' plugin/manifest.json)"
+# Two more installers now read this repository as a plugin: Claude Code reads
+# .claude-plugin/plugin.json and Codex reads the root plugin.json.
+plug_claude="$(python3 -c 'import json;print(json.load(open("'"$root"'/.claude-plugin/plugin.json"))["version"])')"
+plug_codex="$(python3 -c 'import json;print(json.load(open("'"$root"'/plugin.json"))["version"])')"
 # Two installers read two different manifests and the release ships the third; a version
 # that drifts on one of them is a lie told to whichever installer was not checked.
-if [ "$het_version" = "$app_version" ] && [ "$app_version" = "$plug_version" ]; then
-  pass "the three manifests agree on the version ($app_version)"
+if [ "$het_version" = "$app_version" ] && [ "$app_version" = "$plug_version" ] \
+   && [ "$app_version" = "$plug_claude" ] && [ "$app_version" = "$plug_codex" ]; then
+  pass "the five manifests agree on the version ($app_version)"
 else
-  bad "version drift: hermes/plugin.yaml=$het_version manifest.json=$app_version plugin/manifest.json=$plug_version"
+  bad "version drift: hermes=$het_version app=$app_version obsidian=$plug_version claude=$plug_claude codex=$plug_codex"
 fi
 if grep -q "\"$app_version\"" versions.json; then
   pass "versions.json has an entry for $app_version"
