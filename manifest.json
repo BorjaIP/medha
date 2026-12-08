@@ -3,7 +3,7 @@
   "name": "Medha",
   "version": "0.6.3",
   "minAppVersion": "1.4.0",
-  "description": "A task board any agent can sign, kept as plain Markdown in your vault and readable from any editor.",
+  "description": "Medha keeps a task ledger as plain Markdown in your vault. A task cannot close without a run, a commit and a link to the evidence, so every agent that says it finished has to show it. No service, no database.",
   "author": "BorjaIP",
   "isDesktopOnly": false
 }
