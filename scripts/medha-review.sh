@@ -66,6 +66,9 @@
 # `3) needs eyes`, then `+N more`. No color. When nothing is in review it prints
 # nothing at all and exits 1, so a scheduler can send the output as it is and stay
 # silent on an empty queue.
+# After the queue, --digest lists every project whose latest loop round was stopped
+# (the last **Stop:** of loop.md), under `stalled rounds`, `rounds out of budget` or
+# `rounds stopped`; a stop is reason enough to print, with nothing in review.
 #
 # A close costs one lesson. --lesson is required whenever something is about to be
 # closed, must not be blank and must not restate the title. It is appended to
@@ -106,7 +109,8 @@ usage: medha-review.sh [<project>] [--no-color]
 Lists the tasks in review with their verdict, class (merged, reversible, inspect)
 and evidence, or closes some, or sends one back. A task waiting more than 48 hours
 is marked [aging], more than 7 days [aging] [stale]. --digest prints a grouped
-summary of at most ten tasks, and nothing at all (exit 1) when the queue is empty.
+summary of at most ten tasks, then the loop rounds that are stopped, and nothing at all
+(exit 1) when there is neither.
 --review moves an in-progress task to review only when its last Run says
 `outcome passed`. A pass whose stamped sha is no
 longer the head of the repo is shown as [stale]; --accept refuses a stale or failed
@@ -711,18 +715,46 @@ accept_merged() {
   accept_tasks "$project" 0 1 "${slugs[@]}"
 }
 
+# loop_stop <project-dir>: `<condition>|<detail>` of the stop of the latest loop round, or
+# nothing. An older stop belongs to a round somebody has already moved past.
+loop_stop() {
+  local started
+  [ -r "$1/loop.md" ] && [ -r "$1/.medha/loop-log.md" ] || return 0
+  started="$(awk -F' · ' '
+    { sub(/\r$/, "") }
+    /^\*\*Round:\*\* / && $2 ~ /^started / { date = substr($2, 9) }
+    END { print date }
+  ' "$1/.medha/loop-log.md")"
+  [ -n "$started" ] || return 0
+  awk -F' · ' -v started="$started" '
+    { sub(/\r$/, "") }
+    /^\*\*Stop:\*\* / { condition = substr($1, 11); date = $2; detail = $3 }
+    END { if (condition != "" && date >= started) print condition "|" detail }
+  ' "$1/loop.md"
+}
+
 # digest [<project>]: the queue as a message. Groups by what the person has to do:
 # decide on a red or stale verdict, tick what main already holds, read the rest.
-# Oldest first inside a group. Prints nothing and exits 1 when nothing is in review.
+# Oldest first inside a group, then the stopped loop rounds. Prints nothing and exits 1
+# when nothing is in review and no round is stopped.
 digest() {
   local only="${1:-}" rows="" counts="" note project repo n
   local slug status outcome sha tshas has_trace when diff evidence group label ref detail
-  local baseline reason
+  local baseline reason stops="" stop rank
   for note in "$MEDHA_VAULT"/medha/*/project.md; do
     [ -f "$note" ] || continue
     project="$(basename "$(dirname "$note")")"
     if [ -n "$only" ] && [ "$project" != "$only" ]; then continue; fi
     repo="$(note_repo "$note")"
+    stop="$(loop_stop "$(dirname "$note")")"
+    if [ -n "$stop" ]; then
+      case "$stop" in
+        stall\|*) rank=1 ;;
+        budget-*) rank=2 ;;
+        *) rank=3 ;;
+      esac
+      stops="$stops$rank|$project|$stop"$'\n'
+    fi
     n=0
     while IFS='|' read -r slug status outcome sha tshas has_trace when diff evidence; do
       [ "$status" = "review" ] || continue
@@ -757,9 +789,9 @@ digest() {
     done < <(task_rows "$note")
     [ "$n" -gt 0 ] && counts="$counts$n|$project"$'\n'
   done
-  [ -n "$rows" ] || exit 1
+  [ -n "$rows$stops" ] || exit 1
 
-  printf '%s' "$counts" | sort -t'|' -k1,1nr -k2,2 | awk -F'|' '
+  [ -z "$counts" ] || printf '%s' "$counts" | sort -t'|' -k1,1nr -k2,2 | awk -F'|' '
     { line = line (NR > 1 ? " · " : "") $2 ": " $1 }
     END { print line }
   '
@@ -780,6 +812,20 @@ digest() {
     shown=$((shown + 1))
   done < <(printf '%s' "$rows" | sort -t'|' -k1,1n -k2,2nr -k3,3 -k4,4)
   [ "$total" -le "$shown" ] || printf '+%s more\n' "$((total - shown))"
+  last=""
+  while IFS='|' read -r rank project stop detail; do
+    [ -n "$rank" ] || continue
+    if [ "$rank" != "$last" ]; then
+      case "$rank" in
+        1) echo "stalled rounds" ;;
+        2) echo "rounds out of budget" ;;
+        3) echo "rounds stopped" ;;
+      esac
+      last="$rank"
+    fi
+    [ "$stop" != stall ] || detail="$detail · 2 rounds without shrinking"
+    printf '   - %s · stop %s · %s\n' "$project" "$stop" "$detail"
+  done < <(printf '%s' "$stops" | sort -t'|' -k1,1n -k2,2)
   exit 0
 }
 

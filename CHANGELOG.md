@@ -178,6 +178,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`lock-test.sh` no longer depends on the speed of the machine.** The parallel writers inherited
   the default ten second lock timeout, so a two-core runner turned a slow writer into "lost the
   lock". Sixty seconds by default, overridable.
+- **`stall` counts failures instead of comparing slugs.** `round-end` records the failing count (`--failing <n>`, else the suite log), exit **14** fires when it is not below the count two rounds ago (above 0), and `medha-review.sh --digest` lists stopped rounds, stalls apart from spent budgets.
 
 ## [0.6.3] - 2026-12-07
 
