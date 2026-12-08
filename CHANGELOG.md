@@ -6,11 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
-- **`medha-run` stops teaching the flow.** 252 lines became 87: the three things Medha asks
+- **`medha-run` stops teaching the flow.** 252 lines became 107: the three things Medha asks
   of any harness, the guard, the start/finish calls with their exit codes, the trace format and
-  the traps. The four-harness matrix moved to `docs/harnesses.md`; the loop section, the batch
-  table and the step-by-step narration are gone. TDD, ODD and the harness's own plan are the
-  harness's business — Medha records what happened, it does not decide how.
+  the traps. The four-harness matrix is one row per harness here and the wider table lives in
+  `docs/harnesses.md`; the loop section, the batch table and the step-by-step narration are gone.
+  TDD, ODD and the harness's own plan are the harness's business — Medha records what happened,
+  it does not decide how.
 - **The install commands are the ones that were run, in both harnesses.** Claude Code:
   `/plugin install medha --marketplace BorjaIP/medha`, verified — installed at user scope, nine
   skills in the cache. Codex 0.174 reads the same `.claude-plugin/marketplace.json`:

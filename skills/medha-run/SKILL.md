@@ -16,6 +16,24 @@ description: >
 /medha-run tasks:<slug>,<slug>,<slug> [project:<slug>]
 ```
 
+## Init guard
+
+Before the steps below, check that Medha is initialized:
+
+1. The config file `${XDG_CONFIG_HOME:-$HOME/.config}/medha/config.md` exists and has a `vault:` value.
+2. The project resolves (the `project:` argument; otherwise the project whose `repo:` frontmatter matches the current git toplevel; otherwise the kebab-case basename of the git toplevel) and `<vault>/medha/<project>/project.md` exists.
+
+If anything is missing, say in one line "Medha is not initialized for this project; running /medha-init first", run the `/medha-init` steps inline in auto mode (no questions except the vault path when the config is missing), then continue the original command without making the user retype it.
+
+Cross-project commands (`/medha-daily`, `/medha-status`) only require the config and at least one project. If there is none, apply this guard to the current repository; if the current directory is not a repository, say there is nothing to show and stop.
+
+## Scripts
+
+Scripts live in `${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/scripts` (a plugin install), else `~/.config/medha/scripts/`, else the repository's `scripts/`. If `medha-trace.sh` or
+`medha-lint.sh` is missing, say which check was skipped and carry on. Logging is
+`medha-log.sh event <vault>/medha/<project> <event> …`: if it fails, print one line and
+continue — it must never fail or block the run.
+
 ## The only three things Medha asks
 
 1. **`in-progress` before the first write.** `medha-start.sh` sets it and writes the `**Run:**`
@@ -26,22 +44,20 @@ description: >
 3. **Run and Trace come from `medha-trace.sh`, never from memory.** It reads the branch, the
    commits and the PR. A remembered sha is a receipt nobody can audit.
 
-Everything else — TDD, ODD, a `/review` skill, the plan the harness already has — belongs to the
-harness. Use the flow that is installed; do not reimplement one here, and do not answer its
-questions for the user.
+Everything else the harness does: TDD, ODD, a `/review` skill, the plan it already has. Use the
+flow that is installed; do not reimplement one here, and do not answer its questions for the user.
 
-## Guard
+## What the harness brings, what Medha requires
 
-Config at `${XDG_CONFIG_HOME:-$HOME/.config}/medha/config.md` with `vault:` (and an optional
-`delivery:` sentence). The project note is `<vault>/medha/<project>/project.md`; the project is
-the `project:` argument, else the note whose `repo:` matches `git rev-parse --show-toplevel`,
-else the kebab-case basename of the toplevel.
+| Harness | Brings | What Medha requires of it |
+|---|---|---|
+| **Hermes** | subagents, one per task | the three things above, through the plugin's tools |
+| **Claude Code** | subagents, one per task | the three things above, through `scripts/medha-*.sh` |
+| **Codex** | one thread; parallel is your call | the three things above, through `scripts/medha-*.sh` |
+| **OpenCode** | subagents and custom commands | the three things above, through `scripts/medha-*.sh` by hand |
 
-If either is missing, say "Medha is not initialized for this project; running /medha-init first",
-run those steps inline (no questions except the vault path), and continue the original command
-without making the user retype it.
-
-Scripts live in `${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/scripts` (a plugin install), else `~/.config/medha/scripts/`, else the repository's `scripts/`. If `medha-trace.sh` or `medha-lint.sh` is missing, say which check was skipped and carry on. Logging is `medha-log.sh event <vault>/medha/<project> …`: if it fails, print one line and continue — it must never block the run.
+The table is what each harness offers, not what it must do: Medha ships no flow of its own.
+`docs/harnesses.md` carries the wider matrix (tasks at once, worktrees, board access).
 
 ## Run
 
@@ -64,16 +80,20 @@ Scripts live in `${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/scripts` (a plugin install)
    `engram odd/<slug>/tasks`, `commits <shas>`, `PR <n>`, `diffstat`), and set `status::review`
    keeping the `[ ]`. If the run stopped on an unresolved question: `status::blocked`, with a
    one-line `**Note:**`.
-5. **Lint, log, report.** `medha-lint.sh`, then log the outcome. Reply in three lines: slug, what
-   changed, the trace. The task waits for the human and `/medha-done` closes it.
+5. **Lint, log, report.** `medha-lint.sh`, then log `run-finished <slug>`. Reply in three lines:
+   slug, what changed, the trace. The task waits for the human and `/medha-done` closes it.
 
-Batches (`tasks:a,b,c`): one worker per task and no two workers on the same file — check it from
-each task's description and `git log --name-only`, and serialise when in doubt. A task that edits
+**Splitting a batch.** One worker per task and no two workers share a file — check it from each
+task's description and `git log --name-only`, and serialise when in doubt. A task that edits
 `project.md` is never parallel with another. Several tasks under a `loop.md` contract are
 `medha-loop.sh`, whose exit status is the decision.
 
+### 6. Write the durable note
+
 A run that decided something lasting gets `/medha-note <topic>`; a run that decided nothing gets
-no note at all.
+no note at all. Write it the same way every time: create the file if the topic is new,
+append if a note on that topic already exists. The note is not a log of the run and
+not a summary of the diff: it is the decision the next reader needs, in the words it was made in.
 
 ## Traps
 
@@ -82,6 +102,6 @@ no note at all.
 | Hand-editing `project.md` | a line that looks identical and cannot be checked — every status change goes through the scripts |
 | Setting `status::done` | only the human does that, from `review` |
 | Answering the flow's question | the run closes on an assumption |
-| A bare `<placeholder>` in a note | Obsidian reads it as an unclosed HTML tag and stops rendering below it: wrap it in backticks |
+| A bare `<placeholder>` (Text safety) | Obsidian reads it as an unclosed HTML tag and stops rendering below it: wrap it in backticks |
 | Reimplementing review or a test loop | the harness already has one and Medha's copy would drift from it |
 | A note when nothing was decided | an empty note makes the directory look maintained |
