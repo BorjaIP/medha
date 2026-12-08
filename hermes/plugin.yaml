@@ -5,7 +5,7 @@ description: >
   commit and a link to the evidence, so every agent that says it finished has to show it. No service,
   no database. Medha's agent side is these tools: every one of them leaves the receipt behind. Read the task board that lives in an Obsidian vault as plain
   Markdown. Lists, adds, starts and closes tasks in medha/<project>/project.md and reports the
-  ledger's health, with no service, database or network. `medha_ready` returns the tasks whose
+  ledger's health. `medha_ready` returns the tasks whose
   dependencies are settled, so an agent asks what it may start instead of guessing. Every tool takes an optional
   vault=<path>, so one session can work on two vaults without rewriting the config.
   Disclosure - it reads and writes the medha/ folder of the vault named in
