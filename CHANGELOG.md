@@ -17,6 +17,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   their refusals there.
   **Upgrading:** an existing `loop.md` with only `kpi::` lines keeps working for lint, preflight
   and `--weekly`; add the frontmatter before using `medha-loop.sh`.
+- **The ledger needs no hook.** `scripts/medha-hook.sh` and the `install.sh --hooks` option are
+  gone: an installer that writes to `.git/hooks` is code the user never agreed to run, and a
+  commit refused because no task is in progress is a trap for anyone who commits outside the
+  loop. A commit is claimed by the sha in a task's `**Trace:**`, which `medha-trace.sh finish`
+  already writes. `medha-audit.sh` keeps reporting commits nobody claims, and the release
+  checklist reads that report instead of gating on it.
 - **The checks are recorded before the work starts.** On `backlog -> in-progress`,
   `medha-start.sh` runs the `command:` of `verify.md` and writes `**Baseline:** red|green` with
   exit code and sha (`skipped` when there is nothing to run or it passes 300s, `waived` with
