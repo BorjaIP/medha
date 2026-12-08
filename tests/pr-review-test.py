@@ -96,6 +96,18 @@ class Checked(unittest.TestCase):
         self.assertEqual(caught.exception.code, 2)
 
 
+class Secrets(unittest.TestCase):
+    def matches(self, text):
+        return sorted({name for pattern, name in pr_review.SECRETS if pattern.search(text)})
+
+    def test_private_key_and_token_are_caught(self):
+        self.assertEqual(self.matches("-----BEGIN RSA PRIVATE KEY-----"), ["a private key"])
+        self.assertEqual(self.matches("token: ghp_" + "a" * 24), ["an API token"])
+
+    def test_ordinary_prose_is_not(self):
+        self.assertEqual(self.matches("the key is stored in .env, never in the repo"), [])
+
+
 class TrimDiff(unittest.TestCase):
     def test_small_diff_untouched(self):
         raw = "diff --git a/a.py b/a.py\n+1\n"
