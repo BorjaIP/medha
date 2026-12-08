@@ -103,13 +103,14 @@ Parsing rule: extract tokens with `/\b(\w+)::(\S+)/g` from the checkbox line.
 
 ## 4. Blocks
 
-Blocks are indented by two spaces and follow the task line. Order: Title, Description, Acceptance, Run, Trace. `**Budget:**` is written by the runner at the end of the block.
+Blocks are indented by two spaces and follow the task line. Order: Title, Description, Acceptance, Run, Trace. `**Baseline:**` is written by `scripts/medha-start.sh` after `**Run:**` and `**Budget:**` by the runner at the end of the block.
 
 ```
   **Title:** <imperative string>
   **Description:** <free text>
   **Acceptance:** <definition of done>          (optional)
   **Run:** started <YYYY-MM-DD HH:MM> · ended <YYYY-MM-DD HH:MM> · repo <path> · branch <name> · base <sha>
+  **Baseline:** <red|green> · exit <n> · <sha> · <YYYY-MM-DD HH:MM> · `<command>`
   **Trace:** [<label>](<link>) · engram <topic_key> · commits <sha, sha> · PR <#n or url>
   **Rejected:** <attempt> · <what was proposed> · <why it was refused>
   **Budget:** opened <YYYY-MM-DD HH:MM> · <caps> · spent <tokens> tokens, <calls> calls, <seconds>s
@@ -129,6 +130,11 @@ scripts/medha-review.sh --review <project> <slug>
 It reads the last `**Run:**` line and exits **6** unless it says `outcome passed`, printing what
 the receipt actually says. Nothing to review means the task stays `in-progress` and the morning
 queue does not fill with opinions.
+
+It also asks for the first half of that receipt, the [`**Baseline:**`](#the-baseline-the-other-half-of-the-receipt):
+a task with a passing receipt and no baseline is refused with exit **5**
+(`checks-fail-first: <slug> has no baseline`), and a red baseline whose pass is stamped on the
+same commit is refused with exit **6**.
 
 Hand-editing `status::review` is still possible and that is deliberate: a file cannot forbid an
 edit. What it cannot do is stay quiet — `medha-lint` warns for every review with no outcome and
@@ -286,8 +292,8 @@ work unblock its children. `medha_ready` returns the ready queue in priority ord
 | Status | Requirement |
 |---|---|
 | `in-progress` | Has a `**Run:**` block with `started`. |
-| `review` | Has a `**Trace:**` block. |
-| `done` | Has a `**Trace:**` block and the checkbox is `[x]`. |
+| `review` | Has a `**Trace:**` block and a `**Baseline:**` line. |
+| `done` | Has a `**Trace:**` block and the checkbox is `[x]`. A missing `**Baseline:**` is a warning. |
 | any other | Checkbox is `[ ]`. |
 
 `owner::me` tasks may be `review` or `done` without a `**Trace:**` block; when present, their `commits` may be empty. For `owner::agent` tasks the linter requires the block to exist.
@@ -355,6 +361,38 @@ configured cannot look verified.
 | 6 | The task is still `backlog`; verification is for work that exists. |
 | 3 | The task is already `done`. |
 | 2 | No `verify.md`, no `command:` line, or a bad invocation. |
+
+### The baseline: the other half of the receipt
+
+A pass after the change does not say what the command did before it: a run that changes nothing
+produces the same receipt as one that fixed something. So on `backlog -> in-progress`,
+`scripts/medha-start.sh` runs the `command:` of `verify.md`, in the same directory the
+verification will use, and writes what it saw. The script writes the line, never the model, and
+a new one replaces the old one.
+
+```markdown
+  **Baseline:** red · exit 1 · 4f3a2c1 · 2026-12-08 11:20 · `bash tests/run.sh`
+  **Baseline:** green · exit 0 · 4f3a2c1 · 2026-12-08 11:20 · `bash tests/run.sh`
+  **Baseline:** skipped · no verify.md · 2026-12-08 11:20
+  **Baseline:** waived · docs only · 2026-12-08 11:20
+```
+
+A green baseline is still worth writing: it tells the reviewer that the later pass is no proof
+of the change, so the evidence has to come from somewhere else.
+
+- The sha is the short `HEAD` at the moment of the run, `no-git` outside a repository.
+- `skipped` is a fact, not an error: there is no `verify.md`, it has no `command:` line, the
+  `repo:` is not here, there is no `timeout` command, or the command ran over 300 s.
+- `--no-baseline "<reason>"` writes `waived` without running anything. It also works on a task
+  already `in-progress`, which is the way out for one started without a baseline (before this
+  rule, through `medha_start` or `medha start`, or after an interrupted start).
+- The start exits as it would without a baseline: red is the normal case. The command runs
+  without the vault lock, and a start can therefore take as long as the command does.
+- A `red` baseline is satisfied only by an `outcome passed` receipt whose `sha:` differs from
+  the baseline's, so commit the work and then verify. With `no-git` there is nothing to compare.
+- `medha-review.sh --digest` prints the reason of a waived baseline. `--accept` and
+  `--accept-merged` do not read the baseline.
+- `medha-lint` returns **1** for a `review` with no `**Baseline:**` and warns for a `done` one.
 
 ### The queue: what needs a person
 
@@ -542,6 +580,8 @@ Conversion rules for a legacy project:
 3. Map states as above. Existing `review` tasks with an `**Artifact:**` stay `review` and gain a `**Trace:**` link when one can be derived.
 4. Move legacy files to `archive-legacy/` instead of deleting them.
 5. Run `scripts/medha-lint.sh` on the result.
+
+A task migrated in `status::review` gets `**Baseline:** skipped · migrated from the old format`.
 
 ---
 
