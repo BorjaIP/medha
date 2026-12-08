@@ -156,6 +156,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   against what the nightly is. A bug is cheap to find on Tuesday, not in a release.
 - **`docs/versions.md`**: the three rings — your vault on the nightly, CI on every push and pull
   request, a release only when someone decides the accumulated thing is a version.
+- **`docs/guardrails.md`**: one table of every guardrail with its scope, enforcer, signal, override and blind spot, held to the code by `tests/guardrail-map-test.sh`.
 
 ### Fixed
 

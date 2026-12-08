@@ -6,6 +6,8 @@ Medha is the human traceability ledger. Execution is owned by the ODD workflow o
 
 Validate any project file with `scripts/medha-lint.sh <project.md>`. Read a digest with `scripts/medha-index.sh <project.md>`; write logs with `scripts/medha-log.sh` (sections 8 and 10).
 
+What refuses what is listed in [guardrails.md](guardrails.md): one row per guardrail with its scope, the file that enforces it, the signal a refusal produces, who may override it and what it does not cover. The table is the index; the sections below define the behaviour. A row without a signal is a bug in the row.
+
 ---
 
 ## 1. Configuration Resolution
