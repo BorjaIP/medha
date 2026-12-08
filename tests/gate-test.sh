@@ -36,6 +36,7 @@ status: active
 
 - [ ] #task owner::agent status::in-progress priority::high type::feature slug::passed-receipt
   **Title:** passed receipt
+  **Baseline:** waived · fixture · 2026-12-08 11:20
   **Run:** run 2026-12-07 · outcome passed · commit abc1234
   **Acceptance:**
   1. exits 0 (`true`)
@@ -97,6 +98,7 @@ status: active
 
 - [ ] #task owner::agent status::review priority::high type::feature slug::lonely
   **Title:** lonely
+  **Baseline:** waived · fixture · 2026-12-08 11:20
   **Trace:** 3503693 (PR #45)
   **Acceptance:**
   1. exits 0 (`true`)
@@ -118,6 +120,7 @@ status: active
 
 - [ ] #task owner::agent status::review priority::high type::feature slug::broken
   **Title:** broken
+  **Baseline:** waived · fixture · 2026-12-08 11:20
   **Run:** run 2026-12-07 · outcome failed · commit abc1234
   **Trace:** abc1234 (PR #1)
   **Acceptance:**
@@ -140,6 +143,7 @@ status: active
 
 - [ ] #task owner::agent status::review priority::high type::feature slug::retried
   **Title:** retried
+  **Baseline:** waived · fixture · 2026-12-08 11:20
   **Run:** started 2026-12-07 10:00 · ended 2026-12-07 10:20 · outcome failed
   **Run:** started 2026-12-07 11:00 · ended 2026-12-07 11:20 · outcome passed
   **Rejected:** 2026-12-07 · the first attempt broke the export

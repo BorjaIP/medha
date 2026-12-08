@@ -93,6 +93,7 @@ Fields use `key::value` syntax. Order is not significant. All five are required.
 | `slug` | kebab-case, unique within the project | Stable task identity. Also used as the feature name of the `odd/` document. Pattern: `^[a-z0-9]+(-[a-z0-9]+)*$`. |
 | `blocked_by` | `slug[,slug...]`, optional | Tasks in the same project that must be settled first, or `external:<name>` for something only the owner can change (a credential, a decision, a third party). An unknown slug or a cycle is a lint error; an `external:` entry is not and keeps the task out of `ready` for ever, because no run can make it true. |
 | `milestone` | kebab-case, optional | The milestone this task belongs to, declared in `loop.md`. |
+| `budget` | `80k,25m,3a,120c`, optional | The caps `scripts/medha-exec.sh` enforces. See [The budget](#the-budget-budget). |
 
 The checkbox mirrors the status: `- [x]` if and only if `status::done`; every other status uses `- [ ]`.
 
@@ -102,15 +103,17 @@ Parsing rule: extract tokens with `/\b(\w+)::(\S+)/g` from the checkbox line.
 
 ## 4. Blocks
 
-Blocks are indented by two spaces and follow the task line. Order: Title, Description, Acceptance, Run, Trace.
+Blocks are indented by two spaces and follow the task line. Order: Title, Description, Acceptance, Run, Trace. `**Baseline:**` is written by `scripts/medha-start.sh` after `**Run:**` and `**Budget:**` by the runner at the end of the block.
 
 ```
   **Title:** <imperative string>
   **Description:** <free text>
   **Acceptance:** <definition of done>          (optional)
   **Run:** started <YYYY-MM-DD HH:MM> · ended <YYYY-MM-DD HH:MM> · repo <path> · branch <name> · base <sha>
+  **Baseline:** <red|green> · exit <n> · <sha> · <YYYY-MM-DD HH:MM> · `<command>`
   **Trace:** [<label>](<link>) · engram <topic_key> · commits <sha, sha> · PR <#n or url>
   **Rejected:** <attempt> · <what was proposed> · <why it was refused>
+  **Budget:** opened <YYYY-MM-DD HH:MM> · <caps> · spent <tokens> tokens, <calls> calls, <seconds>s
 ```
 
 All dates use ISO format `YYYY-MM-DD HH:MM` (24 hour, local time). Segments are separated by ` · `.
@@ -127,6 +130,11 @@ scripts/medha-review.sh --review <project> <slug>
 It reads the last `**Run:**` line and exits **6** unless it says `outcome passed`, printing what
 the receipt actually says. Nothing to review means the task stays `in-progress` and the morning
 queue does not fill with opinions.
+
+It also asks for the first half of that receipt, the [`**Baseline:**`](#the-baseline-the-other-half-of-the-receipt):
+a task with a passing receipt and no baseline is refused with exit **5**
+(`checks-fail-first: <slug> has no baseline`), and a red baseline whose pass is stamped on the
+same commit is refused with exit **6**.
 
 Hand-editing `status::review` is still possible and that is deliberate: a file cannot forbid an
 edit. What it cannot do is stay quiet — `medha-lint` warns for every review with no outcome and
@@ -182,6 +190,59 @@ Pointers to the evidence. Everything after the link is optional except where not
 
 When a task is small and ODD created no document, the link points to the most useful artifact instead (a changed file, a note), or is omitted when `commits` carries the evidence.
 
+### The budget: `budget::`
+
+A run needs a stop that is not the model's own judgement. A person puts the caps on the task
+line:
+
+```
+- [ ] #task owner::agent status::in-progress priority::high type::feature slug::x budget::80k,25m,3a,120c
+```
+
+| Dimension | Written as | Counted from |
+|---|---|---|
+| tokens | `80k`, `1.5m`, `80000` | `usage.input_tokens + usage.output_tokens` of each JSON line the command prints (also `message.usage` and `result.usage`) |
+| wall | `90s`, `25m`, `2h` | `timeout -k 5` around the command |
+| attempts | `3a` | every `· back:` in `**Run:**` plus every `**Rejected:**` line, counted before launch |
+| calls | `120c` | every `"type":"tool_use"` node of those JSON lines |
+
+Any subset, in any order; a missing dimension is not enforced. `m` means both minutes and
+millions, so the decimal point decides: `25m` is minutes, `1.5m` or `2.0m` is tokens. A
+dimension that cannot be read, is zero or is repeated is a `medha-lint` error, never a default.
+
+`medha-review.sh --back` writes both a `· back:` and a `**Rejected:**` line, so one send-back
+made with it spends **two** attempts. Size `attempts` with that in mind.
+
+```bash
+scripts/medha-exec.sh <project.md> <slug> -- <command...>
+```
+
+| Exit | Meaning |
+|---|---|
+| 0 | The command finished inside every budget. Its own exit status is printed, not returned. |
+| 1 | The task was not found. |
+| 2 | Usage, or the run could not be set up. |
+| 3 | The task is not `in-progress`. |
+| 4 | The `budget::` field cannot be read; nothing was written. |
+| 8 | A budget stopped the run, or refused to start it. |
+| 130 | The runner was interrupted; the command was killed. |
+
+The command runs in its own process group, in the current directory, with stdout and stderr
+appended to `.verify/<slug>.runs.log` beside the project note. The vault lock is held only to
+write the `**Budget:**` line, never while the command runs. A new run replaces the line.
+
+**A stop is `blocked`, never `review`.** The line ends in
+`stop tokens|wall|calls · <spent>/<cap>` and the process group is killed. A task whose attempts
+are spent is refused before anything starts: the line says `stop attempts · N/M`, the status
+stays `in-progress`, and the board's `start_task()` refuses it with the same
+`refused: attempt N of M`. Finishing inside budget never moves the status: `medha-verify.sh`
+decides whether the work reaches review.
+
+Tokens and calls are only as good as what the harness prints. A harness that reports no usage
+is recorded as `unknown`, not zero, and without `python3` both caps are unenforced. Lines that
+repeat one `message.id` count once, and a `"type":"result"` event is the total of the run, not
+one more turn.
+
 ---
 
 ## 5. State Machine
@@ -231,8 +292,8 @@ work unblock its children. `medha_ready` returns the ready queue in priority ord
 | Status | Requirement |
 |---|---|
 | `in-progress` | Has a `**Run:**` block with `started`. |
-| `review` | Has a `**Trace:**` block. |
-| `done` | Has a `**Trace:**` block and the checkbox is `[x]`. |
+| `review` | Has a `**Trace:**` block and a `**Baseline:**` line. |
+| `done` | Has a `**Trace:**` block and the checkbox is `[x]`. A missing `**Baseline:**` is a warning. |
 | any other | Checkbox is `[ ]`. |
 
 `owner::me` tasks may be `review` or `done` without a `**Trace:**` block; when present, their `commits` may be empty. For `owner::agent` tasks the linter requires the block to exist.
@@ -300,6 +361,38 @@ configured cannot look verified.
 | 6 | The task is still `backlog`; verification is for work that exists. |
 | 3 | The task is already `done`. |
 | 2 | No `verify.md`, no `command:` line, or a bad invocation. |
+
+### The baseline: the other half of the receipt
+
+A pass after the change does not say what the command did before it: a run that changes nothing
+produces the same receipt as one that fixed something. So on `backlog -> in-progress`,
+`scripts/medha-start.sh` runs the `command:` of `verify.md`, in the same directory the
+verification will use, and writes what it saw. The script writes the line, never the model, and
+a new one replaces the old one.
+
+```markdown
+  **Baseline:** red · exit 1 · 4f3a2c1 · 2026-12-08 11:20 · `bash tests/run.sh`
+  **Baseline:** green · exit 0 · 4f3a2c1 · 2026-12-08 11:20 · `bash tests/run.sh`
+  **Baseline:** skipped · no verify.md · 2026-12-08 11:20
+  **Baseline:** waived · docs only · 2026-12-08 11:20
+```
+
+A green baseline is still worth writing: it tells the reviewer that the later pass is no proof
+of the change, so the evidence has to come from somewhere else.
+
+- The sha is the short `HEAD` at the moment of the run, `no-git` outside a repository.
+- `skipped` is a fact, not an error: there is no `verify.md`, it has no `command:` line, the
+  `repo:` is not here, there is no `timeout` command, or the command ran over 300 s.
+- `--no-baseline "<reason>"` writes `waived` without running anything. It also works on a task
+  already `in-progress`, which is the way out for one started without a baseline (before this
+  rule, through `medha_start` or `medha start`, or after an interrupted start).
+- The start exits as it would without a baseline: red is the normal case. The command runs
+  without the vault lock, and a start can therefore take as long as the command does.
+- A `red` baseline is satisfied only by an `outcome passed` receipt whose `sha:` differs from
+  the baseline's, so commit the work and then verify. With `no-git` there is nothing to compare.
+- `medha-review.sh --digest` prints the reason of a waived baseline. `--accept` and
+  `--accept-merged` do not read the baseline.
+- `medha-lint` returns **1** for a `review` with no `**Baseline:**` and warns for a `done` one.
 
 ### The queue: what needs a person
 
@@ -488,6 +581,8 @@ Conversion rules for a legacy project:
 4. Move legacy files to `archive-legacy/` instead of deleting them.
 5. Run `scripts/medha-lint.sh` on the result.
 
+A task migrated in `status::review` gets `**Baseline:** skipped · migrated from the old format`.
+
 ---
 
 ## 8. Logs
@@ -589,13 +684,12 @@ $ scripts/medha-audit.sh --repo ~/projects/medha --since "14 days ago"
 reports, it does not invent the missing task, because a task written after the fact by the
 same process that forgot it is not evidence.
 
-`scripts/medha-hook.sh install <repo>` is the part that stops it happening: a `commit-msg`
-hook that finds the project whose `repo:` matches the checkout, takes the slug of the task
-in progress, appends `Medha-Task: <slug>` and **refuses the commit** when no task is in
-progress. `MEDHA_HOOK_ALLOW=1` gets through and the audit still sees the commit.
-
-The rule this enforces is the one the project exists for: if it is worth doing, it is worth
-being a line in the ledger and the line is written before the work, not after.
+Nothing is installed to make this happen. The audit accepts two claims, and the one that
+survives every setup is the sha written into a task's `**Trace:**` when the task closes:
+the tool that closes the task is the tool that can fill the line, and it already knows the
+commit. A `Medha-Task: <slug>` trailer is also read, for anyone who prefers to write it,
+but nothing depends on one being produced by a hook: an installer that writes to
+`.git/hooks` is code the user never asked to run.
 
 ### The trace links, it does not only cite
 
@@ -612,22 +706,13 @@ task that is still in flight points at the notes it produced and `[[project]]` f
 closes the loop. Nothing in the parser treats a wikilink specially: it is text on the line the
 receipt already lives on, which is why this needs no new field and no new tool.
 
-**The hook is optional.** `commit-msg` is installed by `install.sh --hooks <repo>` or by
-`medha-hook.sh install <repo>`, never by default. It lives in `.git/hooks`, so it is not
-versioned, not synced between machines and not part of the vault; a `git worktree` shares that
-directory, so it carries and a clone does not, because a hook that arrives with a clone is code
-someone else runs. `medha-audit.sh` is the gate that always works, from a clone or not; the hook
-only saves you the recovery.
+**The audit reports, it does not block.** `medha-audit.sh --strict` exits 1 when a commit is
+unclaimed, and that is for whoever wants a gate; the release checklist runs it without the
+flag and reads the list. The ledger's answer for a release is the Trail of the tasks it
+closed, not a property of every intermediate commit.
 
-**Extension point, not implemented yet.** Token and wall-clock cost belong on the same
-`**Run:**` line, written by whatever ran the harness:
-
-```markdown
-  **Run:** started 2026-12-07 22:00 · ended 23:41 · outcome passed · tokens 41k/80k · wall 101m/120m · calls 19/50
-```
-
-Nothing writes those fields today and nothing enforces them; a field that the writer cannot
-observe is worse than no field, which is why they are documented here and not in the parser.
+**Cost and caps** are not on the `**Run:**` line: `medha-exec.sh` records them in `**Budget:**`
+([The budget](#the-budget-budget)).
 
 ## 13. What the loop promises
 
@@ -638,8 +723,8 @@ this section exists to prevent.
 | Decision | What it means in the files |
 |---|---|
 | **D9** The loop advances on `review` **with** a passing receipt | `blocked_by` resolves on `done`, or on `review` when the last `**Run:**` says `outcome passed`. `scripts/medha-review.sh --review` is the only sanctioned way into `review` and exits 6 without that word |
-| **D10** Budgets are enforced outside the model | `timeout` around the run and the attempt counter in `**Run:**`. Nothing in a task field is a cap: a `budget::` value would be a paper guardrail |
-| **D11** A budget stop is its own outcome | `outcome budget-stop`, status `blocked`. Never `review`: dressing a stop as a success is how a morning review loses its meaning |
+| **D10** Budgets are enforced outside the model | `budget::` on the task line, written by a person and enforced by `scripts/medha-exec.sh`: `timeout` for wall, the JSON the harness prints for tokens and calls, `· back:` and `**Rejected:**` for attempts. A task run without the runner has no wall, token or call cap |
+| **D11** A budget stop is its own outcome | `**Budget:** … · stop <dimension>`, status `blocked`. Never `review`: dressing a stop as a success is how a morning review loses its meaning |
 | **D12** Acceptance is authored by the human | `verify.md` sits next to the project note and `medha-verify.sh` reads the command from it, so a worker can ask for verification and cannot choose what it means |
 | **D13** One executor host per project | the lock is a directory under the vault; Syncthing is transport. Two hosts is a `*.sync-conflict-*`, and `medha-lint` reports it rather than merging |
 | **D14** No daemon, no scheduler, no self-grading | there is no process to install: every entry point is `scripts/medha-*.sh`, run by whoever asks. Only a human moves a task to `done` |

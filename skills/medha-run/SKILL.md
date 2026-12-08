@@ -120,15 +120,29 @@ An `in-progress` task with a `**Run:**` block is a **resume**: keep its original
 1. Run `medha-trace.sh start <repo>`. Save its full output to a scratch file (it is the snapshot you pass to `finish`). Keep `branch`, `base`, `started`.
 2. If `git status --porcelain` shows uncommitted or untracked changes other than under `.atl/` and `odd/` (tooling folders, not user work), record `dirty tree at start` in a `**Note:**` line. Do not stash, reset or clean anything.
 3. Write the task to `project.md`:
-   - New task: append under `## Tasks` the line `- [ ] #task owner::agent status::in-progress priority::<p> type::<t> slug::<slug>` with `**Title:**` and `**Description:**` (and `**Acceptance:**` when the user gave one).
-   - Existing backlog task: EDIT `status::backlog` to `status::in-progress`.
-   - Add `  **Run:** started <started> · ended · repo <repo> · branch <branch> · base <base>` after the existing blocks.
+   - New task: append under `## Tasks` the line `- [ ] #task owner::agent status::backlog priority::<p> type::<t> slug::<slug>` with `**Title:**` and `**Description:**` (and `**Acceptance:**` when the user gave one).
+   - New or existing backlog task: run `medha-start.sh <project.md> <slug> "started <started> · ended · repo <repo> · branch <branch> · base <base>"`. It sets `status::in-progress` and writes the `**Run:**` and `**Baseline:**` lines; never edit that status by hand and never write a `**Baseline:**` line yourself.
+
+   Start runs the acceptance command first; a red baseline is the receipt's other half. The command comes from `verify.md` and may take up to 300 s, so give the call a longer timeout than that. A red or green result is not a failure of the start.
 
    **Text safety.** Before writing any title, description, acceptance, note or reason into a vault note or log, wrap every tag-like placeholder such as `<branch-name>`, `<name>` or `</x>` in backticks, unless it is already inside backticks. Obsidian reads a bare `<word>` as an unclosed HTML tag and stops rendering everything below it. Plain text like `a < b` needs no change. `medha-log.sh` applies this rule to log text by itself; `medha-lint.sh` reports any that slipped through. This applies to the Title, Description and Acceptance written here and to every `**Note:**` reason (step 5.4).
-4. READ the note back and confirm the line and the Run block are there. Run `medha-lint.sh <project.md>`; fix any diagnostic before continuing.
+4. READ the note back and confirm the line, the Run block and the Baseline line are there. Run `medha-lint.sh <project.md>`; fix any diagnostic before continuing.
 5. Log: for a new task first `created <slug> "agent/<type>"`; then `run-started <slug>` (on a resume `run-started <slug> resumed`).
 
 ### 4. Execute with the harness
+
+When the task declares `budget::`, the runner is `medha-exec.sh` (resolve it like the other
+scripts): start the harness through it, after step 3, so the caps are enforced from outside:
+
+```bash
+medha-exec.sh <vault>/medha/<project>/project.md <slug> -- <harness command>
+```
+
+The harness command has to print JSON lines with usage (for Claude Code,
+`claude -p "<brief>" --output-format stream-json --verbose`) for the token and call caps to
+count. Exit 8 means a budget stopped or refused the run: do not rerun it, do not edit
+`budget::` and do not move the task to `review`; report the `**Budget:**` line to the person.
+A task without `budget::` runs as today, with the harness, as follows.
 
 Hand the work to the harness with the Title, Description and Acceptance as the brief:
 
@@ -162,10 +176,9 @@ parallel with another one.
 order, so the Run line and the Trace line are written by the tools that can fill them. A hand
 edit is faster and produces a line that looks the same and cannot be checked.
 
-**Every commit carries `Medha-Task: <slug>`.** `scripts/medha-hook.sh install <repo>` writes the
-`commit-msg` hook that appends it and refuses the commit when no task is in progress. Without it,
-`scripts/medha-audit.sh --strict` will find the commit unclaimed, which is the failure this
-project exists to make impossible.
+**Every commit is claimed by a task, and the claim is the sha.** When you finish, the commit's
+sha goes into that task's `**Trace:**`; `medha-trace.sh finish` writes it for you. No hook, no
+trailer, nothing to install: the audit reads the Trace.
 
 ### 5. Finish: complete the metadata
 

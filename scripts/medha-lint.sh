@@ -8,7 +8,8 @@
 # soft issues (a description over 600 chars, a project folder without notes/,
 # a project with tasks in review and no verify.md, a review task whose
 # **Trace:** names nothing that can be checked); warnings never change the exit
-# status. Silent and exit 0 when every file is valid and clean.
+# status. A task in review with no **Baseline:** is an error; a done one without it is
+# only a warning, because tasks closed before the rule have none. Silent and exit 0 when every file is valid and clean.
 #
 # The two review warnings are only raised where the evidence could be checked:
 # when the note's `repo:` is a git repository on this machine (a path, or a URL
@@ -18,6 +19,9 @@
 # Requires only bash and awk; git is used for that one check when it is there.
 
 set -u
+
+# shellcheck source=medha-budget.sh
+. "$(dirname "$0")/medha-budget.sh"
 
 if [ "$#" -eq 0 ]; then
   echo "usage: ${0##*/} <project.md> [<project.md> ...]" >&2
@@ -157,7 +161,7 @@ for f in "$@"; do
   if repo_here "$f"; then checkable=1; fi
   wants_verify=0
   if [ "$checkable" = 1 ] && [ "${f##*/}" = "project.md" ] && [ ! -f "${dir}/verify.md" ]; then wants_verify=1; fi
-  awk -v file="$f" -v wants_verify="$wants_verify" -v checkable="$checkable" '
+  awk -v file="$f" -v wants_verify="$wants_verify" -v checkable="$checkable" "$MEDHA_BUDGET_AWK"'
     function err(line, msg) { printf "%s:%d: %s\n", file, line, msg; bad = 1 }
     # Warnings never change the exit status.
     function warn(line, msg) { printf "%s:%d: warning: %s\n", file, line, msg }
@@ -256,6 +260,10 @@ for f in "$@"; do
           if ((st == "review" || st == "done") && !has_trace && f_["owner"] != "me")
             err(t_line, "status " st " requires **Trace:**")
           if (st == "review") reviews++
+          if (st == "review" && !has_baseline)
+            err(t_line, "status review requires **Baseline:**")
+          if (st == "done" && !has_baseline)
+            warn(t_line, "status done has no **Baseline:** (closed before the rule, or never started with medha-start.sh)")
           # owner::me is exempt here as it is from the Trace rule itself: its commits
           # may be empty.
           if (checkable && st == "review" && has_trace && !trace_ok && f_["owner"] != "me")
@@ -284,7 +292,7 @@ for f in "$@"; do
       runs = 0; has_rejected = 0
       acc_text = ""; acc_line = 0
       delete f_
-      has_run = has_trace = 0
+      has_run = has_trace = has_baseline = 0
       trace_ok = 0; in_trace = 0
     }
 
@@ -337,6 +345,9 @@ for f in "$@"; do
           k = substr(tok[i], 1, index(tok[i], "::") - 1)
           f_[k] = substr(tok[i], index(tok[i], "::") + 2)
         }
+      # A cap that cannot be read is a cap nobody enforces, so it is an error here.
+      msg = budget_of_line($0, caps)
+      if (msg != "") err(NR, msg)
       next
     }
 
@@ -355,6 +366,7 @@ for f in "$@"; do
       acc_text = a; acc_line = NR; next
     }
     in_task && /^[ \t]+\*\*Rejected:\*\*/ { has_rejected = 1; next }
+    in_task && /^[ \t]+\*\*Baseline:\*\*[ \t]*[^ \t]/ { has_baseline = 1; next }
     in_task && /^[ \t]+\*\*Run:\*\*/   { has_run = 1; runs++; if ($0 ~ /\boutcome[ \t]+(passed|failed|budget-stop|aborted)\b/) has_outcome = 1; next }
     # A harvested transcript is quoted material written by another model. Citing it as the
     # trace of an outcome is citing the accused as the witness.

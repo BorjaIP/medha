@@ -4,6 +4,7 @@
 # Usage:
 #   medha-review.sh [<project>] [--no-color]   the queue
 #   medha-review.sh --review <project> <slug>  in-progress -> review, only with a passing receipt
+#                                              and a baseline
 #   medha-review.sh --accept <project> <slug>... --lesson "<one line>" [--force]
 #                                              close one or more as done
 #   medha-review.sh --accept-merged <project> [--yes --lesson "<one line>"] [--dry-run]
@@ -42,6 +43,11 @@
 # is printed when it is not. The order stays urgency first, then merged, reversible,
 # inspect.
 #
+# --review also asks for the **Baseline:** medha-start.sh wrote before the work. A red one
+# is satisfied only by a pass stamped on another commit than the red one: the same commit
+# failing and then passing is not evidence of work. --digest prints the reason of a
+# waived baseline.
+#
 # --accept takes several slugs, holds the vault lock once and rewrites the note once.
 # It is idempotent: a slug that is already done prints `already done` and is neither
 # rewritten nor logged again. Each task it closes gets one `done` line in logs/. When
@@ -73,7 +79,8 @@
 # MDN_NOW="YYYY-MM-DD HH:MM" overrides the clock (tests).
 #
 # Exit status: 0 listed or changed, 1 nothing to do, 2 usage, 3 task not found,
-#              4 the task is not in review, 5 refusing: no **Trace:** to close on,
+#              4 the task is not in review, 5 refusing: no **Trace:** to close on, or
+#                --review found no **Baseline:**,
 #              6 refusing on the receipt: --review found no passing receipt to move
 #                the task to review (nothing overrides that), or --accept found a
 #                verdict that does not match the head (stale or failed; --force
@@ -108,7 +115,8 @@ verdict unless --force is given, and says `already done` for a closed task.
 Every close needs --lesson. --weekly prints the recent lessons and the older ones
 that no rule in docs/ or loop.md quotes.
 Exit status: 0 ok, 1 nothing to do, 2 usage, 3 no such task, 4 not in review
-(or, for --review, not in-progress), 5 no Trace to close on, 6 no passing receipt
+(or, for --review, not in-progress), 5 no Trace to close on or no Baseline to
+review on, 6 no passing receipt (after a red baseline, on a new commit)
 to review on, or the verdict does not match the head. With several slugs
 the valid ones are closed and the status is the highest code among the refusals.
 9 means no usable lesson to close with.
@@ -119,6 +127,8 @@ EOF
 die() { echo "${0##*/}: $*" >&2; exit 2; }
 
 here="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=medha-acceptance.sh
+. "$here/medha-acceptance.sh"
 
 trim() {
   local s="$1"
@@ -705,6 +715,7 @@ accept_merged() {
 digest() {
   local only="${1:-}" rows="" counts="" note project repo n
   local slug status outcome sha tshas has_trace when diff evidence group label ref detail
+  local baseline reason
   for note in "$MEDHA_VAULT"/medha/*/project.md; do
     [ -f "$note" ] || continue
     project="$(basename "$(dirname "$note")")"
@@ -734,6 +745,12 @@ digest() {
       elif [ -n "$ref" ]; then detail="sha $ref"
       else detail=""
       fi
+      baseline="$(medha_baseline_of "$note" "$slug")"
+      case "$baseline" in
+        "waived · "*)
+          reason="${baseline#waived · }"
+          detail="${detail:+$detail · }waived: ${reason% · *}" ;;
+      esac
       rows="$rows$group|${AGE_S:--1}|$project|$slug|$AGE|$label|$detail"$'\n'
     done < <(task_rows "$note")
     [ "$n" -gt 0 ] && counts="$counts$n|$project"$'\n'
@@ -847,6 +864,38 @@ back_task() {
 }
 
 
+# check_baseline <note> <slug>: exits when the pass has no first half.
+check_baseline() {
+  local file="$1" slug="$2" baseline base_sha sha
+  baseline="$(medha_baseline_of "$file" "$slug")"
+  if [ -z "$baseline" ]; then
+    echo "checks-fail-first: $slug has no baseline" >&2
+    echo "  medha-start.sh writes it before the work; for one already under way:" >&2
+    echo "  scripts/medha-start.sh $file $slug --no-baseline \"<reason>\"" >&2
+    exit 5
+  fi
+  case "$baseline" in "red · "*) ;; *) return 0 ;; esac
+  base_sha="$(printf '%s\n' "$baseline" | awk -F' · ' '{ print $3 }')"
+  # Without a repository there is no commit to compare, which is not evidence either way.
+  [ "$base_sha" != "no-git" ] || return 0
+  sha="$(awk -v s="$slug" '
+    /^ *- \[[ xX]\] #task/ { intask = ($0 ~ ("slug::" s "([ \t]|$)")); next }
+    intask && /\*\*Run:\*\*/ { last = $0 }
+    END {
+      if (match(last, /(^|[ \t])sha:[0-9a-f]+/)) {
+        sha = substr(last, RSTART, RLENGTH); sub(/^[ \t]*sha:/, "", sha); print sha
+      }
+    }
+  ' "$file")"
+  # Short shas grow with the repository, so one being a prefix of the other is the same.
+  if [ -n "$sha" ] && [[ "$sha" != "$base_sha"* ]] && [[ "$base_sha" != "$sha"* ]]; then
+    return 0
+  fi
+  echo "checks-fail-first: $slug was red at $base_sha and its pass is stamped ${sha:-with no sha}" >&2
+  echo "  commit the work, then run scripts/medha-verify.sh $file $slug again" >&2
+  exit 6
+}
+
 # review_task <project> <slug>: the only sanctioned way from in-progress to review.
 # A review is a claim that the work passes its own acceptance command. If the receipt
 # has no `outcome passed`, there is nothing to review and the task stays where it is:
@@ -870,6 +919,7 @@ review_task() {
     echo "  Run scripts/medha-verify.sh $project $slug first; a review without a pass is a claim." >&2
     exit 6
   fi
+  check_baseline "$file" "$slug"
   bash "$(dirname "$0")/medha-lock.sh" run "$(dirname "$file")" -- \
     awk -v s="$slug" 'BEGIN { done = 0 }
       !done && $0 ~ "slug::" s "([ \t]|$)" { sub(/status::in-progress/, "status::review"); done = 1 }

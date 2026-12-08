@@ -17,10 +17,12 @@ tags:
 - [ ] #task owner::me status::review priority::high type::review slug::research-token-cost
   **Title:** Verify: Research: token cost
   **Description:** Agent completed execution. Review the output.
+  **Baseline:** skipped · migrated from the old format · 2026-12-08 11:20
 
 - [ ] #task owner::me status::review priority::high type::review slug::docs-update-docs
   **Title:** Verify: Docs: update docs
   **Description:** Agent completed execution. Review the output.
+  **Baseline:** skipped · migrated from the old format · 2026-12-08 11:20
   **Note:** Legacy links: artifact [[old-plan]]
 
 - [ ] #task owner::agent status::backlog priority::high type::fix slug::fix-login-redirect

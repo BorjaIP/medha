@@ -48,7 +48,17 @@ _HEX_RE = re.compile(r"(?<![A-Za-z0-9])[0-9a-f]{7,40}(?![A-Za-z0-9])")
 # Verdicts that are not a pass: closing on one of them takes a person saying so.
 RED_OUTCOMES = ("failed", "budget-stop", "aborted")
 _TASK_HEADING_RE = re.compile(r"^##\s+Tasks\s*$")
-_BLOCK_LINE_RE = re.compile(r"^  \*\*(Title|Description|Acceptance|Run|Trace|Note):\*\*\s?(.*)$")
+_BLOCK_LINE_RE = re.compile(r"^  \*\*(Title|Description|Acceptance|Run|Baseline|Trace|Note|Budget):\*\*\s?(.*)$")
+# The grammar of `budget::`, the same as scripts/medha-budget.sh.
+_BUDGET_FIELD_RE = re.compile(r"(?<!\S)budget::(\S*)")
+_BUDGET_DIMENSION_RES = (
+    ("calls", re.compile(r"([0-9]+)c")),
+    ("attempts", re.compile(r"([0-9]+)a")),
+    ("wall", re.compile(r"([0-9]+)([smh])")),
+    ("tokens", re.compile(r"([0-9]+(?:\.[0-9]+)?)(k)|([0-9]+\.[0-9]+)(m)|([0-9]+)")),
+)
+_WALL_UNITS = {"s": 1, "m": 60, "h": 3600}
+_TOKEN_UNITS = {"": 1, "k": 1000, "m": 1000000}
 _DATED_ENTRY_RE = re.compile(r"^(?:- |## )(\d{4}-\d{2}-\d{2})(?:\s|$)")
 # Wrapped in backticks on write: Obsidian reads a bare <tag> as an unclosed HTML tag and
 # stops rendering the rest of the note (protocol.md section 10).
@@ -66,6 +76,14 @@ class WipCapError(MedhaError):
     """The review queue of the project is at its cap; scripts/medha-start.sh exits 7 on it."""
 
     code = 7
+
+
+class BudgetError(MedhaError):
+    """The task's ``budget::`` forbids the start; ``code`` is what scripts/medha-exec.sh exits."""
+
+    def __init__(self, message: str, code: int = 8):
+        super().__init__(message)
+        self.code = code
 
 
 # ─── Configuration ───────────────────────────────────────────────────────────
@@ -399,6 +417,58 @@ def _block_fields(block: list[str]) -> dict[str, str]:
     return out
 
 
+def parse_budget(value: str) -> dict[str, int]:
+    """``80k,25m,3a,120c`` as a dict of caps, wall in seconds; a missing key is unenforced.
+
+    ``m`` is both minutes and millions, so the decimal point decides: ``25m`` is minutes and
+    ``1.5m`` is tokens. Anything unreadable raises: a cap is never replaced by a default.
+    """
+    if not value:
+        raise BudgetError("budget:: is empty", 4)
+    caps: dict[str, int] = {}
+    for item in value.split(","):
+        for name, pattern in _BUDGET_DIMENSION_RES:
+            match = pattern.fullmatch(item)
+            if match:
+                break
+        else:
+            raise BudgetError(f'budget:: cannot read "{item}"', 4)
+        if name in caps:
+            raise BudgetError(f"budget:: declares {name} twice", 4)
+        number, unit = ([group for group in match.groups() if group] + [""])[:2]
+        factor = {"wall": _WALL_UNITS, "tokens": _TOKEN_UNITS}.get(name, {}).get(unit, 1)
+        cap = int(float(number) * factor)
+        if len(item) > 15 or cap < 1:
+            raise BudgetError(f'budget:: "{item}" is out of range', 4)
+        caps[name] = cap
+    return caps
+
+
+def _budget_of_line(line: str) -> tuple[dict[str, int], str]:
+    """The caps of a task line and why they could not be read; one bad task never hides a board."""
+    values = _BUDGET_FIELD_RE.findall(line)
+    if not values:
+        return {}, ""
+    if len(values) > 1:
+        return {}, "budget:: is declared twice on one task"
+    try:
+        return parse_budget(values[0]), ""
+    except BudgetError as error:
+        return {}, str(error)
+
+
+def _spent_attempts(block: list[str]) -> int:
+    """Every ``· back:`` in **Run:** plus every **Rejected:** line, as the runner counts them."""
+    spent = 0
+    for line in block:
+        text = line.lstrip()
+        if text.startswith("**Run:**"):
+            spent += text.count("· back:")
+        elif text.startswith("**Rejected:**"):
+            spent += 1
+    return spent
+
+
 def parse_tasks(text: str) -> list[dict]:
     """Every task below ``## Tasks``, with the line indexes needed to edit it in place."""
     lines = text.splitlines()
@@ -428,6 +498,7 @@ def parse_tasks(text: str) -> list[dict]:
             if found:
                 outcome = found.group(1)
                 break
+        budget, budget_error = _budget_of_line(line)
         tasks.append({
             "slug": fields.get("slug", ""),
             "owner": fields.get("owner", ""),
@@ -437,6 +508,9 @@ def parse_tasks(text: str) -> list[dict]:
             "milestone": fields.get("milestone", ""),
             "blocked_by": blocked_by,
             "outcome": outcome,
+            "budget": budget,
+            "budget_error": budget_error,
+            "attempts_spent": _spent_attempts(block),
             "title": values.get("title", ""),
             "description": values.get("description", ""),
             "acceptance": values.get("acceptance", ""),
@@ -1069,6 +1143,9 @@ def start_task(project: str, slug: str, run: str = "",
     (frontmatter of the note, 5 when unset). ``override_wip`` is the reason that starts
     it anyway, appended to the month log as ``override-wip: <slug> · <reason> · <date>``.
     A person's task is never capped.
+
+    A task whose ``budget::`` attempts are spent is refused with ``BudgetError``, as
+    scripts/medha-exec.sh refuses it, so skipping the runner does not skip the cap.
     """
     run = _safe_text(run)
     override_wip = _safe_text(override_wip)
@@ -1083,6 +1160,12 @@ def start_task(project: str, slug: str, run: str = "",
         raise MedhaError(f"task '{slug}' not found in project '{project_slug}' (tasks: {known})")
     if task["status"] == "done":
         raise MedhaError(f"task '{slug}' is already done; reopen it before starting it again")
+
+    if task["budget_error"]:
+        raise BudgetError(f"task '{slug}': {task['budget_error']}", 4)
+    cap, attempt = task["budget"].get("attempts"), task["attempts_spent"] + 1
+    if cap and attempt > cap:
+        raise BudgetError(f"refused: attempt {attempt} of {cap}")
 
     by_slug = {other["slug"]: other for other in tasks}
     unmet = _unmet(task, by_slug)
