@@ -69,22 +69,14 @@ esac
 here="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=medha-lock.sh
 . "$here/medha-lock.sh"
+# shellcheck source=medha-acceptance.sh
+. "$here/medha-acceptance.sh"
 
 project_dir="$(cd "$(dirname "$file")" && pwd)"
 verify_md="$project_dir/verify.md"
 [ -f "$verify_md" ] || die "no $verify_md: the acceptance command is written by a person, not passed by the caller"
 
-# First `command:` line that is not a comment. Nothing is interpolated: the line is
-# the whole command, run through bash -c as written.
-command_line="$(awk '
-  /^[[:space:]]*#/ { next }
-  /^[[:space:]]*command[[:space:]]*:/ {
-    sub(/^[[:space:]]*command[[:space:]]*:[[:space:]]*/, "")
-    sub(/[[:space:]]+$/, "")
-    print
-    exit
-  }
-' "$verify_md")"
+command_line="$(medha_acceptance_command "$verify_md")"
 [ -n "$command_line" ] || die "$verify_md has no 'command:' line"
 
 # The task line, and only a line that declares a task.
@@ -121,23 +113,7 @@ case "$head_line" in
 esac
 
 # Where the command runs: the repo the project declares, else the project folder.
-repo="$(awk '
-  NR == 1 && $0 != "---" { exit }
-  /^---[[:space:]]*$/ { n++; if (n == 2) exit; next }
-  /^repo[[:space:]]*:/ {
-    sub(/^repo[[:space:]]*:[[:space:]]*/, "")
-    gsub(/^["'"'"']|["'"'"']$/, "")
-    print
-    exit
-  }
-' "$file")"
-run_dir="$project_dir"
-if [ -n "$repo" ]; then
-  case "$repo" in
-    /*) run_dir="$repo" ;;
-    *)  run_dir="$project_dir/$repo" ;;
-  esac
-fi
+run_dir="$(medha_run_dir "$file")"
 [ -d "$run_dir" ] || die "the command would run in $run_dir, which does not exist"
 
 if [ "$dry_run" = 1 ]; then

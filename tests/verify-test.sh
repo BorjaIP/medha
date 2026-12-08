@@ -327,15 +327,19 @@ repo: $work
 
 - [ ] #task owner::agent status::review priority::high type::feature slug::by-sha
   **Title:** by sha
+  **Baseline:** waived · fixture · 2026-12-08 11:20
   **Trace:** commit abc1234
 - [ ] #task owner::agent status::review priority::high type::feature slug::by-pr
   **Title:** by pr
+  **Baseline:** waived · fixture · 2026-12-08 11:20
   **Trace:** PR #32
 - [ ] #task owner::agent status::review priority::high type::feature slug::by-url
   **Title:** by url
+  **Baseline:** waived · fixture · 2026-12-08 11:20
   **Trace:** https://example.com/acme/work/pull/7
 - [ ] #task owner::agent status::review priority::high type::feature slug::by-log
   **Title:** by log
+  **Baseline:** waived · fixture · 2026-12-08 11:20
   **Trace:** .verify/by-log.log
 EOF
 out="$(bash "$root/scripts/medha-lint.sh" "$lintp/project.md" 2>&1)"; rc=$?
@@ -350,6 +354,7 @@ out="$(bash "$root/scripts/medha-lint.sh" "$lintp/project.md" 2>&1)"; rc=$?
 cat >> "$lintp/project.md" <<'EOF'
 - [ ] #task owner::agent status::review priority::low type::chore slug::by-word
   **Title:** by word
+  **Baseline:** waived · fixture · 2026-12-08 11:20
   **Trace:** the tests pass on my machine
 EOF
 out="$(bash "$root/scripts/medha-lint.sh" "$lintp/project.md" 2>&1)"; rc=$?

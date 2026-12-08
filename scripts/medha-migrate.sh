@@ -8,7 +8,9 @@
 # Dry run copies <project-dir> into <dir> (must not exist or be empty) and migrates
 # the copy; the source is never modified. --apply requires a clean git tree for
 # <project-dir> (when it is inside a repository). Legacy files are moved to
-# <project-dir>/archive-legacy/, never deleted. If <project-dir> is git-ignored the
+# <project-dir>/archive-legacy/, never deleted. A task migrated in status::review gets
+# `**Baseline:** skipped · migrated from the old format`: nothing measured it and lint
+# requires the line. MDN_NOW="YYYY-MM-DD HH:MM" overrides its date (tests). If <project-dir> is git-ignored the
 # clean-tree guard is vacuous and git cannot undo the change, so --apply refuses
 # unless --force-ignored is given (take a tarball backup first). See docs/protocol.md section 7.
 # Requires only bash, awk, sed, grep, coreutils and medha-lock.sh. --apply writes
@@ -95,7 +97,8 @@ trap 'rm -rf "$scratch"; medha_lock_release' EXIT
 newmd="$scratch/new.md"; rep="$scratch/report.tsv"
 
 # Convert project.md -> new.md; report lines go to rep (tab separated).
-awk -v repo="$repo" -v outfile="$newmd" -v repfile="$rep" '
+now="${MDN_NOW:-$(date '+%Y-%m-%d %H:%M')}"
+awk -v now="$now" -v repo="$repo" -v outfile="$newmd" -v repfile="$rep" '
   function warn(m) { printf "WARN\t%s\n", m > repfile }
   function slugify(t,    s, cut, i, p) {
     s = t
@@ -136,6 +139,7 @@ awk -v repo="$repo" -v outfile="$newmd" -v repfile="$rep" '
     if (f_type != "")     line = line " type::" f_type
     line = line " slug::" sl f_extra
     body = line "\n" tbody
+    if (st == "review") body = body "  **Baseline:** skipped · migrated from the old format · " now "\n"
     note = ""
     if (t_art != "")  note = "artifact " t_art
     if (t_tnote != "") note = note (note != "" ? "; " : "") "task note " t_tnote

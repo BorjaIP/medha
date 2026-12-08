@@ -8,7 +8,8 @@
 # soft issues (a description over 600 chars, a project folder without notes/,
 # a project with tasks in review and no verify.md, a review task whose
 # **Trace:** names nothing that can be checked); warnings never change the exit
-# status. Silent and exit 0 when every file is valid and clean.
+# status. A task in review with no **Baseline:** is an error; a done one without it is
+# only a warning, because tasks closed before the rule have none. Silent and exit 0 when every file is valid and clean.
 #
 # The two review warnings are only raised where the evidence could be checked:
 # when the note's `repo:` is a git repository on this machine (a path, or a URL
@@ -259,6 +260,10 @@ for f in "$@"; do
           if ((st == "review" || st == "done") && !has_trace && f_["owner"] != "me")
             err(t_line, "status " st " requires **Trace:**")
           if (st == "review") reviews++
+          if (st == "review" && !has_baseline)
+            err(t_line, "status review requires **Baseline:**")
+          if (st == "done" && !has_baseline)
+            warn(t_line, "status done has no **Baseline:** (closed before the rule, or never started with medha-start.sh)")
           # owner::me is exempt here as it is from the Trace rule itself: its commits
           # may be empty.
           if (checkable && st == "review" && has_trace && !trace_ok && f_["owner"] != "me")
@@ -287,7 +292,7 @@ for f in "$@"; do
       runs = 0; has_rejected = 0
       acc_text = ""; acc_line = 0
       delete f_
-      has_run = has_trace = 0
+      has_run = has_trace = has_baseline = 0
       trace_ok = 0; in_trace = 0
     }
 
@@ -361,6 +366,7 @@ for f in "$@"; do
       acc_text = a; acc_line = NR; next
     }
     in_task && /^[ \t]+\*\*Rejected:\*\*/ { has_rejected = 1; next }
+    in_task && /^[ \t]+\*\*Baseline:\*\*[ \t]*[^ \t]/ { has_baseline = 1; next }
     in_task && /^[ \t]+\*\*Run:\*\*/   { has_run = 1; runs++; if ($0 ~ /\boutcome[ \t]+(passed|failed|budget-stop|aborted)\b/) has_outcome = 1; next }
     # A harvested transcript is quoted material written by another model. Citing it as the
     # trace of an outcome is citing the accused as the witness.

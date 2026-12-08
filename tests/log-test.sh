@@ -81,11 +81,12 @@ same "$a/logs/2026-10.md" "# Log 2026-10
   **Title:** Compare parsers
   **Description:** Pick a parser.
   **Run:** started 2026-10-09 10:00${SEP}ended 2026-10-09 11:00${SEP}repo /home/user/projects/sample${SEP}branch main
+  **Baseline:** green · exit 0 · 5d6e7f8${SEP}2026-10-09 10:00${SEP}\`bash tests/run.sh\`
   **Trace:** [notes](\\\\wsl.localhost\\Arch\\home\\user\\notes.md)${SEP}commits abc1234
 
 "; check "archive: verbatim block under dated heading" "$?"
 ! grep -q 'compare-parsers' "$a/project.md"; check "archive: block removed from project.md" "$?"
-diff <(grep -v -e '^$' "$fx/valid.md" | grep -v -e 'compare-parsers' -e 'Compare parsers' -e 'Pick a parser' -e 'started 2026-10-09 10:00' -e '\[notes\]') <(grep -v '^$' "$a/project.md") >/dev/null; check "archive: other tasks untouched" "$?"
+diff <(grep -v -e '^$' "$fx/valid.md" | grep -v -e 'compare-parsers' -e 'Compare parsers' -e 'Pick a parser' -e 'started 2026-10-09 10:00' -e '5d6e7f8' -e '\[notes\]') <(grep -v '^$' "$a/project.md") >/dev/null; check "archive: other tasks untouched" "$?"
 out="$($lint "$a/project.md" 2>&1)"; rc=$?
 [ "$rc" = 0 ] && [ -z "$out" ]; check "archive: lint still OK on project.md" "$?"
 # One trailing blank line removed, so tasks stay separated by exactly one.
