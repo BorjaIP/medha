@@ -271,9 +271,9 @@ verified: [docs/integrations.md](docs/integrations.md).
 - **The tests that decide a task are the human's, and the worker can read them.** Acceptance
   commands live in `verify.md`, which the worker can open. Held-out tests are the mitigation,
   not a feature: nothing here hides a suite from the agent that runs it.
-- **Budgets are enforced outside the model.** A `timeout` and an attempt counter stop a run; a
-  budget written in the prompt does not. A stop is recorded as `blocked` with its own outcome,
-  never as `review`.
+- **Budgets are enforced outside the model.** `scripts/medha-exec.sh` stops a run on the
+  `budget::` of its task; a budget written in the prompt does not. A stop is recorded as
+  `blocked` with the dimension that caused it, never as `review`.
 
 ## License
 

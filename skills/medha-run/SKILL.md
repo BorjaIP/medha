@@ -130,6 +130,19 @@ An `in-progress` task with a `**Run:**` block is a **resume**: keep its original
 
 ### 4. Execute with the harness
 
+When the task declares `budget::`, the runner is `medha-exec.sh` (resolve it like the other
+scripts): start the harness through it, after step 3, so the caps are enforced from outside:
+
+```bash
+medha-exec.sh <vault>/medha/<project>/project.md <slug> -- <harness command>
+```
+
+The harness command has to print JSON lines with usage (for Claude Code,
+`claude -p "<brief>" --output-format stream-json --verbose`) for the token and call caps to
+count. Exit 8 means a budget stopped or refused the run: do not rerun it, do not edit
+`budget::` and do not move the task to `review`; report the `**Budget:**` line to the person.
+A task without `budget::` runs as today, with the harness, as follows.
+
 Hand the work to the harness with the Title, Description and Acceptance as the brief:
 
 - **This harness runs one thing at a time**: do it in this thread.

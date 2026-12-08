@@ -93,6 +93,7 @@ Fields use `key::value` syntax. Order is not significant. All five are required.
 | `slug` | kebab-case, unique within the project | Stable task identity. Also used as the feature name of the `odd/` document. Pattern: `^[a-z0-9]+(-[a-z0-9]+)*$`. |
 | `blocked_by` | `slug[,slug...]`, optional | Tasks in the same project that must be settled first, or `external:<name>` for something only the owner can change (a credential, a decision, a third party). An unknown slug or a cycle is a lint error; an `external:` entry is not and keeps the task out of `ready` for ever, because no run can make it true. |
 | `milestone` | kebab-case, optional | The milestone this task belongs to, declared in `loop.md`. |
+| `budget` | `80k,25m,3a,120c`, optional | The caps `scripts/medha-exec.sh` enforces. See [The budget](#the-budget-budget). |
 
 The checkbox mirrors the status: `- [x]` if and only if `status::done`; every other status uses `- [ ]`.
 
@@ -102,7 +103,7 @@ Parsing rule: extract tokens with `/\b(\w+)::(\S+)/g` from the checkbox line.
 
 ## 4. Blocks
 
-Blocks are indented by two spaces and follow the task line. Order: Title, Description, Acceptance, Run, Trace.
+Blocks are indented by two spaces and follow the task line. Order: Title, Description, Acceptance, Run, Trace. `**Budget:**` is written by the runner at the end of the block.
 
 ```
   **Title:** <imperative string>
@@ -111,6 +112,7 @@ Blocks are indented by two spaces and follow the task line. Order: Title, Descri
   **Run:** started <YYYY-MM-DD HH:MM> · ended <YYYY-MM-DD HH:MM> · repo <path> · branch <name> · base <sha>
   **Trace:** [<label>](<link>) · engram <topic_key> · commits <sha, sha> · PR <#n or url>
   **Rejected:** <attempt> · <what was proposed> · <why it was refused>
+  **Budget:** opened <YYYY-MM-DD HH:MM> · <caps> · spent <tokens> tokens, <calls> calls, <seconds>s
 ```
 
 All dates use ISO format `YYYY-MM-DD HH:MM` (24 hour, local time). Segments are separated by ` · `.
@@ -181,6 +183,59 @@ Pointers to the evidence. Everything after the link is optional except where not
 - `PR <#n or url>`: pull request, from `gh pr list`, when one exists.
 
 When a task is small and ODD created no document, the link points to the most useful artifact instead (a changed file, a note), or is omitted when `commits` carries the evidence.
+
+### The budget: `budget::`
+
+A run needs a stop that is not the model's own judgement. A person puts the caps on the task
+line:
+
+```
+- [ ] #task owner::agent status::in-progress priority::high type::feature slug::x budget::80k,25m,3a,120c
+```
+
+| Dimension | Written as | Counted from |
+|---|---|---|
+| tokens | `80k`, `1.5m`, `80000` | `usage.input_tokens + usage.output_tokens` of each JSON line the command prints (also `message.usage` and `result.usage`) |
+| wall | `90s`, `25m`, `2h` | `timeout -k 5` around the command |
+| attempts | `3a` | every `· back:` in `**Run:**` plus every `**Rejected:**` line, counted before launch |
+| calls | `120c` | every `"type":"tool_use"` node of those JSON lines |
+
+Any subset, in any order; a missing dimension is not enforced. `m` means both minutes and
+millions, so the decimal point decides: `25m` is minutes, `1.5m` or `2.0m` is tokens. A
+dimension that cannot be read, is zero or is repeated is a `medha-lint` error, never a default.
+
+`medha-review.sh --back` writes both a `· back:` and a `**Rejected:**` line, so one send-back
+made with it spends **two** attempts. Size `attempts` with that in mind.
+
+```bash
+scripts/medha-exec.sh <project.md> <slug> -- <command...>
+```
+
+| Exit | Meaning |
+|---|---|
+| 0 | The command finished inside every budget. Its own exit status is printed, not returned. |
+| 1 | The task was not found. |
+| 2 | Usage, or the run could not be set up. |
+| 3 | The task is not `in-progress`. |
+| 4 | The `budget::` field cannot be read; nothing was written. |
+| 8 | A budget stopped the run, or refused to start it. |
+| 130 | The runner was interrupted; the command was killed. |
+
+The command runs in its own process group, in the current directory, with stdout and stderr
+appended to `.verify/<slug>.runs.log` beside the project note. The vault lock is held only to
+write the `**Budget:**` line, never while the command runs. A new run replaces the line.
+
+**A stop is `blocked`, never `review`.** The line ends in
+`stop tokens|wall|calls · <spent>/<cap>` and the process group is killed. A task whose attempts
+are spent is refused before anything starts: the line says `stop attempts · N/M`, the status
+stays `in-progress`, and the board's `start_task()` refuses it with the same
+`refused: attempt N of M`. Finishing inside budget never moves the status: `medha-verify.sh`
+decides whether the work reaches review.
+
+Tokens and calls are only as good as what the harness prints. A harness that reports no usage
+is recorded as `unknown`, not zero, and without `python3` both caps are unenforced. Lines that
+repeat one `message.id` count once, and a `"type":"result"` event is the total of the run, not
+one more turn.
 
 ---
 
@@ -619,15 +674,8 @@ directory, so it carries and a clone does not, because a hook that arrives with 
 someone else runs. `medha-audit.sh` is the gate that always works, from a clone or not; the hook
 only saves you the recovery.
 
-**Extension point, not implemented yet.** Token and wall-clock cost belong on the same
-`**Run:**` line, written by whatever ran the harness:
-
-```markdown
-  **Run:** started 2026-12-07 22:00 · ended 23:41 · outcome passed · tokens 41k/80k · wall 101m/120m · calls 19/50
-```
-
-Nothing writes those fields today and nothing enforces them; a field that the writer cannot
-observe is worse than no field, which is why they are documented here and not in the parser.
+**Cost and caps** are not on the `**Run:**` line: `medha-exec.sh` records them in `**Budget:**`
+([The budget](#the-budget-budget)).
 
 ## 13. What the loop promises
 
@@ -638,8 +686,8 @@ this section exists to prevent.
 | Decision | What it means in the files |
 |---|---|
 | **D9** The loop advances on `review` **with** a passing receipt | `blocked_by` resolves on `done`, or on `review` when the last `**Run:**` says `outcome passed`. `scripts/medha-review.sh --review` is the only sanctioned way into `review` and exits 6 without that word |
-| **D10** Budgets are enforced outside the model | `timeout` around the run and the attempt counter in `**Run:**`. Nothing in a task field is a cap: a `budget::` value would be a paper guardrail |
-| **D11** A budget stop is its own outcome | `outcome budget-stop`, status `blocked`. Never `review`: dressing a stop as a success is how a morning review loses its meaning |
+| **D10** Budgets are enforced outside the model | `budget::` on the task line, written by a person and enforced by `scripts/medha-exec.sh`: `timeout` for wall, the JSON the harness prints for tokens and calls, `· back:` and `**Rejected:**` for attempts. A task run without the runner has no wall, token or call cap |
+| **D11** A budget stop is its own outcome | `**Budget:** … · stop <dimension>`, status `blocked`. Never `review`: dressing a stop as a success is how a morning review loses its meaning |
 | **D12** Acceptance is authored by the human | `verify.md` sits next to the project note and `medha-verify.sh` reads the command from it, so a worker can ask for verification and cannot choose what it means |
 | **D13** One executor host per project | the lock is a directory under the vault; Syncthing is transport. Two hosts is a `*.sync-conflict-*`, and `medha-lint` reports it rather than merging |
 | **D14** No daemon, no scheduler, no self-grading | there is no process to install: every entry point is `scripts/medha-*.sh`, run by whoever asks. Only a human moves a task to `done` |

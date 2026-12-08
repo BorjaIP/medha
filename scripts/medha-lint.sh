@@ -19,6 +19,9 @@
 
 set -u
 
+# shellcheck source=medha-budget.sh
+. "$(dirname "$0")/medha-budget.sh"
+
 if [ "$#" -eq 0 ]; then
   echo "usage: ${0##*/} <project.md> [<project.md> ...]" >&2
   exit 2
@@ -157,7 +160,7 @@ for f in "$@"; do
   if repo_here "$f"; then checkable=1; fi
   wants_verify=0
   if [ "$checkable" = 1 ] && [ "${f##*/}" = "project.md" ] && [ ! -f "${dir}/verify.md" ]; then wants_verify=1; fi
-  awk -v file="$f" -v wants_verify="$wants_verify" -v checkable="$checkable" '
+  awk -v file="$f" -v wants_verify="$wants_verify" -v checkable="$checkable" "$MEDHA_BUDGET_AWK"'
     function err(line, msg) { printf "%s:%d: %s\n", file, line, msg; bad = 1 }
     # Warnings never change the exit status.
     function warn(line, msg) { printf "%s:%d: warning: %s\n", file, line, msg }
@@ -337,6 +340,9 @@ for f in "$@"; do
           k = substr(tok[i], 1, index(tok[i], "::") - 1)
           f_[k] = substr(tok[i], index(tok[i], "::") + 2)
         }
+      # A cap that cannot be read is a cap nobody enforces, so it is an error here.
+      msg = budget_of_line($0, caps)
+      if (msg != "") err(NR, msg)
       next
     }
 
