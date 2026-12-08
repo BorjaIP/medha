@@ -64,6 +64,10 @@ The table is what each harness offers, not what it must do: Medha ships no flow 
 1. **Pick the task.** `task:<slug>` must be `owner::agent` and `backlog` or `in-progress`,
    otherwise report its state and stop. `next` is the first agent backlog line. A description
    becomes a unique kebab-case slug: no `slug::<slug>` in the note, no `odd/tasks/<slug>.md`.
+   Write it as a new task first: append `- [ ] #task owner::agent status::backlog
+   priority::<p> type::<t> slug::<slug>` under `## Tasks` with `**Title:**` and
+   `**Description:**` (and `**Acceptance:**` when the user gave one). `medha-start.sh` flips an
+   existing line; it cannot create one, and improvising the edit by hand is how a board breaks.
    An `in-progress` task with a `**Run:**` block is a **resume**: keep `started` and `base`, and
    log `run-started <slug> resumed`.
 2. **Record before executing.** `medha-trace.sh start <repo>`, and keep its output — it is the
