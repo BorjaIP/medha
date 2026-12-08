@@ -21,7 +21,7 @@ medha-exec.sh       1  3  task not found, and the awk statuses that report it
 medha-exec.sh       2  3  usage, setup or lock failure
 medha-exec.sh     130  1  the runner was interrupted
 medha-index.sh      2  4  usage or an unreadable argument
-medha-init.sh       1  2  the folder or verify.md cannot be created
+medha-init.sh       1  3  the folder, verify.md or loop.md cannot be created
 medha-init.sh       2  1  usage
 medha-lint.sh       2  1  usage
 medha-lock.sh       2  1  usage
@@ -29,6 +29,8 @@ medha-lock.sh     130  1  interrupted while holding the lock
 medha-log.sh        2  2  usage
 medha-log.sh       10  1  awk status: task not found, reported through die
 medha-log.sh       11  1  awk status: task not done, reported through die
+medha-loop.sh       1  1  awk status: the proposal is not exactly one heading, reported through die 6
+medha-loop.sh       2  4  usage, or no project, vault or round to act on
 medha-migrate.sh    2  2  usage
 medha-nightly.sh    1  2  the download or the vault failed
 medha-nightly.sh    2  1  usage
