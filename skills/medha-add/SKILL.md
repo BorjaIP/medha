@@ -64,8 +64,8 @@ Cross-project commands (`/medha-daily`, `/medha-status`) only require the config
   **Acceptance:** <acceptance>
 ```
 
-5. READ the note back and confirm the line is present, then run `scripts/medha-lint.sh <project.md>` (look in `~/.config/medha/scripts/` first, then the repository's `scripts/`). Fix any diagnostic that points at the new task. If the script is not found, say the check was skipped.
-6. Log the creation: `medha-log.sh event <vault>/medha/<project> created <slug> "<owner>/<type>"`. Logging rule: look for `medha-log.sh` in `~/.config/medha/scripts/` first, then the repository's `scripts/`. If it is missing or fails, print a one-line warning and continue; logging must never fail or block the command.
+5. READ the note back and confirm the line is present, then run `scripts/medha-lint.sh <project.md>` (look in the plugin's `scripts/` first (`${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/scripts`, empty outside a plugin), then `~/.config/medha/scripts/`, then the repository's `scripts/`). Fix any diagnostic that points at the new task. If the script is not found, say the check was skipped.
+6. Log the creation: `medha-log.sh event <vault>/medha/<project> created <slug> "<owner>/<type>"`. Logging rule: look for `medha-log.sh` in `${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/scripts/` first (empty outside a plugin), then `~/.config/medha/scripts/`, then the repository's `scripts/`. If it is missing or fails, print a one-line warning and continue; logging must never fail or block the command.
 7. Confirm:
 
 ```

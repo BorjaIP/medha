@@ -70,7 +70,7 @@ If the folder exists without a `project.md`, warn and ask whether to continue (i
 
 ### 4. Create the project note
 
-Create `<vault>/medha/` if needed, then create the project folder and its empty `notes/` folder with `scripts/medha-init.sh <vault>/medha/<slug>` (installed copy: `~/.config/medha/scripts/medha-init.sh`; when neither is available, `mkdir -p <vault>/medha/<slug>/notes` does the same). Then WRITE `<vault>/medha/<slug>/project.md` from `templates/Project.md` (installed copy: `~/.config/medha/templates/Project.md`). Replace the Templater expressions with literal values:
+Create `<vault>/medha/` if needed, then create the project folder and its empty `notes/` folder with `scripts/medha-init.sh <vault>/medha/<slug>` (plugin copy: `${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/scripts/medha-init.sh`; installed copy: `~/.config/medha/scripts/medha-init.sh`; when neither is available, `mkdir -p <vault>/medha/<slug>/notes` does the same). Then WRITE `<vault>/medha/<slug>/project.md` from `templates/Project.md` (installed copy: `~/.config/medha/templates/Project.md`). Replace the Templater expressions with literal values:
 
 - `title`: the title; `project`: the slug; `status: active`.
 - `repo`: the path when known, otherwise remove the line.
@@ -80,9 +80,9 @@ Create `<vault>/medha/` if needed, then create the project folder and its empty 
 
 `notes/` starts empty and stays optional: it holds the project's durable knowledge, one note per subject (decisions, findings, measurements) and never a database, so a run that leaves nothing worth keeping writes nothing there. The `logs/` folder appears later, when the first event or `/medha-archive` writes to it.
 
-Run `scripts/medha-lint.sh <project.md>` (look in `~/.config/medha/scripts/` first, then the repository's `scripts/`; if not found, say the check was skipped). A note with no tasks is valid.
+Run `scripts/medha-lint.sh <project.md>` (look in the plugin's `scripts/` first (`${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/scripts`, empty outside a plugin), then `~/.config/medha/scripts/`, then the repository's `scripts/`; if not found, say the check was skipped). A note with no tasks is valid.
 
-Log the creation: `medha-log.sh event <vault>/medha/<slug> init - "<description source>"` (the evidence file, `argument` or `placeholder`). Logging rule: look for `medha-log.sh` in `~/.config/medha/scripts/` first, then the repository's `scripts/`. If it is missing or fails, print a one-line warning and continue; logging must never fail or block the command.
+Log the creation: `medha-log.sh event <vault>/medha/<slug> init - "<description source>"` (the evidence file, `argument` or `placeholder`). Logging rule: look for `medha-log.sh` in `${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/scripts/` first (empty outside a plugin), then `~/.config/medha/scripts/`, then the repository's `scripts/`. If it is missing or fails, print a one-line warning and continue; logging must never fail or block the command.
 
 
 ### 5. Confirm
