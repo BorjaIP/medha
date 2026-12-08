@@ -684,13 +684,12 @@ $ scripts/medha-audit.sh --repo ~/projects/medha --since "14 days ago"
 reports, it does not invent the missing task, because a task written after the fact by the
 same process that forgot it is not evidence.
 
-`scripts/medha-hook.sh install <repo>` is the part that stops it happening: a `commit-msg`
-hook that finds the project whose `repo:` matches the checkout, takes the slug of the task
-in progress, appends `Medha-Task: <slug>` and **refuses the commit** when no task is in
-progress. `MEDHA_HOOK_ALLOW=1` gets through and the audit still sees the commit.
-
-The rule this enforces is the one the project exists for: if it is worth doing, it is worth
-being a line in the ledger and the line is written before the work, not after.
+Nothing is installed to make this happen. The audit accepts two claims, and the one that
+survives every setup is the sha written into a task's `**Trace:**` when the task closes:
+the tool that closes the task is the tool that can fill the line, and it already knows the
+commit. A `Medha-Task: <slug>` trailer is also read, for anyone who prefers to write it,
+but nothing depends on one being produced by a hook: an installer that writes to
+`.git/hooks` is code the user never asked to run.
 
 ### The trace links, it does not only cite
 
@@ -707,12 +706,10 @@ task that is still in flight points at the notes it produced and `[[project]]` f
 closes the loop. Nothing in the parser treats a wikilink specially: it is text on the line the
 receipt already lives on, which is why this needs no new field and no new tool.
 
-**The hook is optional.** `commit-msg` is installed by `install.sh --hooks <repo>` or by
-`medha-hook.sh install <repo>`, never by default. It lives in `.git/hooks`, so it is not
-versioned, not synced between machines and not part of the vault; a `git worktree` shares that
-directory, so it carries and a clone does not, because a hook that arrives with a clone is code
-someone else runs. `medha-audit.sh` is the gate that always works, from a clone or not; the hook
-only saves you the recovery.
+**The audit reports, it does not block.** `medha-audit.sh --strict` exits 1 when a commit is
+unclaimed, and that is for whoever wants a gate; the release checklist runs it without the
+flag and reads the list. The ledger's answer for a release is the Trail of the tasks it
+closed, not a property of every intermediate commit.
 
 **Cost and caps** are not on the `**Run:**` line: `medha-exec.sh` records them in `**Budget:**`
 ([The budget](#the-budget-budget)).

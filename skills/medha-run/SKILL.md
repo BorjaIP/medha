@@ -176,10 +176,9 @@ parallel with another one.
 order, so the Run line and the Trace line are written by the tools that can fill them. A hand
 edit is faster and produces a line that looks the same and cannot be checked.
 
-**Every commit carries `Medha-Task: <slug>`.** `scripts/medha-hook.sh install <repo>` writes the
-`commit-msg` hook that appends it and refuses the commit when no task is in progress. Without it,
-`scripts/medha-audit.sh --strict` will find the commit unclaimed, which is the failure this
-project exists to make impossible.
+**Every commit is claimed by a task, and the claim is the sha.** When you finish, the commit's
+sha goes into that task's `**Trace:**`; `medha-trace.sh finish` writes it for you. No hook, no
+trailer, nothing to install: the audit reads the Trace.
 
 ### 5. Finish: complete the metadata
 

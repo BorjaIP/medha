@@ -132,23 +132,14 @@ h="$(newhome)"; run_install "$h" --obsidian "$v3" --dry-run
 [ ! -e "$v3/.obsidian/plugins" ] && pass "--obsidian --dry-run writes nothing" || bad "--obsidian --dry-run wrote files"
 
 
-# The commit hook is opt-in and must not arrive with a plain install: a hook that shows
-# up because you installed some skills is code you did not agree to run.
+# The installer writes no git hook. `core.hooksPath` is the one place a hook could
+# appear, so it stays untouched and .git/hooks stays as the user left it.
 tmprepo="$work/hookrepo"
 mkdir -p "$tmprepo"
 git -C "$tmprepo" init -q
 h1="$work/home-plain"; mkdir -p "$h1"
 HOME="$h1" bash "$root/install.sh" --source "$root" --tool claude >/dev/null 2>&1
 if [ -f "$tmprepo/.git/hooks/commit-msg" ]; then bad "a plain install wrote a git hook"; else pass "a plain install writes no git hook"; fi
-h2="$work/home-hooks"; mkdir -p "$h2"
-if HOME="$h2" bash "$root/install.sh" --source "$root" --tool claude --hooks "$tmprepo" >/dev/null 2>&1; then
-  if [ -f "$tmprepo/.git/hooks/commit-msg" ] && grep -q medha-hook "$tmprepo/.git/hooks/commit-msg"; then
-    pass "--hooks installs the commit-msg hook"
-  else
-    bad "--hooks did not install the commit-msg hook"
-  fi
-else
-  fail=$((fail + 1)); echo "FAIL --hooks made the installer fail"
-fi
+if [ -n "$(git -C "$tmprepo" config --get core.hooksPath)" ]; then bad "the installer set core.hooksPath"; else pass "the installer leaves core.hooksPath alone"; fi
 
 if [ "$fail" -eq 0 ]; then echo "all install tests passed"; else echo "$fail install test(s) failed"; exit 1; fi
