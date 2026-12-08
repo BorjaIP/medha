@@ -8,6 +8,8 @@
 task cannot close without a run, a commit and a link to the evidence, so every agent that says it
 finished has to show it. No service, no database.
 
+> A task does not close on the agent's word, the same way nobody is hired on one.
+
 [![License: MIT](https://img.shields.io/badge/license-MIT-black.svg)](LICENSE)
 [![Markdown only](https://img.shields.io/badge/storage-Markdown-black)](docs/protocol.md)
 [![No database](https://img.shields.io/badge/database-none-black)](docs/concepts.md)
