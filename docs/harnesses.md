@@ -32,15 +32,17 @@ claude plugin validate . --strict
 
 ## Codex
 
-Codex reads the same repository through its own root manifest, `plugin.json` (the agent-plugins
-schema), and finds `skills/` by convention. Install from the plugin browser:
+Codex reads the same repository — and, it turns out, the same
+`.claude-plugin/marketplace.json`. Two commands, from a shell:
 
 ```
-codex /plugins
+codex plugin marketplace add BorjaIP/medha
+codex plugin add medha@medha
 ```
 
-Add the marketplace `BorjaIP/medha`, open `medha`, install it, then start a new session. Codex
-invokes skills with `$` where Claude Code uses `/`: `$medha-status`, `$medha-add`.
+Then start a new session. `codex plugin list` shows `medha@medha  installed, enabled  0.6.3`.
+There is also a browser (`codex /plugins`) over the same marketplaces. Codex invokes skills with
+`$` where Claude Code uses `/`: `$medha-status`, `$medha-add`.
 
 ## The skills
 
