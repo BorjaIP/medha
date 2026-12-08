@@ -7,6 +7,16 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **The loop has a contract, and the contract decides when it stops.** `scripts/medha-loop.sh`
+  reads the frontmatter of `loop.md` (an unknown or missing key is exit **4**), counts rounds in
+  `.medha/loop-log.md`, stamps and verifies a task's `## Proposal` (`**Plan:**`, exit **6**) and
+  `check` stops on eight named conditions: `budget-tokens` 10, `budget-wall` 11, `budget-calls`
+  12, `budget-attempts` 13, `stall` 14, `regression` 15, `red-baseline` 16, `gate` 17. It never
+  writes `done`. `medha-init.sh` scaffolds `loop.md`; once a round exists, `medha-exec.sh`
+  records every run's spend in the loop log and `medha-review.sh` and `medha-start.sh` record
+  their refusals there.
+  **Upgrading:** an existing `loop.md` with only `kpi::` lines keeps working for lint, preflight
+  and `--weekly`; add the frontmatter before using `medha-loop.sh`.
 - **The checks are recorded before the work starts.** On `backlog -> in-progress`,
   `medha-start.sh` runs the `command:` of `verify.md` and writes `**Baseline:** red|green` with
   exit code and sha (`skipped` when there is nothing to run or it passes 300s, `waived` with
