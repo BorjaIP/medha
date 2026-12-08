@@ -55,7 +55,7 @@ What that buys you, in the order it matters:
 
 - **The board is for you.** Totals, the review queue, what each agent is working on. The
   agent never needs to look at it.
-- **Only you close a task.** No agent moves anything to `done` and the scripts refuse to close
+- **Only you close a task, while the human is in the loop.** No agent moves anything to `done` and the scripts refuse to close
   one without a trace. The ledger cannot inflate itself.
 - **Agnostic by construction.** One Markdown file, read by any agent that can read a file.
 
@@ -211,11 +211,13 @@ scripts; the vault, `config.md` and the templates are left alone.
 | Where the state lives | a folder in **your** vault | a `backlog/` folder in the repo | `.taskmaster/` in the repo | a Dolt database |
 | Needs a server or a binary | no | no | no | yes |
 | Works with any agent | yes, it is files | mostly | via MCP or its CLI | mostly |
-| Who can close a task | **only you** | the agent can | the agent can | the agent can |
+| Who closes a task | **you**, or the loop on a passed receipt | the agent can | the agent can | the agent can |
 | The receipt | commit, PR, run, files | notes | none | database rows |
 
 The point is not the board. It is that the ledger outlives the agent: change harness, change
 machine, change model, the notes and their receipts stay.
+
+That column is human-in-the-loop, which is what ships today. The agentic loop — the loop closes a verified task and leaves you a report — is the second mode: [docs/comparison.md](docs/comparison.md).
 
 Checked by hand on 2026-12-06 against each project's README. If a cell stops being true, delete
 the row instead of softening it.

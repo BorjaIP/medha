@@ -12,11 +12,26 @@ Medha gives you a file that proves the work happened.**
 |---|---|---|---|---|
 | Where the state lives | a folder in **your** vault | `backlog/` in the repo | `.taskmaster/` in the repo | a Dolt database |
 | Reader | you, in Obsidian or any editor | you, in Obsidian or the CLI | the agent | `bd` and MCP |
-| Who can close a task | **only you** | the agent | the agent | the agent |
+| Who closes a task | **you**, or the loop once the receipt passes (agentic mode) | the agent | the agent | the agent |
 | The receipt | commit, PR, run, files | notes | none | database rows |
 | Needs a server or a binary | no | no | no | yes |
 | Diffable in a pull request | yes, plain text | yes | yes | no |
 | Scope | one project per note, no queries across projects | per repository | per repository | many units across machines |
+
+## Two ways to close a task
+
+The column above is not one rule, because Medha has two modes and they will both stay.
+
+- **Human in the loop** — what ships today. The agent runs, writes the receipt and stops. Nothing
+  reaches `done` on the agent's word; you close it or you do not.
+- **Agentic loop** — the second mode, still being built. The loop closes a task whose verification
+  receipt says `passed` and moves on to the next one. You read a report in the morning instead of
+  watching it work.
+
+What does not change between the two: a task still closes on a receipt, never on a claim. The
+difference is who clicks, not what the click means. Because every closing carries its run, its
+commit and its trace, an unattended night is auditable one task at a time afterwards — which is
+the only reason letting the loop close anything is defensible at all.
 
 ## When the other tool is the right answer
 
@@ -37,7 +52,7 @@ Medha gives you a file that proves the work happened.**
 - No scheduling of its own: it will not tell an agent what to do next beyond `medha_ready`, which
   only lists unblocked tasks.
 - No hosted anything. There is no account, no sync and no dashboard to pay for.
-- No enforcement of "only the human closes" inside the Hermes plugin; there it is a convention,
+- No enforcement of the human-only rule inside the Hermes plugin; there it is a convention,
   not a mechanism. See [integrations](integrations.md).
 
 ## Verified and how
