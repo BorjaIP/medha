@@ -70,7 +70,7 @@ If the folder exists without a `project.md`, warn and ask whether to continue (i
 
 ### 4. Create the project note
 
-Create `<vault>/medha/` if needed, then create the project folder and its empty `notes/` folder with `scripts/medha-init.sh <vault>/medha/<slug>` (plugin copy: `${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/scripts/medha-init.sh`; installed copy: `~/.config/medha/scripts/medha-init.sh`; when neither is available, `mkdir -p <vault>/medha/<slug>/notes` does the same). Then WRITE `<vault>/medha/<slug>/project.md` from `templates/Project.md` (installed copy: `~/.config/medha/templates/Project.md`). Replace the Templater expressions with literal values:
+Create `<vault>/medha/` if needed, then create the project folder and its empty `notes/` folder with `scripts/medha-init.sh <vault>/medha/<slug>` (plugin copy: `${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/scripts/medha-init.sh`; installed copy: `~/.config/medha/scripts/medha-init.sh`; when neither is available, `mkdir -p <vault>/medha/<slug>/notes` does the same). Then WRITE `<vault>/medha/<slug>/project.md` from `templates/Project.md` (plugin copy: `${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/templates/Project.md`; installed copy: `~/.config/medha/templates/Project.md`). Replace the Templater expressions with literal values:
 
 - `title`: the title; `project`: the slug; `status: active`.
 - `repo`: the path when known, otherwise remove the line.

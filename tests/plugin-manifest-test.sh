@@ -63,9 +63,11 @@ if len(skills) != 9:
 # A skill that names the old search path and never looks at the plugin root cannot find its
 # scripts once it is installed from the marketplace instead of run from a checkout. Checked per
 # line: the same file carrying the token somewhere else is how the logging rule stayed broken.
+# `config.md` is exempt — it is the person's file, never something the plugin ships.
 for path in sorted((root / "skills").glob("*/SKILL.md")):
     for number, line in enumerate(path.read_text().splitlines(), 1):
-        if "~/.config/medha/scripts" in line and "${CLAUDE_PLUGIN_ROOT" not in line:
+        ships = "~/.config/medha/scripts" in line or "~/.config/medha/templates" in line
+        if ships and "${CLAUDE_PLUGIN_ROOT" not in line:
             bad(f"{path.parent.name}:{number} searches the old path without checking the plugin root")
 
 if not (root / "docs" / "harnesses.md").is_file():
