@@ -22,6 +22,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 
@@ -80,22 +81,32 @@ def changed_files(base, head):
 
 
 def http(url, method="GET", token=None, payload=None, accept="application/vnd.github+json"):
+    """One request, retried on transport errors and 5xx so a flake is not a red check."""
     data = json.dumps(payload).encode() if payload is not None else None
-    request = urllib.request.Request(url, data=data, method=method)
-    if token:
-        request.add_header("Authorization", f"Bearer {token}")
-    if data:
-        request.add_header("Content-Type", "application/json")
-    request.add_header("Accept", accept)
-    request.add_header("X-GitHub-Api-Version", "2022-11-28")
-    try:
-        with urllib.request.urlopen(request, timeout=120) as response:
-            body = response.read().decode()
-    except urllib.error.HTTPError as error:
-        die(f"{method} {url} -> HTTP {error.code}: {error.read().decode()[:300]}")
-    except urllib.error.URLError as error:
-        die(f"{method} {url} -> {error.reason}")
-    return json.loads(body) if body else {}
+    last = "no attempt"
+    for attempt in range(1, 4):
+        request = urllib.request.Request(url, data=data, method=method)
+        if token:
+            request.add_header("Authorization", f"Bearer {token}")
+        if data:
+            request.add_header("Content-Type", "application/json")
+        request.add_header("Accept", accept)
+        request.add_header("X-GitHub-Api-Version", "2022-11-28")
+        try:
+            with urllib.request.urlopen(request, timeout=120) as response:
+                body = response.read().decode()
+            return json.loads(body) if body else {}
+        except urllib.error.HTTPError as error:
+            detail = f"{method} {url} -> HTTP {error.code}: {error.read().decode()[:300]}"
+            if error.code < 500:
+                die(detail)
+            last = detail
+        except urllib.error.URLError as error:
+            last = f"{method} {url} -> {error.reason}"
+        if attempt < 3:
+            print(f"pr-review: retrying ({last})", file=sys.stderr)
+            time.sleep(2 * attempt)
+    die(last)
 
 
 def ask_model(model, key, contract, prompt):
@@ -192,6 +203,14 @@ def render(data, head, dropped):
     return verdict, "\n".join(lines)
 
 
+def checked(name, pattern, hint):
+    """Environment values end up inside API URLs: refuse anything that is not the shape we expect."""
+    value = env(name, required=True)
+    if not re.fullmatch(pattern, value):
+        die(f"{name} is not {hint}: {value[:40]!r}")
+    return value
+
+
 def upsert_comment(repo, number, token, body):
     for page in range(1, 4):
         comments = http(f"{API}/repos/{repo}/issues/{number}/comments?per_page=100&page={page}", token=token)
@@ -226,7 +245,10 @@ def main():
         sys.exit(0)
 
     if files and all(path.endswith(".md") for path in files):
-        verdict, body = "pass", f"{MARKER}\n### What it solves\ndocs only — {len(files)} markdown file(s), no code review.\n\n### Verdict: **pass**\n"
+        verdict, body = "pass", (
+            f"{MARKER}\n### What it solves\ndocs only — {len(files)} markdown file(s), no code review.\n"
+            "\n### Verdict: **pass**\n\n### Risk\nnone\n"
+        )
         print("pr-review: docs-only diff, pass without a model call")
     else:
         prompt = "\n".join(
@@ -256,8 +278,8 @@ def main():
         print(body)
         sys.exit(1 if verdict == "block" else 0)
 
-    repo = env("GITHUB_REPOSITORY", required=True)
-    number = env("PR_NUMBER", required=True)
+    repo = checked("GITHUB_REPOSITORY", r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", "owner/repo")
+    number = checked("PR_NUMBER", r"\d+", "a pull request number")
     action = upsert_comment(repo, number, env("GITHUB_TOKEN", required=True), body)
     print(f"pr-review: comment {action} on #{number}")
 

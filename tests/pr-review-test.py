@@ -8,8 +8,10 @@ The script under test is scripts/pr-review.py: a hyphen in the name means it is 
 from __future__ import annotations
 
 import importlib.util
+import os
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 spec = importlib.util.spec_from_file_location("pr_review", ROOT / "scripts" / "pr-review.py")
@@ -80,6 +82,18 @@ class Render(unittest.TestCase):
     def test_risk_defaults(self):
         _, body = pr_review.render({"verdict": "pass", "solves": "x", "risk": ""}, "abc1234", [])
         self.assertIn("none", body)
+
+
+class Checked(unittest.TestCase):
+    def test_accepts_the_expected_shape(self):
+        with mock.patch.dict(os.environ, {"X": "BorjaIP/medha"}):
+            self.assertEqual(pr_review.checked("X", r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", "owner/repo"), "BorjaIP/medha")
+
+    def test_refuses_a_path_that_could_redirect_the_request(self):
+        with mock.patch.dict(os.environ, {"X": "../../etc/passwd"}):
+            with self.assertRaises(SystemExit) as caught:
+                pr_review.checked("X", r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", "owner/repo")
+        self.assertEqual(caught.exception.code, 2)
 
 
 class TrimDiff(unittest.TestCase):
