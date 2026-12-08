@@ -245,6 +245,10 @@ suite "status-test.py" python3 "$root/tests/status-test.py"
 suite "brief-test.py" python3 "$root/tests/brief-test.py"
 suite "probe-test.py" python3 "$root/tests/probe-test.py"
 
+# The server the harnesses start is a subprocess on a pipe; this is the only test that
+# executes it as one.
+suite "mcp-test.py" python3 "$root/tests/mcp-test.py"
+
 # The Hermes plugin manifest and the app manifest are read by two different
 # installers; when they drift, one of them ships a version number that is a lie.
 het_version="$(sed -n 's/^version: *//p' hermes/plugin.yaml)"

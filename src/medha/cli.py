@@ -137,6 +137,28 @@ def cmd_brief(args) -> int:
     return 1
 
 
+def cmd_mcp(args) -> int:
+    """Serve the ledger over MCP: the same seven tools Hermes already has as a plugin."""
+    from . import mcp
+    return mcp.serve()
+
+
+def cmd_digest(args) -> int:
+    """The board in a few lines, shaped for the harness's session-start hook."""
+    from . import mcp
+    # A hook that exits non-zero puts an error banner in front of every session, so an
+    # unconfigured vault is a sentence here, not a failure: the harness opens anyway.
+    try:
+        text = mcp.digest_text(_vault(args))
+    except board.MedhaError:
+        text = "medha: no vault configured (run `medha init <project>`)"
+    if args.hook == "codex":
+        print(json.dumps({"additionalContext": text}, ensure_ascii=False))
+    else:
+        print(text)
+    return 0
+
+
 def cmd_status(args) -> int:
     report = board.status_report(_vault(args))
     if args.json:
@@ -329,6 +351,16 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--refresh", action="store_true", help="rewrite notes that already exist")
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=cmd_harvest)
+    # Two verbs that make the ledger visible where the work happens. Neither decides
+    # anything: `mcp` exposes the tools a harness calls, `digest` prints what to open with.
+    p = sub.add_parser("mcp", help="serve the ledger over the Model Context Protocol",
+                       parents=[common])
+    p.set_defaults(func=cmd_mcp)
+
+    p = sub.add_parser("digest", help="what a session should open with", parents=[common])
+    p.add_argument("--hook", choices=["claude", "codex"], default="claude")
+    p.set_defaults(func=cmd_digest)
+
     return parser
 
 
