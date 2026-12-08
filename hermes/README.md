@@ -1,3 +1,5 @@
+<img src="../docs/images/hero-blue.jpg" width="100%" alt="A girl with cables running from her neck into a concrete wall, in the blue of Hermes.">
+
 # Medha for Hermes
 
 The agent's side of the [Medha](../README.md) ledger: five tools over the same
