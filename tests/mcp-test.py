@@ -97,6 +97,11 @@ class ServerTest(unittest.TestCase):
         self.assertIn("tools", reply["result"]["capabilities"])
         self.assertEqual(reply["result"]["serverInfo"]["name"], "medha")
 
+    def test_initialize_answers_with_its_own_version(self) -> None:
+        # Echoing the client's version would promise a protocol this server never implemented.
+        reply = self.server.ask("initialize", {"protocolVersion": "1999-01-01"})
+        self.assertEqual(reply["result"]["protocolVersion"], "2025-06-18")
+
     def test_notifications_get_no_response(self) -> None:
         self.server.ask("notifications/initialized", notify=True)
         reply = self.server.ask("ping")
@@ -165,6 +170,15 @@ class ServerTest(unittest.TestCase):
         self.server.proc.stdin.flush()
         reply = json.loads(self.server.proc.stdout.readline())
         self.assertEqual(reply["error"]["code"], -32700)
+        self.assertEqual(self.server.ask("ping")["result"], {})
+
+    def test_valid_json_that_is_not_a_request_does_not_kill_it(self) -> None:
+        for line in ("null", "[1,2]", '"x"'):
+            with self.subTest(line=line):
+                self.server.proc.stdin.write(line + "\n")
+                self.server.proc.stdin.flush()
+                reply = json.loads(self.server.proc.stdout.readline())
+                self.assertEqual(reply["error"]["code"], -32600)
         self.assertEqual(self.server.ask("ping")["result"], {})
 
 

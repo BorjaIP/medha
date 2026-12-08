@@ -164,9 +164,10 @@ def handle(request: dict) -> dict | None:
     if request_id is None and method.startswith("notifications/"):
         return None
     if method == "initialize":
-        asked = params.get("protocolVersion")
+        # Always our version, never the client's: echoing an unsupported protocolVersion is the
+        # server claiming it can speak a protocol it has never implemented.
         return _reply(request_id, {
-            "protocolVersion": asked if isinstance(asked, str) else PROTOCOL_VERSION,
+            "protocolVersion": PROTOCOL_VERSION,
             "capabilities": {"tools": {"listChanged": False}},
             "serverInfo": {"name": "medha", "version": _version()},
             "instructions": "The ledger where a task closes on a receipt. Read before claiming.",
@@ -215,6 +216,11 @@ def serve() -> int:
             request = json.loads(line)
         except json.JSONDecodeError:
             print(json.dumps(_error(None, -32700, "parse error")), flush=True)
+            continue
+        if not isinstance(request, dict):
+            # `null`, `[1]` and `"x"` are valid JSON and not a request. Answer once and keep
+            # going: a server that dies on one line is a server the harness cannot trust.
+            print(json.dumps(_error(None, -32600, "not a JSON-RPC request object")), flush=True)
             continue
         try:
             response = handle(request)
