@@ -7,6 +7,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **A task declares its budget and the runner enforces it.** `budget::80k,25m,3a,120c` on the
+  task line (tokens, wall, attempts, tool calls) is validated by `medha-lint` and enforced by
+  `scripts/medha-exec.sh <project.md> <slug> -- <command>`, which kills the command's process
+  group, sets `status::blocked`, never `review`, and exits 8. Attempts are refused before
+  launch, by the runner and by the board's `start_task()`.
 - **A KPI must say what it makes invisible.** `loop.md` accepts
   `kpi:: <command> direction:: <up|down> blind:: <sentence>`, and `medha-lint` fails a KPI with no
   `blind::` or one under six words. `--weekly` prints every KPI beside its blind spot, with the
