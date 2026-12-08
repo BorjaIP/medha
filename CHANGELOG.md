@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **The install commands are the ones that were run, in both harnesses.** Claude Code:
+  `/plugin install medha --marketplace BorjaIP/medha`, verified — installed at user scope, nine
+  skills in the cache. Codex 0.174 reads the same `.claude-plugin/marketplace.json`:
+  `codex plugin marketplace add BorjaIP/medha` then `codex plugin add medha@medha`, verified —
+  `codex plugin list` reports `medha@medha  installed, enabled  0.6.3`.
 - **Medha installs into Claude Code and Codex as a plugin, with one command and nothing running.**
   `.claude-plugin/plugin.json` plus a marketplace entry for Claude Code, a root `plugin.json` (the
   agent-plugins schema) for Codex, and the nine `medha-*` skills shared by both. No MCP server, no
