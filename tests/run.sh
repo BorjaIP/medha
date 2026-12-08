@@ -193,6 +193,7 @@ suite "lock-test.sh" bash "$root/tests/lock-test.sh"
 suite "verify-test.sh" bash "$root/tests/verify-test.sh"
 suite "budget-test.sh" bash "$root/tests/budget-test.sh"
 suite "review-test.sh" bash "$root/tests/review-test.sh"
+suite "pr-review-test.py" python3 "$root/tests/pr-review-test.py"
 suite "audit-test.sh" bash "$root/tests/audit-test.sh"
 suite "nightly-test.sh" bash "$root/tests/nightly-test.sh"
 
