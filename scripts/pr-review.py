@@ -26,7 +26,7 @@ import time
 import urllib.error
 import urllib.request
 
-MARKER = "<!-- medha-review -->"
+MARKER = "<!-- pr-review -->"
 API = "https://api.github.com"
 OPENROUTER = "https://openrouter.ai/api/v1/chat/completions"
 CONTRACT = "docs/review-contract.md"
