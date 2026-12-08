@@ -19,6 +19,7 @@ tags:
   **Description:** Small LRU in front of the bucket, keyed by layer, zoom, x, y and style version. Hit ratio and evictions go to the existing metrics endpoint.
   **Acceptance:** 1. A repeat request for the same tile does not touch the bucket. 2. Cache hits are counted in `/metrics`. 3. The cache size is a config value.
   **Run:** started 2026-11-05 10:12 · ended 2026-11-05 12:47 · repo /home/user/projects/atlas-api · branch feat/tile-cache · base 4f2a1c9
+  **Baseline:** red · exit 1 · 4f2a1c9 · 2026-11-05 10:12 · `bash tests/run.sh`
   **Trace:** [odd/tasks/add-tile-cache-layer.md](\\wsl.localhost\Arch\home\user\projects\atlas-api\odd\tasks\add-tile-cache-layer.md) · engram odd/add-tile-cache-layer/tasks · commits 8c31d02, 1b7e4aa · PR #41
 
 - [ ] #task owner::agent status::review priority::high type::fix slug::fix-stale-tiles-after-style-bump
@@ -26,6 +27,7 @@ tags:
   **Description:** Bumping the style version changed the render but not the cache key, so clients kept the old tiles. The key now includes the style version and old entries expire on deploy.
   **Acceptance:** 1. A style bump invalidates every cached tile of that layer. 2. The smoke test covers the bump. 3. No manual flush needed.
   **Run:** started 2026-11-12 09:05 · ended 2026-11-12 10:18 · repo /home/user/projects/atlas-api · branch fix/style-version-key · base 8c31d02
+  **Baseline:** red · exit 1 · 8c31d02 · 2026-11-12 09:05 · `bash tests/run.sh`
   **Trace:** [odd/tasks/fix-stale-tiles-after-style-bump.md](\\wsl.localhost\Arch\home\user\projects\atlas-api\odd\tasks\fix-stale-tiles-after-style-bump.md) · engram odd/fix-stale-tiles-after-style-bump/tasks · commits 5d9c1e3 · PR #44
 
 - [ ] #task owner::agent status::in-progress priority::medium type::feature slug::add-elevation-endpoint

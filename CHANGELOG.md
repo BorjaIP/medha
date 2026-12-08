@@ -7,6 +7,16 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- **The checks are recorded before the work starts.** On `backlog -> in-progress`,
+  `medha-start.sh` runs the `command:` of `verify.md` and writes `**Baseline:** red|green` with
+  exit code and sha (`skipped` when there is nothing to run or it passes 300s, `waived` with
+  `--no-baseline "<reason>"`). `medha-review.sh --review` now exits **5** for a task with no
+  baseline and **6** for a red one whose pass is on the same commit; `medha-lint` fails a
+  `review` without it and warns for a `done` one.
+  **Upgrading:** boards with tasks already in `review` now fail lint. Close them with
+  `--accept`, or run `medha-start.sh <project.md> <slug> --no-baseline "<reason>"` (which
+  returns the task to `in-progress`) and then `--review`, which still needs a passing receipt. `medha_start` and `medha start` do
+  not write a baseline yet.
 - **A task declares its budget and the runner enforces it.** `budget::80k,25m,3a,120c` on the
   task line (tokens, wall, attempts, tool calls) is validated by `medha-lint` and enforced by
   `scripts/medha-exec.sh <project.md> <slug> -- <command>`, which kills the command's process

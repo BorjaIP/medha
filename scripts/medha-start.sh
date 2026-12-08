@@ -2,6 +2,7 @@
 # medha-start.sh - mark a task as in-progress and stamp when the work began.
 #
 # Usage: medha-start.sh <project.md> <slug> [run-body] [--override-wip "<reason>"]
+#                       [--no-baseline "<reason>"]
 #
 # A task that is being worked on and still says status::backlog makes the board
 # lie for as long as the work lasts. This sets status::in-progress and, when the
@@ -20,21 +21,35 @@
 # `override-wip: <slug> · <reason> · <date>` to logs/<YYYY-MM>.md, so an override is a
 # decision somebody can count later. A person's task (owner::me) is never capped.
 #
+# A pass after the change means little when nobody saw the command before it. On a
+# backlog -> in-progress transition the acceptance command of verify.md is run and one
+# line is written into the task, replacing an older one:
+#   **Baseline:** red|green · exit <n> · <sha|no-git> · <date> · `<command>`
+#   **Baseline:** skipped · <why> · <date>     no verify.md, or it ran over 300s
+#   **Baseline:** waived · <reason> · <date>   --no-baseline "<reason>"
+# A red baseline is the normal case and never changes the exit status. The command runs
+# without the vault lock, so other writers are not held for as long as it takes.
+# --no-baseline also writes its waiver on a task that is already running, which is the
+# way out for one that was started without a baseline.
+#
 # Exit status: 0 changed or already in progress, 1 task not found, 2 usage,
 #              3 the task is done, 4 the line has no status:: field,
 #              7 the review queue of the project is at its cap.
-# Requires only bash, awk and sed. MDN_NOW="YYYY-MM-DD HH:MM" overrides the clock of
-# the override line (tests).
+# Requires bash, awk and sed; the baseline also uses git and timeout (or gtimeout) when
+# they are there. MDN_NOW="YYYY-MM-DD HH:MM" overrides the clock of the override and
+# baseline lines (tests); MEDHA_BASELINE_TIMEOUT shortens the 300s cap (tests).
 
 set -u
 
 usage() {
-  echo "usage: ${0##*/} <project.md> <slug> [run-body] [--override-wip \"<reason>\"]" >&2
+  echo "usage: ${0##*/} <project.md> <slug> [run-body] [--override-wip \"<reason>\"] [--no-baseline \"<reason>\"]" >&2
   exit 2
 }
 
 override=""
 override_set=0
+waiver=""
+waiver_set=0
 args=()
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -43,6 +58,11 @@ while [ "$#" -gt 0 ]; do
       override="$2"; override_set=1; shift 2 ;;
     --override-wip=*)
       override="${1#--override-wip=}"; override_set=1; shift ;;
+    --no-baseline)
+      [ "$#" -ge 2 ] || usage
+      waiver="$2"; waiver_set=1; shift 2 ;;
+    --no-baseline=*)
+      waiver="${1#--no-baseline=}"; waiver_set=1; shift ;;
     *) args+=("$1"); shift ;;
   esac
 done
@@ -54,6 +74,11 @@ stamp="${args[2]:-started $(date '+%Y-%m-%d %H:%M')}"
 override="$(printf '%s' "$override" | tr '\n\r' '  ' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
 if [ "$override_set" = 1 ] && [ -z "$override" ]; then
   echo "${0##*/}: --override-wip needs a reason" >&2
+  exit 2
+fi
+waiver="$(printf '%s' "$waiver" | tr '\n\r\t' '   ' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+if [ "$waiver_set" = 1 ] && [ -z "$waiver" ]; then
+  echo "${0##*/}: --no-baseline needs a reason" >&2
   exit 2
 fi
 
@@ -82,9 +107,68 @@ print_rejected() {
 here="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=medha-lock.sh
 . "$here/medha-lock.sh"
+# shellcheck source=medha-acceptance.sh
+. "$here/medha-acceptance.sh"
 case "$slug" in
   ''|*[!a-z0-9-]*) echo "${0##*/}: slug must be kebab-case: $slug" >&2; exit 2 ;;
 esac
+
+# measure_baseline: run the acceptance command and set `baseline` to what happened.
+# Whatever goes wrong is a fact to record, never a reason to fail the start.
+measure_baseline() {
+  local verify_md command_line run_dir sha cap runner began rc
+  verify_md="$(dirname "$file")/verify.md"
+  if [ ! -f "$verify_md" ]; then baseline="skipped · no verify.md · $now"; return; fi
+  command_line="$(medha_acceptance_command "$verify_md")"
+  if [ -z "$command_line" ]; then baseline="skipped · no command in verify.md · $now"; return; fi
+  run_dir="$(medha_run_dir "$file")"
+  if [ ! -d "$run_dir" ]; then baseline="skipped · repo not found · $now"; return; fi
+  runner="$(command -v timeout || command -v gtimeout)"
+  if [ -z "$runner" ]; then baseline="skipped · no timeout command · $now"; return; fi
+  cap="${MEDHA_BASELINE_TIMEOUT:-300}"
+  case "$cap" in ''|0*|*[!0-9]*) cap=300 ;; esac
+  [ "$cap" -le 300 ] || cap=300
+  sha="$(git -C "$run_dir" rev-parse --short HEAD 2>/dev/null)" || sha=""
+  echo "${0##*/}: running the baseline of $slug (up to ${cap}s): $command_line" >&2
+  began="$(date +%s)"
+  ( cd "$run_dir" && "$runner" -k 5 "$cap" bash -c "$command_line" ) </dev/null >/dev/null 2>&1
+  rc=$?
+  # 124 and 137 are what timeout returns, and also what a command may return by itself.
+  if { [ "$rc" = 124 ] || [ "$rc" = 137 ]; } && [ $(( $(date +%s) - began )) -ge "$cap" ]; then
+    baseline="skipped · command exceeded ${cap}s · $now"
+    return
+  fi
+  local colour=red
+  [ "$rc" != 0 ] || colour=green
+  baseline="$colour · exit $rc · ${sha:-no-git} · $now · \`${command_line//\`/\'}\`"
+}
+
+# write_baseline: one **Baseline:** line in the task's block, after the last **Run:**.
+# The block is found again by slug: the note may have changed while the command ran.
+write_baseline() {
+  local tmp
+  tmp="$(mktemp "${file}.XXXXXX")" || return 1
+  MDN_ENTRY="  **Baseline:** $baseline" awk -v slug="$slug" '
+    { rows[NR] = $0 }
+    !start && /^- \[[ xX]\] #task/ && $0 ~ ("slug::" slug "([ \t\r]|$)") { start = NR }
+    END {
+      if (!start) exit 1
+      end = start
+      for (i = start + 1; i <= NR; i++) { if (rows[i] ~ /^  /) end = i; else break }
+      after = end
+      for (i = start + 1; i <= end; i++) if (rows[i] ~ /^[ \t]+\*\*Run:\*\*/) after = i
+      # The anchor must survive the stripping below.
+      while (after > start && rows[after] ~ /^[ \t]+\*\*Baseline:\*\*/) after--
+      for (i = 1; i <= NR; i++) {
+        if (i > start && i <= end && rows[i] ~ /^[ \t]+\*\*Baseline:\*\*/) continue
+        print rows[i]
+        if (i == after) print ENVIRON["MDN_ENTRY"]
+      }
+    }
+  ' "$file" > "$tmp" || { rm -f "$tmp"; return 1; }
+  chmod --reference="$file" "$tmp" 2>/dev/null || chmod 0644 "$tmp"
+  mv -f "$tmp" "$file"
+}
 
 # The line that declares the task, and nothing that merely mentions the slug.
 line="$(awk -v s="slug::$slug" '
@@ -151,6 +235,10 @@ if printf '%s\n' "$head" | grep -Eq '(^| )owner::agent( |$)' \
   fi
 fi
 
+# Read again under the lock: of two concurrent starts only one sees backlog.
+from_backlog=0
+sed -n "${line}p" "$file" | grep -Eq 'status::backlog([[:space:]]|$)' && from_backlog=1
+
 if ! printf '%s\n' "$head" | grep -q 'status::in-progress'; then
   sed -i.bak "${line}s/status::[a-z-]*/status::in-progress/" "$file" || exit 1
   rm -f "${file}.bak"
@@ -181,6 +269,24 @@ if [ "$overridden" = 1 ]; then
     echo "override-wip: $slug · $override (logged in ${log#"$(dirname "$file")"/})" >&2
   else
     echo "${0##*/}: warning: the override of $slug could not be logged in $log" >&2
+  fi
+fi
+
+if [ "$waiver_set" = 1 ] || [ "$from_backlog" = 1 ]; then
+  now="${MDN_NOW:-$(date '+%Y-%m-%d %H:%M')}"
+  if [ "$waiver_set" = 1 ]; then
+    # Tag-like text goes in backticks (docs/protocol.md, "Text safety").
+    baseline="waived · $(printf '%s' "$waiver" | sed 's/`//g; s/<\/\{0,1\}[A-Za-z][^<>]*>/`&`/g') · $now"
+  else
+    # Only release a lock this process took: under `medha-lock.sh run` it is the caller's.
+    [ "${MEDHA_LOCK_PID:-}" != "$$" ] || medha_lock_release
+    measure_baseline
+    medha_lock_acquire "$(dirname "$file")" || baseline_unlocked=1
+  fi
+  if [ "${baseline_unlocked:-0}" != 1 ] && write_baseline; then
+    printf 'baseline: %s\n' "$baseline"
+  else
+    echo "${0##*/}: warning: $slug started but its baseline was not written: $baseline" >&2
   fi
 fi
 

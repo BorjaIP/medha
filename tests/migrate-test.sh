@@ -10,6 +10,7 @@ golden="$root/tests/fixtures/old-project.expected.md"
 tmp="$(mktemp -d)"
 # Keep lock dirs out of the real home.
 export XDG_STATE_HOME="$tmp/state"
+export MDN_NOW="2026-12-08 11:20"
 trap 'rm -rf "$tmp"' EXIT
 fail=0
 

@@ -13,7 +13,7 @@ bad() { echo "FAIL $1"; fails=$((fails + 1)); }
 mk() { # mk <name> <acceptance>
   local dir="$tmp/$1"
   mkdir -p "$dir/notes"
-  printf -- '---\ntitle: %s\nproject: %s\nstatus: active\n---\n\n## Tasks\n\n- [ ] #task owner::agent status::review priority::high type::feature slug::%s\n  **Title:** x\n  **Acceptance:** %s\n  **Trace:** commit abc1234 (PR #1)\n' "$1" "$1" "$1" "$2" > "$dir/project.md"
+  printf -- '---\ntitle: %s\nproject: %s\nstatus: active\n---\n\n## Tasks\n\n- [ ] #task owner::agent status::review priority::high type::feature slug::%s\n  **Title:** x\n  **Acceptance:** %s\n  **Trace:** commit abc1234 (PR #1)\n  **Baseline:** waived · fixture · 2026-12-08 11:20\n' "$1" "$1" "$1" "$2" > "$dir/project.md"
   echo "$dir/project.md"
 }
 
