@@ -72,4 +72,14 @@ done
   && ok "a clean environment passes every check (rc=0)" \
   || bad "clean environment (rc=$rc, missing:$missing): $out"
 
+# A KPI written as the documented triple is one command: `direction::` and `blind::` are
+# fields, not arguments. `sh -c 'exit $#'` is 0 with no argument and the argument count otherwise.
+setup kpi
+printf -- "- kpi:: sh -c 'exit \$#' direction:: up blind:: the suite cannot see a bug it never covered\n" \
+  > "$(dirname "$note")/loop.md"
+run
+[ "$rc" = 0 ] && printf '%s\n' "$out" | grep -qx 'ok KPI command' \
+  && ok "a KPI triple runs the command, not the blind:: sentence" \
+  || bad "KPI triple (rc=$rc): $out"
+
 if [ "$fails" -eq 0 ]; then echo "preflight: all passed"; else echo "preflight: $fails failed"; exit 1; fi
