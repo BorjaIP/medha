@@ -68,18 +68,25 @@ The table is what each harness offers, not what it must do: Medha ships no flow 
    log `run-started <slug> resumed`.
 2. **Record before executing.** `medha-trace.sh start <repo>`, and keep its output — it is the
    snapshot `finish` needs. Note a dirty tree in a `**Note:**` line; never stash, reset or clean.
-   Then `medha-start.sh <project.md> <slug> "…"`. Exit 7 is the review queue at its cap: stop and
-   show the queue, because `--override-wip` is the person's to ask for.
+   Then `medha-start.sh <project.md> <slug> "…"`. It runs the `verify.md` acceptance command
+   before writing the Baseline, which can take up to 300 s: give the call a longer timeout, and a
+   red baseline is not a failed start — record it and carry on. Exit 7 is the review queue at its
+   cap: stop and show the queue, because `--override-wip` is the person's to ask for.
 3. **Do the work** with whatever flow the harness has, and hand it the Title, Description and
-   Acceptance as the brief. With `budget::`, start it through
-   `medha-exec.sh <note> <slug> -- <command>` so the caps apply from outside; exit 8 is a budget
-   stop — report the `**Budget:**` line, do not rerun it, do not edit `budget::`, do not move the
-   task to `review`.
+   Acceptance as the brief, plus "Use `<slug>` as the feature name" and the config's `delivery:`
+   sentence verbatim when present. Do not push or open a pull request unless the user or the flow's
+   delivery strategy says so. With `budget::`, start it through
+   `medha-exec.sh <note> <slug> -- <command>`, where `<command>` prints JSON lines with usage
+   (`claude -p "" --output-format stream-json --verbose`) — a command that prints none gives the
+   caps nothing to count and the budget is silently unenforced. Exit 8 is a budget stop — report
+   the `**Budget:**` line, do not rerun it, do not edit `budget::`, do not move the task to `review`.
 4. **Close the metadata.** `medha-trace.sh finish <repo> <base> <snapshot> --slug <slug> --pr`,
-   then fill `ended` and the branch it reports, insert `**Trace:**` (the odd document link,
-   `engram odd/<slug>/tasks`, `commits <shas>`, `PR <n>`, `diffstat`), and set `status::review`
-   keeping the `[ ]`. If the run stopped on an unresolved question: `status::blocked`, with a
-   one-line `**Note:**`.
+   with `--pr` only when the branch has a remote and a pull request. Then fill `ended` and the
+   branch it reports, insert `**Trace:**` — the odd document link and `engram odd/<slug>/tasks`
+   only when the odd document exists (otherwise `diffstat` instead), `PR <n>` only when there is a
+   PR, a bare `commits` when the run made none, and the real document name when the flow ignored
+   the slug — and set `status::review` keeping the `[ ]`. If the run stopped on an unresolved
+   question: `status::blocked`, with a one-line `**Note:**`.
 5. **Lint, log, report.** `medha-lint.sh`, then log `run-finished <slug>`. Reply in three lines:
    slug, what changed, the trace. The task waits for the human and `/medha-done` closes it.
 
@@ -99,7 +106,7 @@ not a summary of the diff: it is the decision the next reader needs, in the word
 
 | Trap | What it costs |
 |---|---|
-| Hand-editing `project.md` | a line that looks identical and cannot be checked — every status change goes through the scripts |
+| Hand-editing `project.md` | a line that looks identical and cannot be checked — every status change goes through the scripts or the note edit this skill describes, nothing else |
 | Setting `status::done` | only the human does that, from `review` |
 | Answering the flow's question | the run closes on an assumption |
 | A bare `<placeholder>` (Text safety) | Obsidian reads it as an unclosed HTML tag and stops rendering below it: wrap it in backticks |

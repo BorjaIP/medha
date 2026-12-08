@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
-- **`medha-run` stops teaching the flow.** 252 lines became 107: the three things Medha asks
+- **`medha-run` stops teaching the flow.** 252 lines became 114: the three things Medha asks
   of any harness, the guard, the start/finish calls with their exit codes, the trace format and
   the traps. The four-harness matrix is one row per harness here and the wider table lives in
   `docs/harnesses.md`; the loop section, the batch table and the step-by-step narration are gone.
