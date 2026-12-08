@@ -28,8 +28,9 @@ enable_help_text = false
 # An updated review replaces its comment in place instead of stacking a second one.
 persistent_comment = true
 final_update_message = false
-# A finding on the line it concerns beats one in a summary.
-inline_key_issues = true
+# One comment per push, edited in place: an inline thread per finding turns a re-reviewed
+# PR into a dozen "outdated" conversations nobody closes.
+inline_key_issues = false
 # The long-form policy, included as repository context (shared line budget, so it goes
 # first and stays the only file named here).
 repo_context_files = ["docs/review-contract.md"]
