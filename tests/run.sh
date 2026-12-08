@@ -250,12 +250,16 @@ suite "probe-test.py" python3 "$root/tests/probe-test.py"
 het_version="$(sed -n 's/^version: *//p' hermes/plugin.yaml)"
 app_version="$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' manifest.json)"
 plug_version="$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' plugin/manifest.json)"
+# The Claude Code plugin is a fourth installer reading a fourth manifest. It drifts the same way
+# the other three did, so it is checked the same way.
+plug_claude="$(python3 -c 'import json,sys; print(json.load(open("'"$root"'/.claude-plugin/plugin.json"))["version"])')"
 # Two installers read two different manifests and the release ships the third; a version
 # that drifts on one of them is a lie told to whichever installer was not checked.
-if [ "$het_version" = "$app_version" ] && [ "$app_version" = "$plug_version" ]; then
-  pass "the three manifests agree on the version ($app_version)"
+if [ "$het_version" = "$app_version" ] && [ "$app_version" = "$plug_version" ] \
+   && [ "$app_version" = "$plug_claude" ]; then
+  pass "the four manifests agree on the version ($app_version)"
 else
-  bad "version drift: hermes/plugin.yaml=$het_version manifest.json=$app_version plugin/manifest.json=$plug_version"
+  bad "version drift: hermes/plugin.yaml=$het_version manifest.json=$app_version plugin/manifest.json=$plug_version .claude-plugin/plugin.json=$plug_claude"
 fi
 if grep -q "\"$app_version\"" versions.json; then
   pass "versions.json has an entry for $app_version"
