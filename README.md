@@ -220,6 +220,8 @@ machine, change model, the notes and their receipts stay.
 Checked by hand on 2026-12-06 against each project's README. If a cell stops being true, delete
 the row instead of softening it.
 
+Long version, including when each of the others is the better choice: [docs/comparison.md](docs/comparison.md).
+
 ## Integrations
 
 | Agent | What works | Install |
@@ -251,6 +253,7 @@ verified: [docs/integrations.md](docs/integrations.md).
 | | |
 |---|---|
 | [concepts](docs/concepts.md) | what a task is and what the ledger is not |
+| [comparison](docs/comparison.md) | how it sits next to Backlog.md, Task Master and Beads |
 | [protocol](docs/protocol.md) | the exact Markdown format, fields and rules |
 | [workflow](docs/workflow.md) | the loop from request to archive |
 | [skills](docs/skills.md) | every skill and what it does |
