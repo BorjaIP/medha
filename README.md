@@ -62,8 +62,18 @@ already has.
 
 ## Install
 
-One line for the assistant you already use. The step-by-step version is on the
-[website](https://borjaip.com/medha/).
+Two ways: the script, or the agent.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/BorjaIP/medha/main/install.sh | bash
+```
+
+That is the whole install for any harness with a shell. It writes the skills, the helper
+scripts and the templates; with the Obsidian board add `--obsidian /path/to/vault`, and
+`--dry-run` shows what it would do. Without a clone, `uvx medha init my-app --vault
+~/Documents/vault` writes the same ledger.
+
+Where the harness ships a plugin, one line inside it is enough:
 
 | | Assistant | One line |
 |---|---|---|
@@ -71,8 +81,9 @@ One line for the assistant you already use. The step-by-step version is on the
 | <img src="docs/images/icons/claude-code.svg" width="16" height="16" alt=""> | **Claude Code** | `/plugin install medha --marketplace BorjaIP/medha` |
 | <img src="docs/images/icons/codex.svg" width="16" height="16" alt=""> | **Codex** | `codex plugin marketplace add BorjaIP/medha`<br>`codex plugin add medha@medha` |
 | <img src="docs/images/icons/obsidian.svg" width="16" height="16" alt=""> | **[Obsidian](https://community.obsidian.md/plugins/medha)** | search *Medha* in the community plugin store |
+| <img src="docs/images/icons/grok-bot.svg" width="16" height="16" alt=""> | **Grok Bot** | the script above; no plugin to add |
 
-Anything with a shell, Grok Bot included, takes the same prompt:
+Or hand it to the agent, which is the same thing with fewer steps:
 
 ```text
 Install Medha from https://github.com/BorjaIP/medha. Read its README, add the skills for
