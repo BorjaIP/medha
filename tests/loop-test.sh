@@ -129,13 +129,13 @@ expect 0 '^round 1 · incomplete' "a round with no round-end is still counted, a
 echo 7 > "$repo/kpi.txt"
 expect 0 '^7 up \+2$' "kpi prints the delta against the previous round" -- loop kpi
 expect 0 'delta \+2' "round-end records the value and its delta" -- at 10:30 loop round-end --kpi 7
-grep -qE '^\*\*Round-end:\*\* 2 · ended 2026-12-08 10:30 · kpi 7 · delta \+2 ' "$log" \
+grep -qE '^\*\*Round-end:\*\* 2 · ended 2026-12-08 10:30 · kpi 7 · delta \+2$' "$log" \
   && ok "round-end appends to the loop log" || bad "log: $(cat "$log")"
 expect 2 '' "a second round-end of the same round is refused" -- loop round-end --kpi 9
 
 fresh
 at 10:00 loop round-start >/dev/null 2>&1
-expect 0 '^go$' "no failing slugs and no KPI movement is go" -- at 10:05 loop check
+expect 0 '^go$' "no recorded counts and no KPI movement is go" -- at 10:05 loop check
 
 # ── the eight stops ──────────────────────────────────────────────────────────
 usage_line='{"type":"assistant","message":{"usage":{"input_tokens":900,"output_tokens":100},"content":[{"type":"tool_use","id":"t1"},{"type":"tool_use","id":"t2"}]}}'
@@ -172,19 +172,90 @@ spend 10:01
 spend 10:02
 expect 13 '^stop budget-attempts · 2/2$' "exit 13: budget-attempts" -- at 10:05 loop check
 
-failing_round() { at "$1" loop round-start >/dev/null 2>&1; at "$2" loop round-end --kpi 5 >/dev/null 2>&1; }
-fresh
-sed -i 's/started 2026-12-08 09:00 · ended$/& · outcome failed/' "$note"
-failing_round 10:00 10:01
-expect 0 '^go$' "one round with a failing slug is not a stall" -- at 10:02 loop check
-failing_round 10:03 10:04
-expect 14 '^stop stall · ' "exit 14: stall" -- at 10:05 loop check
-at 10:05 loop stop stall >/dev/null 2>&1
-at 10:05 loop round-start >/dev/null 2>&1
-at 10:05 loop round-start >/dev/null 2>&1
-expect 14 '^stop stall · ' "a stopped round that never ended does not reset the stall" -- at 10:05 loop check
+# ── stall: the number of failing criteria stops shrinking ───────────────────
+counted_round() { at 10:00 loop round-start >/dev/null 2>&1; at 10:01 loop round-end --kpi 5 --failing "$1" >/dev/null 2>&1; }
+counts() { local k; fresh; for k in "$@"; do counted_round "$k"; done; }
+
+counts 4 4 4
+expect 14 '^stop stall · 4,4,4 · 2 rounds without shrinking$' "exit 14: stall, counts 4,4,4" -- at 10:05 loop check
 commit moved
-expect 0 '^go$' "a new sha ends the stall" -- at 10:06 loop check
+expect 14 '^stop stall · 4,4,4 ' "a new sha with the same count is still a stall" -- at 10:06 loop check
+at 10:07 loop round-start >/dev/null 2>&1
+expect 14 '^stop stall · 4,4,4 ' "a round that never ended does not reset the stall" -- at 10:08 loop check
+at 10:09 loop stop stall >/dev/null 2>&1
+grep -qxF '**Stop:** stall · 2026-12-08 10:09 · 4,4,4' "$loop_md" \
+  && ok "stop stall writes the counts into loop.md" || bad "loop.md: $(grep Stop "$loop_md")"
+at 10:10 loop round-end --kpi 5 --failing 3 >/dev/null 2>&1
+expect 0 '^go$' "a smaller count ends the stall" -- at 10:11 loop check
+
+counts 4 2 1
+expect 0 '^go$' "counts 4,2,1 go on" -- at 10:05 loop check
+counts 4 3 4
+expect 14 '^stop stall · 4,3,4 ' "exit 14: stall, counts 4,3,4 oscillate" -- at 10:05 loop check
+counts 4 4 3
+expect 0 '^go$' "counts 4,4,3 are still shrinking" -- at 10:05 loop check
+counts 4 4
+expect 0 '^go$' "two rounds (4,4) are not enough for a stall" -- at 10:05 loop check
+counts 9 4 4 3
+expect 0 '^go$' "only the last three counts are compared" -- at 10:05 loop check
+counts 0 0 0
+expect 0 '^go$' "nothing failing is never a stall" -- at 10:05 loop check
+
+counts 4
+grep -qxF "**Round:** 1 · failing 4 · sha $(git -C "$repo" rev-parse --short=7 HEAD)" "$log" \
+  && ok "round-end --failing 4 writes the count and the sha" || bad "log: $(cat "$log")"
+expect 0 '^round 1 · ended 2026-12-08 10:01 · kpi 5 · delta 0$' "status still reads an ended round" -- loop status
+
+suite_round() { # suite_round <name> <expected count> <tests/run.sh body>
+  fresh
+  at 10:00 loop round-start >/dev/null 2>&1
+  printf '%s\n' "$3" > "$repo/tests/run.sh"
+  at 10:01 loop round-end --kpi 5 >/dev/null 2>&1
+  grep -q "^\*\*Round:\*\* 1 · failing $2 · sha " "$log" && ok "$1" || bad "$1: $(cat "$log")"
+}
+suite_round "without --failing the FAIL and not ok lines of the suite are counted" 3 \
+  'printf "ok   a\nFAIL b\n     | FAIL detail\nnot ok 3 c\nFAILED d\n3 test(s) failed\n"; exit 1'
+suite_round "a green suite counts zero" 0 'echo "ok   a"; echo "all tests passed"'
+suite_round "a red suite that names nothing counts one" 1 'echo boom; exit 2'
+
+for value in many -1 1.5; do
+  fresh
+  at 10:00 loop round-start >/dev/null 2>&1
+  cp "$log" "$tmp/log.before"
+  expect 2 '' "--failing $value is refused" -- loop round-end --kpi 5 --failing "$value"
+  cmp -s "$log" "$tmp/log.before" || bad "--failing $value wrote to the log"
+done
+
+# ── the digest tells a stall from a spent budget ────────────────────────────
+digest() { MEDHA_VAULT="$tmp/vault" bash "$root/scripts/medha-review.sh" --digest "$@"; }
+usage_line='{"type":"assistant","message":{"usage":{"input_tokens":900,"output_tokens":100},"content":[]}}'
+fresh 'cat kpi.txt --direction up' 1000
+at 10:00 loop round-start >/dev/null 2>&1
+spend 10:01
+at 10:02 loop stop budget-tokens >/dev/null 2>&1
+mv "$dir" "$tmp/vault/medha/borealis"
+counts 4 4 4
+at 10:05 loop stop stall >/dev/null 2>&1
+want='stalled rounds
+   - atlas · stop stall · 4,4,4 · 2 rounds without shrinking
+rounds out of budget
+   - borealis · stop budget-tokens · 1000/1000'
+out="$(digest 2>&1)"; rc=$?
+[ "$rc" = 0 ] && [ "$out" = "$want" ] \
+  && ok "the digest prints a stall and a spent budget as different lines in different groups" \
+  || bad "digest (rc=$rc): $out"
+task review waiting '**Run:** started 2026-12-08 09:00 · ended 2026-12-08 09:30 · outcome passed' >> "$note"
+out="$(MDN_NOW='2026-12-08 11:00' digest atlas 2>&1)"
+[ "$(printf '%s\n' "$out" | head -2)" = $'atlas: 1\n3) needs eyes' ] \
+  && [ "$(printf '%s\n' "$out" | tail -1)" = '   - atlas · stop stall · 4,4,4 · 2 rounds without shrinking' ] \
+  && ok "the stop follows the review queue" || bad "digest with a queue: $out"
+rm -rf "$tmp/vault/medha/borealis"
+counts 4 4 4
+at 10:05 loop stop stall >/dev/null 2>&1
+at 10:06 loop round-start >/dev/null 2>&1
+out="$(digest 2>&1)"; rc=$?
+[ "$rc" = 1 ] && [ -z "$out" ] \
+  && ok "a stop of an earlier round leaves the digest silent" || bad "old stop (rc=$rc): $out"
 
 fresh
 at 10:00 loop round-start >/dev/null 2>&1
@@ -246,15 +317,10 @@ spend 10:02
 grep -q 'stop attempts' "$note" || bad "fixture: the second run should be refused on attempts"
 expect 10 '^stop budget-tokens · 1000/1000$' "an attempts refusal does not erase what the round spent" -- at 10:05 loop check
 
-fresh
-sed -i 's/^  \*\*Run:\*\* started 2026-12-08 09:00 · ended$/&\n  **Budget:** stop attempts · 2\/1/' "$note"
-failing_round 10:00 10:01
-failing_round 10:03 10:04
-expect 14 '^stop stall · ' "a task refused on attempts is a failing slug" -- at 10:05 loop check
-
 for sub_command in kpi status check round-start; do
   fresh
   expect 2 '' "--kpi on $sub_command is refused, not ignored" -- loop "$sub_command" --kpi 9
+  expect 2 '' "--failing on $sub_command is refused, not ignored" -- loop "$sub_command" --failing 9
 done
 
 # ── stop ─────────────────────────────────────────────────────────────────────
