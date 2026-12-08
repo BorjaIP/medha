@@ -121,7 +121,7 @@ Cross-project commands (`/medha-daily`, `/medha-status`) only require the config
 2. Project: the `project:` argument; otherwise the project whose frontmatter `repo:` equals `git rev-parse --show-toplevel` of the current directory. If several or none match, ask once which project.
 3. READ `<vault>/medha/<project>/project.md` and verify `project:` in the frontmatter.
 4. Repository: the note's `repo:`; otherwise the current git toplevel. If neither exists, ask the user once for the path and stop until answered.
-5. Resolve `medha-trace.sh`, `medha-lint.sh` and `medha-log.sh`: look in `~/.config/medha/scripts/` first, then in the `scripts/` folder of the Medha repository. If `medha-trace.sh` or `medha-lint.sh` is not found, continue and say which check was skipped. Logging rule: all `medha-log.sh event <vault>/medha/<project> ...` calls below. If it is missing or fails, print a one-line warning and continue; logging must never fail or block the command.
+5. Resolve `medha-trace.sh`, `medha-lint.sh` and `medha-log.sh`: look in the plugin's `scripts/` first (`${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/scripts`, empty outside a plugin), then `~/.config/medha/scripts/`, then in the `scripts/` folder of the Medha repository. If `medha-trace.sh` or `medha-lint.sh` is not found, continue and say which check was skipped. Logging rule: all `medha-log.sh event <vault>/medha/<project> ...` calls below. If it is missing or fails, print a one-line warning and continue; logging must never fail or block the command.
 
 ### 2. Select the task
 

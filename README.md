@@ -59,6 +59,18 @@ What that buys you, in the order it matters:
   one without a trace. The ledger cannot inflate itself.
 - **Agnostic by construction.** One Markdown file, read by any agent that can read a file.
 
+## Install it as a plugin
+
+Claude Code, one line:
+
+```
+/plugin install medha --marketplace BorjaIP/medha
+```
+
+Codex: `codex /plugins`, add the marketplace `BorjaIP/medha`, install. Then `/medha-status` in
+Claude Code, `$medha-status` in Codex. Nine skills, no server, no background process. Details:
+[docs/harnesses.md](docs/harnesses.md).
+
 ## How it works
 
 A task in `medha/<project>/project.md`:
