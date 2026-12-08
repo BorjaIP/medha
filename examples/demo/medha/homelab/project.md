@@ -19,12 +19,14 @@ tags:
   **Description:** NFS share on the NAS mounted at `/srv/backup` on the server, with a nightly job that writes one dated directory per host and prunes after 30 days.
   **Acceptance:** 1. The share mounts on boot. 2. One full backup completes. 3. Pruning keeps 30 days.
   **Run:** started 2026-11-02 19:10 · ended 2026-11-02 20:02 · repo /home/user/projects/homelab · branch main · base 9a1f0b2
+  **Baseline:** red · exit 1 · 9a1f0b2 · 2026-11-02 19:10 · `bash tests/run.sh`
   **Trace:** [odd/tasks/provision-backup-share.md](\\wsl.localhost\Arch\home\user\projects\homelab\odd\tasks\provision-backup-share.md) · engram odd/provision-backup-share/tasks · commits 3e7d1a4 · diffstat 6 files changed, 214 insertions(+)
 
 - [x] #task owner::me status::done priority::medium type::chore slug::label-the-patch-panel
   **Title:** Label the patch panel
   **Description:** Every port gets the room and the device on a printed label, and the label list goes into `notes/network.md`.
   **Note:** Done on a Sunday afternoon; the list lives in `notes/network.md`.
+  **Baseline:** skipped · no verify.md · 2026-11-01 09:00
 
 - [ ] #task owner::agent status::in-progress priority::medium type::feature slug::alert-on-disk-pressure
   **Title:** Alert when a disk passes 85 percent
