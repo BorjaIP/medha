@@ -61,8 +61,8 @@ Cross-project commands (`/medha-daily`, `/medha-status`) only require the config
 
 ### Finish
 
-8. READ the note back and confirm the task line, checkbox and note. Run `scripts/medha-lint.sh <project.md>` (look in `~/.config/medha/scripts/` first, then the repository's `scripts/`; if not found, say the check was skipped) and fix any diagnostic that points at this task.
-9. Log with `medha-log.sh event <vault>/medha/<project> done <slug>` when accepted, or `reopened <slug> "<reason>"` when sent back. Logging rule: look for `medha-log.sh` in `~/.config/medha/scripts/` first, then the repository's `scripts/`. If it is missing or fails, print a one-line warning and continue; logging must never fail or block the command.
+8. READ the note back and confirm the task line, checkbox and note. Run `scripts/medha-lint.sh <project.md>` (look in the plugin's `scripts/` first (`${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/scripts`, empty outside a plugin), then `~/.config/medha/scripts/`, then the repository's `scripts/`; if not found, say the check was skipped) and fix any diagnostic that points at this task.
+9. Log with `medha-log.sh event <vault>/medha/<project> done <slug>` when accepted, or `reopened <slug> "<reason>"` when sent back. Logging rule: look for `medha-log.sh` in `${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/scripts/` first (empty outside a plugin), then `~/.config/medha/scripts/`, then the repository's `scripts/`. If it is missing or fails, print a one-line warning and continue; logging must never fail or block the command.
 10. Reply in one or two lines: slug, new status and for a reopen the command to resume it: `/medha-run task:<slug>`.
 
 ## Edge cases
