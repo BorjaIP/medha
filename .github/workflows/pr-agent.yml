@@ -3,6 +3,7 @@ name: PR Agent
 # PR-Agent reviews every pull request: the rules live in .pr_agent.toml and the long-form
 # policy in docs/review-contract.md. Pinned to v0.51.0 by commit sha on purpose — this
 # repository's Scorecard job treats a floating ref as an unpinned dependency.
+# The required check it publishes is `PR Agent - Review` (docs/guardrails.md).
 
 on:
   pull_request:

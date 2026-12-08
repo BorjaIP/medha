@@ -233,6 +233,8 @@ suite "formats-test.py" python3 "$root/tests/formats-test.py"
 suite "harvest-test.py" python3 "$root/tests/harvest-test.py"
 suite "blind-spot-test.sh" bash "$root/tests/blind-spot-test.sh"
 suite "pins-test.sh" bash "$root/tests/pins-test.sh"
+# Every refusal is named in docs/guardrails.md and every row still points at one.
+suite "guardrail-map-test.sh" bash "$root/tests/guardrail-map-test.sh"
 suite "lesson-test.sh" bash "$root/tests/lesson-test.sh"
 
 suite "preflight-test.sh" bash "$root/tests/preflight-test.sh"
