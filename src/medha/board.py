@@ -48,7 +48,7 @@ _HEX_RE = re.compile(r"(?<![A-Za-z0-9])[0-9a-f]{7,40}(?![A-Za-z0-9])")
 # Verdicts that are not a pass: closing on one of them takes a person saying so.
 RED_OUTCOMES = ("failed", "budget-stop", "aborted")
 _TASK_HEADING_RE = re.compile(r"^##\s+Tasks\s*$")
-_BLOCK_LINE_RE = re.compile(r"^  \*\*(Title|Description|Acceptance|Run|Baseline|Trace|Note|Budget):\*\*\s?(.*)$")
+_BLOCK_LINE_RE = re.compile(r"^  \*\*(Title|Description|Acceptance|Run|Baseline|Trace|Note|Budget|Plan):\*\*\s?(.*)$")
 # The grammar of `budget::`, the same as scripts/medha-budget.sh.
 _BUDGET_FIELD_RE = re.compile(r"(?<!\S)budget::(\S*)")
 _BUDGET_DIMENSION_RES = (

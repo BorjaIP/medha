@@ -229,6 +229,7 @@ if printf '%s\n' "$head" | grep -Eq '(^| )owner::agent( |$)' \
         echo "  review them first: medha-review.sh $project"
         echo "  or start anyway and say why: --override-wip \"<reason>\""
       } >&2
+      medha_loop_refused "$(dirname "$file")" 7 "$slug"
       exit 7
     fi
     overridden=1

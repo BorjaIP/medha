@@ -40,6 +40,20 @@ medha_run_dir() {
   esac
 }
 
+# medha_loop_record <project-dir> <line>: one line for the loop round, which
+# scripts/medha-loop.sh counts. A project that never started a round has no log and
+# nothing is written. Appending one line needs no lock.
+medha_loop_record() {
+  local log="$1/.medha/loop-log.md"
+  [ -f "$log" ] || return 0
+  printf '%s\n' "$2" >>"$log" || echo "${0##*/}: warning: not recorded in $log: $2" >&2
+}
+
+# medha_loop_refused <project-dir> <exit> <slug>: what the `gate` stop counts.
+medha_loop_refused() {
+  medha_loop_record "$1" "**Gate:** exit $2 · $3 · ${MDN_NOW:-$(date '+%Y-%m-%d %H:%M')}"
+}
+
 # medha_baseline_of <project.md> <slug>: the text of the task's **Baseline:** line, or
 # nothing.
 medha_baseline_of() {

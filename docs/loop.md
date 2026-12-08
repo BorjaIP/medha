@@ -3,6 +3,13 @@
 `loop.md` lives next to `project.md` in `medha/<project>/`. It is where a project says what "better"
 means, so that a nightly round can be judged instead of admired.
 
+## Two readers, one file
+
+The **frontmatter** is the contract of a round (`kpi:`, `budget:`, `stages:`), read only by
+`scripts/medha-loop.sh` and described in [protocol.md, "The loop"](protocol.md#the-loop).
+`scripts/medha-init.sh` scaffolds it. The `kpi::` lines below live in the **body**, which that
+script never parses: they are what lint, the weekly review and preflight read.
+
 ## A KPI carries three fields, not one
 
 ```

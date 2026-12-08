@@ -185,6 +185,7 @@ if [ -e "$project/loop.md" ]; then
   [ -r "$project/loop.md" ] || fail "KPI command" "cannot read $project/loop.md"
   kpi="$(awk '/^[[:space:]]*(-[[:space:]]+)?kpi::/ {
     sub(/^[[:space:]]*(-[[:space:]]+)?kpi::[[:space:]]*/, "")
+    sub(/(^|[[:space:]]+)(direction|blind)::.*/, "")
     sub(/[[:space:]]+$/, "")
     if (/^`.*`$/) $0 = substr($0, 2, length($0) - 2)
     print

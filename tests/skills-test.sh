@@ -87,9 +87,10 @@ has "$run_skill" 'not a log of the run' && pass "medha-run: a note is not a log 
 has "$run_skill" 'not a summary of the diff' && pass "medha-run: a note is not a summary of the diff" || bad "medha-run: missing 'not a summary of the diff'"
 
 # No skill references retired terms.
+# `medha-loop` was a skill; `medha-loop.sh` is the loop script and may be named.
 for s in "${skills[@]}"; do
-  if grep -nEi 'planning|approved|medha-plan|medha-approve|medha-reviewer|medha-checkpoint|medha-generator|medha-loop|medha-load|medha-sync' "$sk/$s/SKILL.md" >/dev/null; then
-    bad "$s: references a retired term: $(grep -noEi 'planning|approved|medha-plan|medha-approve|medha-reviewer|medha-checkpoint|medha-generator|medha-loop|medha-load|medha-sync' "$sk/$s/SKILL.md" | head -3 | tr '\n' ' ')"
+  if grep -nEi 'planning|approved|medha-plan|medha-approve|medha-reviewer|medha-checkpoint|medha-generator|medha-loop($|[^.]|\.($|[^s]))|medha-load|medha-sync' "$sk/$s/SKILL.md" >/dev/null; then
+    bad "$s: references a retired term: $(grep -noEi 'planning|approved|medha-plan|medha-approve|medha-reviewer|medha-checkpoint|medha-generator|medha-loop($|[^.]|\.($|[^s]))|medha-load|medha-sync' "$sk/$s/SKILL.md" | head -3 | tr '\n' ' ')"
   else
     pass "$s: no retired terms"
   fi

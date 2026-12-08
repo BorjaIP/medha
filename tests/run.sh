@@ -202,6 +202,14 @@ suite "migrate-test.sh" bash "$root/tests/migrate-test.sh"
 suite "dependencies-test.sh" bash "$root/tests/dependencies-test.sh"
 suite "lint-acceptance-test.sh" bash "$root/tests/lint-acceptance-test.sh"
 
+# The loop contract. Its cases are listed one by one: each stop condition is a check.
+loop_out="$(bash "$root/tests/loop-test.sh" 2>&1)"; rc=$?
+printf '%s\n' "$loop_out" | grep '^ok   '
+if [ "$rc" -ne 0 ]; then
+  bad "loop-test.sh failed"
+  printf '%s\n' "$loop_out" | grep -v '^ok   ' | sed 's/^/     | /'
+fi
+
 # Skill structure tests (structure only, not model behavior).
 suite "skills-test.sh" bash "$root/tests/skills-test.sh"
 suite "skill-desc-test.sh" bash "$root/tests/skill-desc-test.sh"
