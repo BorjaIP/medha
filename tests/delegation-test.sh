@@ -56,8 +56,8 @@ while IFS= read -r hit; do
     */*|*.md|*.sh) ;;
     *) continue ;;
   esac
-  checked=$((checked + 1))
   case "$hit" in *'(created on first round)') continue ;; esac
+  checked=$((checked + 1))
   [ -e "$path" ] || bad "$doc names $path, which does not exist"
 done < <(printf '%s\n' "$matrix" | grep -oE '`[^`]+`( \(created on first round\))?')
 [ "$checked" -gt 0 ] || bad "no repository path found in the matrix"
