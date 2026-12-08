@@ -57,11 +57,11 @@ def trim_diff(raw, limit):
     if len(raw) <= limit:
         return raw, []
     parts = raw.split("\ndiff --git ")
-    kept, size, dropped = [parts[0]], len(parts[0]), []
+    kept, dropped = [parts[0]], []
     for part in parts[1:]:
-        if size + len(part) + 12 <= limit:
+        candidate = "\ndiff --git ".join(kept + [part])
+        if len(candidate) <= limit:
             kept.append(part)
-            size += len(part) + 12
         else:
             head = part.split("\n", 1)[0]
             dropped.append(head.split(" b/")[-1] if " b/" in head else head[:80])
@@ -98,7 +98,9 @@ def http(url, method="GET", token=None, payload=None, accept="application/vnd.gi
             return json.loads(body) if body else {}
         except urllib.error.HTTPError as error:
             detail = f"{method} {url} -> HTTP {error.code}: {error.read().decode()[:300]}"
-            if error.code < 500:
+            # a POST that reached the server may already have taken effect: retrying it
+            # is how one review becomes two comments
+            if error.code < 500 or method == "POST":
                 die(detail)
             last = detail
         except urllib.error.URLError as error:
@@ -226,6 +228,9 @@ def upsert_comment(repo, number, token, body):
 
 def main():
     dry_run = "--dry-run" in sys.argv
+    # validate the URL inputs before spending a model call on them
+    repo = None if dry_run else checked("GITHUB_REPOSITORY", r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", "owner/repo")
+    number = None if dry_run else checked("PR_NUMBER", r"\d+", "a pull request number")
     base = env("BASE_SHA", required=not dry_run) or git("merge-base", "origin/main", "HEAD").strip()
     head = env("HEAD_SHA") or git("rev-parse", "HEAD").strip()
     model = env("REVIEW_MODEL", "z-ai/glm-5.3-flash")
@@ -278,8 +283,6 @@ def main():
         print(body)
         sys.exit(1 if verdict == "block" else 0)
 
-    repo = checked("GITHUB_REPOSITORY", r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", "owner/repo")
-    number = checked("PR_NUMBER", r"\d+", "a pull request number")
     action = upsert_comment(repo, number, env("GITHUB_TOKEN", required=True), body)
     print(f"pr-review: comment {action} on #{number}")
 
