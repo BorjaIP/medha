@@ -1,31 +1,9 @@
-# Review routing: GitHub asks the owner listed here to review a change to that path.
-# This file is not a gate. It blocks no merge while `main` requires 0 approvals and
-# code-owner reviews are off. Who may write what: docs/delegation.md.
-# Every root path is listed; tests/delegation-test.sh fails on a new one that is not.
-
-/scripts/            @BorjaIP
-/hermes/             @BorjaIP
-/src/                @BorjaIP
-/tests/              @BorjaIP
-/docs/               @BorjaIP
-/.github/            @BorjaIP
-/README.md           @BorjaIP
-/CHANGELOG.md        @BorjaIP
-
-/assets/             @BorjaIP
-/examples/           @BorjaIP
-/plugin/             @BorjaIP
-/skills/             @BorjaIP
-/templates/          @BorjaIP
-/.diagram-design     @BorjaIP
-/.gitignore          @BorjaIP
-/.pr_agent.toml      @BorjaIP
-/CODE_OF_CONDUCT.md  @BorjaIP
-/CONTRIBUTING.md     @BorjaIP
-/LICENSE             @BorjaIP
-/RELEASING.md        @BorjaIP
-/SECURITY.md         @BorjaIP
-/install.sh          @BorjaIP
-/manifest.json       @BorjaIP
-/pyproject.toml      @BorjaIP
-/versions.json       @BorjaIP
+# Review routing, nothing else: GitHub asks the owner below to review a change to that
+# path. This file blocks no merge while `main` requires 0 approvals and code-owner
+# reviews are off. Who may write what: docs/delegation.md.
+#
+# One owner, one pattern. A single owner for every path is the whole answer here; listing
+# each directory separately added 25 lines that all said the same thing and a test that
+# had to be kept in sync with `ls`. `*` also covers a directory nobody created yet, which
+# is the case the list could never handle.
+*  @BorjaIP

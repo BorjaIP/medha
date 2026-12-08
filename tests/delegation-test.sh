@@ -20,6 +20,8 @@ done
 patterns="$(awk '!/^[[:space:]]*#/ && NF >= 2 && $2 ~ /^@/ { print $1 }' "$owners")"
 covered() {
   local path="$1" p
+  # `*` owns everything, now and for a directory nobody has created yet.
+  grep -qxF '*' <<<"$patterns" && return 0
   while IFS= read -r p; do
     p="${p#/}"
     [ "$p" = "$path" ] && return 0
@@ -34,6 +36,13 @@ while IFS= read -r path; do
   covered "$path" || bad "no CODEOWNERS pattern covers $path"
 done < <({ ls -1; git ls-files | cut -d/ -f1 | grep '^\.'; } | sort -u)
 [ "$seen" -gt 0 ] || bad "no root paths found"
+
+# A path that does not exist yet is covered by `*` without editing this file.
+tmpdir='zz-new-root-path'
+mkdir -p "$tmpdir"
+covered "$tmpdir" || bad "a directory created after CODEOWNERS is not covered"
+rmdir "$tmpdir"
+
 
 # The matrix: the table under the exact header, without its separator line.
 matrix="$(awk '
