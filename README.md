@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/images/hero.jpg" width="100%" alt="A girl with cables running from her neck into a concrete wall, in a room full of dead machines.">
+<img src="docs/images/hero-neutral.jpg" width="100%" alt="A girl with cables running from her neck into a concrete wall, in a room full of dead machines.">
 
 # Medha
 
