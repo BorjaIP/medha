@@ -1,11 +1,12 @@
 <div align="center">
 
-<img src="docs/images/hero.jpg" width="100%" alt="Medha: an Obsidian task board any agent can sign. A girl cabled into a wall in the blue of the Hermes marketplace.">
+<img src="docs/images/hero.jpg" width="100%" alt="A girl with cables running from her neck into a concrete wall, in a room full of dead machines.">
 
 # Medha
 
-**Every agent says it is done. Medha asks for the receipt.** A task does not close on the agent's
-word: it closes with what was asked, when it ran and where the evidence is.
+**Done is not a claim. It is a receipt.** Medha keeps a task ledger as plain Markdown in your vault. A
+task cannot close without a run, a commit and a link to the evidence, so every agent that says it
+finished has to show it. No service, no database.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-black.svg)](LICENSE)
 [![Markdown only](https://img.shields.io/badge/storage-Markdown-black)](docs/protocol.md)
