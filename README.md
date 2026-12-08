@@ -68,8 +68,8 @@ One line for the assistant you already use. The step-by-step version is on the
 | | Assistant | One line |
 |---|---|---|
 | <img src="docs/images/icons/hermes.png" width="16" height="16" alt=""> | **[Hermes](https://hermesagent.com/marketplace/medha)** | `hermes plugins install medha` |
-| <img src="docs/images/icons/claude-code.svg" width="16" height="16" alt=""> | **Claude Code** | `bash <(curl -fsSL https://raw.githubusercontent.com/BorjaIP/medha/main/install.sh)` |
-| <img src="docs/images/icons/codex.svg" width="16" height="16" alt=""> | **Codex** | the same, ending in `--tool codex` |
+| <img src="docs/images/icons/claude-code.svg" width="16" height="16" alt=""> | **Claude Code** | `/plugin install medha --marketplace BorjaIP/medha` |
+| <img src="docs/images/icons/codex.svg" width="16" height="16" alt=""> | **Codex** | `codex plugin marketplace add BorjaIP/medha`<br>`codex plugin add medha@medha` |
 | <img src="docs/images/icons/obsidian.svg" width="16" height="16" alt=""> | **[Obsidian](https://community.obsidian.md/plugins/medha)** | search *Medha* in the community plugin store |
 
 Anything with a shell, Grok Bot included, takes the same prompt:
