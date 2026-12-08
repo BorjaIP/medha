@@ -28,8 +28,8 @@ finished has to show it. No service, no database.
 Medha keeps one Markdown note per project in your Obsidian vault. Each project is a folder:
 `project.md` is the ledger, `logs/` keeps the receipts by date and `notes/` the durable
 knowledge by subject. Each task records what was asked, when it ran (repository, branch,
-base commit) and a trace that points to the evidence. **No service, no port, no database**
-— the vault is the ledger.
+base commit) and a trace that points to the evidence. **No service, no port, no database**:
+the vault is the ledger.
 
 ## Why
 
@@ -58,6 +58,18 @@ What that buys you, in the order it matters:
 - **Only you close a task, while the human is in the loop.** No agent moves anything to `done` and the scripts refuse to close
   one without a trace. The ledger cannot inflate itself.
 - **Agnostic by construction.** One Markdown file, read by any agent that can read a file.
+
+## Install it as a plugin
+
+Claude Code, one line:
+
+```
+/plugin install medha --marketplace BorjaIP/medha
+```
+
+Codex: `codex plugin marketplace add BorjaIP/medha` and `codex plugin add medha@medha`. Then
+`/medha-status` in Claude Code, `$medha-status` in Codex. Nine skills, no server, no background
+process. Details: [docs/harnesses.md](docs/harnesses.md).
 
 ## How it works
 
@@ -119,35 +131,52 @@ Markdown in the vault, so any agent that can write a file can keep the ledger.
 
 ## Install
 
-```bash
-uvx medha init my-app --vault ~/Documents/vault   # any OS, no clone
+One line for the assistant you already use:
+
+| | Assistant | One line |
+|---|---|---|
+| <img src="docs/images/icons/hermes.svg" width="8" height="16" alt=""> | **[Hermes](https://hermesagent.com/marketplace/medha)** | `hermes plugins install medha` |
+| <img src="docs/images/icons/claude-code.svg" width="16" height="16" alt=""> | **Claude Code** | `bash <(curl -fsSL https://raw.githubusercontent.com/BorjaIP/medha/main/install.sh)` |
+| <img src="docs/images/icons/codex.svg" width="16" height="16" alt=""> | **Codex** | the same, ending in `--tool codex` |
+| <img src="docs/images/icons/obsidian.svg" width="16" height="16" alt=""> | **[Obsidian](https://community.obsidian.md/plugins/medha)** | search *Medha* in the community plugin store |
+
+Anything with a shell takes the same prompt:
+
+```text
+Install Medha from https://github.com/BorjaIP/medha. Read its README, add the skills for
+this session and stop when `medha-status` passes.
 ```
 
-The package is the same ledger as the scripts, so the board and the CLI read the same
-`medha/` folder. For a machine that will run the skills from Claude Code or Codex, use the
-installer instead:
+The installer writes the skills to `~/.claude/skills/medha-*/`, the helper scripts to
+`~/.config/medha/scripts/` and the templates to `~/.config/medha/templates/`. With the
+Obsidian board: `--obsidian /path/to/vault`. It is idempotent and `--dry-run` shows what it
+would do. Open a new agent session afterwards: a running session keeps the skills it loaded.
 
-```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/BorjaIP/medha/main/install.sh)
+Without a clone, `uvx medha init my-app --vault ~/Documents/vault` writes the same ledger,
+because the package and the scripts read the same `medha/` folder.
+
+## Setup
+
+There is nothing to run by hand: paste this where your agent reads its rules and it knows
+where the ledger is and which skill to launch. `~/.config/medha/config.md` holds one line
+with `vault: /path/to/your/vault`; the first skill asks for it if it is missing.
+
+```text
+This vault keeps a Medha ledger in medha/<project>/project.md.
+
+- No ledger yet: /medha-init.
+- Work to start: /medha-run "<what I asked>". Opens the task,
+  works it with your own flow, fills the receipt.
+- Something found on the way: /medha-track.
+- What needs me: /medha-daily. Is it coherent: /medha-status.
+- Receipt from git when the project has one: repo, branch,
+  base, commits. Without git, leave repo and branch empty and
+  point the Trace at the files or notes that changed.
+- Never mark a task done: /medha-done is mine. Never reopen
+  one. Never write a date or a test you did not read.
 ```
 
-That writes the skills to `~/.claude/skills/medha-*/`, the helper scripts to
-`~/.config/medha/scripts/` and the templates to `~/.config/medha/templates/`. Codex:
-add `--tool codex`. With the Obsidian board: `--obsidian /path/to/vault`. It is
-idempotent and `--dry-run` shows what it would do.
-
-Open a new agent session afterwards: a running session keeps the skills it loaded.
-
-## Use
-
-```
-/medha-init name:my-app          # first run asks for your vault path
-/medha-run "add rate limiting"   # records the task, works, fills the receipt
-/medha-daily                     # what needs you today
-/medha-done add-rate-limiting    # accept the result after reviewing it
-```
-
-Or from a terminal, without asking an agent anything:
+The same queue from a terminal, without asking an agent anything:
 
 ```
 scripts/medha-review.sh                             # everything waiting on you, with evidence
@@ -168,11 +197,11 @@ default, not the ceiling and the write lock follows whichever vault was used.
 
 A project declares the repository it belongs to (`repo: owner/name` in its frontmatter), so
 `medha_list` can be asked for "what am I working on" with the working directory instead of a
-project name — the same board is read from more than one machine, where the clone lives
+project name; the same board is read from more than one machine, where the clone lives
 elsewhere.
 
 ```bash
-hermes plugins install BorjaIP/medha#hermes --enable   # the plugin lives in hermes/
+hermes plugins install medha                           # the catalogue entry
 hermes plugins validate ./hermes --install-deps        # the check the catalog runs
 ```
 
@@ -180,7 +209,7 @@ hermes plugins validate ./hermes --install-deps        # the check the catalog r
 
 An optional Obsidian plugin reads the `project.md` notes and shows every project: totals,
 tasks by status with their details, project progress, the review queue and recent
-activity. It reads Markdown and writes exactly one thing — the **Add task** button, which
+activity. It reads Markdown and writes exactly one thing, the **Add task** button, which
 appends a `owner::me` task without any AI involved.
 
 ```bash
@@ -213,6 +242,7 @@ scripts; the vault, `config.md` and the templates are left alone.
 | Works with any agent | yes, it is files | mostly | via MCP or its CLI | mostly |
 | Who closes a task | **you**, or the loop on a passed receipt | the agent can | the agent can | the agent can |
 | The receipt | commit, PR, run, files | notes | none | database rows |
+| Who picks the method | you: TDD, ODD or any plan | its own | its own PRD and TDD loop | its own workflow |
 
 The point is not the board. It is that the ledger outlives the agent: change harness, change
 machine, change model, the notes and their receipts stay.
@@ -230,7 +260,7 @@ Long version, including when each of the others is the better choice: [docs/comp
 |---|---|---|
 | **Claude Code** | the full loop: `/medha-init`, `/medha-run`, `/medha-done`, `/medha-daily` | `install.sh` (default) |
 | **Codex** | skills and scripts; you drive the run yourself | `install.sh --tool codex` |
-| **Hermes** | the six board tools, as a plugin | `hermes plugins install BorjaIP/medha#hermes` |
+| **Hermes** | the six board tools, as a plugin | `hermes plugins install medha` |
 | **GitHub Copilot** | no adapter needed: it runs `medha-*.sh` like any other command (not verified by us yet) | point it at the repo |
 | **Cursor** | no adapter needed: the skills are plain `SKILL.md` files (not verified by us yet) | `install.sh` |
 | **Gemini CLI** | no adapter needed: the scripts, no plugin (not verified by us yet) | `install.sh --tool codex` |
@@ -276,7 +306,7 @@ verified: [docs/integrations.md](docs/integrations.md).
 - **One executor host per project.** The lock is a directory: it does not cross machines, so
   Syncthing replicates the ledger and never arbitrates it. Two hosts writing the same
   `project.md` is a `*.sync-conflict-*`, not a merge.
-- **The tests that decide a task are the human's, and the worker can read them.** Acceptance
+- **The tests that decide a task are the human's and the worker can read them.** Acceptance
   commands live in `verify.md`, which the worker can open. Held-out tests are the mitigation,
   not a feature: nothing here hides a suite from the agent that runs it.
 - **Budgets are enforced outside the model.** `scripts/medha-exec.sh` stops a run on the
