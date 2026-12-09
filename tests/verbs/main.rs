@@ -9,3 +9,4 @@ mod lint;
 mod list;
 mod ready;
 mod track;
+mod verify;

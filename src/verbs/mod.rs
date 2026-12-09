@@ -33,9 +33,23 @@ pub mod start;
 pub mod status;
 pub mod trace;
 pub mod track;
+pub mod verify;
 
 /// How often a child process is looked at while waiting for it.
-const POLL: Duration = Duration::from_millis(20);
+pub(crate) const POLL: Duration = Duration::from_millis(20);
+
+/// `line` run through the shell as written: `bash -c`, or `cmd /C` on Windows.
+#[must_use]
+pub(crate) fn shell(line: &str) -> Command {
+    let (program, flag) = if cfg!(windows) {
+        ("cmd", "/C")
+    } else {
+        ("bash", "-c")
+    };
+    let mut command = Command::new(program);
+    command.arg(flag).arg(line);
+    command
+}
 
 /// What a verb hands back to `main`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -651,7 +665,7 @@ pub fn run_with_timeout(mut command: Command, timeout: Duration, capture: bool) 
 }
 
 /// Kill the child and, on Unix, the process group it leads.
-fn kill_tree(child: &mut std::process::Child) {
+pub(crate) fn kill_tree(child: &mut std::process::Child) {
     #[cfg(unix)]
     {
         let _ = Command::new("kill")

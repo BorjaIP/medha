@@ -10,7 +10,6 @@
 
 use std::ffi::OsString;
 use std::path::Path;
-use std::process::Command;
 use std::time::Duration;
 
 use serde_json::json;
@@ -24,7 +23,7 @@ use crate::text_safety::safe_text;
 use crate::verbs::{
     self, Ran, VerbOutput, acceptance_command, commit, frontmatter_value, git_output, json_pretty,
     one_line, project_name, read_snapshot, record_gate_refusal, resolve_target, run_dir,
-    run_with_timeout, stamp,
+    run_with_timeout, shell, stamp,
 };
 
 /// `review_wip_cap:` when the project does not set one.
@@ -111,15 +110,7 @@ fn measure_baseline(
             "medha: running the baseline of {slug} (up to {cap}s): {command_line}\n"
         ));
     }
-    let mut command = if cfg!(windows) {
-        let mut command = Command::new("cmd");
-        command.arg("/C").arg(&command_line);
-        command
-    } else {
-        let mut command = Command::new("bash");
-        command.arg("-c").arg(&command_line);
-        command
-    };
+    let mut command = shell(&command_line);
     command.current_dir(&dir);
     match run_with_timeout(command, Duration::from_secs(cap), false) {
         Ran::TimedOut => format!("skipped · command exceeded {cap}s · {now}"),

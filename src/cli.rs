@@ -81,6 +81,25 @@ pub enum Command {
     Add(AddArgs),
     /// Find or create the task for the work at hand and start it.
     Track(TrackArgs),
+    /// Run the acceptance command of verify.md and stamp the outcome on the task.
+    Verify(VerifyArgs),
+}
+
+/// `medha verify <project.md> <slug> [--dry-run]` or `medha verify <slug> --project <P>`.
+#[derive(Debug, Args)]
+pub struct VerifyArgs {
+    /// `<project.md>` (then SLUG follows), or SLUG when --project is given.
+    #[arg(value_name = "PROJECT.MD|SLUG")]
+    pub first: Option<String>,
+    /// The task slug (positional form).
+    #[arg(value_name = "SLUG")]
+    pub second: Option<String>,
+    /// Project folder under `<vault>/medha/`.
+    #[arg(long, value_name = "SLUG")]
+    pub project: Option<String>,
+    /// Print what would run and stop.
+    #[arg(long = "dry-run")]
+    pub dry_run: bool,
 }
 
 /// `medha track [WHAT] [--project SLUG] [...]`; without WHAT it only reads the board.
