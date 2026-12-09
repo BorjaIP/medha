@@ -6,8 +6,6 @@ One task, from request to done. Format details are in [protocol.md](protocol.md)
   <img src="images/medha-flow.svg" alt="How a Medha task flows" width="900" />
 </p>
 
-Editable source: [diagrams/medha-flow.html](diagrams/medha-flow.html); its style profile is [diagrams/style-profile-medha.md](diagrams/style-profile-medha.md).
-
 
 ## 0. Track first, then work
 

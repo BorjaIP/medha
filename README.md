@@ -120,8 +120,9 @@ Everything else is a file away and your agent can read it for you.
 | [protocol](docs/protocol.md) | the exact Markdown format, fields and rules |
 | [workflow](docs/workflow.md) | the loop from request to archive |
 | [skills](docs/skills.md) | every skill and what it does |
-| [integrations](docs/integrations.md) | exact commands per harness and what is verified |
+| [harnesses](docs/harnesses.md) | exact commands per harness and what is verified |
 | [configuration](docs/configuration.md) | every setting and its default |
+| [faq](docs/faq.md) | receipts, Markdown vs a database, Windows, Syncthing, locks |
 | [changelog](CHANGELOG.md) | what changed in each version |
 
 ## License
