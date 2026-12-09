@@ -346,7 +346,13 @@ impl Document {
             self.append_block(slug, kind, value)?;
             return Ok(true);
         };
-        let start = block.value_span.start;
+        if block.line_range.len() == 1 && block.value == value {
+            return Ok(false);
+        }
+        let mut start = block.value_span.start;
+        if value.is_empty() && self.raw[..start].ends_with("** ") {
+            start -= 1;
+        }
         let last = &self.lines.lines[block.line_range.end - 1];
         let end = if block.line_range.len() == 1 {
             block.value_span.end

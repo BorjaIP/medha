@@ -649,6 +649,23 @@ fn insert_task_and_block_writers_refuse_invalid_statuses_keys_and_kind_names() -
 }
 
 #[test]
+fn upsert_block_leaves_a_hand_edited_no_op_alone_and_clears_without_a_trailing_space() -> TestResult
+{
+    let task = "- [ ] #task owner::agent status::backlog priority::low type::chore slug::a\n";
+    let input = format!("{HEAD}## Tasks\n\n{task}  **Title:**foo\n  **Note:** old\n");
+    let mut doc = Document::parse(input.clone())?;
+    assert!(!doc.upsert_block("a", BlockKind::Title, "foo")?);
+    assert_eq!(doc.render(), input);
+
+    assert!(doc.upsert_block("a", BlockKind::Note, "")?);
+    assert_eq!(
+        doc.render(),
+        format!("{HEAD}## Tasks\n\n{task}  **Title:**foo\n  **Note:**\n")
+    );
+    Ok(())
+}
+
+#[test]
 fn append_block_below_every_block_keeps_leading_prose_leading() -> TestResult {
     let task = concat!(
         "- [ ] #task owner::agent status::backlog priority::low type::chore slug::a\n",
