@@ -261,6 +261,7 @@ suite "lesson-test.sh" bash "$root/tests/lesson-test.sh"
 # MEDHA_BIN, and a skip must not show up as a pass, so legacy mode does not list it.
 if [ "${MEDHA_IMPL:-legacy}" = "rust" ]; then
   suite "byte-stability-test.sh" bash "$root/tests/byte-stability-test.sh"
+  suite "obsidian-parity.js" node "$root/tests/obsidian-parity.js"
 fi
 
 suite "preflight-test.sh" bash "$root/tests/preflight-test.sh"

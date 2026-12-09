@@ -31,7 +31,8 @@ function walkDisk(dir, rel) {
       index.set(childRel, node);
       node.children = walkDisk(full, childRel);
     } else if (entry.name.endsWith(".md")) {
-      node = { path: childRel, text: fs.readFileSync(full, "utf8") };
+      // Obsidian gives every TFile a stat; the notes card sorts on stat.mtime (newest first).
+      node = { path: childRel, text: fs.readFileSync(full, "utf8"), stat: { mtime: fs.statSync(full).mtimeMs } };
       index.set(childRel, node);
     } else {
       continue;
@@ -75,6 +76,33 @@ instance.app = { vault: fakeVault };
     assert.ok(Array.isArray(project.tasks), project.slug + " has no tasks array");
     assert.ok(project.slug && project.name, project.slug + " has no name");
   }
+  // INV-02: the plugin names a project by its folder; the binary and the skills name it by
+  // `project:`. They only agree while the two are equal, so a vault where they differ fails here.
+  for (const project of projects) {
+    const text = index.get(project.path).text.replace(/^﻿/, "");
+    const fm = text.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+    const key = fm && fm[1].match(/^project:[ \t]*([^\s#]+)/m);
+    assert.ok(key, project.path + " has no project: in its frontmatter");
+    assert.strictEqual(project.slug, key[1], project.path + ": folder " + project.slug + " != project: " + key[1]);
+  }
+
+  // INV-01/03: only medha/<slug>/project.md is read, so logs/, loop.md, verify.md and sessions/
+  // are never opened, and no project's notes include them.
+  for (const r of reads) assert.match(r, /^medha\/[^/]+\/project\.md$/, "the loader opened " + r);
+  for (const project of projects) {
+    for (const note of project.notes) {
+      assert.ok(note.path.startsWith("medha/" + project.slug + "/notes/"), note.path + " is not a note of " + project.slug);
+      assert.ok(!/\/(logs|sessions)\/|\/(loop|verify)\.md$/.test(note.path), note.path + " is not a note");
+    }
+  }
+
+  // INV-04: notes are newest first, and the loader sees the mtime the fake TFile carries.
+  for (const project of projects) {
+    const times = project.notes.map((r) => r.mtime || 0);
+    assert.deepStrictEqual(times, times.slice().sort((a, b) => b - a), project.slug + ": notes are not newest first");
+    for (const r of project.notes) assert.ok(r.mtime > 0, r.path + " has no mtime");
+  }
+
   const total = projects.reduce((n, p) => n + p.tasks.length, 0);
   const stats = plugin.summarize(projects);
   assert.strictEqual(stats.projects, projects.length);
