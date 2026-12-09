@@ -2,8 +2,8 @@
 
 Medha is a plugin: nine skills and nothing running in the background. No server, no port, no
 process to supervise. The skills read and write the same `medha/<project>/project.md` the CLI and
-the Obsidian plugin use, and they find the scripts the same way they always have — the plugin's
-own `scripts/`, then `~/.config/medha/scripts/`, then the repository.
+the Obsidian plugin use, and they find the scripts through `${CLAUDE_PLUGIN_ROOT}/scripts` in
+the plugin's own copy, then `~/.config/medha/scripts/`, then the repository.
 
 ## Claude Code
 
@@ -17,6 +17,19 @@ That is the whole install: the marketplace entry is `.claude-plugin/marketplace.
 `.claude-plugin/plugin.json`, and the skills are the repository's `skills/medha-*`, which land as
 `/medha-status`, `/medha-add`, `/medha-done`, and so on. Update with `/plugin`; remove with
 `/plugin uninstall medha`.
+
+### What that install actually puts on disk
+
+A plugin install copies the **whole repository** into
+`~/.claude/plugins/cache/medha/medha/<version>/` — tests, `hermes/`, `src/`, docs — and registers
+the nine `skills/medha-*` from it. The scripts are already there: they are files, not a registered
+component, so a skill reaches them through `${CLAUDE_PLUGIN_ROOT}/scripts`, the only form Claude
+Code substitutes (see *How a skill finds its scripts* below). Nothing lands in `~/.config/medha/`,
+and `config.md` still appears on the first `/medha-init`.
+
+The version in `.claude-plugin/plugin.json` is what decides when an update arrives: Claude Code
+pins it, so `main` can move while a plugin user keeps the old copy until that number changes. A fix
+merged without a bump is a fix nobody with a plugin install receives.
 
 Working on the plugin itself, load the checkout instead of the installed copy:
 

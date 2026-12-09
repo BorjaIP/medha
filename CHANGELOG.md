@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **The skills find the plugin's scripts again.** They asked for
+  `${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/scripts`; Claude Code substitutes the braced token and
+  nothing else, so the shell default form reached Bash literally, both variables were unset and the
+  path collapsed to `/scripts/<name>`. Every scripted step — `medha-index.sh`, `medha-start.sh`,
+  `medha-lint.sh`, `medha-log.sh`, `medha-trace.sh` — fell through to "not found" on a plugin-only
+  install, and the fallback to `~/.config/medha/scripts` hid it for anyone who had also run
+  `install.sh`. Measured on Claude Code 2.1.316, guarded by `tests/plugin-manifest-test.sh`.
+  `docs/harnesses.md` now says what a plugin install copies and why the manifest version decides
+  when a fix arrives.
 - **`medha-run` stops teaching the flow.** 252 lines became 114: the three things Medha asks
   of any harness, the guard, the start/finish calls with their exit codes, the trace format and
   the traps. The four-harness matrix is one row per harness here and the wider table lives in
