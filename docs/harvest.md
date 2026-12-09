@@ -19,7 +19,7 @@ times over:
   the way any other write is.
 
 And one rule that the ledger enforces: `medha-lint` warns when a task's `**Trace:**` points into
-`private/sessions/`. Citing a transcript as the trace of an outcome is citing the accused as the
+`medha/sessions/`. Citing a transcript as the trace of an outcome is citing the accused as the
 witness: the only receipt that counts is an exit code.
 
 ## The two artefacts
@@ -28,8 +28,8 @@ A session produces two different things and confusing them is how a vault fills 
 
 | Artefact | Written by | Where | Purpose |
 |---|---|---|---|
-| **Transcript note** | `medha harvest`, automatically, complete, ugly | `pkm/private/sessions/<harness>/` | the archive of record: what was actually said, the commands that ran, the files touched |
-| **Curated session note** | a person or an agent, afterwards | `pkm/private/claude-code/sessions/` (87 already live here) | what was asked, what was done, what is still open |
+| **Transcript note** | `medha harvest`, automatically, complete, ugly | `<vault>/medha/sessions/<harness>/` | the archive of record: what was actually said, the commands that ran, the files touched |
+| **Curated session note** | a person or an agent, afterwards | `<vault>/medha/journal/` | what was asked, what was done, what is still open |
 
 The curated format is not invented here: it already exists in the vault.
 
@@ -41,7 +41,7 @@ agent: Hermes (A2A, requested by borjapc)
 project: medha
 kind: session
 ---
-# medha: branch and PR for the PyPI package (0.5.6)
+# medha: branch and PR for the PyPI package
 ## What was asked / ## What was done / ## Open items
 ```
 
@@ -51,8 +51,8 @@ kind: session
 
 ```bash
 medha harvest detect                    # what is on this machine, parsable or not
-medha harvest import --out ~/pkm/pkm/private/sessions            # dry run, the default
-medha harvest import --out ~/pkm/pkm/private/sessions --write    # writes notes
+medha harvest import            # dry run, the default
+medha harvest import --write    # writes notes
 ```
 
 Measured on lilith, 2026-12-07: **101 sessions in 3.5 s** — 26 Claude Code transcripts (14.4 MB
@@ -90,10 +90,10 @@ launders a guess into a note.
 Everything a distill run produces lands in a **queue**, not in the notes:
 
 ```
-pkm/private/inbox/distill/<date>-<slug>.md
+<vault>/medha/inbox/distill/<date>-<slug>.md
 ---
 kind: proposal
-source: private/sessions/hermes/2026-12-05-....md#L42
+source: medha/sessions/hermes/2026-12-05-....md#L42
 confidence: high | medium
 proposes: note | task | link | snippet
 ---

@@ -2,7 +2,7 @@
   "name": "medha",
   "displayName": "Medha",
   "version": "0.6.3",
-  "description": "A task ledger as plain Markdown. A task cannot close without a run, a commit and a link to the evidence, so every agent that says it finished has to show it. Ships the nine medha-* skills.",
+  "description": "A task ledger as plain Markdown. A task cannot close without a run, a commit and a link to the evidence, so every agent that says it finished has to show it. Ships the medha-* skills.",
   "author": {
     "name": "Borja Irigoyen"
   },

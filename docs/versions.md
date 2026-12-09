@@ -5,7 +5,7 @@ Three rings and the rule is that each one exists to catch what the previous one 
 | Ring | What runs | Version | How it gets there |
 |---|---|---|---|
 | **Your vault** | the plugin and scripts you actually click | `nightly` — the tip of `main` | `scripts/medha-nightly.sh install <vault>` |
-| **CI** | `tests/run.sh` (24 suites), `vault-e2e.js` on a real vault, the plugin build | whatever the branch has | every push and every pull request |
+| **CI** | `tests/run.sh`, `vault-e2e.js` on a real vault, the plugin build | whatever the branch has | every push and every pull request |
 | **Release** | the tag, the plugin assets and the PyPI package | a number someone chose | deliberate: `RELEASING.md`, by hand, never on a schedule |
 
 ## Why the vault runs the nightly
@@ -38,6 +38,6 @@ failed" and hides everything else.
 ## Why there is no automatic release
 
 Versions are cheap to cut and expensive to mean. Cutting one every day teaches people to
-ignore the number and `0.6.3` on a Tuesday with eight untagged commits behind it is a
+ignore the number and a version on a Tuesday with eight untagged commits behind it is a
 changelog nobody can audit. The rule: `main` accumulates, the nightly proves it and a release
 happens when someone decides the accumulated thing is a version.

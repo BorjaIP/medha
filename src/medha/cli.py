@@ -41,6 +41,22 @@ def _print_tasks(tasks: list[dict], as_json: bool) -> None:
         print(f"{t['status']:<11} {t['slug']:<{width}}  {t.get('title', '')}")
 
 
+VERIFY_TEMPLATE = (
+    "# medha/{name}/verify.md\n"
+    "# The acceptance command for this project. Uncomment and edit; the agent cannot pass one in.\n"
+    "# command: bash tests/run.sh\n"
+)
+
+LOOP_TEMPLATE = (
+    "---\nproject: {name}\nmilestone: m1\nround: 0\n"
+    'kpi: "bash scripts/medha-kpi.sh --direction up"\n'
+    "gates: [plan, review]\nbudget:\n  tokens: 400k\n  wall: 3h\n  calls: 400\n  attempts: 9\n"
+    "stages:\n  plan:   {{model: opus, tokens: 60k}}\n  apply:  {{model: sonnet, tokens: 300k}}\n"
+    "  verify: {{model: none, tokens: 40k}}\n---\n\n# Loop\n\n"
+    "Prose for humans only. The script never parses this body.\n"
+)
+
+
 def cmd_init(args) -> int:
     # First run: there is no config to allow the path yet, and `board.vault_root` is
     # strict on purpose (a model must not be able to name any folder). The owner's
@@ -61,16 +77,29 @@ def cmd_init(args) -> int:
     if note.exists():
         print(f"already there: {note}", file=sys.stderr)
         return 1
-    project_dir.mkdir(parents=True, exist_ok=True)
+    # The same project /medha-init and scripts/medha-init.sh build: the folder, notes/, the
+    # commented verify.md, the loop.md at round 0 and the template's project.md.
+    # tests/init-parity-test.sh compares the three, so they cannot drift apart again.
+    (project_dir / "notes").mkdir(parents=True, exist_ok=True)
+    verify = project_dir / "verify.md"
+    if not verify.exists():
+        verify.write_text(VERIFY_TEMPLATE.format(name=slug), encoding="utf-8")
+    loop = project_dir / "loop.md"
+    if not loop.exists():
+        loop.write_text(LOOP_TEMPLATE.format(name=slug), encoding="utf-8")
     note.write_text(
         "---\n"
         f"title: {args.name}\n"
         f"project: {slug}\n"
         "status: active\n"
-        f"created: {date.today().isoformat()}\n"
+        "repo:\n"
+        "tags:\n"
+        "  - project\n"
         "---\n"
         f"# {args.name}\n\n"
-        "## Tasks\n",
+        "> TODO: add a one-line description of this project.\n\n"
+        "---\n\n"
+        "## Tasks\n\n",
         encoding="utf-8",
     )
     print(note)

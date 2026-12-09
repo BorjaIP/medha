@@ -39,9 +39,9 @@ Project frontmatter: `title`, `project` (slug), `status` (`active|paused|done|ar
 
 | Path | Content |
 |---|---|
-| `~/.claude/skills/medha-*/SKILL.md` | The nine skills (Claude Code). |
+| `~/.claude/skills/medha-*/SKILL.md` | Every `medha-*` skill (Claude Code). |
 | `~/.codex/skills/medha-*/SKILL.md` | The same skills, when installed with `--tool codex` or `all`. |
-| `~/.config/medha/scripts/` | `medha-lint.sh`, `medha-trace.sh`, `medha-migrate.sh`, `medha-log.sh`, `medha-index.sh`, `medha-lock.sh` (executable). |
+| `~/.config/medha/scripts/` | Every `scripts/medha-*.sh` of the repository (executable): lint, trace, log, index, lock, start, verify, review and the rest. `ls ~/.config/medha/scripts` is the list. |
 | `~/.config/medha/templates/Project.md` | Template used by `/medha-init`. Stale `Plan.md` and `Task.md` are moved to `retired-skills-<timestamp>/templates/` by the installer. |
 | `~/.config/medha/retired-skills-<date>/` | Only when needed: skills from older versions and backups of overwritten skills. |
 
@@ -66,8 +66,9 @@ The Codex defaults are not verified against current Codex model names; set them 
 ## Checking the ledger
 
 ```bash
-medha-status            # human report
-medha-status --no-color # for logs or CI
+bash ~/.config/medha/scripts/medha-status.sh            # human report
+bash ~/.config/medha/scripts/medha-status.sh --no-color # for logs or CI
+medha status                                            # the pip package's own check
 ```
 
 Reads `vault:` from the config and reports: projects and their tasks per status, the

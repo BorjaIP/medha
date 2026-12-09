@@ -2,7 +2,7 @@
 
 # Medha for Hermes
 
-The agent's side of the [Medha](../README.md) ledger: five tools over the same
+The agent's side of the [Medha](../README.md) ledger: the tools below, over the same
 `<vault>/medha/<project>/project.md` notes the board reads, in plain Markdown.
 
 | Tool | What it does |

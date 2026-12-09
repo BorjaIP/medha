@@ -57,8 +57,8 @@ if market is not None:
             bad("the marketplace entry has no description")
 
 skills = sorted(p.parent.name for p in (root / "skills").glob("*/SKILL.md"))
-if len(skills) != 9:
-    bad(f"expected 9 skills, found {len(skills)}: {skills}")
+if not skills:
+    bad("no skills found")
 
 # A skill that names the old search path and never looks at the plugin root cannot find its
 # scripts once it is installed from the marketplace instead of run from a checkout. Checked per

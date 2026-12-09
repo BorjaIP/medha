@@ -73,19 +73,25 @@ come back. If it looks wrong, the nightly is the build to fix — no version was
 1. **Green nightly.** The `nightly` run for the commit you are about to tag is green and you have
    seen the board on screen.
 
-2. **Bump the version.** The single source of truth is `plugin/manifest.json`; the gate compares it
-   with `manifest.json`, `hermes/plugin.yaml` and `versions.json`:
+2. **Bump the version.** The single source of truth is `plugin/manifest.json`.
+   `tests/docs-truth-test.py` fails when `manifest.json`, `plugin.json`,
+   `.claude-plugin/plugin.json`, `hermes/plugin.yaml`, `pyproject.toml`,
+   `src/medha/__init__.py` or `versions.json` disagree with it, so bump all of them:
 
    ```bash
-   for f in manifest.json plugin/manifest.json hermes/plugin.yaml; do
-     sed -i 's/"version": "[^"]*"/"version": "X.Y.Z"/; s/^version: .*/version: X.Y.Z/' "$f"
+   v=X.Y.Z
+   for f in plugin/manifest.json manifest.json plugin.json .claude-plugin/plugin.json; do
+     sed -i "s/\"version\": \"[^\"]*\"/\"version\": \"$v\"/" "$f"
    done
-   node -e 'const f="versions.json",d=require("./"+f);d["X.Y.Z"]="1.4.0";require("fs").writeFileSync(f,JSON.stringify(d,null,2)+"\n")'
+   sed -i "s/^version: .*/version: $v/" hermes/plugin.yaml
+   sed -i "s/^version = \".*\"/version = \"$v\"/" pyproject.toml
+   sed -i "s/^__version__ = \".*\"/__version__ = \"$v\"/" src/medha/__init__.py
+   node -e 'const f="versions.json",d=require("./"+f);d[process.argv[1]]="1.4.0";require("fs").writeFileSync(f,JSON.stringify(d,null,2)+"\n")' "$v"
    bash tests/run.sh | tail -1
    ```
 
    `versions.json` maps the plugin version to the minimum Obsidian version; `1.4.0` is the floor
-   this plugin has always declared.
+   this plugin has always declared. Do not type the version into a doc: the test rejects it.
 
 3. **Write the changelog.** In `CHANGELOG.md`, under `## [Unreleased]`, add
    `## [X.Y.Z] - YYYY-MM-DD` with the real date (`date +%F`). Sections in order: Added, Changed,

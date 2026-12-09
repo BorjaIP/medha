@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **The docs say what the code does.** `medha init` builds the same project as `/medha-init`
+  and `medha-init.sh` (`notes/`, `verify.md`, `loop.md`, the template's `project.md`). The
+  trace and verify signatures in `docs/integrations.md` are the real ones, the bare
+  `medha-status` command is a real one, transcripts live in `medha/sessions/` everywhere and
+  the Hermes `medha_review` tool is documented. Typed counts of skills, tools and scripts are
+  gone from the prose, and `tests/docs-truth-test.py` checks the version (one source,
+  `plugin/manifest.json`, seven copies), the counts that remain, the documented scripts and the
+  three initialisers against the tree.
 - **`medha-run` stops teaching the flow.** 252 lines became 114: the three things Medha asks
   of any harness, the guard, the start/finish calls with their exit codes, the trace format and
   the traps. The four-harness matrix is one row per harness here and the wider table lives in

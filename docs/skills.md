@@ -1,6 +1,6 @@
 # Skills
 
-Seven commands. All of them except `/medha-init` first check that Medha is initialized (config with a vault, project resolved, `project.md` exists); if not, they say so, run init in auto mode (asking only for the vault path when the config is missing) and then continue. The project is the `project:` argument, otherwise the one whose `repo:` matches the current git repository.
+One command per skill in `skills/`. All of them except `/medha-init` first check that Medha is initialized (config with a vault, project resolved, `project.md` exists); if not, they say so, run init in auto mode (asking only for the vault path when the config is missing) and then continue. The project is the `project:` argument, otherwise the one whose `repo:` matches the current git repository.
 
 Skills are instructions for a model: they are structurally tested (`tests/skills-test.sh`) but their behavior depends on the model that follows them. Notes written to the vault are in English. File format: [protocol.md](protocol.md).
 

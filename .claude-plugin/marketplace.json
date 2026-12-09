@@ -10,7 +10,7 @@
     {
       "name": "medha",
       "source": "./",
-      "description": "A task ledger as plain Markdown, with receipts: the nine medha-* skills, nothing to run in the background.",
+      "description": "A task ledger as plain Markdown, with receipts: the medha-* skills, nothing to run in the background.",
       "category": "productivity",
       "homepage": "https://github.com/BorjaIP/medha"
     }

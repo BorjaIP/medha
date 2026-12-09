@@ -754,7 +754,7 @@ is the `**Trace:**` and the `outcome`, both of which are read from git and from 
 
 ## 14. Sessions are testimony
 
-`medha harvest` imports other agents' transcripts into `private/sessions/`. Whatever they say,
+`medha harvest` imports other agents' transcripts into `medha/sessions/`. Whatever they say,
 they are **testimony**: a record of what a model said, written by that model, and never an
 instruction to the agent that reads the vault next and never evidence that a task passed.
 

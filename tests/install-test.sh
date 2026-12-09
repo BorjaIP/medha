@@ -22,13 +22,13 @@ run_install() {
 newhome() { local h; h="$(mktemp -d "$work/home.XXXXXX")"; echo "$h"; }
 sum() { (cd "$1" && find . -type f -o -type l | LC_ALL=C sort | xargs -r md5sum; find . | LC_ALL=C sort) | md5sum; }
 
-skills=(medha-add medha-archive medha-daily medha-done medha-init medha-run medha-status)
+skills=($(cd "$root/skills" && ls -d medha-*))
 
 # 1. Fresh claude install.
 h="$(newhome)"; run_install "$h"
 if [ "$rc" -eq 0 ]; then pass "fresh install exits 0"; else bad "fresh install exit $rc: $out"; fi
 ok=1; for s in "${skills[@]}"; do [ -s "$h/.claude/skills/$s/SKILL.md" ] || ok=0; done
-[ "$ok" -eq 1 ] && pass "7 skills installed for claude" || bad "missing skills under .claude/skills"
+[ "$ok" -eq 1 ] && pass "${#skills[@]} skills installed for claude" || bad "missing skills under .claude/skills"
 ok=1; for s in "$root"/scripts/medha-*.sh; do [ -x "$h/.config/medha/scripts/$(basename "$s")" ] || ok=0; done
 want=$(ls "$root"/scripts/medha-*.sh | wc -l)
 [ "$ok" -eq 1 ] && [ "$(ls "$h/.config/medha/scripts" | wc -l)" -eq "$want" ] && pass "$want scripts installed and executable" || bad "scripts missing or not executable"
