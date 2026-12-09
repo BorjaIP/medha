@@ -61,7 +61,11 @@ The table is what each harness offers, not what it must do: Medha ships no flow 
 
 ## Run
 
-1. **Pick the task.** `task:<slug>` must be `owner::agent` and `backlog` or `in-progress`,
+1. **Resolve the targets.** `vault` from the config's `vault:`, `<project.md>` as
+   `<vault>/medha/<project>/project.md`, `<repo>` from the note's `repo:` or from
+   `git rev-parse --show-toplevel`. The init guard says how the project is chosen: if neither
+   matches, ask once and stop until answered — guessing writes the wrong board.
+2. **Pick the task.** `task:<slug>` must be `owner::agent` and `backlog` or `in-progress`,
    otherwise report its state and stop. `next` is the first agent backlog line. A description
    becomes a unique kebab-case slug: no `slug::<slug>` in the note, no `odd/tasks/<slug>.md`.
    Write it as a new task first: append `- [ ] #task owner::agent status::backlog
@@ -70,13 +74,15 @@ The table is what each harness offers, not what it must do: Medha ships no flow 
    existing line; it cannot create one, and improvising the edit by hand is how a board breaks.
    An `in-progress` task with a `**Run:**` block is a **resume**: keep `started` and `base`, and
    log `run-started <slug> resumed`.
-2. **Record before executing.** `medha-trace.sh start <repo>`, and keep its output — it is the
+3. **Record before executing.** `medha-trace.sh start <repo>`, and keep its output — it is the
    snapshot `finish` needs. Note a dirty tree in a `**Note:**` line; never stash, reset or clean.
-   Then `medha-start.sh <project.md> <slug> "…"`. It runs the `verify.md` acceptance command
-   before writing the Baseline, which can take up to 300 s: give the call a longer timeout, and a
-   red baseline is not a failed start — record it and carry on. Exit 7 is the review queue at its
-   cap: stop and show the queue, because `--override-wip` is the person's to ask for.
-3. **Do the work** with whatever flow the harness has, and hand it the Title, Description and
+   Then `medha-start.sh <project.md> <slug> "…"`, logging `created <slug> "agent/<type>"` first
+   when the task is new and `run-started <slug>` once the start succeeds. It runs the `verify.md`
+   acceptance command before writing the Baseline, which can take up to 300 s: give the call a
+   longer timeout, and a red baseline is not a failed start — record it and carry on. Exit 7 is the
+   review queue at its cap: stop and show the queue, because `--override-wip` is the person's to
+   ask for.
+4. **Do the work** with whatever flow the harness has, and hand it the Title, Description and
    Acceptance as the brief, plus "Use `<slug>` as the feature name" and the config's `delivery:`
    sentence verbatim when present. Do not push or open a pull request unless the user or the flow's
    delivery strategy says so. With `budget::`, start it through
@@ -84,14 +90,16 @@ The table is what each harness offers, not what it must do: Medha ships no flow 
    (`claude -p "" --output-format stream-json --verbose`) — a command that prints none gives the
    caps nothing to count and the budget is silently unenforced. Exit 8 is a budget stop — report
    the `**Budget:**` line, do not rerun it, do not edit `budget::`, do not move the task to `review`.
-4. **Close the metadata.** `medha-trace.sh finish <repo> <base> <snapshot> --slug <slug> --pr`,
+5. **Close the metadata.** `medha-trace.sh finish <repo> <base> <snapshot> --slug <slug> --pr`,
    with `--pr` only when the branch has a remote and a pull request. Then fill `ended` and the
    branch it reports, insert `**Trace:**` — the odd document link and `engram odd/<slug>/tasks`
    only when the odd document exists (otherwise `diffstat` instead), `PR <n>` only when there is a
    PR, a bare `commits` when the run made none, and the real document name when the flow ignored
    the slug — and set `status::review` keeping the `[ ]`. If the run stopped on an unresolved
-   question: `status::blocked`, with a one-line `**Note:**`.
-5. **Lint, log, report.** `medha-lint.sh`, then log `run-finished <slug>`. Reply in three lines:
+   question: `status::blocked`, a one-line `**Note:**` with the reason, and the matching
+   `blocked <slug> "<reason>"` log line, so a run that died halfway is visible next to the ones
+   that finished.
+6. **Lint, log, report.** `medha-lint.sh`, then log `run-finished <slug>`. Reply in three lines:
    slug, what changed, the trace. The task waits for the human and `/medha-done` closes it.
 
 **Splitting a batch.** One worker per task and no two workers share a file — check it from each
