@@ -18,8 +18,7 @@
 #   --dry-run      print what would happen, change nothing
 #
 # Environment (optional model names written into the `model:` frontmatter hints):
-#   MEDHA_CLAUDE_LOW, MEDHA_CLAUDE_MEDIUM, MEDHA_CODEX_LOW, MEDHA_CODEX_MEDIUM
-#   The old MERIDIAN_* names still work as a fallback and are deprecated.
+#   MEDHA_MODEL_LOW, MEDHA_MODEL_MEDIUM (unset: the harness keeps its own model)
 
 set -euo pipefail
 
@@ -100,11 +99,12 @@ if [[ $UNINSTALL -eq 1 ]]; then
   exit 0
 fi
 
-# Model hints: skills carry `model: low|medium`; map them per tool.
-claude_low="${MEDHA_CLAUDE_LOW:-${MERIDIAN_CLAUDE_LOW:-haiku}}"
-claude_medium="${MEDHA_CLAUDE_MEDIUM:-${MERIDIAN_CLAUDE_MEDIUM:-sonnet}}"
-codex_low="${MEDHA_CODEX_LOW:-${MERIDIAN_CODEX_LOW:-gpt-4o-mini}}"
-codex_medium="${MEDHA_CODEX_MEDIUM:-${MERIDIAN_CODEX_MEDIUM:-gpt-4o}}"
+# Model hints: skills carry `model: low|medium`; the installer rewrites them only when you pin
+# models explicitly. Left unset, each harness uses whichever model is active.
+claude_low="${MEDHA_MODEL_LOW:-}"
+claude_medium="${MEDHA_MODEL_MEDIUM:-}"
+codex_low="${MEDHA_MODEL_LOW:-}"
+codex_medium="${MEDHA_MODEL_MEDIUM:-}"
 
 CONFIG_DIR="${XDG_CONFIG_HOME:-${HOME}/.config}/medha"
 RETIRED_SKILLS=(medha-plan medha-approve medha-reviewer medha-checkpoint medha-generator medha-loop medha-load medha-sync)
@@ -203,10 +203,14 @@ install_for() {
     name="$(basename "$skill_dir")"
     dst="${skills_dst}/${name}"
     tmp="${SCRATCH}/${tool}-${name}.md"
-    sed \
-      -e "s/^model: low$/model: ${model_low}/" \
-      -e "s/^model: medium$/model: ${model_medium}/" \
-      "${skill_dir}SKILL.md" > "$tmp"
+    sed_args=()
+    [[ -n "$model_low" ]] && sed_args+=(-e "s/^model: low$/model: ${model_low}/")
+    [[ -n "$model_medium" ]] && sed_args+=(-e "s/^model: medium$/model: ${model_medium}/")
+    if (( ${#sed_args[@]} )); then
+      sed "${sed_args[@]}" "${skill_dir}SKILL.md" > "$tmp"
+    else
+      cp "${skill_dir}SKILL.md" "$tmp"
+    fi
 
     if [[ -f "${dst}/SKILL.md" ]] && cmp -s "$tmp" "${dst}/SKILL.md"; then
       echo "  = ${name} (unchanged)"
