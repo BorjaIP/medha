@@ -8,3 +8,6 @@
 # Python bytecode from the installed package
 __pycache__/
 *.pyc
+
+# Rust build output
+/target/
