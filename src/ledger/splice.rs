@@ -97,6 +97,24 @@ fn check_line(key: &str, value: &str) -> Result<(), CodecError> {
     Ok(())
 }
 
+/// An unknown block name is written between `**` and `:**`, so it must survive a re-parse.
+fn check_block_kind(kind: &BlockKind) -> Result<(), CodecError> {
+    match kind {
+        BlockKind::Unknown(name)
+            if name.is_empty()
+                || name
+                    .bytes()
+                    .any(|b| matches!(b, b'*' | b':' | b'\r' | b'\n' | 0)) =>
+        {
+            Err(invalid(
+                name,
+                "block name must be non-empty without *, :, CR, LF or NUL",
+            ))
+        }
+        _ => Ok(()),
+    }
+}
+
 fn is_kebab(slug: &str) -> bool {
     !slug.is_empty()
         && slug.split('-').all(|part| {
@@ -284,6 +302,7 @@ impl Document {
         kind: BlockKind,
         value: &str,
     ) -> Result<(), CodecError> {
+        check_block_kind(&kind)?;
         check_line(kind.canonical_name(), value)?;
         let task = self.require_task(slug)?;
         let rank = kind.slot_rank();
@@ -320,6 +339,7 @@ impl Document {
         kind: BlockKind,
         value: &str,
     ) -> Result<bool, CodecError> {
+        check_block_kind(&kind)?;
         check_line(kind.canonical_name(), value)?;
         let task = self.require_task(slug)?;
         let Some(block) = task.block(&kind) else {
@@ -373,6 +393,9 @@ impl Document {
                 second_line: line,
             });
         }
+        if !STATUSES.contains(&task.status.as_str()) {
+            return Err(invalid("status", "must be one of the five statuses"));
+        }
         for (key, value) in [
             ("owner", &task.owner),
             ("status", &task.status),
@@ -381,11 +404,19 @@ impl Document {
         ] {
             check_token(key, value)?;
         }
-        for (key, value) in &task.extra_fields {
+        for (i, (key, value)) in task.extra_fields.iter().enumerate() {
             check_key(key)?;
+            let reserved = matches!(
+                key.as_str(),
+                "owner" | "status" | "priority" | "type" | "slug"
+            );
+            if reserved || task.extra_fields[..i].iter().any(|(k, _)| k == key) {
+                return Err(invalid(key, "key is already set on the task"));
+            }
             check_token(key, value)?;
         }
         for (kind, value) in &task.blocks {
+            check_block_kind(kind)?;
             check_line(kind.canonical_name(), value)?;
         }
 

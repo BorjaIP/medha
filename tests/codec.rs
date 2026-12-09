@@ -602,6 +602,53 @@ fn empty_inline_values_are_not_fields_and_are_not_written() -> TestResult {
 }
 
 #[test]
+fn insert_task_and_block_writers_refuse_invalid_statuses_keys_and_kind_names() -> TestResult {
+    let input = format!("{HEAD}## Tasks\n\n{TASK_A}");
+    let pairs = |v: &[(&str, &str)]| -> Vec<(String, String)> {
+        v.iter().map(|(k, x)| ((*k).into(), (*x).into())).collect()
+    };
+    let bad_tasks = [
+        NewTask {
+            status: "bogus".into(),
+            ..new_task()
+        },
+        NewTask {
+            extra_fields: pairs(&[("slug", "x")]),
+            ..new_task()
+        },
+        NewTask {
+            extra_fields: pairs(&[("touch", "a"), ("touch", "b")]),
+            ..new_task()
+        },
+        NewTask {
+            blocks: vec![(BlockKind::Unknown("a:b".into()), "v".into())],
+            ..new_task()
+        },
+    ];
+    for bad in &bad_tasks {
+        let mut doc = Document::parse(input.clone())?;
+        assert!(doc.insert_task(bad).is_err(), "{bad:?}");
+        assert_eq!(doc.render(), input);
+    }
+
+    for name in ["", "a:b", "a*b", "a\nb", "a\rb", "a\0b"] {
+        let mut doc = Document::parse(input.clone())?;
+        assert!(
+            doc.append_block("a", BlockKind::Unknown(name.into()), "v")
+                .is_err(),
+            "{name:?}"
+        );
+        assert!(
+            doc.upsert_block("a", BlockKind::Unknown(name.into()), "v")
+                .is_err(),
+            "{name:?}"
+        );
+        assert_eq!(doc.render(), input);
+    }
+    Ok(())
+}
+
+#[test]
 fn append_block_below_every_block_keeps_leading_prose_leading() -> TestResult {
     let task = concat!(
         "- [ ] #task owner::agent status::backlog priority::low type::chore slug::a\n",
