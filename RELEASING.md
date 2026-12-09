@@ -125,6 +125,20 @@ come back. If it looks wrong, the nightly is the build to fix — no version was
 - The plugin version is bumped in the same release as the repository. Two numbers, one
   release — never a plugin version that no tag points at.
 
+## Why there is no automatic release
+
+Versions are cheap to cut and expensive to mean. Cutting one every day teaches people to
+ignore the number, and a version on a Tuesday with eight untagged commits behind it is a
+changelog nobody can audit. The rule: `main` accumulates, the nightly proves it and a release
+happens when someone decides the accumulated thing is a version.
+
+Each ring exists to catch what the previous one cannot. The vault runs the nightly because a bug
+is cheap to find there: you notice the board is wrong on Tuesday, not a stranger in a release.
+CI runs before the release so the thing you tag has already been built and tested by the same
+code, and when a suite fails in CI its log has to say why: `tests/run.sh` prints the whole output
+of a short suite and the head and tail of a long one, because `tail -20` once cut the four `FAIL`
+lines of `lock-test.sh` and left a count with nothing above it.
+
 ## What is not versioned
 
 - **The vault.** `project.md` notes, logs, `plans/`, archives and anything else under the

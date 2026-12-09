@@ -8,8 +8,6 @@ Validate any project file with `scripts/medha-lint.sh <project.md>`. Read a dige
 
 What refuses what is listed in [guardrails.md](guardrails.md): one row per guardrail with its scope, the file that enforces it, the signal a refusal produces, who may override it and what it does not cover. The table is the index; the sections below define the behaviour. A row without a signal is a bug in the row.
 
-Who may write what (the person, a delegated coding agent, the vault agent, Medha at runtime) is in [delegation.md](delegation.md).
-
 ---
 
 ## 1. Configuration Resolution
@@ -72,9 +70,11 @@ config says it is.
 ```
 
 `sessions`, `journal`, `inbox`, `templates`, `logs` and `notes` are reserved and cannot be
-project slugs. `medha layout` audits a vault against this and reports every deviation; it never
-moves a file. The full contract, including the privacy rule and the checker's codes, is
-`docs/layout.md`.
+project slugs. `medha layout` audits a vault against this and reports every deviation by code; it
+never moves a file. Nothing outside `medha/` is written by Medha. Medha cannot know whether a
+vault is published, so when the vault lives in a git repository `medha layout` reports
+`root-published` (an error) if git does not ignore the root: that is how a transcript is kept off
+a website.
 
 ---
 

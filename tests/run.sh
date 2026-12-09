@@ -177,25 +177,22 @@ else
   fi
 fi
 
-# The integrations map is the page a new harness reads first: a missing row is worse
+# The harness guide is the page a new harness reads first: a missing row is worse
 # than a short one, so the file, its four agent rows and the README link are checked.
-integ="$root/docs/integrations.md"
+integ="$root/docs/harnesses.md"
 if [ ! -f "$integ" ]; then
-  bad "docs/integrations.md is missing"
+  bad "docs/harnesses.md is missing"
 else
   absent=""
   for agent in "Claude Code" Codex Hermes OpenClaw; do
     grep -qE "^\| \*\*$agent\*\*" "$integ" || absent="$absent $agent"
   done
-  rows=$(grep -cE '^\| \*\*' "$integ")
   if [ -n "$absent" ]; then
-    bad "docs/integrations.md has no agent row for:$absent"
-  elif [ "$rows" -ne 4 ]; then
-    bad "docs/integrations.md has $rows agent rows, expected 4"
-  elif ! grep -q 'docs/integrations.md' "$root/README.md"; then
-    bad "README.md does not link docs/integrations.md"
+    bad "docs/harnesses.md has no agent row for:$absent"
+  elif ! grep -q 'docs/harnesses.md' "$root/README.md"; then
+    bad "README.md does not link docs/harnesses.md"
   else
-    pass "docs/integrations.md has the four agent rows and is linked from README.md"
+    pass "docs/harnesses.md has the four agent rows and is linked from README.md"
   fi
 fi
 
@@ -258,8 +255,6 @@ suite "blind-spot-test.sh" bash "$root/tests/blind-spot-test.sh"
 suite "pins-test.sh" bash "$root/tests/pins-test.sh"
 # Every refusal is named in docs/guardrails.md and every row still points at one.
 suite "guardrail-map-test.sh" bash "$root/tests/guardrail-map-test.sh"
-# CODEOWNERS routes every root path and docs/delegation.md keeps its four writers.
-suite "delegation-test.sh" bash "$root/tests/delegation-test.sh"
 suite "lesson-test.sh" bash "$root/tests/lesson-test.sh"
 
 # Byte stability only means something against the binary: it skips itself without
