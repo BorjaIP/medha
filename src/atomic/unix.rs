@@ -6,6 +6,7 @@ use std::os::unix::fs::{MetadataExt, PermissionsExt, fchown};
 use std::path::Path;
 
 use super::error::{AtomicWriteError, WriteStage, classify_io_error};
+use super::target_created;
 
 /// `EINVAL` or `EOPNOTSUPP`: the filesystem (FAT32, exFAT, CIFS, FUSE) has no
 /// such operation, so there is nothing to carry over.
@@ -59,9 +60,30 @@ pub(super) fn preserve_mode_and_ownership(file: &File, orig_meta: &Metadata) -> 
 
 /// The commit point: one `rename(2)` of `tmp` over `target`.
 ///
+/// A create-only write links instead, which fails if anything landed at
+/// `target` after the caller's check; `rename` would silently replace it.
+///
 /// # Errors
-/// The classified rename failure; `target` is untouched.
-pub(super) fn replace_file(tmp: &Path, target: &Path) -> Result<(), AtomicWriteError> {
+/// [`AtomicWriteError::TargetModified`] when a create-only write finds `target`
+/// taken, else the classified rename failure; `target` is untouched.
+pub(super) fn replace_file(
+    tmp: &Path,
+    target: &Path,
+    create_only: bool,
+) -> Result<(), AtomicWriteError> {
+    if create_only {
+        match fs::hard_link(tmp, target) {
+            Ok(()) => {
+                let _ = fs::remove_file(tmp);
+                return Ok(());
+            }
+            Err(err) if err.kind() == io::ErrorKind::AlreadyExists => {
+                return Err(target_created(target));
+            }
+            // FAT32, exFAT and some shares have no hard links; rename still works there.
+            Err(_) => {}
+        }
+    }
     fs::rename(tmp, target).map_err(|err| classify_io_error(target, WriteStage::Rename, err))
 }
 
