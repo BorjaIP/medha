@@ -28,6 +28,7 @@ pub mod index;
 pub mod lint;
 pub mod list;
 pub mod log;
+pub mod note;
 pub mod ready;
 pub mod start;
 pub mod status;

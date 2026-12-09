@@ -83,6 +83,42 @@ pub enum Command {
     Track(TrackArgs),
     /// Run the acceptance command of verify.md and stamp the outcome on the task.
     Verify(VerifyArgs),
+    /// Create or extend a durable note under the project.
+    Note(NoteArgs),
+}
+
+/// `medha note <TOPIC> --project <SLUG> [...]`.
+#[derive(Debug, Args)]
+pub struct NoteArgs {
+    /// Kebab-case subject; the note is `notes/<topic>.md`.
+    pub topic: String,
+    /// Project folder or `project:` slug.
+    #[arg(long, value_name = "SLUG")]
+    pub project: String,
+    #[arg(
+        long,
+        value_name = "TEXT",
+        allow_hyphen_values = true,
+        conflicts_with_all = ["body_file", "stdin"]
+    )]
+    pub body: Option<String>,
+    #[arg(long = "body-file", value_name = "PATH", conflicts_with = "stdin")]
+    pub body_file: Option<PathBuf>,
+    /// Read the body from standard input.
+    #[arg(long)]
+    pub stdin: bool,
+    /// Title of a new note (default: the topic, spelled out).
+    #[arg(long, value_name = "STR", allow_hyphen_values = true)]
+    pub title: Option<String>,
+    /// Heading of the dated section added by --append (default `Update`).
+    #[arg(long, value_name = "STR", allow_hyphen_values = true)]
+    pub heading: Option<String>,
+    /// Add the note to the `**Trace:**` of this task.
+    #[arg(long = "link-task", value_name = "SLUG")]
+    pub link_task: Option<String>,
+    /// Add a dated section to a note that already exists.
+    #[arg(long)]
+    pub append: bool,
 }
 
 /// `medha verify <project.md> <slug> [--dry-run]` or `medha verify <slug> --project <P>`.

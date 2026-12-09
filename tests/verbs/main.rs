@@ -7,6 +7,7 @@ mod add;
 mod daily;
 mod lint;
 mod list;
+mod note;
 mod ready;
 mod track;
 mod verify;
