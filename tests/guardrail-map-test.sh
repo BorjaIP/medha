@@ -17,7 +17,7 @@ header='| Guardrail | Scope | Enforced by | Signals | May be overridden by | Doe
 # listed: success refuses nothing.
 allow='
 medha-audit.sh      2  2  usage, or no repository or vault to read
-medha-exec.sh       1  3  task not found, and the awk statuses that report it
+medha-exec.sh       1  4  task not found, and the awk statuses that report it
 medha-exec.sh       2  3  usage, setup or lock failure
 medha-exec.sh     130  1  the runner was interrupted
 medha-index.sh      2  4  usage or an unreadable argument

@@ -42,6 +42,7 @@
 | The runner takes only a task in progress | task | `scripts/medha-exec.sh` | `exit 3` | nobody | Work launched without the runner is never asked. |
 | An unreadable budget runs nothing | task | `scripts/medha-exec.sh` | `exit 4` | nobody | A readable cap that is far too generous is accepted. |
 | A budget stops the run | task | `scripts/medha-exec.sh` | `exit 8` | a person raising `budget::` on the task line | Tokens and calls are metered only with `python3` and JSON usage in the output, and a command run outside the runner has no wall cap. |
+| A task runs on the tier it allows | task | `scripts/medha-exec.sh` | `exit 9` | a person passing `--escalate "<reason>"` | The tier is what the caller says it is: a run that names none is recorded as `unknown` and not refused. |
 | A round runs on a readable contract | task | `scripts/medha-loop.sh` | `exit 4` | nobody | It validates the frontmatter of `loop.md` and the KPI command, never the body; the plan gate (exit 6) and the eight stop conditions report through `die` or a variable, so the coverage check cannot see them. |
 
 ## Outside the table

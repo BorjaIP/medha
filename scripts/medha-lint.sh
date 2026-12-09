@@ -348,6 +348,8 @@ for f in "$@"; do
       # A cap that cannot be read is a cap nobody enforces, so it is an error here.
       msg = budget_of_line($0, caps)
       if (msg != "") err(NR, msg)
+      if (("model" in f_) && f_["model"] !~ /^(haiku|sonnet|opus|top)$/)
+        err(NR, "model::" f_["model"] " is not a tier (haiku, sonnet, opus or top)")
       next
     }
 

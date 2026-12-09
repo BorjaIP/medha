@@ -117,6 +117,7 @@ Blocks are indented by two spaces and follow the task line. Order: Title, Descri
   **Baseline:** <red|green> · exit <n> · <sha> · <YYYY-MM-DD HH:MM> · `<command>`
   **Trace:** [<label>](<link>) · engram <topic_key> · commits <sha, sha> · PR <#n or url>
   **Rejected:** <attempt> · <what was proposed> · <why it was refused>
+  **Tier:** requested <tier|none> · actual <tier|unknown> · escalated: <reason> · <YYYY-MM-DD HH:MM>
   **Budget:** opened <YYYY-MM-DD HH:MM> · <caps> · spent <tokens> tokens, <calls> calls, <seconds>s
   **Plan:** sha256:<64 hex> · <YYYY-MM-DD HH:MM>
 ```
@@ -230,6 +231,7 @@ scripts/medha-exec.sh <project.md> <slug> -- <command...>
 | 3 | The task is not `in-progress`. |
 | 4 | The `budget::` field cannot be read; nothing was written. |
 | 8 | A budget stopped the run, or refused to start it. |
+| 9 | The tier is dearer than the task allows and `--escalate` was not given. See [The model tier](#the-model-tier-model). |
 | 130 | The runner was interrupted; the command was killed. |
 
 The command runs in its own process group, in the current directory, with stdout and stderr
@@ -247,6 +249,37 @@ Tokens and calls are only as good as what the harness prints. A harness that rep
 is recorded as `unknown`, not zero, and without `python3` both caps are unenforced. Lines that
 repeat one `message.id` count once, and a `"type":"result"` event is the total of the run, not
 one more turn.
+
+### The model tier: `model::`
+
+Routing is the first factor of the cost equation, so a task says which tier may run it. The
+tiers, cheapest first: `haiku`, `sonnet`, `opus`, `top`.
+
+```
+- [ ] #task owner::agent status::in-progress priority::high type::feature slug::x model::sonnet
+```
+
+**The default tier** of a project is `model:` in the frontmatter of `loop.md`. A `model::` on the
+task line wins over it. A task with neither has no limit. A value that is not a tier is a
+`medha-lint` error.
+
+`scripts/medha-exec.sh` is the launcher. The tier the run is on is named by `--tier <tier>` or
+`MEDHA_TIER`; the runner cannot see which model a harness really started, so a run with no tier
+named is recorded as `actual unknown` and not refused.
+
+```bash
+scripts/medha-exec.sh <project.md> <slug> --tier top --escalate "<reason>" -- <command...>
+```
+
+- A run on a dearer tier than the task allows is refused with exit **9** and nothing is launched.
+- `--escalate "<reason>"` lets it through. The reason is one line and not empty.
+- The receipt is written before launch and replaced by the next run:
+  `**Tier:** requested sonnet · actual top · escalated: <reason> · <date>`.
+
+**The rule for escalating:** only after two failed fixes on the tier below. The runner counts the
+failures it can see (`· back:` in `**Run:**` and `**Rejected:**` lines, the same count as the
+attempts cap) and, when fewer than two are on record, adds `before two failed fixes (<n> on
+record)` to the receipt. It does not refuse: the flag is for the reviewer.
 
 ---
 

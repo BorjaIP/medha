@@ -1,7 +1,16 @@
 #!/usr/bin/env bash
-# medha-exec.sh - run a command inside the budget its task declares.
+# medha-exec.sh - run a command inside the budget and the model tier its task declares.
 #
-# Usage: medha-exec.sh <project.md> <slug> -- <command...>
+# Usage: medha-exec.sh <project.md> <slug> [--tier <tier>] [--escalate "<reason>"] -- <command...>
+#
+# The tier: a task may carry `model::haiku|sonnet|opus|top` (cheapest to dearest) and a
+# project a default `model:` in the frontmatter of loop.md. The tier the run is on is named by
+# --tier or MEDHA_TIER. A run on a dearer tier than the task allows is refused with exit 9
+# unless --escalate "<one-line reason>" is passed. Either way a **Tier:** line is written:
+#   **Tier:** requested sonnet · actual top · escalated: <reason> · <date>
+# The rule behind --escalate: only after two failed fixes on the tier below. The runner counts
+# the attempts it can see (`· back:` and **Rejected:**) and writes `before two failed fixes`
+# into the line when fewer than two are on record. A run with no tier named is `unknown`.
 #
 # The caps come from `budget::` on the task line (`budget::80k,25m,3a,120c`, grammar in
 # medha-budget.sh), written by a person. A missing dimension is unenforced. The stop is
@@ -37,6 +46,7 @@
 #   2  usage, or the run could not be set up
 #   3  the task is not in-progress
 #   4  the budget:: field cannot be read; nothing was written
+#   9  the tier is dearer than the task allows and --escalate was not given
 #   8  a budget stopped the run
 #   130  the runner was interrupted; the command was killed
 #
@@ -46,15 +56,37 @@
 set -u
 
 usage() {
-  echo "usage: ${0##*/} <project.md> <slug> -- <command...>" >&2
+  echo "usage: ${0##*/} <project.md> <slug> [--tier <tier>] [--escalate \"<reason>\"] -- <command...>" >&2
   exit 2
 }
 die() { echo "${0##*/}: $*" >&2; exit 2; }
 
-[ "$#" -ge 4 ] && [ "$3" = "--" ] || usage
+[ "$#" -ge 4 ] || usage
 file="$1"
 slug="$2"
-shift 3
+shift 2
+actual="${MEDHA_TIER:-}"
+escalate=""
+escalate_set=0
+while [ "$#" -gt 0 ] && [ "$1" != "--" ]; do
+  case "$1" in
+    --tier) [ "$#" -ge 2 ] || usage; actual="$2"; shift 2 ;;
+    --tier=*) actual="${1#--tier=}"; shift ;;
+    --escalate) [ "$#" -ge 2 ] || usage; escalate="$2"; escalate_set=1; shift 2 ;;
+    --escalate=*) escalate="${1#--escalate=}"; escalate_set=1; shift ;;
+    *) usage ;;
+  esac
+done
+[ "$#" -ge 2 ] && [ "$1" = "--" ] || usage
+shift
+escalate="$(printf '%s' "$escalate" | tr '\n\r\t' '   ' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+if [ "$escalate_set" = 1 ] && [ -z "$escalate" ]; then die "--escalate needs a one-line reason"; fi
+tier_rank() {
+  case "$1" in haiku) echo 1 ;; sonnet) echo 2 ;; opus) echo 3 ;; top) echo 4 ;; *) echo 0 ;; esac
+}
+if [ -n "$actual" ] && [ "$(tier_rank "$actual")" = 0 ]; then
+  die "unknown tier: $actual (haiku, sonnet, opus or top)"
+fi
 
 [ -f "$file" ] || die "no such file: $file"
 case "$slug" in
@@ -134,6 +166,55 @@ write_task() {
   mv -f "$tmp" "$file"
 }
 
+# The tier a task allows: its own model:: field, else `model:` in the frontmatter of loop.md.
+requested_tier() {
+  local own
+  own="$(awk -v slug="$slug" "$TASK_AWK"'
+    !found && /^```/ { fence = !fence; next }
+    fence { next }
+    is_ours($0) {
+      if (match($0, /[ \t]model::[^ \t\r]+/)) { v = substr($0, RSTART, RLENGTH); sub(/^[ \t]model::/, "", v); print v }
+      exit
+    }
+  ' "$file")"
+  if [ -n "$own" ]; then printf '%s\n' "$own"; return; fi
+  [ -f "$project_dir/loop.md" ] || return 0
+  awk '
+    NR == 1 && $0 != "---" { exit }
+    /^---[[:space:]]*$/ { n++; if (n == 2) exit; next }
+    /^model[[:space:]]*:/ {
+      sub(/^model[[:space:]]*:[[:space:]]*/, ""); sub(/[[:space:]]+#.*$/, ""); sub(/[[:space:]]+$/, "")
+      print; exit
+    }
+  ' "$project_dir/loop.md"
+}
+
+# write_tier <text>: replace the task's **Tier:** line, or add one at the end of its block.
+write_tier() {
+  local tmp
+  tmp="$(mktemp "${file}.XXXXXX")" || return 1
+  awk -v slug="$slug" -v line="  **Tier:** $1" "$TASK_AWK"'
+    { rows[NR] = $0 }
+    END {
+      for (i = 1; i <= NR && !start; i++) {
+        if (rows[i] ~ /^```/) fence = !fence
+        else if (!fence && is_ours(rows[i])) start = i
+      }
+      if (!start) exit 1
+      end = start
+      for (i = start + 1; i <= NR && rows[i] ~ /^  /; i++) end = i
+      for (i = start + 1; i <= end; i++) if (rows[i] ~ /^[ \t]+\*\*Tier:\*\*/) { old = i; break }
+      for (i = 1; i <= NR; i++) {
+        if (i == old) print line
+        else print rows[i]
+        if (i == end && !old) print line
+      }
+    }
+  ' "$file" >"$tmp" || { rm -f "$tmp"; return 1; }
+  chmod --reference="$file" "$tmp" 2>/dev/null || chmod 0644 "$tmp"
+  mv -f "$tmp" "$file"
+}
+
 lock() {
   medha_lock_acquire "$project_dir" || return 1
   trap on_exit EXIT
@@ -189,6 +270,31 @@ if [ -n "$cap_attempts" ] && [ "$attempt" -gt "$cap_attempts" ]; then
   write_task "stop attempts · $attempt/$cap_attempts" || die "cannot write $file"
   echo "refused: attempt $attempt of $cap_attempts"
   exit 8
+fi
+
+requested="$(requested_tier)"
+if [ -n "$requested" ] && [ "$(tier_rank "$requested")" = 0 ]; then
+  echo "${0##*/}: $slug: model $requested is not a tier (haiku, sonnet, opus or top)" >&2
+  exit 4
+fi
+if [ -n "$requested" ] || [ -n "$actual" ]; then
+  tier_line="requested ${requested:-none} · actual ${actual:-unknown}"
+  if [ -n "$requested" ] && [ -n "$actual" ] && [ "$(tier_rank "$actual")" -gt "$(tier_rank "$requested")" ]; then
+    if [ "$escalate_set" != 1 ]; then
+      {
+        echo "${0##*/}: refusing to run $slug on $actual: the task allows $requested"
+        echo "  escalate only after two failed fixes on the tier below, and say why: --escalate \"<reason>\""
+      } >&2
+      exit 9
+    fi
+    tier_line="$tier_line · escalated: $escalate"
+    [ "$spent_attempts" -ge 2 ] || tier_line="$tier_line · before two failed fixes ($spent_attempts on record)"
+  elif [ "$escalate_set" = 1 ]; then
+    tier_line="$tier_line · escalated: $escalate"
+  fi
+  tier_line="$tier_line · ${MDN_NOW:-$(date '+%Y-%m-%d %H:%M')}"
+  [ -n "$actual" ] || echo "${0##*/}: no tier named (--tier or MEDHA_TIER): actual is recorded as unknown" >&2
+  write_tier "$tier_line" || die "cannot write $file"
 fi
 
 declared=0
