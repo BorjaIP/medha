@@ -50,8 +50,9 @@ delivery:
 # Medha Configuration
 
 > `vault`: absolute path of the Obsidian vault root. Projects live in `<vault>/medha/<slug>/project.md`.
-> `delivery` (optional): a free-text sentence passed verbatim to the ODD workflow by `/medha-run`,
-> for example `single PR; I accept size:exception`. Leave it empty to use the ODD defaults.
+> `delivery` (optional): a free-text sentence passed verbatim to the harness workflow by
+> `/medha-run`, for example `single PR; I accept size:exception`. Leave it empty to let the
+> harness use its own default.
 ````
 
 ### 2. Validate arguments
