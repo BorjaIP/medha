@@ -107,7 +107,8 @@ def cmd_start(args) -> int:
 
 
 def cmd_done(args) -> int:
-    task = board.done_task(_project(args), args.slug, args.trace, args.run or "", _vault(args))
+    task = board.done_task(_project(args), args.slug, args.trace, args.run or "",
+                          args.lesson or "", _vault(args))
     print(task["status"])
     return 0
 
@@ -280,11 +281,13 @@ def build_parser() -> argparse.ArgumentParser:
                         "the reason is logged")
     p.set_defaults(func=cmd_start)
 
-    p = sub.add_parser("done", help="close a task with its receipt", parents=[common])
+    p = sub.add_parser("done", help="close a task in review, with its receipt and a lesson", parents=[common])
     p.add_argument("slug")
     p.add_argument("--project", required=True)
     p.add_argument("--trace", required=True, help="what proves it: commit, PR, run")
     p.add_argument("--run", default="")
+    p.add_argument("--lesson", default="",
+                   help="what you would want to know next time; closing costs one")
     p.set_defaults(func=cmd_done)
 
     p = sub.add_parser("brief", help="write the one file a worker needs", parents=[common])

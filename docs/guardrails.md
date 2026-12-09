@@ -24,12 +24,13 @@
 | No review with a failed outcome | vault | `scripts/medha-lint.sh` | `exit 1` | nobody | `budget-stop`, `aborted` and no outcome all pass, and with several files only the last one is checked. |
 | A KPI says what it makes invisible | vault | `scripts/medha-lint.sh` | `exit 1` | nobody | It counts the words of `blind::` rather than judging them, and with several files only the last one is checked. |
 | The review queue has a cap | vault | `scripts/medha-start.sh` | `exit 7` | `--override-wip "<reason>"`, or raising `review_wip_cap:` | `owner::me` tasks are never capped, and a status edited by hand goes around it. |
-| Only a reviewed task with a Trace is closed | vault | `scripts/medha-review.sh` | `exit 4`, `exit 5` | nobody | `medha done` and `medha_done` call `done_task()`, which closes a task in any status given any trace text. |
+| Only a reviewed task with a Trace is closed | vault | `scripts/medha-review.sh` | `exit 4`, `exit 5` | nobody | `medha done` and `medha_done` go through the Python `accept()`, which applies the same rules but cannot be called by the shell, so the two are kept equal by `tests/writers-test.sh`. A status edited by hand goes around both. |
 | A stale or red verdict is not closed | vault | `scripts/medha-review.sh` | `exit 6` | `--force` | A task with no verdict closes without `--force`, and with the repository absent from this machine nothing can be called stale. |
-| Closing records a lesson | vault | `scripts/medha-review.sh` | `exit 9` | nobody | The Python `accept()` and `done_task()` close a task without one. |
+| Closing records a lesson | vault | `scripts/medha-review.sh` | `exit 9` | nobody | The Python `accept()` asks for one too, and `done_task()` goes through it; the lesson is one line and its quality is nobody's check. |
 | Credentials stay out of the logs | vault | `scripts/medha-log.sh` | `exit 0` | nobody | The caller sees success, and only text written through this script is filtered, by pattern. |
 | A migration does not rewrite what git cannot undo | vault | `scripts/medha-migrate.sh` | `exit 1` | `--force-ignored` | A project outside any git repository is rewritten with no clean-tree check. |
 | An unattended round starts on a free project and the right host | vault | `scripts/medha-preflight.sh` | `exit 8` | `MEDHA_HOST` | Without a `host::` line any host passes with a warning. |
+| A task waits for its blockers | task | `scripts/medha-start.sh` | `exit 5`, `exit 6` | removing the name from `blocked_by::` | An `external:` blocker is never resolved by a script, a task already running is not asked again and a status edited by hand goes around it. |
 | A done task is not restarted | task | `scripts/medha-start.sh` | `exit 3` | nobody | `medha start` and `medha_start` refuse too, but editing the status by hand reopens the task. |
 | A person writes the acceptance command | task | `scripts/medha-verify.sh` | `exit 2` | nobody | Nothing stops an agent with write access to the vault from editing `verify.md`. |
 | Only started work is verified | task | `scripts/medha-verify.sh` | `exit 3`, `exit 6` | nobody | It reads the status, not whether any work was done. |
@@ -37,7 +38,7 @@
 | The acceptance command passes | task | `scripts/medha-verify.sh` | `exit 5` | nobody | It is only as strong as the one command in `verify.md`. |
 | Work stays inside its declared files | task | `scripts/medha-verify.sh` | `exit 5` | a person editing `touch::` on the task line | It compares uncommitted and untracked files with `HEAD`, so a change committed before verifying is invisible. |
 | Review needs a passing receipt | task | `scripts/medha-review.sh` | `exit 6` | nobody | `medha-verify.sh` stamps the first `**Run:**` line and this reads the last, so with two of them an old pass outlives a new failure. |
-| Review needs a baseline | task | `scripts/medha-review.sh` | `exit 5` | `--no-baseline "<reason>"` | `medha_start` and `medha start` write none, and a skipped or waived one satisfies it. |
+| Review needs a baseline | task | `scripts/medha-review.sh` | `exit 5` | `--no-baseline "<reason>"` | `medha_start` and `medha start` write none, so a task they started cannot go to review until `--no-baseline` waives it, and a skipped or waived one satisfies it. |
 | A red baseline needs a pass on a new commit | task | `scripts/medha-review.sh` | `exit 6` | `--no-baseline "<reason>"` | Any other commit satisfies it, including one that changes nothing relevant. |
 | The runner takes only a task in progress | task | `scripts/medha-exec.sh` | `exit 3` | nobody | Work launched without the runner is never asked. |
 | An unreadable budget runs nothing | task | `scripts/medha-exec.sh` | `exit 4` | nobody | A readable cap that is far too generous is accepted. |

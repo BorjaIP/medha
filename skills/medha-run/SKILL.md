@@ -99,7 +99,10 @@ The table is what each harness offers, not what it must do: Medha ships no flow 
    branch it reports, insert `**Trace:**` — the odd document link and `engram odd/<slug>/tasks`
    only when the odd document exists (otherwise `diffstat` instead), `PR <n>` only when there is a
    PR, a bare `commits` when the run made none, and the real document name when the flow ignored
-   the slug — and set `status::review` keeping the `[ ]`. If the run stopped on an unresolved
+   the slug. Then `medha-verify.sh <project.md> <slug>` and `medha-review.sh --review <project> <slug>`:
+   that script is the only way from `in-progress` to `review`, and it refuses (exit 5 or 6) when the
+   receipt, the Baseline or the commit are missing. Report the refusal; do not move the task by hand
+   and do not set `status::review` yourself. If the run stopped on an unresolved
    question: `status::blocked`, a one-line `**Note:**` with the reason, and the matching
    `blocked <slug> "<reason>"` log line, so a run that died halfway is visible next to the ones
    that finished.
@@ -122,8 +125,8 @@ not a summary of the diff: it is the decision the next reader needs, in the word
 
 | Trap | What it costs |
 |---|---|
-| Hand-editing `project.md` | a line that looks identical and cannot be checked — every status change goes through the scripts or the note edit this skill describes, nothing else |
-| Setting `status::done` | only the human does that, from `review` |
+| Hand-editing `project.md` | a line that looks identical and cannot be checked: a status changes only through `medha-start.sh`, `medha-review.sh` or `medha-log.sh archive` |
+| Setting `status::review` or `status::done` by hand | the receipt and the baseline are never checked. `--review` moves to review; only the human closes, with `medha-review.sh --accept` |
 | Answering the flow's question | the run closes on an assumption |
 | A bare `<placeholder>` (Text safety) | Obsidian reads it as an unclosed HTML tag and stops rendering below it: wrap it in backticks |
 | Reimplementing review or a test loop | the harness already has one and Medha's copy would drift from it |

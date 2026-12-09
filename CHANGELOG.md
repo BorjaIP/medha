@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **One writer per operation; the rules are code instead of prose.** `done` had five writers
+  and four rule sets: `done_task()` closed any task from any status on any text; the skills
+  edited the status by hand. Now `medha-review.sh --accept` owns it and `accept()` follows it
+  (Trace, verdict, lesson, an `owner::me` task closes from any open status); `done_task()` writes
+  its receipt and goes through `accept()`; refuses a task that is not in review. `medha done`
+  and `medha_done` take a `lesson`. `medha-start.sh` now refuses an unmet or external `blocked_by`
+  (exit 5 and 6) as `start_task()` already did; a task already running resumes in both.
+  `back_task()` writes the `**Rejected:**` line like `--back`, `--back` and `--review` now log
+  `reopened` and `review`; the Python writers log through `medha-log.sh`, so a secret in a
+  reason no longer reaches the log. `/medha-run` moves a task to review with `--review` and
+  `/medha-done` closes and reopens with `--accept` and `--back`. `tests/writers-test.sh` runs
+  the shell and the package on the same note and compares them.
 - **`medha-run` stops teaching the flow.** 252 lines became 114: the three things Medha asks
   of any harness, the guard, the start/finish calls with their exit codes, the trace format and
   the traps. The four-harness matrix is one row per harness here and the wider table lives in

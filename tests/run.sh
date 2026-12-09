@@ -189,6 +189,8 @@ suite "log-test.sh" bash "$root/tests/log-test.sh"
 suite "vault-scope-test.sh" bash "$root/tests/vault-scope-test.sh"
 suite "lock-cross-test.sh" bash "$root/tests/lock-cross-test.sh"
 suite "start-test.sh" bash "$root/tests/start-test.sh"
+# One owner per operation: the Python writers give the shell's answer, or the same refusal.
+suite "writers-test.sh" bash "$root/tests/writers-test.sh"
 suite "lock-test.sh" bash "$root/tests/lock-test.sh"
 suite "verify-test.sh" bash "$root/tests/verify-test.sh"
 suite "budget-test.sh" bash "$root/tests/budget-test.sh"

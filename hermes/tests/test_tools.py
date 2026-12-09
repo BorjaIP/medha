@@ -149,15 +149,45 @@ def main() -> int:
               and "already exists" in duplicate["error"], str(duplicate))
 
         # ── close it ────────────────────────────────────────────────────────
+        # `done` has one rule set, the one of medha-review.sh --accept: a backlog task is not
+        # closed by anyone, whatever trace they bring, and the note is left as it was.
+        before_refusal = note.read_text(encoding="utf-8")
+        early = call(plugin.handle_done, project="atlas", slug="add-a-csv-export",
+                     trace="commit 18dbffe", lesson="a lesson")
+        check("done refuses a task that is not in review",
+              early.get("ok") is False and "not in review" in early["error"]
+              and note.read_text(encoding="utf-8") == before_refusal, str(early))
+        note.write_text(before_refusal.replace(
+            expected_line, expected_line.replace("status::backlog", "status::review")),
+            encoding="utf-8")
+        reviewed = note.read_text(encoding="utf-8")
+        no_lesson = call(plugin.handle_done, project="atlas", slug="add-a-csv-export",
+                         trace="commit 18dbffe")
+        check("done refuses a close without a lesson and puts the note back",
+              no_lesson.get("ok") is False and "lesson" in no_lesson["error"]
+              and note.read_text(encoding="utf-8") == reviewed, str(no_lesson))
+        title_lesson = call(plugin.handle_done, project="atlas", slug="add-a-csv-export",
+                            trace="commit 18dbffe", lesson="Add a CSV export!")
+        check("done refuses a lesson that restates the title",
+              title_lesson.get("ok") is False and "restates the title" in title_lesson["error"]
+              and note.read_text(encoding="utf-8") == reviewed, str(title_lesson))
+        expected_line = expected_line.replace("status::backlog", "status::review")
         closed = call(plugin.handle_done, project="atlas", slug="add-a-csv-export",
                       trace="commit 18dbffe · tests/run.sh passed",
+                      lesson="export from the list view, not the detail page",
                       run="started 2026-12-01 10:00 · ended 2026-12-01 10:40 · repo /demo/atlas")
         check("done succeeds", closed.get("ok") is True and closed["result"]["changed"] is True,
               str(closed))
         text = note.read_text(encoding="utf-8")
-        done_line = expected_line.replace("- [ ]", "- [x]").replace("status::backlog",
+        done_line = expected_line.replace("- [ ]", "- [x]").replace("status::review",
                                                                     "status::done")
         check("done flips the checkbox and the status", done_line in text)
+        lessons = (note.parent / "notes" / "lessons.md").read_text(encoding="utf-8")
+        check("done records the lesson and links it from the Trace",
+              "`add-a-csv-export` · export from the list view" in lessons
+              and "lesson: [[notes/lessons#add-a-csv-export]]" in text, lessons)
+        month_log = "".join(f.read_text(encoding="utf-8") for f in (note.parent / "logs").glob("*.md"))
+        check("done is logged", " · done · add-a-csv-export" in month_log, month_log)
         check("done writes the Trace and the Run blocks",
               "  **Trace:** commit 18dbffe · tests/run.sh passed" in text
               and "  **Run:** started 2026-12-01 10:00" in text)
@@ -422,7 +452,7 @@ repo: someone/atlas
           refused.get("ok") is False and "does not match the head" in refused.get("error", "")
           and status_of("rv-failed") == "review", str(refused))
     forced = call(plugin.handle_review, action="accept", project="atlas", slugs=["rv-failed"],
-                  force=True)
+                  force=True, lesson="a red verdict was closed on purpose")
     check("force=True closes it, because the person said so",
           forced.get("ok") is True and status_of("rv-failed") == "done", str(forced))
 
@@ -434,10 +464,16 @@ repo: someone/atlas
     check("an unmerged commit is never accepted as merged",
           proven["closed"] == [] and proven["refused"][0]["code"] == 6
           and status_of("rv-unmerged") == "review", str(proven))
-    merged = call(plugin.handle_review, action="accept_merged", project="atlas", yes=True)
+    merged = call(plugin.handle_review, action="accept_merged", project="atlas", yes=True,
+                   lesson="landed work is closed once")
     check("accept_merged with yes closes what is on origin/main and nothing else",
           merged.get("ok") is True and merged["result"]["closed"] == ["rv-landed"]
           and status_of("rv-landed") == "done" and status_of("rv-unmerged") == "review", str(merged))
+
+    bare = board.accept("atlas", ["rv-docs"])
+    check("accept refuses a close that has no lesson, and writes nothing",
+          bare["closed"] == [] and bare["refused"][0]["code"] == 9
+          and status_of("rv-docs") == "review", str(bare))
 
     locks: list[int] = []
     real_lock = board.vault_lock
@@ -448,7 +484,7 @@ repo: someone/atlas
 
     board.vault_lock = counting_lock
     try:
-        both = board.accept("atlas", ["rv-docs", "rv-unmerged"])
+        both = board.accept("atlas", ["rv-docs", "rv-unmerged"], lesson="one sentence per close")
     finally:
         board.vault_lock = real_lock
     check("two slugs close under one lock",
@@ -457,7 +493,7 @@ repo: someone/atlas
           f"{both} locks={len(locks)}")
     closed_text = note.read_text(encoding="utf-8")
     log_text = "".join(f.read_text(encoding="utf-8") for f in (note.parent / "logs").glob("*.md"))
-    again = board.accept("atlas", ["rv-docs", "rv-unmerged"])
+    again = board.accept("atlas", ["rv-docs", "rv-unmerged"], lesson="one sentence per close")
     log_again = "".join(f.read_text(encoding="utf-8") for f in (note.parent / "logs").glob("*.md"))
     check("a second accept is idempotent",
           again["closed"] == [] and again["already_done"] == ["rv-docs", "rv-unmerged"]

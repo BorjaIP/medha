@@ -192,6 +192,25 @@ task_status() {
   ' "$1"
 }
 
+# task_owner <note> <slug>: `me` or `agent`, nothing when the line has none.
+task_owner() {
+  awk -v slug="$2" '
+    $0 ~ /^- \[[ xX]\] #task/ && $0 ~ ("slug::" slug "([ \t]|$)") {
+      if (match($0, /owner::[a-z]+/)) { print substr($0, RSTART + 7, RLENGTH - 7) }
+      exit
+    }
+  ' "$1"
+}
+
+# log_event <project-dir> <event> <slug> [text]: through medha-log.sh, the one writer of
+# logs/. Logging never fails the change it records.
+log_event() {
+  [ -r "$here/medha-log.sh" ] || return 0
+  bash "$here/medha-log.sh" event "$@" >/dev/null 2>&1 \
+    || echo "${0##*/}: warning: $2 of $3 was not logged" >&2
+  return 0
+}
+
 # note_repo <note>: the git repository the project's `repo:` names, or nothing.
 # A path is used as written (relative ones are tried beside the note first); a URL or
 # an owner/name is mapped by its last segment to $MEDHA_REPOS/<name>. Anything that is
@@ -599,6 +618,20 @@ accept_tasks() {
     if [ -z "$row" ]; then refuse 3 "$slug not found in $project"; continue; fi
     IFS='|' read -r _ status outcome sha tshas has_trace _ _ evidence <<< "$row"
     if [ "$status" = "done" ]; then printf '%s: already done\n' "$slug"; continue; fi
+    # A person's own task is closed by the person, from wherever it is: there is no run to
+    # review, no trace and no verdict. It still costs a lesson, like every close.
+    if [ "$(task_owner "$note" "$slug")" = "me" ]; then
+      case "$status" in
+        backlog|in-progress|review|blocked) ;;
+        *) refuse 4 "$slug is $status, which cannot be closed"; continue ;;
+      esac
+      if [ -n "$LESSON" ] && [ "$(normalize "$LESSON")" = "$(normalize "$(task_title "$note" "$slug")")" ]; then
+        refuse 9 "the lesson restates the title of $slug: say what you would want to know next time"
+        continue
+      fi
+      closing="$closing$slug,"
+      continue
+    fi
     if [ "$status" != "review" ]; then refuse 4 "$slug is not in review"; continue; fi
     # Closing on nothing is how a ledger starts lying: the trace has to exist before
     # the box is ticked.
@@ -652,11 +685,11 @@ accept_tasks() {
         count = 0; trace = 0; cur = ""
       }
       cur != "" && !/^  / { flush() }
-      /^- \[[ xX]\] #task/ && /status::review/ && match($0, /slug::[a-z0-9-]+/) {
+      /^- \[[ xX]\] #task/ && /status::(review|backlog|in-progress|blocked)/ && match($0, /slug::[a-z0-9-]+/) {
         if (substr($0, RSTART + 6, RLENGTH - 6) in want) {
           cur = substr($0, RSTART + 6, RLENGTH - 6)
           sub(/^- \[ \]/, "- [x]")
-          sub(/status::review/, "status::done")
+          sub(/status::(review|backlog|in-progress|blocked)/, "status::done")
         }
       }
       cur != "" { held[++count] = $0; if ($0 ~ /^[ \t]+\*\*Trace:\*\*/) trace = count; next }
@@ -907,6 +940,7 @@ back_task() {
       { inside = 0; print }
     ' "$note" > "${note}.new" && mv -f "${note}.new" "$note"
   fi
+  log_event "$(dirname "$note")" reopened "$slug" "$reason"
   printf '%s: back to in-progress (%s)\n' "$slug" "$reason"
   exit 0
 }
@@ -975,6 +1009,7 @@ review_task() {
     awk -v s="$slug" 'BEGIN { done = 0 }
       !done && $0 ~ "slug::" s "([ \t]|$)" { sub(/status::in-progress/, "status::review"); done = 1 }
       { print }' "$file" > "$file.tmp" && mv "$file.tmp" "$file"
+  log_event "$(dirname "$file")" review "$slug"
   printf '%s: in-progress -> review (outcome passed)\n' "$slug"
   exit 0
 }

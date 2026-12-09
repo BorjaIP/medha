@@ -34,6 +34,8 @@
 #
 # Exit status: 0 changed or already in progress, 1 task not found, 2 usage,
 #              3 the task is done, 4 the line has no status:: field,
+#              5 a task in blocked_by is not done (or in review with a pass),
+#              6 blocked_by names something outside the project (`external:`),
 #              7 the review queue of the project is at its cap.
 # Requires bash, awk and sed; the baseline also uses git and timeout (or gtimeout) when
 # they are there. MDN_NOW="YYYY-MM-DD HH:MM" overrides the clock of the override and
@@ -189,6 +191,51 @@ case "$head" in
 esac
 
 medha_lock_acquire "$(dirname "$file")" || exit $?
+
+# Dependencies. The same rule as board.start_task() and `medha ready`: a blocker is met when it
+# is done, or in review with `outcome passed`. A task that is already running is not started
+# again, so a blocker that moved after the start does not refuse the resume. Read under the
+# lock, so a blocker closed a moment ago is seen as it is.
+if ! printf '%s\n' "$head" | grep -Eq 'status::in-progress( |$)'; then
+  unmet="$(awk -v slug="$slug" '
+    /^- \[[ xX]\] #task/ {
+      n++
+      if (match($0, /slug::[a-z0-9-]+/)) s[n] = substr($0, RSTART + 6, RLENGTH - 6)
+      if (match($0, /status::[a-z-]+/))  st[n] = substr($0, RSTART + 8, RLENGTH - 8)
+      if (match($0, /blocked_by::[^ ]+/)) by[n] = substr($0, RSTART + 12, RLENGTH - 12)
+      cur = n
+      next
+    }
+    cur && /^[ \t]+\*\*Run:\*\*/ { if ($0 ~ /outcome[ \t]+passed/) ok[cur] = 1; else delete ok[cur] }
+    cur && !/^[ \t]/ { cur = 0 }
+    END {
+      for (i = 1; i <= n; i++) if (s[i] == slug) me = i
+      m = split(by[me], dep, ",")
+      for (j = 1; j <= m; j++) {
+        if (dep[j] == "") continue
+        if (dep[j] ~ /^external:/) { world = world (world == "" ? "" : ", ") substr(dep[j], 10); continue }
+        met = 0
+        for (i = 1; i <= n; i++) if (s[i] == dep[j] && (st[i] == "done" || (st[i] == "review" && ok[i]))) met = 1
+        if (!met) wait = wait (wait == "" ? "" : ", ") dep[j]
+      }
+      print wait "|" world
+    }
+  ' "$file")"
+  waiting="${unmet%%|*}"
+  world="${unmet#*|}"
+  if [ -n "$waiting" ]; then
+    echo "${0##*/}: refusing to start $slug: it is waiting on $waiting (blocked_by)" >&2
+    echo "  start or close them first, or remove them from blocked_by if the dependency is gone" >&2
+    medha_loop_refused "$(dirname "$file")" 5 "$slug"
+    exit 5
+  fi
+  if [ -n "$world" ]; then
+    echo "${0##*/}: refusing to start $slug: it is waiting on the world: $world" >&2
+    echo "  no run can make that true; remove it from blocked_by once it is" >&2
+    medha_loop_refused "$(dirname "$file")" 6 "$slug"
+    exit 6
+  fi
+fi
 
 # The cap. Counted under the lock, so two starts cannot both see the last free slot.
 # Only an agent's task that is not already running is held back; a task that is itself

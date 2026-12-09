@@ -87,8 +87,9 @@ _START_SCHEMA = {
 
 _DONE_SCHEMA = {
     "name": "medha_done",
-    "description": ("Close a Medha task: flips the checkbox, sets status::done and writes the "
-                    "**Trace:** receipt (and **Run:** when one is given)."),
+    "description": ("Close a Medha task that is in review, through the same rules as "
+                    "medha-review.sh --accept: it needs a **Trace:**, a verdict that matches "
+                    "the head and a lesson. A task in any other status is refused."),
     "parameters": {
         "type": "object",
         "properties": {
@@ -101,8 +102,11 @@ _DONE_SCHEMA = {
                     "description": ("**Run:** body, e.g. 'started 2026-12-01 10:00 · ended "
                                     "2026-12-01 10:40 · repo /path · branch feat/x'. Kept as is "
                                     "when omitted and the task already has one.")},
+            "lesson": {"type": "string",
+                       "description": ("One line: what you would want to know next time. "
+                                       "Closing costs one, and it must not restate the title.")},
         },
-        "required": ["project", "slug", "trace"],
+        "required": ["project", "slug", "trace", "lesson"],
     },
 }
 
@@ -151,6 +155,8 @@ _REVIEW_SCHEMA = {
                     "description": "accept_merged writes only when true; otherwise it returns the plan."},
             "force": {"type": "boolean",
                       "description": "accept closes a stale or failed verdict only when true."},
+            "lesson": {"type": "string",
+                       "description": "accept and accept_merged need it: one line, not the title."},
             "vault": _VAULT,
         },
     },
@@ -206,7 +212,7 @@ def handle_start(args):
 def handle_done(args):
     return _call(board.done_task, project=args.get("project", ""), slug=args.get("slug", ""),
                  trace=args.get("trace", ""), run=args.get("run") or "",
-                 vault=args.get("vault") or None)
+                 lesson=args.get("lesson") or "", vault=args.get("vault") or None)
 
 
 def handle_status(args):
@@ -224,7 +230,8 @@ def handle_review(args):
         return _call(board.review_tasks, project=project or None, vault=vault)
     if action == "accept":
         try:
-            result = board.accept(project, slugs, force=bool(args.get("force")), vault=vault)
+            result = board.accept(project, slugs, force=bool(args.get("force")), vault=vault,
+                                 lesson=args.get("lesson") or "")
         except board.MedhaError as exc:
             return json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False)
         if result["refused"]:
@@ -233,7 +240,8 @@ def handle_review(args):
             return json.dumps({"ok": False, "error": error, "result": result}, ensure_ascii=False)
         return json.dumps({"ok": True, "result": result}, ensure_ascii=False)
     if action == "accept_merged":
-        return _call(board.accept_merged, project=project, yes=bool(args.get("yes")), vault=vault)
+        return _call(board.accept_merged, project=project, yes=bool(args.get("yes")), vault=vault,
+                     lesson=args.get("lesson") or "")
     if action == "back":
         if len(slugs) != 1:
             return json.dumps({"ok": False, "error": "back takes exactly one slug"})

@@ -55,8 +55,15 @@ with tempfile.TemporaryDirectory() as vault, tempfile.TemporaryDirectory() as ho
     run("add", "Wire the receipt", "--project", "atlas", "--priority", "high",
         "--type", "feature", "--vault", vault)
     run("start", "wire-the-receipt", "--project", "atlas", "--vault", vault)
+    # A task that is not in review is not closed: the CLI refuses and says where to go.
     run("done", "wire-the-receipt", "--project", "atlas", "--trace", "commit abc1234",
-        "--vault", vault)
+        "--lesson", "a lesson", "--vault", vault, expect=2)
+    note_path = Path(vault) / "medha" / "atlas" / "project.md"
+    note_path.write_text(note_path.read_text().replace("status::in-progress", "status::review"))
+    run("done", "wire-the-receipt", "--project", "atlas", "--trace", "commit abc1234",
+        "--vault", vault, expect=2)
+    run("done", "wire-the-receipt", "--project", "atlas", "--trace", "commit abc1234",
+        "--lesson", "a receipt is read before it is written", "--vault", vault)
     listing = json.loads(run("list", "--vault", vault, "--json"))
     check("the CLI closes a task with a receipt",
           len(listing) == 1 and listing[0]["status"] == "done", str(listing))

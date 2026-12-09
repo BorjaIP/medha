@@ -892,8 +892,15 @@ def review_tasks(project: str | None = None, vault: str | Path | None = None) ->
 
 @_locked
 def accept(project: str, slugs: str | list[str], force: bool = False,
-           vault: str | Path | None = None, only_merged: bool = False) -> dict:
+           vault: str | Path | None = None, only_merged: bool = False,
+           lesson: str = "") -> dict:
     """Close one or more tasks that are in review: the human's decision, written once.
+
+    This is the one Python writer of ``done`` and it follows ``medha-review.sh --accept``
+    rule for rule: the task must be in review with a Trace and a verdict that matches the
+    head, and the close costs a lesson (exit code 9), appended to ``notes/lessons.md`` and
+    linked from the Trace. A task of ``owner::me`` is the person's own: it closes from any
+    open status, with no Trace and no verdict, and still with a lesson.
 
     Every slug is judged on its own, under one lock, and the note is rewritten once. A
     slug that is already done is reported and left alone, so calling this twice changes
@@ -903,6 +910,7 @@ def accept(project: str, slugs: str | list[str], force: bool = False,
     the head). ``force`` closes a stale or failed verdict; ``only_merged`` refuses
     anything that cannot be proven an ancestor of origin/main.
     """
+    lesson = _one_line(lesson)
     wanted: list[str] = []
     for slug in ([slugs] if isinstance(slugs, str) else list(slugs or [])):
         slug = str(slug).strip()
@@ -919,6 +927,7 @@ def accept(project: str, slugs: str | list[str], force: bool = False,
     lines = text.splitlines()
 
     closed: list[str] = []
+    pending: list[str] = []
     already: list[str] = []
     refused: list[dict] = []
 
@@ -932,6 +941,16 @@ def accept(project: str, slugs: str | list[str], force: bool = False,
             continue
         if task["status"] == "done":
             already.append(slug)
+            continue
+        if task["owner"] == "me":
+            if task["status"] not in ("backlog", "in-progress", "review", "blocked"):
+                refuse(slug, 4, f"task '{slug}' is {task['status']}, which cannot be closed")
+                continue
+            if lesson and _normalize(lesson) == _normalize(task["title"]):
+                refuse(slug, 9, f"the lesson restates the title of '{slug}': say what you "
+                                "would want to know next time")
+                continue
+            pending.append(slug)
             continue
         if task["status"] != "review":
             refuse(slug, 4, f"task '{slug}' is not in review")
@@ -951,14 +970,38 @@ def accept(project: str, slugs: str | list[str], force: bool = False,
             refuse(slug, 6, f"refusing: the verdict does not match the head ('{slug}' is "
                             f"[stale]: verified at {stamped_sha(task)}; verify again, or force)")
             continue
+        if lesson and _normalize(lesson) == _normalize(task["title"]):
+            refuse(slug, 9, f"the lesson restates the title of '{slug}': say what you "
+                            "would want to know next time")
+            continue
+        pending.append(slug)
+
+    # Asked only when something is about to close: a refusal or an `already done` needs none.
+    if pending and not _normalize(lesson).strip():
+        for slug in pending:
+            refuse(slug, 9, "closing a task needs a lesson: say what you would want to know "
+                            "next time")
+        pending = []
+
+    for slug in pending:
+        task = by_slug[slug]
         head = _CHECKBOX_RE.sub("- [x]", lines[task["line"]], count=1)
         lines[task["line"]] = _STATUS_FIELD_RE.sub("status::done", head, count=1)
+        for index in range(task["line"] + 1, task["block_end"] + 1):
+            if lines[index].startswith("  **Trace:**"):
+                link = f"[[notes/lessons#{slug}]]"
+                if link not in lines[index]:
+                    lines[index] = f"{lines[index]} · lesson: {link}"
+                break
         closed.append(slug)
 
     if closed:
+        # The lesson lands before the note moves: a task must not read as done with a link
+        # to a lesson that could not be written.
+        _append_lessons(path.parent, closed, lesson)
         _write_note(path, lines, text.endswith("\n") or not text)
         for slug in closed:
-            _append_log(path.parent, f"- {_now()} · done · {slug}")
+            _log_event(path.parent, "done", slug)
 
     return {
         "project": project_slug,
@@ -970,7 +1013,8 @@ def accept(project: str, slugs: str | list[str], force: bool = False,
     }
 
 
-def accept_merged(project: str, yes: bool = False, vault: str | Path | None = None) -> dict:
+def accept_merged(project: str, yes: bool = False, vault: str | Path | None = None,
+                  lesson: str = "") -> dict:
     """Close the tasks in review that are already on origin/main, and only those.
 
     Without ``yes`` this is the plan: what would be closed, nothing written. The close
@@ -989,7 +1033,7 @@ def accept_merged(project: str, yes: bool = False, vault: str | Path | None = No
     report = {"project": project_slug, "merged": merged, "closed": [], "refused": [],
               "written": False}
     if yes and merged:
-        result = accept(project, merged, vault=vault, only_merged=True)
+        result = accept(project, merged, vault=vault, only_merged=True, lesson=lesson)
         report.update(closed=result["closed"], refused=result["refused"], written=True)
     return report
 
@@ -1008,14 +1052,34 @@ def back_task(project: str, slug: str, reason: str,
     if task is None or task["status"] != "review":
         raise MedhaError(f"task '{slug}' is not in review")
     lines = text.splitlines()
+    first, last = task["line"] + 1, task["block_end"]
+    # Attempt N was refused: the dead end is written down so attempt N+1 does not propose the
+    # same idea again, as `medha-review.sh --back` does.
+    attempt = max(1, sum(1 for line in lines[first:last + 1] if line.startswith("  **Run:**")))
+    proposed = "no trace yet"
+    if task["trace"]:
+        proposed = task["trace"].split(" · ")[0].strip() or proposed
+        if "!" in proposed:
+            proposed = "no trace yet"
+    entry = f"  **Rejected:** {attempt} · {proposed} · {reason}"
+    if entry in lines[first:last + 1]:
+        return {"project": project_slug, "slug": slug, "status": "in-progress",
+                "reason": reason, "path": str(path), "changed": False}
     lines[task["line"]] = _STATUS_FIELD_RE.sub("status::in-progress", lines[task["line"]], count=1)
-    for index in range(task["line"] + 1, task["block_end"] + 1):
+    at = last + 1
+    for index in range(first, last + 1):
+        if lines[index].startswith("  **Trace:**"):
+            at = index + 1
+            break
+    lines.insert(at, entry)
+    for index in range(first, last + 2):
         if lines[index].startswith("  **Run:**"):
             lines[index] = f"{lines[index]} · back: {reason}"
             break
     _write_note(path, lines, text.endswith("\n") or not text)
+    _log_event(path.parent, "reopened", slug, reason)
     return {"project": project_slug, "slug": slug, "status": "in-progress",
-            "reason": reason, "path": str(path)}
+            "reason": reason, "path": str(path), "changed": True}
 
 
 @_locked
@@ -1084,9 +1148,15 @@ def add_task(
 
 
 @_locked
-def done_task(project: str, slug: str, trace: str, run: str = "",
+def done_task(project: str, slug: str, trace: str, run: str = "", lesson: str = "",
               vault: str | Path | None = None) -> dict:
-    """Close a task: checkbox, ``status::done``, and the Run/Trace receipt."""
+    """Close a task through ``accept()``, with the receipt the caller brings.
+
+    There is one rule set for ``done`` and it lives in ``accept()``: the task must be in
+    review (a person's own task may close from any open status), the verdict must match the
+    head and the close costs a lesson. What this adds is the **Trace:** (and **Run:**) of the
+    caller, written first; when ``accept()`` refuses, the note is put back as it was.
+    """
     trace = _safe_text(trace)
     if not trace:
         raise MedhaError("trace is required: point at the evidence (a commit, a diffstat, a test run)")
@@ -1100,32 +1170,34 @@ def done_task(project: str, slug: str, trace: str, run: str = "",
     if task is None:
         known = ", ".join(t["slug"] for t in tasks) or "none"
         raise MedhaError(f"task '{slug}' not found in project '{project_slug}' (tasks: {known})")
+    if task["status"] == "done":
+        return {"project": project_slug, "slug": slug, "status": "done", "title": task["title"],
+                "path": str(path), "changed": False}
+    if task["owner"] != "me" and task["status"] != "review":
+        raise MedhaError(
+            f"task '{slug}' is {task['status']}, not in review: only a task in review is closed "
+            "(medha-review.sh --review moves it there)")
 
     lines = text.splitlines()
     start, end = task["line"], task["block_end"]
-    already_done = task["status"] == "done" and task["checked"]
-    before = "\n".join(lines[start:end + 1])
-
-    head = _CHECKBOX_RE.sub("- [x]", lines[start], count=1)
-    if "status::" not in head:
-        raise MedhaError(f"task '{slug}' has no status:: field, so it cannot be closed")
-    head = _STATUS_FIELD_RE.sub("status::done", head, count=1)
-
     block = lines[start + 1:end + 1]
     if run:
         block = _set_block_line(block, "Run", run)
     block = _set_block_line(block, "Trace", trace)
-    region = [head, *block]
-    lines[start:end + 1] = region
+    lines[start + 1:end + 1] = block
     _write_note(path, lines, text.endswith("\n") or not text)
 
+    result = accept(project, slug, vault=vault, lesson=lesson)
+    if result["refused"]:
+        _write_note(path, text.splitlines(), text.endswith("\n") or not text)
+        raise MedhaError("; ".join(entry["reason"] for entry in result["refused"]))
     return {
         "project": project_slug,
         "slug": slug,
         "status": "done",
         "title": task["title"],
         "path": str(path),
-        "changed": not already_done or "\n".join(region) != before,
+        "changed": True,
     }
 
 
@@ -1168,14 +1240,16 @@ def start_task(project: str, slug: str, run: str = "",
         raise BudgetError(f"refused: attempt {attempt} of {cap}")
 
     by_slug = {other["slug"]: other for other in tasks}
-    unmet = _unmet(task, by_slug)
+    # A task already running is not started again, so a blocker that moved after the start
+    # does not refuse the resume (medha-start.sh does the same).
+    unmet = [] if task["status"] == "in-progress" else _unmet(task, by_slug)
     if unmet:
         raise MedhaError(
             f"task '{slug}' is waiting on: {', '.join(unmet)} (blocked_by). "
             "Start or close them first, or remove them from blocked_by if the dependency is gone."
         )
     _slugs, outside = split_blockers(task)
-    if outside:
+    if outside and task["status"] != "in-progress":
         raise MedhaError(
             f"task '{slug}' is waiting on the world: {', '.join(outside)}. "
             "No run can make that true; remove it from blocked_by once it is."
@@ -1377,6 +1451,72 @@ def _append_log(project_dir: Path, entry: str) -> None:
             fh.write(entry + "\n")
     except OSError:
         pass
+
+
+def _one_line(value: str) -> str:
+    """A lesson is one line: a newline would start a block of its own in an append-only file."""
+    return _safe_text(" ".join(str(value or "").split()))
+
+
+def _normalize(value: str) -> str:
+    """Lower case, punctuation as spaces, runs collapsed: how a lesson is compared to a title."""
+    return " " + re.sub(r"[\W_]+", " ", str(value).lower()).strip() + " "
+
+
+def _append_lessons(project_dir: Path, slugs: list[str], lesson: str) -> None:
+    """One line per task at the end of ``notes/lessons.md``; only ever appends."""
+    target = project_dir / "notes" / "lessons.md"
+    try:
+        target.parent.mkdir(exist_ok=True)
+        fresh = not target.exists() or target.stat().st_size == 0
+        needs_break = False
+        if not fresh:
+            with open(target, "rb") as fh:
+                fh.seek(-1, os.SEEK_END)
+                needs_break = fh.read(1) != b"\n"
+        with open(target, "a", encoding="utf-8", newline="\n") as fh:
+            if fresh:
+                fh.write("# Lessons\n\n")
+            elif needs_break:
+                fh.write("\n")
+            for slug in slugs:
+                fh.write(f"- {_now()[:10]} · `{slug}` · {lesson}\n")
+    except OSError as exc:
+        raise MedhaError(f"cannot write {target}: {exc}") from exc
+
+
+def _scripts_dir() -> Path | None:
+    """The scripts/ that sit beside this package in a checkout or a plugin install."""
+    candidates = [Path(os.environ["MEDHA_SCRIPTS"])] if os.environ.get("MEDHA_SCRIPTS") else []
+    here = Path(__file__).resolve()
+    candidates += [here.parents[1] / "scripts", here.parents[2] / "scripts"]
+    return next((c for c in candidates if (c / "medha-log.sh").is_file()), None)
+
+
+def _log_event(project_dir: Path, event: str, slug: str, text: str = "") -> None:
+    """One ``<event>`` line in the month log, through ``scripts/medha-log.sh`` when it is here.
+
+    medha-log.sh is the one place where a secret is stopped before it reaches a log, so it
+    is asked first. The lock this process holds is handed over, so the script does not wait
+    for it. Without the scripts (a pip install) the same line is written directly. Logging
+    never undoes the change it records.
+    """
+    scripts = _scripts_dir()
+    if scripts is not None:
+        env = dict(os.environ)
+        lock = lock_path(project_dir.parent.parent)
+        if str(lock) in _held:
+            env.update(MEDHA_LOCK_HELD=str(lock), MEDHA_LOCK_PID=str(os.getpid()))
+        try:
+            done = subprocess.run(
+                ["bash", str(scripts / "medha-log.sh"), "event", str(project_dir), event, slug,
+                 *([text] if text else [])],
+                capture_output=True, text=True, timeout=30, env=env)
+            if done.returncode == 0:
+                return
+        except (OSError, subprocess.SubprocessError):
+            pass
+    _append_log(project_dir, f"- {_now()} · {event} · {slug}" + (f" · {_safe_text(text)}" if text else ""))
 
 
 def _stale_logs(root: Path) -> list[dict]:
