@@ -19,11 +19,13 @@ use crate::atomic::{WriteOptions, write_atomic_with_options};
 use crate::clock::{self, Clock};
 use crate::config;
 use crate::error::MedhaError;
-use crate::ledger::Document;
+use crate::ledger::{BlockKind, Document, TaskBlock};
 
 pub mod done;
 pub mod index;
+pub mod list;
 pub mod log;
+pub mod ready;
 pub mod start;
 pub mod status;
 pub mod trace;
@@ -274,6 +276,243 @@ pub fn record_gate_refusal(project_dir: &Path, code: i32, slug: &str, now: &str)
             line.trim_end()
         )
     })
+}
+
+// --- projects of a vault ---------------------------------------------------
+
+/// The canonical vault root, the yardstick of every containment check.
+fn canonical_vault(vault: &Path) -> Result<PathBuf, MedhaError> {
+    std::fs::canonicalize(vault)
+        .map_err(|_| MedhaError::Usage(format!("vault not found: {}", vault.display())))
+}
+
+/// `file` resolved, refused when it lands outside `base`: a symlink under the
+/// vault is not the vault (`tests/hardening-test.sh`).
+fn contained(base: &Path, file: &Path) -> Result<PathBuf, MedhaError> {
+    let canonical = std::fs::canonicalize(file).map_err(|err| io_failure(file, &err))?;
+    if canonical.starts_with(base) {
+        Ok(canonical)
+    } else {
+        Err(MedhaError::Usage(format!(
+            "{} resolves outside the vault {}",
+            file.display(),
+            base.display()
+        )))
+    }
+}
+
+/// `(folder name, project.md)` for every `<vault>/medha/*/project.md`, sorted by
+/// folder name. Hidden folders are not projects.
+///
+/// # Errors
+/// [`MedhaError::Usage`] when an entry resolves outside the vault.
+pub fn project_entries(vault: &Path) -> Result<Vec<(String, PathBuf)>, MedhaError> {
+    let folder = vault.join("medha");
+    if !folder.is_dir() {
+        return Ok(Vec::new());
+    }
+    let base = canonical_vault(vault)?;
+    let listing = std::fs::read_dir(&folder).map_err(|err| io_failure(&folder, &err))?;
+    let mut entries = Vec::new();
+    for entry in listing {
+        let entry = entry.map_err(|err| io_failure(&folder, &err))?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with('.') {
+            continue;
+        }
+        let file = entry.path().join("project.md");
+        if !file.is_file() {
+            continue;
+        }
+        contained(&base, &file)?;
+        entries.push((name, file));
+    }
+    entries.sort();
+    Ok(entries)
+}
+
+/// The project's slug: `project:` in the frontmatter, else the folder name.
+#[must_use]
+pub fn slug_in_vault(doc: &Document, folder: &str) -> String {
+    frontmatter_value(doc, "project")
+        .filter(|value| !value.is_empty())
+        .map_or_else(|| folder.to_owned(), str::to_owned)
+}
+
+/// The `project.md` of `project`: the folder of that name, else the project whose
+/// frontmatter `project:` says so.
+///
+/// # Errors
+/// [`MedhaError::Usage`] for an unknown project or one that resolves outside the vault.
+pub fn find_project_in_vault(vault: &Path, project: &str) -> Result<PathBuf, MedhaError> {
+    if is_kebab_slug(project) {
+        let direct = vault.join("medha").join(project).join("project.md");
+        if direct.is_file() {
+            contained(&canonical_vault(vault)?, &direct)?;
+            return Ok(direct);
+        }
+    }
+    let mut available = Vec::new();
+    for (folder, file) in project_entries(vault)? {
+        let doc = Document::read_file(&file)?;
+        let slug = slug_in_vault(&doc, &folder);
+        if slug == project || folder == project {
+            return Ok(file);
+        }
+        available.push(slug);
+    }
+    available.sort();
+    available.dedup();
+    let listed = if available.is_empty() {
+        "none".to_owned()
+    } else {
+        available.join(", ")
+    };
+    Err(MedhaError::Usage(format!(
+        "project '{project}' not found in {} (available: {listed})",
+        vault.join("medha").display()
+    )))
+}
+
+/// `owner/name` as the last two segments of a `repo:` value, lowercase, no `.git`.
+fn repo_key(value: &str) -> String {
+    let lowered = value.trim().to_lowercase();
+    let trimmed = lowered.trim_end_matches('/');
+    trimmed.strip_suffix(".git").unwrap_or(trimmed).to_owned()
+}
+
+fn last_two(key: &str) -> String {
+    let parts: Vec<&str> = key.split('/').collect();
+    parts[parts.len().saturating_sub(2)..].join("/")
+}
+
+/// The project whose frontmatter `repo:` is `repo`: equal, or one is the other's
+/// last two segments (a board written before the slug rule may carry a path).
+///
+/// # Errors
+/// [`MedhaError::Usage`] on a symlink escape, plus the codec errors.
+pub fn project_for_repo(vault: &Path, repo: &str) -> Result<Option<(String, PathBuf)>, MedhaError> {
+    let want = repo_key(repo);
+    for (folder, file) in project_entries(vault)? {
+        let doc = Document::read_file(&file)?;
+        let declared = repo_key(frontmatter_value(&doc, "repo").unwrap_or(""));
+        if declared.is_empty() {
+            continue;
+        }
+        let tail = |key: &str| format!("/{}", last_two(key));
+        if declared == want || want.ends_with(&tail(&declared)) || declared.ends_with(&tail(&want))
+        {
+            return Ok(Some((slug_in_vault(&doc, &folder), file)));
+        }
+    }
+    Ok(None)
+}
+
+// --- task fields -----------------------------------------------------------
+
+/// An inline `key::value` of a task, `""` when absent.
+#[must_use]
+pub fn field_of<'a>(task: &'a TaskBlock, key: &str) -> &'a str {
+    task.field(key).map_or("", |f| f.value.as_str())
+}
+
+/// The value of a task's `**Name:**` block, `""` when absent.
+#[must_use]
+pub fn block_of<'a>(task: &'a TaskBlock, kind: &BlockKind) -> &'a str {
+    task.block(kind).map_or("", |b| b.value.as_str())
+}
+
+/// Position of `priority` in `high, medium, low`; anything else is last.
+#[must_use]
+pub fn priority_rank(priority: &str) -> u8 {
+    match priority {
+        "high" => 0,
+        "medium" => 1,
+        "low" => 2,
+        _ => 9,
+    }
+}
+
+const OUTCOMES: [&str; 4] = ["passed", "failed", "budget-stop", "aborted"];
+
+fn is_word_byte(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || byte == b'_'
+}
+
+/// The first `outcome <word>` in `text`: `\boutcome\s+(passed|failed|budget-stop|aborted)\b`.
+#[must_use]
+pub fn outcome_in(text: &str) -> Option<&'static str> {
+    let bytes = text.as_bytes();
+    for (at, _) in text.match_indices("outcome") {
+        if at > 0 && is_word_byte(bytes[at - 1]) {
+            continue;
+        }
+        let rest = &text[at + "outcome".len()..];
+        let word = rest.trim_start_matches(char::is_whitespace);
+        if word.len() == rest.len() {
+            continue;
+        }
+        for name in OUTCOMES {
+            if let Some(after) = word.strip_prefix(name)
+                && !after.bytes().next().is_some_and(is_word_byte)
+            {
+                return Some(name);
+            }
+        }
+    }
+    None
+}
+
+/// What the verification runner stamped: the outcome of the task's **Run:**, else of its **Note:**.
+#[must_use]
+pub fn outcome_of(task: &TaskBlock) -> Option<&'static str> {
+    [BlockKind::Run, BlockKind::Note]
+        .iter()
+        .filter_map(|kind| task.last_block(kind))
+        .find_map(|block| outcome_in(&block.value))
+}
+
+/// A dependency is met when the blocker is done, or in review with a passing receipt.
+#[must_use]
+pub fn blocker_satisfied(task: &TaskBlock) -> bool {
+    match task.status() {
+        Some("done") => true,
+        Some("review") => outcome_of(task) == Some("passed"),
+        _ => false,
+    }
+}
+
+/// `blocked_by::` as `(task slugs, external names)`; `external:` is stripped.
+#[must_use]
+pub fn split_blockers(task: &TaskBlock) -> (Vec<String>, Vec<String>) {
+    let (mut slugs, mut external) = (Vec::new(), Vec::new());
+    for entry in field_of(task, "blocked_by")
+        .split(',')
+        .filter(|entry| !entry.is_empty())
+    {
+        match entry.strip_prefix("external:") {
+            Some(name) if !name.trim().is_empty() => external.push(name.trim().to_owned()),
+            Some(_) => {}
+            None => slugs.push(entry.to_owned()),
+        }
+    }
+    (slugs, external)
+}
+
+/// The table `list` and `ready` print: `nothing` or `{status:<11} {slug:<w}  {title}`.
+#[must_use]
+pub fn task_table(rows: &[(&str, &str, &str)]) -> String {
+    if rows.is_empty() {
+        return "nothing\n".to_owned();
+    }
+    let width = rows
+        .iter()
+        .map(|(_, slug, _)| slug.chars().count())
+        .max()
+        .unwrap_or(0);
+    rows.iter()
+        .map(|(status, slug, title)| format!("{status:<11} {slug:<width$}  {title}\n"))
+        .collect()
 }
 
 /// How a supervised child ended.

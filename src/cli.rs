@@ -69,6 +69,39 @@ pub enum Command {
     Status,
     /// Deterministic digest of one project.md (read-only).
     Index(IndexArgs),
+    /// List the tasks of one project or of the vault (read-only).
+    List(ListArgs),
+    /// List the backlog tasks an agent may start now (read-only).
+    Ready(ReadyArgs),
+}
+
+/// `medha list [--project P] [--status S] [--waiting-on me] [--repo OWNER/NAME]`.
+#[derive(Debug, Args)]
+pub struct ListArgs {
+    /// Only this project (folder or `project:` slug).
+    #[arg(long, value_name = "SLUG")]
+    pub project: Option<String>,
+    /// Only tasks in this status.
+    #[arg(
+        long,
+        value_name = "STATUS",
+        value_parser = ["backlog", "in-progress", "review", "done", "blocked"]
+    )]
+    pub status: Option<String>,
+    /// `me`: what waits on the person, that is every task in review.
+    #[arg(long = "waiting-on", value_name = "WHO", value_parser = ["me"])]
+    pub waiting_on: Option<String>,
+    /// Only the project whose frontmatter `repo:` is this `owner/name`.
+    #[arg(long, value_name = "OWNER/NAME")]
+    pub repo: Option<String>,
+}
+
+/// `medha ready [--project P]`.
+#[derive(Debug, Args)]
+pub struct ReadyArgs {
+    /// Only this project (folder or `project:` slug).
+    #[arg(long, value_name = "SLUG")]
+    pub project: Option<String>,
 }
 
 /// `medha start <project.md> <slug> [run-body]` or `medha start <slug> --project <P>`.
