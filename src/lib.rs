@@ -4,6 +4,7 @@
 //! injected clock and the CLI surface. No ledger logic lives here yet.
 
 pub mod atomic;
+pub mod budget;
 pub mod cli;
 pub mod clock;
 pub mod config;
@@ -119,5 +120,6 @@ pub fn run(cli: &Cli, env: &dyn Fn(&str) -> Option<OsString>) -> Result<RunOutco
         Some(Command::Daily(args)) => {
             verbs::daily::run(cli, args, clock.as_ref(), env).map(Into::into)
         }
+        Some(Command::Lint(args)) => verbs::lint::run(cli, args, env).map(Into::into),
     }
 }

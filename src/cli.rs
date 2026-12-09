@@ -75,6 +75,19 @@ pub enum Command {
     Ready(ReadyArgs),
     /// What needs the person today, across the active projects (read-only).
     Daily(DailyArgs),
+    /// Validate project notes against the protocol (read-only).
+    Lint(LintArgs),
+}
+
+/// `medha lint <project.md>...` or `medha lint --all`.
+#[derive(Debug, Args)]
+pub struct LintArgs {
+    /// The notes to lint.
+    #[arg(value_name = "FILE")]
+    pub files: Vec<PathBuf>,
+    /// Lint every project of the vault.
+    #[arg(long)]
+    pub all: bool,
 }
 
 /// `medha daily [--stale-hours N] [--done-hint N]`.

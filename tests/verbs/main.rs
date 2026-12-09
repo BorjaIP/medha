@@ -4,5 +4,6 @@
 mod common;
 
 mod daily;
+mod lint;
 mod list;
 mod ready;

@@ -24,6 +24,7 @@ use crate::ledger::{BlockKind, Document, TaskBlock};
 pub mod daily;
 pub mod done;
 pub mod index;
+pub mod lint;
 pub mod list;
 pub mod log;
 pub mod ready;
