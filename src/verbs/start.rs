@@ -19,7 +19,7 @@ use crate::cli::{Cli, StartArgs};
 use crate::clock::Clock;
 use crate::error::MedhaError;
 use crate::ledger::{BlockKind, Document};
-use crate::lock::{self, LockOptions};
+use crate::lock::{self, LockOptions, VaultLockGuard};
 use crate::text_safety::safe_text;
 use crate::verbs::{
     self, Ran, VerbOutput, acceptance_command, commit, frontmatter_value, git_output, json_pretty,
@@ -34,7 +34,7 @@ const MAX_BASELINE_SECS: u64 = 300;
 /// Overrides the cap above, to a shorter one (tests).
 const ENV_BASELINE_TIMEOUT: &str = "MEDHA_BASELINE_TIMEOUT";
 
-fn required_reason(
+pub(crate) fn required_reason(
     raw: Option<&String>,
     flag: &str,
     tabs_too: bool,
@@ -143,45 +143,55 @@ fn write_baseline(file: &Path, slug: &str, baseline: &str) -> Result<(), MedhaEr
     Ok(())
 }
 
+/// What starting a task needs once the vault lock is held and `doc` was read from `before`.
+pub(crate) struct Begin<'a> {
+    pub file: &'a Path,
+    pub project_dir: &'a Path,
+    pub slug: &'a str,
+    pub before: &'a [u8],
+    pub run_body: &'a str,
+    pub override_reason: Option<&'a str>,
+    pub waiver: Option<&'a str>,
+    pub quiet: bool,
+    pub now: &'a str,
+    pub options: &'a LockOptions,
+}
+
+/// What `begin` did.
+pub(crate) struct Began {
+    pub changed: bool,
+    pub baseline: Option<String>,
+    pub override_logged: bool,
+    pub stderr: String,
+}
+
+/// Move the task to `in-progress`: the review cap, the **Run:** line, the override log and the
+/// baseline. `doc` keeps the edits, so the caller can read the task after. Takes the lock guard
+/// because the baseline runs outside the lock.
+///
 /// # Errors
 /// The [`MedhaError`] of whichever contract the call broke.
 #[allow(clippy::too_many_lines)]
-pub fn run(
-    cli: &Cli,
-    args: &StartArgs,
+pub(crate) fn begin(
+    req: &Begin,
+    doc: &mut Document,
+    guard: VaultLockGuard,
     clock: &dyn Clock,
     env: &dyn Fn(&str) -> Option<OsString>,
-) -> Result<VerbOutput, MedhaError> {
-    let now = stamp(clock);
-    let quiet = cli.json;
-    let override_reason = required_reason(args.override_wip.as_ref(), "--override-wip", false)?;
-    let waiver = required_reason(args.no_baseline.as_ref(), "--no-baseline", true)?;
-    if args.project.is_some() && args.third.is_some() {
-        return Err(MedhaError::Usage(
-            "with --project, the run body is --run, not a third argument".to_owned(),
-        ));
-    }
-    let target = resolve_target(
-        cli.vault.as_deref(),
-        args.project.as_deref(),
-        [args.first.as_deref(), args.second.as_deref()],
-        env,
-    )?;
-    let (file, slug, project_dir) = (&target.file, &target.slug, &target.project_dir);
-    let run_body = args
-        .run
-        .as_deref()
-        .or(args.third.as_deref())
-        .map(|body| safe_text(&one_line(body, false)))
-        .filter(|body| !body.is_empty())
-        .unwrap_or_else(|| format!("started {now}"));
-
-    let options = LockOptions::from_env(env, cli.wait.as_deref(), "medha start")?;
-    let guard = lock::acquire_with(project_dir, &options, clock, env)?;
+) -> Result<Began, MedhaError> {
+    let Begin {
+        file,
+        project_dir,
+        slug,
+        before,
+        run_body,
+        override_reason,
+        waiver,
+        quiet,
+        now,
+        options,
+    } = *req;
     let mut stderr = String::new();
-
-    let before = read_snapshot(file)?;
-    let mut doc = Document::from_bytes(&before)?;
     let (status, owner) = {
         let task = doc.find_task(slug)?.ok_or_else(|| {
             MedhaError::Failure(format!("task {slug} not found in {}", file.display()))
@@ -202,7 +212,7 @@ pub fn run(
     // back; a task in review is leaving the queue, not adding to it.
     let mut overridden = false;
     if owner.as_deref() == Some("agent") && status != "in-progress" && status != "review" {
-        let (cap, warning) = review_cap(&doc);
+        let (cap, warning) = review_cap(doc);
         if let Some(warning) = warning
             && !quiet
         {
@@ -217,7 +227,7 @@ pub fn run(
         if in_review.len() >= cap {
             if override_reason.is_none() {
                 let project = verbs::folder_name(project_dir);
-                if let Some(warning) = record_gate_refusal(project_dir, 7, slug, &now)
+                if let Some(warning) = record_gate_refusal(project_dir, 7, slug, now)
                     && !quiet
                 {
                     stderr.push_str(&warning);
@@ -241,19 +251,19 @@ pub fn run(
     let from_backlog = status == "backlog";
     let mut changed = doc.set_status(slug, "in-progress")?;
     if doc.require_task(slug)?.block(&BlockKind::Run).is_none() {
-        doc.append_block(slug, BlockKind::Run, &run_body)?;
+        doc.append_block(slug, BlockKind::Run, run_body)?;
         changed = true;
     }
     if changed {
-        commit(file, doc.render_bytes(), Some(&before))?;
+        commit(file, doc.render_bytes(), Some(before))?;
     }
 
     // An override is written down where the month's history is, under the same
     // lock as the start it allowed. A log that cannot be written does not undo the start.
     let mut override_logged = false;
-    if let (true, Some(reason)) = (overridden, override_reason.as_deref()) {
-        let month = now.get(..7).unwrap_or(&now);
-        let day = now.get(..10).unwrap_or(&now);
+    if let (true, Some(reason)) = (overridden, override_reason) {
+        let month = now.get(..7).unwrap_or(now);
+        let day = now.get(..10).unwrap_or(now);
         let line = format!("- override-wip: {slug} · {} · {day}", safe_text(reason));
         match super::log::append_event_locked(project_dir, month, &line) {
             Ok(_) => {
@@ -283,12 +293,12 @@ pub fn run(
             // Only a lock this process took is released here: under
             // `medha lock run` the guard is the caller's and drop leaves it.
             drop(guard);
-            measure_baseline(slug, project_dir, &doc, &now, env, &mut stderr, quiet)
+            measure_baseline(slug, project_dir, doc, now, env, &mut stderr, quiet)
         };
         let written = if waiver.is_some() {
             write_baseline(file, slug, &baseline)
         } else {
-            lock::acquire_with(project_dir, &options, clock, env)
+            lock::acquire_with(project_dir, options, clock, env)
                 .map_err(MedhaError::from)
                 .and_then(|_again| write_baseline(file, slug, &baseline))
         };
@@ -300,6 +310,68 @@ pub fn run(
             Err(_) => {}
         }
     }
+
+    Ok(Began {
+        changed,
+        baseline: baseline_written,
+        override_logged,
+        stderr,
+    })
+}
+
+/// # Errors
+/// The [`MedhaError`] of whichever contract the call broke.
+pub fn run(
+    cli: &Cli,
+    args: &StartArgs,
+    clock: &dyn Clock,
+    env: &dyn Fn(&str) -> Option<OsString>,
+) -> Result<VerbOutput, MedhaError> {
+    let now = stamp(clock);
+    let override_reason = required_reason(args.override_wip.as_ref(), "--override-wip", false)?;
+    let waiver = required_reason(args.no_baseline.as_ref(), "--no-baseline", true)?;
+    if args.project.is_some() && args.third.is_some() {
+        return Err(MedhaError::Usage(
+            "with --project, the run body is --run, not a third argument".to_owned(),
+        ));
+    }
+    let target = resolve_target(
+        cli.vault.as_deref(),
+        args.project.as_deref(),
+        [args.first.as_deref(), args.second.as_deref()],
+        env,
+    )?;
+    let (file, slug, project_dir) = (&target.file, &target.slug, &target.project_dir);
+    let run_body = args
+        .run
+        .as_deref()
+        .or(args.third.as_deref())
+        .map(|body| safe_text(&one_line(body, false)))
+        .filter(|body| !body.is_empty())
+        .unwrap_or_else(|| format!("started {now}"));
+
+    let options = LockOptions::from_env(env, cli.wait.as_deref(), "medha start")?;
+    let guard = lock::acquire_with(project_dir, &options, clock, env)?;
+    let before = read_snapshot(file)?;
+    let mut doc = Document::from_bytes(&before)?;
+    let began = begin(
+        &Begin {
+            file,
+            project_dir,
+            slug,
+            before: &before,
+            run_body: &run_body,
+            override_reason: override_reason.as_deref(),
+            waiver: waiver.as_deref(),
+            quiet: cli.json,
+            now: &now,
+            options: &options,
+        },
+        &mut doc,
+        guard,
+        clock,
+        env,
+    )?;
 
     let task = doc.require_task(slug)?;
     let rejected: Vec<String> = task
@@ -313,9 +385,9 @@ pub fn run(
 
     let stdout = if cli.json {
         json_pretty(&json!({
-            "baseline": baseline_written,
-            "changed": changed || baseline_written.is_some(),
-            "override_wip_logged": override_logged,
+            "baseline": began.baseline,
+            "changed": began.changed || began.baseline.is_some(),
+            "override_wip_logged": began.override_logged,
             "path": file.display().to_string(),
             "project": project_name(&doc, project_dir),
             "rejected_before": rejected,
@@ -325,7 +397,7 @@ pub fn run(
         }))
     } else {
         let mut out = String::new();
-        if let Some(baseline) = &baseline_written {
+        if let Some(baseline) = &began.baseline {
             out.push_str(&format!("baseline: {baseline}\n"));
         }
         for value in &rejected {
@@ -334,5 +406,5 @@ pub fn run(
         out.push_str(&format!("started: {slug} ({})\n", file.display()));
         out
     };
-    Ok(VerbOutput::new(stdout, stderr))
+    Ok(VerbOutput::new(stdout, began.stderr))
 }

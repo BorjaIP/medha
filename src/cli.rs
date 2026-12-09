@@ -79,6 +79,61 @@ pub enum Command {
     Lint(LintArgs),
     /// Add a backlog task to a project.
     Add(AddArgs),
+    /// Find or create the task for the work at hand and start it.
+    Track(TrackArgs),
+}
+
+/// `medha track [WHAT] [--project SLUG] [...]`; without WHAT it only reads the board.
+#[derive(Debug, Args)]
+pub struct TrackArgs {
+    /// What you are about to do: a task slug, a title, or a new title.
+    pub what: Option<String>,
+    /// Project folder or `project:` slug (default: the project whose `repo:` is this repository).
+    #[arg(long, value_name = "SLUG")]
+    pub project: Option<String>,
+    /// Slug to match, or to give a new task.
+    #[arg(long, value_name = "KEBAB", requires = "what")]
+    pub slug: Option<String>,
+    /// Type of a new task (default chore).
+    #[arg(
+        long = "type",
+        requires = "what",
+        value_parser = ["feature", "fix", "research", "review", "chore"]
+    )]
+    pub task_type: Option<String>,
+    /// Priority of a new task (default medium).
+    #[arg(long, requires = "what", value_parser = ["high", "medium", "low"])]
+    pub priority: Option<String>,
+    /// The body of the **Run:** line.
+    #[arg(
+        long,
+        value_name = "BODY",
+        requires = "what",
+        allow_hyphen_values = true
+    )]
+    pub run: Option<String>,
+    /// Start the task (the default).
+    #[arg(long, requires = "what", conflicts_with = "no_start")]
+    pub start: bool,
+    /// Record the task without starting it.
+    #[arg(long = "no-start", requires = "what")]
+    pub no_start: bool,
+    /// Do not run the acceptance command; record why.
+    #[arg(
+        long = "no-baseline",
+        value_name = "REASON",
+        requires = "what",
+        allow_hyphen_values = true
+    )]
+    pub no_baseline: Option<String>,
+    /// Start although the review queue is at its cap, and say why.
+    #[arg(
+        long = "override-wip",
+        value_name = "REASON",
+        requires = "what",
+        allow_hyphen_values = true
+    )]
+    pub override_wip: Option<String>,
 }
 
 /// `medha add <TITLE> --project <SLUG> [...]`.

@@ -16,7 +16,8 @@ use crate::error::MedhaError;
 use crate::ledger::Document;
 use crate::text_safety::has_bare_tag;
 use crate::verbs::{
-    VerbOutput, dir_of, frontmatter_value, git_output, is_kebab_slug, json_pretty, project_entries,
+    VerbOutput, dir_of, frontmatter_value, is_kebab_slug, json_pretty, project_entries,
+    resolve_repo_dir,
 };
 
 /// How a finding is printed, and whether it fails the file.
@@ -216,7 +217,8 @@ fn lint_file(path: &Path, env: &dyn Fn(&str) -> Option<OsString>) -> Vec<Diag> {
             ),
         });
     }
-    let checkable = repo_here(path, frontmatter_value(&doc, "repo").unwrap_or(""), env);
+    let checkable =
+        resolve_repo_dir(path, frontmatter_value(&doc, "repo").unwrap_or(""), env).is_some();
     let wants_verify = checkable
         && path.file_name().is_some_and(|name| name == "project.md")
         && !dir.join("verify.md").is_file();
@@ -232,38 +234,6 @@ fn lint_file(path: &Path, env: &dyn Fn(&str) -> Option<OsString>) -> Vec<Diag> {
         }));
     }
     diags
-}
-
-/// Whether the frontmatter `repo:` names a git repository on this machine: a path, or a URL
-/// or owner/name whose last segment is found under `$MEDHA_REPOS` (default `~/projects`).
-fn repo_here(note: &Path, raw: &str, env: &dyn Fn(&str) -> Option<OsString>) -> bool {
-    if raw.is_empty() {
-        return false;
-    }
-    let home = env("HOME").map(PathBuf::from).unwrap_or_default();
-    let dir = if raw.starts_with('/') {
-        PathBuf::from(raw)
-    } else if let Some(rest) = raw.strip_prefix("~/") {
-        home.join(rest)
-    } else {
-        let beside = dir_of(note).join(raw);
-        if beside.is_dir() {
-            beside
-        } else {
-            let name = raw.strip_suffix('/').unwrap_or(raw);
-            let name = name.strip_suffix(".git").unwrap_or(name);
-            let name = name.rsplit('/').next().unwrap_or(name);
-            let name = name.rsplit(':').next().unwrap_or(name);
-            if name.is_empty() {
-                return false;
-            }
-            let repos = env("MEDHA_REPOS")
-                .filter(|value| !value.is_empty())
-                .map_or_else(|| home.join("projects"), PathBuf::from);
-            repos.join(name)
-        }
-    };
-    git_output(&dir, &["rev-parse", "--git-dir"]).is_some()
 }
 
 // --- text helpers -----------------------------------------------------------

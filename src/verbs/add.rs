@@ -17,13 +17,9 @@ use crate::lock::{self, LockOptions};
 use crate::text_safety::safe_text;
 use crate::verbs::log::{Prepared, append_event_locked, prepare_event};
 use crate::verbs::{
-    VerbOutput, block_of, commit, dir_of, field_of, find_project_in_vault, is_kebab_slug,
+    VerbOutput, block_of, collapse, commit, dir_of, field_of, find_project_in_vault, is_kebab_slug,
     json_pretty, project_name, read_snapshot, slugify, stamp,
 };
-
-fn collapse(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
-}
 
 /// A comma-separated list whose every item passes `valid`.
 fn list_of(

@@ -4,7 +4,6 @@
 //! the agent, every `blocked_by::` task settled and no `external:` blocker. Ordered by
 //! priority, then project, then position in the file. No lock, nothing written.
 
-use std::collections::HashMap;
 use std::ffi::OsString;
 
 use serde_json::json;
@@ -12,10 +11,10 @@ use serde_json::json;
 use crate::cli::{Cli, ReadyArgs};
 use crate::config;
 use crate::error::MedhaError;
-use crate::ledger::{BlockKind, Document};
+use crate::ledger::{BlockKind, Document, TaskBlock};
 use crate::verbs::{
-    VerbOutput, block_of, blocker_satisfied, field_of, find_project_in_vault, json_pretty,
-    priority_rank, project_entries, read_snapshot, slug_in_vault, split_blockers, task_table,
+    VerbOutput, block_of, field_of, find_project_in_vault, json_pretty, priority_rank,
+    project_entries, read_snapshot, slug_in_vault, split_blockers, task_table, waiting_on,
 };
 
 struct Ready {
@@ -26,6 +25,26 @@ struct Ready {
     status: String,
     slug: String,
     title: String,
+}
+
+/// The backlog tasks of `doc` an agent may start now, in file order. A task that names a
+/// missing slug is lint's to report, not ready; waiting on the world is not waiting on this agent.
+pub(crate) fn ready_tasks(doc: &Document) -> Vec<&TaskBlock> {
+    doc.tasks()
+        .iter()
+        .filter(|task| {
+            field_of(task, "status") == "backlog"
+                && field_of(task, "owner") == "agent"
+                && waiting_on(doc, task).is_empty()
+        })
+        .collect()
+}
+
+/// The first of `ready_tasks` by priority, then position in the file.
+pub(crate) fn next_ready(doc: &Document) -> Option<&TaskBlock> {
+    ready_tasks(doc)
+        .into_iter()
+        .min_by_key(|task| (priority_rank(field_of(task, "priority")), task.header_line))
 }
 
 /// # Errors
@@ -53,26 +72,8 @@ pub fn run(
     for (folder, file) in entries {
         let doc = Document::from_bytes(&read_snapshot(&file)?)?;
         let project = slug_in_vault(&doc, &folder);
-        let by_slug: HashMap<&str, _> = doc
-            .tasks()
-            .iter()
-            .map(|task| (field_of(task, "slug"), task))
-            .collect();
-        for task in doc.tasks() {
-            if field_of(task, "status") != "backlog" || field_of(task, "owner") != "agent" {
-                continue;
-            }
+        for task in ready_tasks(&doc) {
             let (needs, outside) = split_blockers(task);
-            // A task that names a missing slug is lint's to report, not ready.
-            let unmet = needs.iter().any(|slug| {
-                !by_slug
-                    .get(slug.as_str())
-                    .is_some_and(|b| blocker_satisfied(b))
-            });
-            // Waiting on the world is not waiting on this agent.
-            if unmet || !outside.is_empty() {
-                continue;
-            }
             let title = block_of(task, &BlockKind::Title).to_owned();
             ready.push(Ready {
                 rank: priority_rank(field_of(task, "priority")),

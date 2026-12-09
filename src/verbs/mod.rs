@@ -32,6 +32,7 @@ pub mod ready;
 pub mod start;
 pub mod status;
 pub mod trace;
+pub mod track;
 
 /// How often a child process is looked at while waiting for it.
 const POLL: Duration = Duration::from_millis(20);
@@ -523,6 +524,65 @@ pub fn split_blockers(task: &TaskBlock) -> (Vec<String>, Vec<String>) {
         }
     }
     (slugs, external)
+}
+
+/// What a task is still waiting on: each `blocked_by::` task that is missing or not settled,
+/// then each `external:` name.
+#[must_use]
+pub fn waiting_on(doc: &Document, task: &TaskBlock) -> Vec<String> {
+    let (needs, outside) = split_blockers(task);
+    needs
+        .into_iter()
+        .filter(|slug| {
+            !doc.tasks()
+                .iter()
+                .any(|other| other.slug() == Some(slug) && blocker_satisfied(other))
+        })
+        .chain(outside.into_iter().map(|name| format!("external:{name}")))
+        .collect()
+}
+
+/// The git repository a note's `repo:` names on this machine: a path, or a URL or owner/name
+/// whose last segment is found under `$MEDHA_REPOS` (default `~/projects`).
+#[must_use]
+pub fn resolve_repo_dir(
+    note: &Path,
+    raw: &str,
+    env: &dyn Fn(&str) -> Option<OsString>,
+) -> Option<PathBuf> {
+    if raw.is_empty() {
+        return None;
+    }
+    let home = env("HOME").map(PathBuf::from).unwrap_or_default();
+    let dir = if raw.starts_with('/') {
+        PathBuf::from(raw)
+    } else if let Some(rest) = raw.strip_prefix("~/") {
+        home.join(rest)
+    } else {
+        let beside = dir_of(note).join(raw);
+        if beside.is_dir() {
+            beside
+        } else {
+            let name = raw.strip_suffix('/').unwrap_or(raw);
+            let name = name.strip_suffix(".git").unwrap_or(name);
+            let name = name.rsplit('/').next().unwrap_or(name);
+            let name = name.rsplit(':').next().unwrap_or(name);
+            if name.is_empty() {
+                return None;
+            }
+            let repos = env("MEDHA_REPOS")
+                .filter(|value| !value.is_empty())
+                .map_or_else(|| home.join("projects"), PathBuf::from);
+            repos.join(name)
+        }
+    };
+    git_output(&dir, &["rev-parse", "--git-dir"]).map(|_| dir)
+}
+
+/// One line of text: whitespace runs, newlines included, become one space.
+#[must_use]
+pub fn collapse(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// The table `list` and `ready` print: `nothing` or `{status:<11} {slug:<w}  {title}`.
