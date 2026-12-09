@@ -1,13 +1,15 @@
 //! The vault lock: one exclusive write lock per vault, shared by every
 //! mutating command and every agent session on this machine.
 //!
-//! See `acquire` for the protocol, `holder` for the diagnostic sidecar,
-//! `stale` for the rules about dead holders and `signal` for interrupts.
+//! See `acquire` for the protocol, `reclaim` for the exclusive-create sentinel,
+//! `holder` for the diagnostic sidecar, `stale` for the rules about dead
+//! holders and `signal` for interrupts.
 
 mod acquire;
 mod error;
 mod hash;
 mod holder;
+mod reclaim;
 mod signal;
 mod stale;
 

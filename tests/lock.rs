@@ -425,6 +425,61 @@ fn stale_pid_advisory_and_excl_never_removed_by_age() -> TestResult {
     Ok(())
 }
 
+// --- 4b --------------------------------------------------------------------
+
+/// An older version created the sentinel and was killed before writing the
+/// record. It has no holder, so nothing can be alive: once past the grace it is
+/// reclaimed and the acquire succeeds, instead of timing out until a human
+/// deletes the file. A fresh one is still a writer mid-acquire and is left alone.
+#[test]
+fn empty_sentinel_left_by_a_killed_writer_is_reclaimed() -> TestResult {
+    let scratch = Scratch::new("empty-sentinel")?;
+    let proj = scratch.dir("proj")?;
+    let locks = scratch.path().join("locks");
+    fs::create_dir_all(&locks)?;
+    let lock = lock_path(&proj, Some(&locks), &no_env)?;
+    let excl = excl_path(&lock);
+    let clock = clock()?;
+
+    // Fresh and empty: not reclaimable yet.
+    fs::write(&excl, b"")?;
+    let err = acquire_with(
+        &proj,
+        &opts(&locks, LockBackend::Excl, Duration::ZERO),
+        &clock,
+        &no_env,
+    )
+    .err()
+    .ok_or("a writer that may be mid-acquire must not be displaced")?;
+    assert!(matches!(err, LockError::Timeout { .. }), "{err}");
+    assert_eq!(fs::metadata(&excl)?.len(), 0, "left untouched");
+
+    // Past the grace: reclaimed, and the new record is complete.
+    let long_ago = SystemTime::now() - Duration::from_secs(60);
+    fs::File::options()
+        .write(true)
+        .open(&excl)?
+        .set_modified(long_ago)?;
+    let guard = acquire_with(
+        &proj,
+        &opts(&locks, LockBackend::Excl, Duration::from_secs(5)),
+        &clock,
+        &no_env,
+    )?;
+    assert_eq!(guard.backend(), LockBackend::Excl);
+    let recorded: HolderInfo = serde_json::from_slice(&fs::read(&excl)?)?;
+    assert_eq!(recorded.pid, std::process::id());
+    drop(guard);
+    assert!(!excl.exists(), "release removes the sentinel");
+    let leftovers: Vec<_> = fs::read_dir(&locks)?
+        .filter_map(Result::ok)
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .filter(|name| name.contains(".tmp.") || name.contains(".stale."))
+        .collect();
+    assert!(leftovers.is_empty(), "{leftovers:?}");
+    Ok(())
+}
+
 // --- 5 ---------------------------------------------------------------------
 
 #[test]

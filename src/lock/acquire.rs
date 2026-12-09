@@ -9,8 +9,9 @@
 //!   process lock the old inode while another creates and locks a new one.
 //! * `<hash>.holder.json` says who holds it (see `holder`).
 //! * `<hash>.lock.excl` is the fallback for filesystems that reject advisory
-//!   locks: an `O_CREAT | O_EXCL` sentinel, reclaimed only from a holder that
-//!   is provably dead on this machine, never because it looks old.
+//!   locks: a sentinel published whole with `hard_link` (see `reclaim`),
+//!   reclaimed only from a holder that is provably dead on this machine,
+//!   never because it looks old.
 //!
 //! Inside one process a table keyed by lock path adds re-entrancy for the
 //! owning thread and a condition variable for the others; a child started by
@@ -20,7 +21,7 @@
 use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, File, OpenOptions, TryLockError};
-use std::io::{self, ErrorKind, Write as _};
+use std::io::{self, ErrorKind};
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, ExitStatus};
 use std::sync::atomic::AtomicBool;
@@ -31,8 +32,11 @@ use std::time::{Duration, Instant};
 use super::error::LockError;
 use super::hash::{excl_path, holder_path, lock_file_for, resolve_lock_dir, resolve_vault_root};
 use super::holder::{
-    HolderInfo, current_holder, describe_holder, local_boot_id, local_hostname, next_seq,
-    read_holder, read_holder_file, write_holder,
+    HolderInfo, current_holder, describe_holder, local_boot_id, local_hostname, read_holder,
+    read_holder_file, write_holder,
+};
+use super::reclaim::{
+    Assessment, Published, Reclaim, assess_sentinel, publish_sentinel, reclaim_dead,
 };
 use super::signal::interrupted;
 use super::stale::{StaleVerdict, assess_stale};
@@ -421,8 +425,9 @@ pub fn inspect(
 
     let excl = excl_path(&lock_path);
     if excl.exists() {
-        let holder = read_holder_file(&excl);
-        let verdict = assess_stale(holder.as_ref(), &excl, &local_host, local_boot.as_deref());
+        let Assessment {
+            holder, verdict, ..
+        } = assess_sentinel(&excl);
         return Ok(LockStatus::Held {
             lock_path,
             holder,
@@ -710,77 +715,18 @@ fn try_advisory(
     }
 }
 
-/// One try on the `O_CREAT | O_EXCL` sentinel, reclaiming it first when its
-/// holder is provably dead.
+/// One try on the exclusive-create sentinel: publish our record if the name is
+/// free, else reclaim the sentinel when its holder is provably dead.
 fn try_excl(lock_path: &Path, lock_dir: &Path, holder: &HolderInfo) -> Result<Attempt, LockError> {
     let excl = excl_path(lock_path);
-    match OpenOptions::new().write(true).create_new(true).open(&excl) {
-        Ok(mut file) => {
-            let mut json = serde_json::to_vec(holder).map_err(|err| LockError::Io {
-                path: excl.clone(),
-                reason: err.to_string(),
-            })?;
-            json.push(b'\n');
-            if let Err(err) = file.write_all(&json).and_then(|()| file.flush()) {
-                drop(file);
-                let _ = fs::remove_file(&excl);
-                return Err(LockError::io(&excl, &err));
-            }
-            Ok(Attempt::Acquired)
-        }
-        Err(err) if err.kind() == ErrorKind::AlreadyExists => {
-            let found = read_holder_file(&excl);
-            let verdict = assess_stale(
-                found.as_ref(),
-                &excl,
-                &local_hostname(),
-                local_boot_id().as_deref(),
-            );
-            match (verdict, found) {
-                (StaleVerdict::ProvablyDead { reason }, Some(inspected))
-                    if reclaim_excl(&excl, &inspected, &reason) =>
-                {
-                    Ok(Attempt::Retry)
-                }
-                _ => Ok(Attempt::Contended),
-            }
-        }
+    match publish_sentinel(&excl, holder) {
+        Ok(Published::Yes) => Ok(Attempt::Acquired),
+        Ok(Published::Taken) => Ok(match reclaim_dead(&excl) {
+            Reclaim::Taken => Attempt::Retry,
+            Reclaim::Backoff => Attempt::Contended,
+        }),
         Err(err) => Err(open_error(&excl, lock_dir, &err)),
     }
-}
-
-/// Move a dead holder's sentinel aside and delete it, but only the record that
-/// was inspected: if the name changed hands in between, put the newcomer back.
-fn reclaim_excl(excl: &Path, inspected: &HolderInfo, reason: &str) -> bool {
-    if !read_holder_file(excl).is_some_and(|current| current.token == inspected.token) {
-        return false;
-    }
-    let name = excl
-        .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let aside = excl.with_file_name(format!(
-        "{name}.stale.{}.{}",
-        std::process::id(),
-        next_seq()
-    ));
-    if fs::rename(excl, &aside).is_err() {
-        return false;
-    }
-    let moved_the_inspected =
-        read_holder_file(&aside).is_some_and(|moved| moved.token == inspected.token);
-    if !moved_the_inspected {
-        // `hard_link` fails when the name is taken, so this never overwrites.
-        let _ = fs::hard_link(&aside, excl);
-        let _ = fs::remove_file(&aside);
-        return false;
-    }
-    let _ = fs::remove_file(&aside);
-    eprintln!(
-        "medha: reclaimed stale excl lock {} ({reason})",
-        excl.display()
-    );
-    true
 }
 
 /// Whether an error from `File::try_lock` means "this filesystem has no locks".
