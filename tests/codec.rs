@@ -527,3 +527,24 @@ fn one_space_indented_blocks_belong_to_their_task_and_archive_with_it() -> TestR
     assert_eq!(doc.render(), format!("{HEAD}## Tasks\n\n{TASK_A}\n"));
     Ok(())
 }
+
+#[test]
+fn conflict_markers_in_frontmatter_are_refused_and_setext_rules_are_not() -> TestResult {
+    let conflicted = concat!(
+        "---\n<<<<<<< HEAD\nproject: a\n=======\nproject: b\n>>>>>>> other\n",
+        "status: active\n---\n\n## Tasks\n\n",
+    );
+    let err = Document::parse(conflicted)?
+        .validate_project()
+        .err()
+        .ok_or("conflict should refuse")?;
+    assert_eq!(err, CodecError::ConflictMarker { line: 2 });
+    assert_eq!(err.exit_code(), 4);
+
+    let mut doc = Document::parse(format!(
+        "{HEAD}## Tasks\n\n{TASK_A}\n## Notes\n\nOverview\n=======\n"
+    ))?;
+    assert_eq!(doc.validate_project(), Ok(()));
+    assert!(doc.set_status("a", "in-progress")?);
+    Ok(())
+}

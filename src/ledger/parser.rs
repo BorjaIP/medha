@@ -47,7 +47,7 @@ pub(crate) fn parse(raw: &str, index: &LineIndex) -> (DocumentKind, SpanTable) {
             fenced_lines: Vec::new(),
             unterminated_fence: None,
             orphaned_blocks: Vec::new(),
-            conflict_marker_lines: Vec::new(),
+            conflict_marker_lines: conflict_marker_lines(raw, lines),
         },
         task: None,
         fence: None,
@@ -139,8 +139,33 @@ fn is_indented(content: &str) -> bool {
     content.starts_with([' ', '\t'])
 }
 
-fn is_conflict_marker(content: &str) -> bool {
-    content.starts_with("<<<<<<< ") || content == "=======" || content.starts_with(">>>>>>> ")
+fn has_marker(content: &str, marker: &str) -> bool {
+    content
+        .strip_prefix(marker)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with(' '))
+}
+
+/// Line numbers of git conflict markers anywhere in the file, frontmatter and
+/// fences included. `=======` and `|||||||` count only inside an open conflict.
+fn conflict_marker_lines(raw: &str, lines: &[LineMeta]) -> Vec<usize> {
+    let mut in_conflict = false;
+    let mut found = Vec::new();
+    for line in lines {
+        let content = line.content.slice(raw);
+        let marker = if has_marker(content, "<<<<<<<") {
+            in_conflict = true;
+            true
+        } else if has_marker(content, ">>>>>>>") {
+            in_conflict = false;
+            true
+        } else {
+            in_conflict && (content == "=======" || content == "|||||||")
+        };
+        if marker {
+            found.push(line.line_no);
+        }
+    }
+    found
 }
 
 /// The fence byte and run length if the line opens a fence at column 0.
@@ -263,9 +288,6 @@ impl Scan<'_> {
                     open_line: i,
                 });
                 continue;
-            }
-            if is_conflict_marker(content) {
-                self.spans.conflict_marker_lines.push(line.line_no);
             }
             if let Some(heading) = content.strip_prefix("## ") {
                 self.finish_task(i, None);
