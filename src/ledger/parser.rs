@@ -136,7 +136,7 @@ fn is_blank(content: &str) -> bool {
 }
 
 fn is_indented(content: &str) -> bool {
-    content.starts_with("  ") || content.starts_with('\t')
+    content.starts_with([' ', '\t'])
 }
 
 fn is_conflict_marker(content: &str) -> bool {

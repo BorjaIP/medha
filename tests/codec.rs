@@ -510,3 +510,20 @@ fn inline_code_on_a_fence_like_line_does_not_hide_later_tasks() -> TestResult {
     assert_eq!(doc.validate_project(), Ok(()));
     Ok(())
 }
+
+#[test]
+fn one_space_indented_blocks_belong_to_their_task_and_archive_with_it() -> TestResult {
+    let task_b = concat!(
+        "- [ ] #task owner::agent status::done priority::low type::chore slug::b\n",
+        " **Title:** B\n",
+        " **Trace:** t\n",
+    );
+    let mut doc = Document::parse(format!("{HEAD}## Tasks\n\n{TASK_A}\n{task_b}"))?;
+    let b = doc.require_task("b")?;
+    assert!(b.block(&BlockKind::Title).is_some());
+    assert!(b.block(&BlockKind::Trace).is_some());
+
+    assert_eq!(doc.remove_task("b")?, task_b);
+    assert_eq!(doc.render(), format!("{HEAD}## Tasks\n\n{TASK_A}\n"));
+    Ok(())
+}
