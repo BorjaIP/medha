@@ -96,10 +96,8 @@ The table is what each harness offers, not what it must do: Medha ships no flow 
    the `**Budget:**` line, do not rerun it, do not edit `budget::`, do not move the task to `review`.
 5. **Close the metadata.** `medha-trace.sh finish <repo> <base> <snapshot> --slug <slug> --pr`,
    with `--pr` only when the branch has a remote and a pull request. Then fill `ended` and the
-   branch it reports, insert `**Trace:**` — the odd document link and `engram odd/<slug>/tasks`
-   only when the odd document exists (otherwise `diffstat` instead), `PR <n>` only when there is a
-   PR, a bare `commits` when the run made none, and the real document name when the flow ignored
-   the slug — and set `status::review` keeping the `[ ]`. If the run stopped on an unresolved
+   branch it reports, insert `**Trace:**` — the document that carries the decision, the `PR <n>`, a
+   bare `commits` when the run made none, and `diffstat` when there is no document — and set `status::review` keeping the `[ ]`. If the run stopped on an unresolved
    question: `status::blocked`, a one-line `**Note:**` with the reason, and the matching
    `blocked <slug> "<reason>"` log line, so a run that died halfway is visible next to the ones
    that finished.

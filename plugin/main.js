@@ -48,13 +48,11 @@ function parseRun(text) {
 }
 
 function parseTrace(text) {
-  const trace = { commits: [], pr: null, engram: null };
+  const trace = { commits: [], pr: null };
   const c = text.match(/commits? ([0-9a-f, ]+?)(?: ·|$)/);
   if (c) trace.commits = c[1].split(/[,\s]+/).filter(Boolean);
   const pr = text.match(/PR #(\d+)/);
   if (pr) trace.pr = pr[1];
-  const en = text.match(/engram (\S+)/);
-  if (en) trace.engram = en[1];
   return trace;
 }
 
