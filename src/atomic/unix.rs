@@ -7,6 +7,20 @@ use std::path::Path;
 
 use super::error::{AtomicWriteError, WriteStage, classify_io_error};
 
+/// `EINVAL` or `EOPNOTSUPP`: the filesystem (FAT32, exFAT, CIFS, FUSE) has no
+/// such operation, so there is nothing to carry over.
+fn unsupported(err: &io::Error) -> bool {
+    matches!(
+        err.kind(),
+        io::ErrorKind::Unsupported | io::ErrorKind::InvalidInput
+    )
+}
+
+/// Whether the temp file's owner differs from the one it must take.
+fn owner_differs(current: &Metadata, uid: u32, gid: u32) -> bool {
+    (current.uid(), current.gid()) != (uid, gid)
+}
+
 /// Give the open temp file the mode and owner of the file it will replace.
 ///
 /// Works on the descriptor, not the path, so nothing can swap the file
@@ -15,25 +29,32 @@ use super::error::{AtomicWriteError, WriteStage, classify_io_error};
 ///
 /// # Errors
 /// Any `fchown` / `fchmod` failure other than a non-root caller being unable
-/// to hand the file to another user or group, which is best-effort.
+/// to hand the file to another user or group, or a filesystem without
+/// ownership or modes, which are best-effort.
 pub(super) fn preserve_mode_and_ownership(file: &File, orig_meta: &Metadata) -> io::Result<()> {
     let uid = orig_meta.uid();
     let gid = orig_meta.gid();
-    if let Err(err) = fchown(file, Some(uid), Some(gid)) {
+    if owner_differs(&file.metadata()?, uid, gid)
+        && let Err(err) = fchown(file, Some(uid), Some(gid))
+    {
         if err.kind() == io::ErrorKind::PermissionDenied {
             // A non-root caller cannot change the uid to another user; keep
             // the group if allowed and treat EPERM there as best-effort.
             if let Err(gid_err) = fchown(file, None, Some(gid))
                 && gid_err.kind() != io::ErrorKind::PermissionDenied
+                && !unsupported(&gid_err)
             {
                 return Err(gid_err);
             }
-        } else {
+        } else if !unsupported(&err) {
             return Err(err);
         }
     }
     let mode = orig_meta.mode() & 0o7777;
-    file.set_permissions(fs::Permissions::from_mode(mode))
+    match file.set_permissions(fs::Permissions::from_mode(mode)) {
+        Err(err) if !unsupported(&err) => Err(err),
+        _ => Ok(()),
+    }
 }
 
 /// The commit point: one `rename(2)` of `tmp` over `target`.
@@ -50,10 +71,7 @@ const EBADF: i32 = 9;
 /// True when the filesystem refuses `fsync` on a directory (`EINVAL`,
 /// `EOPNOTSUPP`, `ENOSYS`, `EBADF`: CIFS/SMB, FAT32, exFAT, FUSE, some NFS).
 fn dir_fsync_unsupported(err: &io::Error) -> bool {
-    matches!(
-        err.kind(),
-        io::ErrorKind::Unsupported | io::ErrorKind::InvalidInput
-    ) || err.raw_os_error() == Some(EBADF)
+    unsupported(err) || err.raw_os_error() == Some(EBADF)
 }
 
 /// `fsync` the directory so the rename itself survives a power cut.
@@ -87,6 +105,31 @@ mod tests {
             );
         }
         assert!(dir_fsync_unsupported(&io::ErrorKind::Unsupported.into()));
+    }
+
+    #[test]
+    fn unsupported_owner_and_mode_errors_are_ignored() {
+        for code in [errno::EINVAL, errno::EOPNOTSUPP] {
+            assert!(
+                unsupported(&io::Error::from_raw_os_error(code)),
+                "errno {code}"
+            );
+        }
+        for code in [errno::EIO, errno::ENOSPC] {
+            assert!(
+                !unsupported(&io::Error::from_raw_os_error(code)),
+                "errno {code}"
+            );
+        }
+    }
+
+    #[test]
+    fn matching_ownership_skips_fchown() -> io::Result<()> {
+        let meta = fs::metadata(std::env::temp_dir())?;
+        assert!(!owner_differs(&meta, meta.uid(), meta.gid()));
+        assert!(owner_differs(&meta, meta.uid().wrapping_add(1), meta.gid()));
+        assert!(owner_differs(&meta, meta.uid(), meta.gid().wrapping_add(1)));
+        Ok(())
     }
 
     #[test]
