@@ -56,20 +56,28 @@ fn block<'a>(task: &'a TaskBlock, kind: &BlockKind) -> &'a str {
     task.block(kind).map_or("", |b| b.value.as_str())
 }
 
+/// What `medha index` and `medha daily` read from one project note.
 #[derive(Default)]
-struct Digest {
-    project: String,
-    total: usize,
-    counts: [usize; 5],
-    me: usize,
-    agent: usize,
-    review: Vec<[String; 5]>,
-    blocked: Vec<[String; 5]>,
-    mine: Vec<[String; 4]>,
-    stale: Vec<[String; 2]>,
+pub struct Digest {
+    pub project: String,
+    pub total: usize,
+    pub counts: [usize; 5],
+    pub me: usize,
+    pub agent: usize,
+    /// `[slug, owner, priority, title, trace]`
+    pub review: Vec<[String; 5]>,
+    /// `[slug, owner, priority, title, note]`
+    pub blocked: Vec<[String; 5]>,
+    /// `[slug, status, priority, title]`
+    pub mine: Vec<[String; 4]>,
+    /// `[slug, started]`
+    pub stale: Vec<[String; 2]>,
+    /// More tasks are done than `done_hint` allows.
+    pub archive_hint: bool,
 }
 
-fn digest(doc: &Document, now: NaiveDateTime, stale_hours: u32) -> Digest {
+#[must_use]
+pub fn digest(doc: &Document, now: NaiveDateTime, stale_hours: u32, done_hint: u32) -> Digest {
     let mut out = Digest {
         project: frontmatter_value(doc, "project").unwrap_or("").to_owned(),
         ..Digest::default()
@@ -126,6 +134,7 @@ fn digest(doc: &Document, now: NaiveDateTime, stale_hours: u32) -> Digest {
             }
         }
     }
+    out.archive_hint = out.counts[3] > usize::try_from(done_hint).unwrap_or(usize::MAX);
     out
 }
 
@@ -133,9 +142,9 @@ fn digest(doc: &Document, now: NaiveDateTime, stale_hours: u32) -> Digest {
 /// [`MedhaError::Usage`] when the file cannot be read.
 pub fn run(cli: &Cli, args: &IndexArgs, clock: &dyn Clock) -> Result<VerbOutput, MedhaError> {
     let doc = Document::read_file(&args.file)?;
-    let data = digest(&doc, clock.now(), args.stale_hours);
+    let data = digest(&doc, clock.now(), args.stale_hours, args.done_hint);
     let done = data.counts[3];
-    let archive_hint = done > usize::try_from(args.done_hint).unwrap_or(usize::MAX);
+    let archive_hint = data.archive_hint;
 
     if cli.json {
         let count_map: serde_json::Map<String, serde_json::Value> = STATUSES

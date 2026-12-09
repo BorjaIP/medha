@@ -3,5 +3,6 @@
 
 mod common;
 
+mod daily;
 mod list;
 mod ready;

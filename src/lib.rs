@@ -116,5 +116,8 @@ pub fn run(cli: &Cli, env: &dyn Fn(&str) -> Option<OsString>) -> Result<RunOutco
         Some(Command::Index(args)) => verbs::index::run(cli, args, clock.as_ref()).map(Into::into),
         Some(Command::List(args)) => verbs::list::run(cli, args, env).map(Into::into),
         Some(Command::Ready(args)) => verbs::ready::run(cli, args, env).map(Into::into),
+        Some(Command::Daily(args)) => {
+            verbs::daily::run(cli, args, clock.as_ref(), env).map(Into::into)
+        }
     }
 }

@@ -73,6 +73,29 @@ pub enum Command {
     List(ListArgs),
     /// List the backlog tasks an agent may start now (read-only).
     Ready(ReadyArgs),
+    /// What needs the person today, across the active projects (read-only).
+    Daily(DailyArgs),
+}
+
+/// `medha daily [--stale-hours N] [--done-hint N]`.
+#[derive(Debug, Args)]
+pub struct DailyArgs {
+    /// An in-progress agent task started longer ago than this is stale.
+    #[arg(
+        long = "stale-hours",
+        value_name = "N",
+        default_value_t = 24,
+        value_parser = clap::value_parser!(u32).range(1..)
+    )]
+    pub stale_hours: u32,
+    /// Hint to archive when more tasks than this are done.
+    #[arg(
+        long = "done-hint",
+        value_name = "N",
+        default_value_t = 20,
+        value_parser = clap::value_parser!(u32).range(1..)
+    )]
+    pub done_hint: u32,
 }
 
 /// `medha list [--project P] [--status S] [--waiting-on me] [--repo OWNER/NAME]`.
