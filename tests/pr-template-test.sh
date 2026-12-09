@@ -6,7 +6,8 @@
 set -u
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-pr="$root/scripts/medha-pr.sh"
+MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/scripts}"
+pr="$MEDHA_SCRIPTS/medha-pr.sh"
 chk="$root/scripts/check-pr-body.sh"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT

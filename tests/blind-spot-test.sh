@@ -2,6 +2,7 @@
 # blind-spot-test.sh - a KPI must say what it makes invisible.
 set -u
 root="$(cd "$(dirname "$0")/.." && pwd)"
+MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/scripts}"
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 export XDG_CONFIG_HOME="$tmp/config" MEDHA_VAULT="$tmp/vault" MEDHA_HOST="$(hostname -s 2>/dev/null || echo test)"
 mkdir -p "$XDG_CONFIG_HOME/medha" "$MEDHA_VAULT/medha/atlas"
@@ -21,7 +22,7 @@ EOF
 fails=0
 ok()  { printf 'ok   %s\n' "$1"; }
 bad() { printf 'FAIL %s\n' "$1"; fails=$((fails + 1)); }
-lint() { bash "$root/scripts/medha-lint.sh" "$note" 2>&1; }
+lint() { bash "$MEDHA_SCRIPTS/medha-lint.sh" "$note" 2>&1; }
 
 # 1. A KPI with no blind:: is an error that names the command.
 cat > "$MEDHA_VAULT/medha/atlas/loop.md" <<'EOF'
@@ -56,7 +57,7 @@ cat > "$MEDHA_VAULT/medha/atlas/loop.md" <<'EOF'
 - kpi:: bash tests/run.sh direction:: up blind:: it cannot see a bug the suite never covered
 - kpi:: python3 tools/coverage.py direction:: up blind:: abstentions look like caution and hide the gaps value:: 0.62
 EOF
-out="$(bash "$root/scripts/medha-review.sh" --weekly 2>&1)"; rc=$?
+out="$(bash "$MEDHA_SCRIPTS/medha-review.sh" --weekly 2>&1)"; rc=$?
 [ "$rc" = 0 ] && printf '%s' "$out" | grep -q "kpi bash tests/run.sh: unknown · blind: it cannot see a bug the suite never covered" \
   && ok "a KPI with no recorded value still prints its blind spot" || bad "the blind spot line is missing (rc=$rc): $out"
 printf '%s' "$out" | grep -q "kpi python3 tools/coverage.py: 0.62 · blind: abstentions look like caution and hide the gaps" \

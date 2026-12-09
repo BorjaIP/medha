@@ -3,6 +3,7 @@
 # produce a result somebody can attribute.
 set -u
 root="$(cd "$(dirname "$0")/.." && pwd)"
+MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/scripts}"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
@@ -33,7 +34,7 @@ setup() {
   unset MEDHA_LOCK_DIR MEDHA_LOCK_HELD MEDHA_LOCK_CHILD MEDHA_LOCK_PID MEDHA_LOCK_DATA
 }
 
-run() { out="$(bash "$root/scripts/medha-preflight.sh" 2>&1)"; rc=$?; }
+run() { out="$(bash "$MEDHA_SCRIPTS/medha-preflight.sh" 2>&1)"; rc=$?; }
 
 setup dirty
 echo two > "$repo/untracked"

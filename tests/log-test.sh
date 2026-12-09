@@ -4,8 +4,9 @@
 set -u
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-log="$root/scripts/medha-log.sh"
-lint="bash $root/scripts/medha-lint.sh"
+MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/scripts}"
+log="$MEDHA_SCRIPTS/medha-log.sh"
+lint="bash $MEDHA_SCRIPTS/medha-lint.sh"
 fx="$root/tests/fixtures"
 tmp="$(mktemp -d)"
 # Keep lock dirs out of the real home.

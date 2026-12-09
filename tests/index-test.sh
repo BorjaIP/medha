@@ -4,7 +4,8 @@
 set -u
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-idx="$root/scripts/medha-index.sh"
+MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/scripts}"
+idx="$MEDHA_SCRIPTS/medha-index.sh"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 fail=0

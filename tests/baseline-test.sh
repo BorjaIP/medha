@@ -3,6 +3,7 @@
 # told apart from a command that was already green. Throwaway vault and repositories only.
 set -u
 root="$(cd "$(dirname "$0")/.." && pwd)"
+MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/scripts}"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
@@ -17,10 +18,10 @@ fails=0
 ok() { echo "ok   $1"; }
 bad() { echo "FAIL $1"; fails=$((fails + 1)); }
 
-start() { bash "$root/scripts/medha-start.sh" "$@"; }
-review() { bash "$root/scripts/medha-review.sh" "$@"; }
-verify() { bash "$root/scripts/medha-verify.sh" "$@"; }
-lint() { bash "$root/scripts/medha-lint.sh" "$@"; }
+start() { bash "$MEDHA_SCRIPTS/medha-start.sh" "$@"; }
+review() { bash "$MEDHA_SCRIPTS/medha-review.sh" "$@"; }
+verify() { bash "$MEDHA_SCRIPTS/medha-verify.sh" "$@"; }
+lint() { bash "$MEDHA_SCRIPTS/medha-lint.sh" "$@"; }
 
 # board <project> [command]: a project with one backlog task `one`, and a verify.md
 # when a command is given.
@@ -88,7 +89,7 @@ MEDHA_BASELINE_TIMEOUT=1 start "$note" one >/dev/null 2>&1; rc=$?
   && ok "a command over the cap is skipped" || bad "timeout (rc=$rc): $(shows)"
 
 # The command runs outside the vault lock: a command that writes the vault is not blocked.
-board unlocked "bash $root/scripts/medha-lock.sh run $tmp/vault/medha/unlocked -- true"
+board unlocked "bash $MEDHA_SCRIPTS/medha-lock.sh run $tmp/vault/medha/unlocked -- true"
 MEDHA_LOCK_TIMEOUT=2 start "$note" one >/dev/null 2>&1
 grep -q '^  \*\*Baseline:\*\* green' "$note" \
   && ok "the vault is not locked while the baseline runs" || bad "the lock was held: $(shows)"

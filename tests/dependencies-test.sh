@@ -3,6 +3,7 @@
 # nothing or points in a circle is a lint error rather than a silent pass.
 set -u
 root="$(cd "$(dirname "$0")/.." && pwd)"
+MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/scripts}"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
@@ -117,7 +118,7 @@ p_good="$(mk good '- [ ] #task owner::agent status::backlog priority::high type:
 
 check_lint() {
   local name="$1" path="$2" want="$3"
-  bash "$root/scripts/medha-lint.sh" "$path" > "$tmp/$name.out" 2>&1
+  bash "$MEDHA_SCRIPTS/medha-lint.sh" "$path" > "$tmp/$name.out" 2>&1
   local rc=$?
   if [ "$want" = "fail" ] && [ "$rc" -ne 0 ] && grep -q "blocked_by\|dependency cycle" "$tmp/$name.out"; then
     ok "lint rejects $name"
