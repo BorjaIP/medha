@@ -548,3 +548,18 @@ fn conflict_markers_in_frontmatter_are_refused_and_setext_rules_are_not() -> Tes
     assert!(doc.set_status("a", "in-progress")?);
     Ok(())
 }
+
+#[test]
+fn frontmatter_quoted_values_keep_a_hash_and_tab_comments_are_cut() -> TestResult {
+    let doc = Document::parse(concat!(
+        "---\ntitle: \"Fix #42 bug\"\nrepo: \"/mnt/c/Work #1/repo\"\n",
+        "status: active\t# note\nowner: 'bob' # me\n---\n",
+    ))?;
+    let front = doc.frontmatter().ok_or("no frontmatter")?;
+    let value = |key: &str| front.get(key).map(|f| f.value.as_str());
+    assert_eq!(value("title"), Some("Fix #42 bug"));
+    assert_eq!(value("repo"), Some("/mnt/c/Work #1/repo"));
+    assert_eq!(value("status"), Some("active"));
+    assert_eq!(value("owner"), Some("bob"));
+    Ok(())
+}

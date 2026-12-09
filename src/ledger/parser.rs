@@ -116,7 +116,14 @@ fn parse_frontmatter(raw: &str, lines: &[LineMeta]) -> Option<FrontmatterBlock> 
 /// Scalar cleanup shared with `board.py:_clean_value` and `medha-index.sh`.
 fn clean_scalar(value: &str) -> String {
     let mut v = value.trim_ascii();
-    if let Some(pos) = v.find(" #") {
+    if let Some(quote) = v.chars().next().filter(|c| matches!(c, '"' | '\''))
+        && let Some(close) = v[1..].find(quote)
+        && let after = v[close + 2..].trim_ascii_start()
+        && (after.is_empty() || after.starts_with('#'))
+    {
+        return v[1..=close].trim_ascii().to_string();
+    }
+    if let Some(pos) = [v.find(" #"), v.find("\t#")].into_iter().flatten().min() {
         v = v[..pos].trim_ascii_end();
     }
     let bytes = v.as_bytes();
