@@ -23,6 +23,15 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
 
+[features]
+# Compiles the fault-injection hooks of `src/atomic/failpoint.rs`; release builds omit them.
+test-failpoints = []
+
+[[test]]
+name = "atomic_failpoints"
+path = "tests/atomic_failpoints.rs"
+required-features = ["test-failpoints"]
+
 [lints.clippy]
 unwrap_used = "deny"
 expect_used = "deny"

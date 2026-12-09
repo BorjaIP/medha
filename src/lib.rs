@@ -3,6 +3,7 @@
 //! Phase 0 holds only the contract: exit codes, the failure envelope, the
 //! injected clock and the CLI surface. No ledger logic lives here yet.
 
+pub mod atomic;
 pub mod cli;
 pub mod clock;
 pub mod error;
