@@ -186,6 +186,7 @@ suite "index-test.sh" bash "$root/tests/index-test.sh"
 suite "log-test.sh" bash "$root/tests/log-test.sh"
 
 # Vault write lock tests.
+suite "config-test.sh" bash "$root/tests/config-test.sh"
 suite "vault-scope-test.sh" bash "$root/tests/vault-scope-test.sh"
 suite "lock-cross-test.sh" bash "$root/tests/lock-cross-test.sh"
 suite "start-test.sh" bash "$root/tests/start-test.sh"

@@ -33,6 +33,9 @@ die() { echo "${0##*/}: $*" >&2; exit 2; }
 
 CONFIG_DIR="${XDG_CONFIG_HOME:-${HOME}/.config}/medha"
 CONFIG="${CONFIG_DIR}/config.md"
+MEDHA_CONFIG="$CONFIG"
+# shellcheck source=medha-config.sh
+. "$(cd "$(dirname "$0")" && pwd)/medha-config.sh"
 
 repo=""
 vault=""
@@ -57,18 +60,7 @@ if [ -z "$repo" ]; then
 fi
 git -C "$repo" rev-parse --git-dir >/dev/null 2>&1 || die "not a git repository: $repo"
 
-if [ -z "$vault" ] && [ -f "$CONFIG" ]; then
-  vault="$(awk '
-    NR == 1 && $0 != "---" { exit }
-    /^---[[:space:]]*$/ { n++; if (n == 2) exit; next }
-    /^vault[[:space:]]*:/ {
-      sub(/^vault[[:space:]]*:[[:space:]]*/, "")
-      gsub(/^["'"'"']|["'"'"']$/, "")
-      print
-      exit
-    }
-  ' "$CONFIG")"
-fi
+[ -n "$vault" ] || vault="$(medha_config_get vault)"
 [ -n "$vault" ] || die "no vault: pass --vault or write 'vault: <path>' in $CONFIG"
 [ -d "$vault" ] || die "no such vault: $vault"
 

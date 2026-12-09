@@ -1,6 +1,5 @@
 ---
 name: medha-done
-model: low
 description: >
   Medha review-closing skill. The human accepts a task that is in review, marking it
   done with an optional review note, or sends it back to in-progress with a reason. Use

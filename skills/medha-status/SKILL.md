@@ -1,6 +1,5 @@
 ---
 name: medha-status
-model: low
 description: >
   Medha status skill. Read-only. Prints task counts by status and owner for every
   active project plus a total and flags in-progress tasks whose run started more than 24

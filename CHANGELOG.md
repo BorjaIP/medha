@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **One reader for the config file, and no model hints.** `scripts/medha-config.sh` replaces
+  the seven parsers of `vault:` (quotes, comments, `~/` and a missing frontmatter were handled
+  differently by each). The keys are `vault`, `vaults`, `repo` and `delivery`, all documented;
+  `delivery` is read by the `medha-run` skill, not by a script, and the page says so. The
+  `model: low|medium` line is gone from the skills: the plugin shipped it as words and only
+  `install.sh` rewrote it, to Codex names that are not in Codex's catalog. `repo:` is the same
+  field in the protocol and the configuration page: a path, a URL or `owner/name`.
 - **`medha-run` stops teaching the flow.** 252 lines became 114: the three things Medha asks
   of any harness, the guard, the start/finish calls with their exit codes, the trace format and
   the traps. The four-harness matrix is one row per harness here and the wider table lives in

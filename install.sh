@@ -16,10 +16,6 @@
 #                  (<v> defaults to `vault:` in the Medha config); enable it in
 #                  Obsidian under Settings > Community plugins
 #   --dry-run      print what would happen, change nothing
-#
-# Environment (optional model names written into the `model:` frontmatter hints):
-#   MEDHA_CLAUDE_LOW, MEDHA_CLAUDE_MEDIUM, MEDHA_CODEX_LOW, MEDHA_CODEX_MEDIUM
-#   The old MERIDIAN_* names still work as a fallback and are deprecated.
 
 set -euo pipefail
 
@@ -100,11 +96,6 @@ if [[ $UNINSTALL -eq 1 ]]; then
   exit 0
 fi
 
-# Model hints: skills carry `model: low|medium`; map them per tool.
-claude_low="${MEDHA_CLAUDE_LOW:-${MERIDIAN_CLAUDE_LOW:-haiku}}"
-claude_medium="${MEDHA_CLAUDE_MEDIUM:-${MERIDIAN_CLAUDE_MEDIUM:-sonnet}}"
-codex_low="${MEDHA_CODEX_LOW:-${MERIDIAN_CODEX_LOW:-gpt-4o-mini}}"
-codex_medium="${MEDHA_CODEX_MEDIUM:-${MERIDIAN_CODEX_MEDIUM:-gpt-4o}}"
 
 CONFIG_DIR="${XDG_CONFIG_HOME:-${HOME}/.config}/medha"
 RETIRED_SKILLS=(medha-plan medha-approve medha-reviewer medha-checkpoint medha-generator medha-loop medha-load medha-sync)
@@ -178,7 +169,7 @@ if [[ $OBSIDIAN -eq 1 && $UNINSTALL -eq 0 ]]; then
     [[ -f "${SRC}/plugin/${f}" ]] || die "not a Medha checkout (missing plugin/${f}): ${SRC}"
   done
   if [[ -z "$OBSIDIAN_VAULT" && -f "${CONFIG_DIR}/config.md" ]]; then
-    OBSIDIAN_VAULT="$(sed -n 's/^vault:[[:space:]]*//p' "${CONFIG_DIR}/config.md" | head -n 1)"
+    OBSIDIAN_VAULT="$(MEDHA_CONFIG="${CONFIG_DIR}/config.md" bash "${SRC}/scripts/medha-config.sh" get vault)"
   fi
   OBSIDIAN_VAULT="$(clean_path "$OBSIDIAN_VAULT")"
   [[ -n "$OBSIDIAN_VAULT" ]] || die "--obsidian needs a vault path (argument or 'vault:' in ${CONFIG_DIR}/config.md)"
@@ -188,7 +179,7 @@ fi
 # ── Install skills ───────────────────────────────────────────────────────────
 
 install_for() {
-  local tool="$1" model_low="$2" model_medium="$3" skills_dst skill_dir name dst tmp
+  local tool="$1" skills_dst skill_dir name dst tmp
 
   case "$tool" in
     claude) skills_dst="${HOME}/.claude/skills" ;;
@@ -203,10 +194,7 @@ install_for() {
     name="$(basename "$skill_dir")"
     dst="${skills_dst}/${name}"
     tmp="${SCRATCH}/${tool}-${name}.md"
-    sed \
-      -e "s/^model: low$/model: ${model_low}/" \
-      -e "s/^model: medium$/model: ${model_medium}/" \
-      "${skill_dir}SKILL.md" > "$tmp"
+    cp "${skill_dir}SKILL.md" "$tmp"
 
     if [[ -f "${dst}/SKILL.md" ]] && cmp -s "$tmp" "${dst}/SKILL.md"; then
       echo "  = ${name} (unchanged)"
@@ -224,11 +212,11 @@ install_for() {
 }
 
 case "$TOOL" in
-  claude) install_for claude "$claude_low" "$claude_medium" ;;
-  codex)  install_for codex  "$codex_low"  "$codex_medium" ;;
+  claude) install_for claude ;;
+  codex)  install_for codex ;;
   all)
-    install_for claude "$claude_low" "$claude_medium"
-    install_for codex  "$codex_low"  "$codex_medium"
+    install_for claude
+    install_for codex
     ;;
 esac
 
@@ -268,7 +256,7 @@ if [[ $OBSIDIAN -eq 1 ]]; then
     [[ -f "${SRC}/plugin/${f}" ]] || die "not a Medha checkout (missing plugin/${f}): ${SRC}"
   done
   if [[ -z "$OBSIDIAN_VAULT" && -f "${CONFIG_DIR}/config.md" ]]; then
-    OBSIDIAN_VAULT="$(sed -n 's/^vault:[[:space:]]*//p' "${CONFIG_DIR}/config.md" | head -n 1)"
+    OBSIDIAN_VAULT="$(MEDHA_CONFIG="${CONFIG_DIR}/config.md" bash "${SRC}/scripts/medha-config.sh" get vault)"
   fi
   [[ -n "$OBSIDIAN_VAULT" ]] || die "--obsidian needs a vault path (argument or 'vault:' in ${CONFIG_DIR}/config.md)"
   [[ -d "${OBSIDIAN_VAULT}/.obsidian" ]] || die "not an Obsidian vault (no .obsidian folder): ${OBSIDIAN_VAULT}"

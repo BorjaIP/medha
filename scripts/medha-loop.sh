@@ -51,6 +51,8 @@ set -u
 here="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=medha-lock.sh
 . "$here/medha-lock.sh"
+# shellcheck source=medha-config.sh
+. "$here/medha-config.sh"
 # shellcheck source=medha-acceptance.sh
 . "$here/medha-acceptance.sh"
 # shellcheck source=medha-budget.sh
@@ -92,9 +94,9 @@ esac
 [ "$kpi_set$failing_set" = 00 ] || [ "$command" = "round-end" ] || usage
 
 vault_root() {
-  local v="${MEDHA_VAULT:-}" config="${XDG_CONFIG_HOME:-$HOME/.config}/medha/config.md"
-  [ -n "$v" ] || v="$(awk '/^vault[[:space:]]*:/ { sub(/^vault[[:space:]]*:[[:space:]]*/, ""); gsub(/^["'"'"']|["'"'"']$/, ""); print; exit }' "$config" 2>/dev/null)"
-  [ -n "$v" ] || die 2 "no vault: set MEDHA_VAULT or 'vault:' in $config"
+  local v="${MEDHA_VAULT:-}"
+  [ -n "$v" ] || v="$(medha_config_get vault)"
+  [ -n "$v" ] || die 2 "no vault: set MEDHA_VAULT or 'vault:' in $MEDHA_CONFIG"
   printf '%s' "$v"
 }
 

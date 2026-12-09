@@ -33,7 +33,7 @@ Each project has **one ledger file**: `<vault>/medha/<slug>/project.md`.
 title: Sample
 project: sample            # kebab-case slug, machine-readable
 status: active             # active | paused | done | archived
-repo: /home/user/projects/sample   # optional, absolute path of the code repository
+repo: /home/user/projects/sample   # optional: absolute path (what /medha-init writes), URL or owner/name
 tags:
   - project
 ---
@@ -180,7 +180,7 @@ must not go red on the day it lands.
 Written when execution starts and completed when it ends.
 
 - `started` is set when the task moves to `in-progress`. `ended` stays empty until execution stops (`ended` with no value).
-- `repo` is the absolute path of the working repository; `branch` is the branch the work was done on: set to the current branch at start and updated at finish to the branch the work ended on.
+- `repo` here is the absolute path of the working repository. The `repo:` of the frontmatter may also be a URL or `owner/name`, which the scripts map by its last segment to `$MEDHA_REPOS/<name>`. `branch` is the branch the work was done on: set to the current branch at start and updated at finish to the branch the work ended on.
 - `base` (optional) is the short sha of `HEAD` when the run started; commits in `**Trace:**` are those after it. Resuming a run keeps the original `started` and `base`.
 - Values come from deterministic commands (`date`, `git rev-parse --abbrev-ref HEAD`), not from model self-report.
 

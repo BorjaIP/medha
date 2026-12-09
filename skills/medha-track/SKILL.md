@@ -1,6 +1,5 @@
 ---
 name: medha-track
-model: low
 description: >
   Medha tracking skill. Makes sure the work an agent is about to do exists as a task before it
   starts and that anything discovered on the way becomes a task instead of a lost thought. Use

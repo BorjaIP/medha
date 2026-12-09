@@ -1,6 +1,5 @@
 ---
 name: medha-daily
-model: low
 description: >
   Medha daily review skill. Read-only. Surfaces what needs the human today across all
   active projects: tasks in review (the agent finished and is waiting for you), your own

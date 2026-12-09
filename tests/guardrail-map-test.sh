@@ -24,6 +24,7 @@ medha-index.sh      2  4  usage or an unreadable argument
 medha-init.sh       1  3  the folder, verify.md or loop.md cannot be created
 medha-init.sh       2  1  usage
 medha-lint.sh       2  1  usage
+medha-config.sh     2  1  usage
 medha-lock.sh       2  1  usage
 medha-lock.sh     130  1  interrupted while holding the lock
 medha-log.sh        2  2  usage

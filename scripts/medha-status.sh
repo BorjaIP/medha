@@ -41,6 +41,9 @@ fi
 
 CONFIG_DIR="${XDG_CONFIG_HOME:-${HOME}/.config}/medha"
 CONFIG="${CONFIG_DIR}/config.md"
+MEDHA_CONFIG="$CONFIG"
+# shellcheck source=medha-config.sh
+. "$(cd "$(dirname "$0")" && pwd)/medha-config.sh"
 PROBLEMS=0
 WARNINGS=0
 
@@ -202,23 +205,7 @@ if [ ! -r "$CONFIG" ]; then
   echo "${C_RED}${PROBLEMS} problem(s) found${C_RESET}"
   exit 1
 fi
-while IFS= read -r line; do
-  case "$line" in
-    vault:*)
-      VAULT="$(trim "${line#vault:}")"
-      break
-      ;;
-  esac
-done < "$CONFIG"
-
-case "$VAULT" in
-  \"*\") VAULT="${VAULT:1:${#VAULT}-2}" ;;
-  \'*\') VAULT="${VAULT:1:${#VAULT}-2}" ;;
-esac
-case "$VAULT" in
-  '~')   VAULT="$HOME" ;;
-  '~/'*) VAULT="${HOME}/${VAULT#\~/}" ;;
-esac
+VAULT="$(medha_config_get vault)"
 
 if [ -z "$VAULT" ]; then
   echo ""

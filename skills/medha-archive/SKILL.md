@@ -1,6 +1,5 @@
 ---
 name: medha-archive
-model: low
 description: >
   Medha archive skill. Moves the done tasks of a project, with their full Run and
   Trace blocks, from project.md to the project's monthly log (logs/YYYY-MM.md) through

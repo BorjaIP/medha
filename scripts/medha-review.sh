@@ -95,6 +95,9 @@ set -u
 
 CONFIG_DIR="${XDG_CONFIG_HOME:-${HOME}/.config}/medha"
 CONFIG="${CONFIG_DIR}/config.md"
+MEDHA_CONFIG="$CONFIG"
+# shellcheck source=medha-config.sh
+. "$(cd "$(dirname "$0")" && pwd)/medha-config.sh"
 
 usage() {
   cat >&2 <<'EOF'
@@ -141,31 +144,12 @@ trim() {
   printf '%s' "$s"
 }
 
-frontmatter_get() {
-  local f="$1" key="$2" line v opened=0
-  while IFS= read -r line || [ -n "$line" ]; do
-    if [ "$opened" -eq 0 ]; then
-      [ "$line" = "---" ] || return 0
-      opened=1
-      continue
-    fi
-    [ "$line" = "---" ] && return 0
-    case "$line" in
-      "${key}:"*)
-        v="${line#"${key}":}"
-        trim "$v"
-        return 0
-        ;;
-    esac
-  done < "$f"
-  return 0
-}
+frontmatter_get() { medha_config_get "$2" "$1"; }
 
 vault_root() {
   [ -f "$CONFIG" ] || die "no $CONFIG: run install.sh or write 'vault: <path>' there"
   local v
-  v="$(frontmatter_get "$CONFIG" vault)"
-  [ -n "$v" ] || v="$(awk '/^vault[[:space:]]*:/ { sub(/^vault[[:space:]]*:[[:space:]]*/, ""); gsub(/^["'"'"']|["'"'"']$/, ""); print; exit }' "$CONFIG")"
+  v="$(medha_config_get vault)"
   [ -n "$v" ] || die "$CONFIG has no vault: line"
   printf '%s' "$v"
 }

@@ -21,11 +21,14 @@
 set -u
 
 CONFIG="${XDG_CONFIG_HOME:-${HOME}/.config}/medha/config.md"
+MEDHA_CONFIG="$CONFIG"
 LOG="${MEDHA_PREFLIGHT_LOG:-${XDG_STATE_HOME:-${HOME}/.local/state}/medha/preflight.log}"
 
 here="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=medha-lock.sh
 . "$here/medha-lock.sh"
+# shellcheck source=medha-config.sh
+. "$here/medha-config.sh"
 
 json=0
 case "$#:${1:-}" in
@@ -41,22 +44,8 @@ json_string() {
   printf '"%s"' "$(printf '%s' "$1" | tr '\000-\037' ' ' | sed 's/\\/\\\\/g; s/"/\\"/g')"
 }
 
-# frontmatter_get <file> <key>: value of `key:` in the frontmatter without quotes or comment.
-frontmatter_get() {
-  [ -r "$1" ] || return 0
-  awk -v key="$2" '
-    NR == 1 && $0 != "---" { exit }
-    /^---[[:space:]]*$/ { n++; if (n == 2) exit; next }
-    index($0, key ":") == 1 {
-      v = substr($0, length(key) + 2)
-      sub(/[[:space:]]+#.*$/, "", v)
-      gsub(/^[[:space:]]+|[[:space:]]+$/, "", v)
-      gsub(/^["'"'"']|["'"'"']$/, "", v)
-      print v
-      exit
-    }
-  ' "$1"
-}
+# frontmatter_get <file> <key>: value of `key:` in a frontmatter, from the shared reader.
+frontmatter_get() { medha_config_get "$2" "$1"; }
 
 expand_home() {
   case "$1" in
@@ -100,9 +89,9 @@ fail() {
   exit 8
 }
 
-repo="${MEDHA_REPO:-$(frontmatter_get "$CONFIG" repo)}"
+repo="${MEDHA_REPO:-$(medha_config_get repo)}"
 repo="$(expand_home "$repo")"
-vault="${MEDHA_VAULT:-$(frontmatter_get "$CONFIG" vault)}"
+vault="${MEDHA_VAULT:-$(medha_config_get vault)}"
 vault="$(expand_home "$vault")"
 
 # 1. tree clean
@@ -121,7 +110,7 @@ pass "baseline green"
 
 # 3. config readable
 [ -f "$CONFIG" ] && [ -r "$CONFIG" ] || fail "config readable" "cannot read $CONFIG"
-[ -n "$(frontmatter_get "$CONFIG" vault)" ] || fail "config readable" "$CONFIG has no vault: line"
+[ -n "$(medha_config_get vault)" ] || fail "config readable" "$CONFIG has no vault: line"
 pass "config readable"
 
 # find_projects: the project folders of the vault that belong to the repository.

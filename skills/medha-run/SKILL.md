@@ -1,6 +1,5 @@
 ---
 name: medha-run
-model: medium
 description: >
   Runs one task or a batch and records it: in-progress before the first write, Run and Trace
   from git and gh when the work ends. Medha records how the work happened, it never decides it.
