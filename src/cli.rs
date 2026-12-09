@@ -77,6 +77,49 @@ pub enum Command {
     Daily(DailyArgs),
     /// Validate project notes against the protocol (read-only).
     Lint(LintArgs),
+    /// Add a backlog task to a project.
+    Add(AddArgs),
+}
+
+/// `medha add <TITLE> --project <SLUG> [...]`.
+#[derive(Debug, Args)]
+pub struct AddArgs {
+    /// What the task is, in one line.
+    pub title: String,
+    /// Project folder or `project:` slug.
+    #[arg(long, value_name = "SLUG")]
+    pub project: String,
+    /// Kebab-case slug (default: derived from the title).
+    #[arg(long, value_name = "KEBAB")]
+    pub slug: Option<String>,
+    #[arg(long, default_value = "agent", value_parser = ["me", "agent"])]
+    pub owner: String,
+    #[arg(long, default_value = "medium", value_parser = ["high", "medium", "low"])]
+    pub priority: String,
+    #[arg(
+        long = "type",
+        default_value = "chore",
+        value_parser = ["feature", "fix", "research", "review", "chore"]
+    )]
+    pub task_type: String,
+    #[arg(long, value_name = "TEXT", allow_hyphen_values = true)]
+    pub description: Option<String>,
+    #[arg(long, value_name = "TEXT", allow_hyphen_values = true)]
+    pub acceptance: Option<String>,
+    /// Comma-separated task slugs or `external:<name>`.
+    #[arg(long = "blocked-by", value_name = "SLUG,...")]
+    pub blocked_by: Option<String>,
+    #[arg(long, value_name = "SLUG")]
+    pub milestone: Option<String>,
+    /// For example `80k,25m,3a`.
+    #[arg(long, value_name = "SPEC")]
+    pub budget: Option<String>,
+    /// Comma-separated globs the task may change.
+    #[arg(long, value_name = "GLOB,...")]
+    pub touch: Option<String>,
+    /// Do nothing when the same task is already there.
+    #[arg(long = "if-absent")]
+    pub if_absent: bool,
 }
 
 /// `medha lint <project.md>...` or `medha lint --all`.

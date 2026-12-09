@@ -3,6 +3,7 @@
 
 mod common;
 
+mod add;
 mod daily;
 mod lint;
 mod list;

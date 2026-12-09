@@ -21,6 +21,7 @@ use crate::config;
 use crate::error::MedhaError;
 use crate::ledger::{BlockKind, Document, TaskBlock};
 
+pub mod add;
 pub mod daily;
 pub mod done;
 pub mod index;
@@ -64,6 +65,29 @@ pub fn is_kebab_slug(text: &str) -> bool {
                     .bytes()
                     .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
         })
+}
+
+/// A readable slug of at most 48 characters, cut at a word (`board.py:_slugify`).
+#[must_use]
+pub fn slugify(title: &str) -> String {
+    let mut slug = String::new();
+    for c in title.to_lowercase().chars() {
+        if c.is_ascii_lowercase() || c.is_ascii_digit() {
+            slug.push(c);
+        } else if !slug.ends_with('-') {
+            slug.push('-');
+        }
+    }
+    let slug = slug.trim_matches('-');
+    if slug.len() <= 48 {
+        return slug.to_owned();
+    }
+    let head = &slug[..48];
+    let cut = head.rsplit_once('-').map_or(head, |(words, _)| words);
+    match cut.trim_matches('-') {
+        "" => head.trim_matches('-').to_owned(),
+        cut => cut.to_owned(),
+    }
 }
 
 /// Pretty JSON with sorted keys and a final newline.
@@ -631,6 +655,18 @@ mod tests {
         assert_eq!(acceptance_command(text).as_deref(), Some("cargo test"));
         assert_eq!(acceptance_command("# command: nothing yet\n"), None);
         assert_eq!(acceptance_command("command:\ncommand: later\n"), None);
+    }
+
+    #[test]
+    fn slugs_are_readable_and_cut_at_a_word() {
+        assert_eq!(
+            slugify("  Fix: the Login/Logout bug!! "),
+            "fix-the-login-logout-bug"
+        );
+        assert_eq!(slugify("***"), "");
+        let long = "alpha ".repeat(12);
+        assert_eq!(slugify(&long), "alpha-".repeat(7) + "alpha");
+        assert_eq!(slugify(&"x".repeat(60)), "x".repeat(48));
     }
 
     #[test]
