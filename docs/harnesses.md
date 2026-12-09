@@ -66,3 +66,19 @@ agent's word.
 There is no MCP server and no hook. Everything here is instructions a model reads plus the scripts
 it calls, which is what a plugin is when the work is a file format and a few checks. If a future
 harness needs a tool surface, that is a separate decision with its own PR.
+
+## What each harness brings
+
+Medha ships no flow: the harness decides how the work happens and Medha records that it did.
+This table is what each one offers, so the skill can stop carrying it.
+
+| Harness | Tasks at once | Worktrees | Flow | Board access |
+|---|---|---|---|---|
+| **Hermes** | subagents, one per task | `git worktree add` yourself | whatever is installed | the plugin's tools |
+| **Claude Code** | subagents, one per task | the installed flow usually makes one per task | usually installed (ODD, `/review`, TDD) | `scripts/medha-*.sh` |
+| **Codex** | one thread: parallel is your call | your call | your call | `scripts/medha-*.sh` |
+| **OpenCode** | subagents | your call | custom commands | `scripts/medha-*.sh` by hand |
+
+"Your call" means the harness does not decide it and Medha will not either: pick the mechanism
+the harness documents. What Medha asks of every harness is the same three things, and they are
+in `skills/medha-run`.
