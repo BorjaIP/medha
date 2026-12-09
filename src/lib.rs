@@ -6,11 +6,15 @@
 pub mod atomic;
 pub mod cli;
 pub mod clock;
+pub mod config;
 pub mod error;
 pub mod exit;
 pub mod ledger;
 pub mod lock;
 pub mod paths;
+pub mod secrets;
+pub mod text_safety;
+pub mod verbs;
 
 use std::ffi::OsString;
 
@@ -24,6 +28,22 @@ pub enum RunOutcome {
     Output(String),
     /// A command that ran under the lock and exited with this code.
     Exit(u8),
+    /// A verb that wrote to both streams and chose its exit code.
+    Completed {
+        stdout: String,
+        stderr: String,
+        code: u8,
+    },
+}
+
+impl From<verbs::VerbOutput> for RunOutcome {
+    fn from(output: verbs::VerbOutput) -> Self {
+        RunOutcome::Completed {
+            stdout: output.stdout,
+            stderr: output.stderr,
+            code: output.exit_code,
+        }
+    }
 }
 
 /// Run one parsed invocation and return what belongs on stdout, or the exit
@@ -80,5 +100,19 @@ pub fn run(cli: &Cli, env: &dyn Fn(&str) -> Option<OsString>) -> Result<RunOutco
             let code = lock::run_under_lock(dir, command, &options, clock.as_ref(), env)?;
             Ok(RunOutcome::Exit(code))
         }
+        Some(Command::Start(args)) => {
+            verbs::start::run(cli, args, clock.as_ref(), env).map(Into::into)
+        }
+        Some(Command::Done(args)) => {
+            verbs::done::run(cli, args, clock.as_ref(), env).map(Into::into)
+        }
+        Some(Command::Trace { action }) => {
+            verbs::trace::run(cli, action, clock.as_ref(), env).map(Into::into)
+        }
+        Some(Command::Log { action }) => {
+            verbs::log::run(cli, action, clock.as_ref(), env).map(Into::into)
+        }
+        Some(Command::Status) => verbs::status::run(cli, clock.as_ref(), env).map(Into::into),
+        Some(Command::Index(args)) => verbs::index::run(cli, args, clock.as_ref()).map(Into::into),
     }
 }

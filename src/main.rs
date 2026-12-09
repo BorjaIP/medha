@@ -21,6 +21,15 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Ok(RunOutcome::Exit(code)) => ExitCode::from(code),
+        Ok(RunOutcome::Completed {
+            stdout,
+            stderr,
+            code,
+        }) => {
+            print!("{stdout}");
+            eprint!("{stderr}");
+            ExitCode::from(code)
+        }
         Err(err) => {
             report(&err, json);
             exit_code(&err)
