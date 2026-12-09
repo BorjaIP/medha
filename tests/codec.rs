@@ -564,6 +564,43 @@ fn frontmatter_quoted_values_keep_a_hash_and_tab_comments_are_cut() -> TestResul
     Ok(())
 }
 
+fn new_task() -> NewTask {
+    NewTask {
+        owner: "agent".into(),
+        status: "backlog".into(),
+        priority: "low".into(),
+        task_type: "chore".into(),
+        slug: "b".into(),
+        extra_fields: vec![],
+        blocks: vec![],
+    }
+}
+
+#[test]
+fn empty_inline_values_are_not_fields_and_are_not_written() -> TestResult {
+    let doc = Document::parse(format!(
+        "{HEAD}## Tasks\n\n- [ ] #task owner::agent status:: slug::a\n"
+    ))?;
+    assert_eq!(doc.require_task("a")?.status(), None);
+    assert!(matches!(
+        doc.validate_project(),
+        Err(CodecError::MissingStatus { .. })
+    ));
+
+    let input = format!("{HEAD}## Tasks\n\n{TASK_A}");
+    let mut doc = Document::parse(input.clone())?;
+    let err = doc
+        .insert_task(&NewTask {
+            owner: String::new(),
+            ..new_task()
+        })
+        .err()
+        .ok_or("empty owner should refuse")?;
+    assert!(matches!(err, CodecError::InvalidFieldValue { .. }));
+    assert_eq!(doc.render(), input);
+    Ok(())
+}
+
 #[test]
 fn append_block_below_every_block_keeps_leading_prose_leading() -> TestResult {
     let task = concat!(

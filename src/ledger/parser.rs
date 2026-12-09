@@ -444,6 +444,7 @@ impl Scan<'_> {
             match token.find("::") {
                 Some(sep)
                     if sep > 0
+                        && sep + 2 < token.len()
                         && token.as_bytes()[..sep]
                             .iter()
                             .all(|&b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-') =>

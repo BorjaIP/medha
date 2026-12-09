@@ -78,10 +78,13 @@ fn check_key(key: &str) -> Result<(), CodecError> {
     }
 }
 
-/// An inline `key::value` value: no whitespace, no NUL.
+/// An inline `key::value` value: non-empty, no whitespace, no NUL.
 fn check_token(key: &str, value: &str) -> Result<(), CodecError> {
-    if value.bytes().any(|b| b.is_ascii_whitespace() || b == 0) {
-        return Err(invalid(key, "value must not contain whitespace or NUL"));
+    if value.is_empty() || value.bytes().any(|b| b.is_ascii_whitespace() || b == 0) {
+        return Err(invalid(
+            key,
+            "value must be non-empty and contain no whitespace or NUL",
+        ));
     }
     Ok(())
 }
