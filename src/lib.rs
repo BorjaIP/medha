@@ -7,6 +7,7 @@ pub mod cli;
 pub mod clock;
 pub mod error;
 pub mod exit;
+pub mod ledger;
 pub mod paths;
 
 use std::ffi::OsString;
