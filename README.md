@@ -64,8 +64,10 @@ whole install.
 | <img src="docs/images/icons/hermes.png" width="16" height="16" alt=""> | **[Hermes](https://hermesagent.com/marketplace/medha)** | `hermes plugins install medha` |
 | <img src="docs/images/icons/claude-code.svg" width="16" height="16" alt=""> | **Claude Code** | `/plugin install medha --marketplace BorjaIP/medha` |
 | <img src="docs/images/icons/codex.svg" width="16" height="16" alt=""> | **Codex** | `codex plugin marketplace add BorjaIP/medha`<br>`codex plugin add medha@medha` |
-| <img src="docs/images/icons/obsidian.svg" width="16" height="16" alt=""> | **[Obsidian](https://community.obsidian.md/plugins/medha)** | search *Medha* in the community plugin store |
+| <img src="docs/images/icons/pi.svg" width="16" height="16" alt=""> | **Pi** | the prompt below |
+| <img src="docs/images/icons/opencode.svg" width="16" height="16" alt=""> | **OpenCode** | the prompt below |
 | <img src="docs/images/icons/grok-bot.png" width="16" height="16" alt=""> | **Grok Bot** | the prompt below, or the script at the end |
+| <img src="docs/images/icons/obsidian.svg" width="16" height="16" alt=""> | **[Obsidian](https://community.obsidian.md/plugins/medha)** | search *Medha* in the community plugin store |
 
 Or hand it to the agent, which is the same thing with fewer steps:
 
