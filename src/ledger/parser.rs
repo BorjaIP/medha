@@ -150,6 +150,9 @@ fn fence_open(content: &str) -> Option<(u8, usize)> {
         return None;
     }
     let run = content.bytes().take_while(|&b| b == byte).count();
+    if byte == b'`' && content[run..].contains('`') {
+        return None;
+    }
     (run >= 3).then_some((byte, run))
 }
 

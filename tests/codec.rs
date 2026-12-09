@@ -496,3 +496,17 @@ fn error_invalid_utf8_nul_and_task_not_found_exit_codes() -> TestResult {
     assert_eq!(err.exit_code(), 1);
     Ok(())
 }
+
+const HEAD: &str = "---\nproject: p\nstatus: active\n---\n\n";
+const TASK_A: &str =
+    "- [ ] #task owner::agent status::backlog priority::low type::chore slug::a\n  **Title:** A\n";
+
+#[test]
+fn inline_code_on_a_fence_like_line_does_not_hide_later_tasks() -> TestResult {
+    let doc = Document::parse(format!(
+        "{HEAD}## Notes\n\n```foo```\n\n## Tasks\n\n{TASK_A}"
+    ))?;
+    assert_eq!(doc.tasks().len(), 1);
+    assert_eq!(doc.validate_project(), Ok(()));
+    Ok(())
+}
