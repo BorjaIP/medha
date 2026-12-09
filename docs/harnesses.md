@@ -82,3 +82,13 @@ This table is what each one offers, so the skill can stop carrying it.
 "Your call" means the harness does not decide it and Medha will not either: pick the mechanism
 the harness documents. What Medha asks of every harness is the same three things, and they are
 in `skills/medha-run`.
+
+### How a skill finds its scripts
+
+Claude Code substitutes `${CLAUDE_PLUGIN_ROOT}` in the skill text and nothing else. The shell default
+form `${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}` and the unbraced `$CLAUDE_PLUGIN_ROOT` reach Bash
+literally, where the variable is unset, so the path collapses to `/scripts/<name>` and every helper
+lookup fails. Measured on Claude Code 2.1.316 with a throwaway plugin: the braced form ran the
+plugin's own script, the other two printed `/scripts/probe.sh: No such file or directory` and
+`PLUGIN_ROOT_UNSET`. The variable is not exported to the Bash tool either, so a script cannot find
+its siblings through the environment. `tests/plugin-manifest-test.sh` rejects both shapes.

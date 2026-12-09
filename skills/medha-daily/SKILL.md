@@ -32,7 +32,7 @@ Cross-project commands (`/medha-daily`, `/medha-status`) only require the config
 
 1. READ `${XDG_CONFIG_HOME:-$HOME/.config}/medha/config.md`; take `vault:`. (The init guard guarantees it exists.)
 2. Discover projects: for each `<vault>/medha/*/project.md` READ only the frontmatter and keep those with `status: active`.
-3. For each active project run `medha-index.sh <project.md>` (look in the plugin's `scripts/` first (`${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/scripts`, empty outside a plugin), then `~/.config/medha/scripts/`, then the repository's `scripts/`; if not found, say the digest is unavailable and stop). Build the report from its output only; do not read the whole note:
+3. For each active project run `medha-index.sh <project.md>` (look in the plugin's `scripts/` first (`${CLAUDE_PLUGIN_ROOT}/scripts`, empty outside a plugin), then `~/.config/medha/scripts/`, then the repository's `scripts/`; if not found, say the digest is unavailable and stop). Build the report from its output only; do not read the whole note:
    - **A - Review:** the `review=` lines (slug, owner, priority, title, trace text). Agent finished or you asked for review; it waits for `/medha-done`.
    - **B - Mine:** the `mine=` lines (`owner::me`, backlog or in-progress).
    - **C - Blocked:** the `blocked=` lines, with the note when present.

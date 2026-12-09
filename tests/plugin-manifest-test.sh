@@ -8,6 +8,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 python3 - "$root" <<'PY'
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -69,6 +70,17 @@ for path in sorted((root / "skills").glob("*/SKILL.md")):
         ships = "~/.config/medha/scripts" in line or "~/.config/medha/templates" in line
         if ships and "${CLAUDE_PLUGIN_ROOT" not in line:
             bad(f"{path.parent.name}:{number} searches the old path without checking the plugin root")
+
+# Claude Code substitutes ${CLAUDE_PLUGIN_ROOT} and only that exact shape: the shell default form
+# and the unbraced form reach Bash literally, where the variable is unset and the path collapses to
+# /scripts/<name>. Measured on 2.1.316, so every other shape is a broken lookup.
+for path in sorted((root / "skills").glob("*/SKILL.md")):
+    text = path.read_text()
+    for match in re.finditer("CLAUDE_PLUGIN_ROOT", text):
+        before = text[max(0, match.start() - 2):match.start()]
+        after = text[match.end():match.end() + 1]
+        if before != "${" or after != "}":
+            bad(f"{path.parent.name}: {text[max(0, match.start() - 6):match.end() + 4]!r} is not the braced ${{CLAUDE_PLUGIN_ROOT}} form")
 
 if not (root / "docs" / "harnesses.md").is_file():
     bad("docs/harnesses.md is missing")

@@ -29,7 +29,7 @@ Cross-project commands (`/medha-daily`, `/medha-status`) only require the config
 
 ## Scripts
 
-Scripts live in `${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/scripts` (a plugin install), else `~/.config/medha/scripts/`, else the repository's `scripts/`. If `medha-trace.sh` or
+Scripts live in `${CLAUDE_PLUGIN_ROOT}/scripts` (a plugin install), else `~/.config/medha/scripts/`, else the repository's `scripts/`. If `medha-trace.sh` or
 `medha-lint.sh` is missing, say which check was skipped and carry on. Logging is
 `medha-log.sh event <vault>/medha/<project> <event> …`: if it fails, print one line and
 continue — it must never fail or block the run.
