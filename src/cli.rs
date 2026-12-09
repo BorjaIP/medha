@@ -85,6 +85,20 @@ pub enum Command {
     Verify(VerifyArgs),
     /// Create or extend a durable note under the project.
     Note(NoteArgs),
+    /// Move the done tasks of a project to the month log.
+    Archive(ArchiveArgs),
+}
+
+/// `medha archive <PROJECT> [SLUG...] [--dry-run]`.
+#[derive(Debug, Args)]
+pub struct ArchiveArgs {
+    /// Project folder, `project:` slug or path of a `project.md`.
+    pub project: String,
+    /// Only these tasks (default: every done task).
+    pub slugs: Vec<String>,
+    /// Report what would move and write nothing.
+    #[arg(long = "dry-run")]
+    pub dry_run: bool,
 }
 
 /// `medha note <TOPIC> --project <SLUG> [...]`.

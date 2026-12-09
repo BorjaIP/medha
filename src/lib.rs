@@ -125,6 +125,9 @@ pub fn run(cli: &Cli, env: &dyn Fn(&str) -> Option<OsString>) -> Result<RunOutco
         Some(Command::Verify(args)) => {
             verbs::verify::run(cli, args, clock.as_ref(), env).map(Into::into)
         }
+        Some(Command::Archive(args)) => {
+            verbs::archive::run(cli, args, clock.as_ref(), env).map(Into::into)
+        }
         Some(Command::Note(args)) => {
             verbs::note::run(cli, args, clock.as_ref(), env).map(Into::into)
         }

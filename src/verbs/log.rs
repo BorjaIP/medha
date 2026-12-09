@@ -103,7 +103,7 @@ pub fn append_event_locked(dir: &Path, month: &str, line: &str) -> Result<PathBu
     Ok(file)
 }
 
-fn month_of(now: &str) -> &str {
+pub(crate) fn month_of(now: &str) -> &str {
     now.get(..7).unwrap_or(now)
 }
 
@@ -211,7 +211,45 @@ fn event_action(
     Ok(VerbOutput::new(stdout, stderr))
 }
 
-fn archived_this_month(log: &Document, slug: &str) -> bool {
+/// The month log as it is on disk, or a new one; the bytes are `None` for a new one.
+pub(crate) fn load_log(
+    file: &Path,
+    month: &str,
+) -> Result<(Option<Vec<u8>>, Document), MedhaError> {
+    if file.exists() {
+        let bytes = read_snapshot(file)?;
+        let doc = Document::from_bytes(&bytes)?;
+        Ok((Some(bytes), doc))
+    } else {
+        Ok((None, Document::parse(format!("# Log {month}\n\n"))?))
+    }
+}
+
+/// Land the moved blocks: the log first, so a crash in between leaves a task in
+/// both files, never in neither.
+pub(crate) fn commit_moved(
+    log_file: &Path,
+    log: (&Document, Option<&[u8]>),
+    project_md: &Path,
+    project: (&Document, &[u8]),
+) -> Result<(), MedhaError> {
+    if let Some(logs) = log_file.parent() {
+        std::fs::create_dir_all(logs).map_err(|err| io_failure(logs, &err))?;
+    }
+    commit(log_file, log.0.render_bytes(), log.1)?;
+    commit(project_md, project.0.render_bytes(), Some(project.1)).map_err(|err| {
+        let message = format!(
+            "log written but cannot update {} (task is now in both): {err}",
+            project_md.display()
+        );
+        match err {
+            MedhaError::Conflict(_) => MedhaError::Conflict(message),
+            _ => MedhaError::Failure(message),
+        }
+    })
+}
+
+pub(crate) fn archived_this_month(log: &Document, slug: &str) -> bool {
     let tail = format!(" · archived · {slug}");
     log.log_entries()
         .iter()
@@ -247,13 +285,7 @@ fn archive_action(
     let _guard = lock::acquire_with(dir, &options, clock, env)?;
 
     let log_file = dir.join("logs").join(format!("{month}.md"));
-    let (log_before, mut log_doc) = if log_file.exists() {
-        let bytes = read_snapshot(&log_file)?;
-        let doc = Document::from_bytes(&bytes)?;
-        (Some(bytes), doc)
-    } else {
-        (None, Document::parse(format!("# Log {month}\n\n"))?)
-    };
+    let (log_before, mut log_doc) = load_log(&log_file, month)?;
     if archived_this_month(&log_doc, slug) {
         return Err(MedhaError::Contract(format!(
             "already archived in {month}: {slug}"
@@ -279,20 +311,12 @@ fn archive_action(
     }
     log_doc.append_archived_task(&now, slug, &block)?;
 
-    // The log first: a crash in between leaves the task in both files, never in neither.
-    let logs = dir.join("logs");
-    std::fs::create_dir_all(&logs).map_err(|err| io_failure(&logs, &err))?;
-    commit(&log_file, log_doc.render_bytes(), log_before.as_deref())?;
-    if let Err(err) = commit(project_md, proj_doc.render_bytes(), Some(&proj_before)) {
-        let message = format!(
-            "log written but cannot update {} (task is now in both): {err}",
-            project_md.display()
-        );
-        return Err(match err {
-            MedhaError::Conflict(_) => MedhaError::Conflict(message),
-            _ => MedhaError::Failure(message),
-        });
-    }
+    commit_moved(
+        &log_file,
+        (&log_doc, log_before.as_deref()),
+        project_md,
+        (&proj_doc, &proj_before),
+    )?;
 
     let stdout = if cli.json {
         json_pretty(&json!({
