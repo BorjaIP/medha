@@ -50,6 +50,16 @@ if [ ! -e "$verify" ]; then
   printf 'verify: %s (the command is commented out; a person writes it)\n' "$verify"
 fi
 
+# Where the scaffolded caps come from. The only measured runs on record are five agent runs of
+# 43, 54, 16, 6 and 21 turns (median 21, longest 54) and one run that cost $1.56 before a
+# five-hour quota cut it. They record turns and cost, not tokens, so the calls cap is the one
+# number the evidence sizes: 120c is about 2x the longest run (54), enough that a normal run is
+# never stopped and a runaway still is. The token numbers below (plan 60k, apply 300k, verify
+# 40k) are NOT measured: they are starting points. Replace them with the `spent N tokens` of
+# the first real `**Budget:**` lines.
+# A cap that is too small is not a safe default. Anthropic's benchmark: a 6k budget resolved
+# 41% of the tickets that a 40k budget resolved at 100%. A cut run is `blocked` with work that
+# was finishable, so err on the large side and tighten once there are measurements.
 loop="${dir}/loop.md"
 if [ ! -e "$loop" ]; then
   name="${dir##*/}"

@@ -211,6 +211,14 @@ line:
 | attempts | `3a` | every `· back:` in `**Run:**` plus every `**Rejected:**` line, counted before launch |
 | calls | `120c` | every `"type":"tool_use"` node of those JSON lines |
 
+**Where the example numbers come from.** The measured runs are five of 43, 54, 16, 6 and 21
+turns (median 21, longest 54) and one that cost $1.56 before a five-hour quota stopped it. They
+record turns and cost, not tokens. So `120c` is sized from them (about twice the longest run) and
+`80k` and `25m` are starting points, not measurements: replace them with the `spent` figures of
+your first `**Budget:**` lines. Do not size a cap tight. Anthropic's benchmark: a 6k budget
+resolved 41% of the tickets that a 40k budget resolved at 100%, so a cap that is too small stops
+work that was finishable, and the task lands in `blocked`.
+
 Any subset, in any order; a missing dimension is not enforced. `m` means both minutes and
 millions, so the decimal point decides: `25m` is minutes, `1.5m` or `2.0m` is tokens. A
 dimension that cannot be read, is zero or is repeated is a `medha-lint` error, never a default.
