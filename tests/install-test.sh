@@ -142,4 +142,26 @@ HOME="$h1" bash "$root/install.sh" --source "$root" --tool claude >/dev/null 2>&
 if [ -f "$tmprepo/.git/hooks/commit-msg" ]; then bad "a plain install wrote a git hook"; else pass "a plain install writes no git hook"; fi
 if [ -n "$(git -C "$tmprepo" config --get core.hooksPath)" ]; then bad "the installer set core.hooksPath"; else pass "the installer leaves core.hooksPath alone"; fi
 
+# Help advertises no option the parser does not know.
+for opt in $(bash "$inst" --help | grep -o -- '--[a-z-]*' | sort -u); do
+  run_install "$work" "$opt" --dry-run >/dev/null 2>&1
+  case "$out" in *"Unknown argument: $opt"*) bad "help advertises $opt but it is not parsed" ;; *) pass "help option $opt is parsed" ;; esac
+done
+
+# A script the release no longer ships is moved aside on install.
+h="$(newhome)"; run_install "$h"
+echo old > "$h/.config/medha/scripts/medha-gone.sh"
+run_install "$h"
+if [ ! -e "$h/.config/medha/scripts/medha-gone.sh" ] && ls "$h"/.config/medha/retired-skills-*/scripts/medha-gone.sh >/dev/null 2>&1; then
+  pass "stale script moved to the retired dir"; else bad "stale script not pruned"; fi
+
+# Uninstall removes what install wrote, plugin files included, and keeps the rest.
+v4="$work/vault4"; mkdir -p "$v4/.obsidian"
+h="$(newhome)"; run_install "$h" --tool all --obsidian "$v4"
+run_install "$h" --uninstall --obsidian "$v4"
+if [ "$rc" -eq 0 ] && [ ! -e "$v4/.obsidian/plugins/medha" ] && [ ! -e "$h/.config/medha/scripts" ] \
+   && [ -z "$(find "$h/.claude/skills" "$h/.codex/skills" -mindepth 1 2>/dev/null)" ] && [ -s "$h/.config/medha/templates/Project.md" ]; then
+  pass "uninstall --obsidian removes plugin, scripts and skills, keeps templates"; else bad "uninstall incomplete (rc=$rc): $out"; fi
+printf '%s' "$out" | grep -q "kept .*templates" && pass "uninstall names what it keeps" || bad "uninstall does not name the templates"
+
 if [ "$fail" -eq 0 ]; then echo "all install tests passed"; else echo "$fail install test(s) failed"; exit 1; fi

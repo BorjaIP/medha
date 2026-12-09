@@ -5,11 +5,12 @@
 # Usage:
 #   bash <(curl -fsSL https://raw.githubusercontent.com/BorjaIP/medha/main/install.sh)
 #   bash install.sh [--tool claude|codex|all] [--source <dir>] [--obsidian [<vault>]] [--dry-run]
-#   bash install.sh --uninstall [--tool claude|codex|all] [--dry-run]
+#   bash install.sh --uninstall [--tool claude|codex|all] [--obsidian [<vault>]] [--dry-run]
 #
 # Options:
-#   --uninstall    remove the skills and scripts this installer wrote. The vault, the
-#                  config and the templates are left alone.
+#   --uninstall    remove the skills and scripts this installer wrote, and with --obsidian
+#                  the three plugin files. The vault, config.md, the templates and the
+#                  retired-skills-* backups are left alone and named in the output.
 #   --tool <t>     claude (default), codex or all
 #   --source <dir> install from a local checkout; no network is used
 #   --obsidian [v] also install the Obsidian board plugin into <v>/.obsidian/plugins/medha
@@ -32,7 +33,7 @@ OBSIDIAN_VAULT=""
 DRY=0
 UNINSTALL=0
 
-usage() { echo "Usage: $0 [--tool claude|codex|all] [--source <dir>] [--obsidian [<vault>]] [--hooks <repo>] [--uninstall] [--dry-run]"; }
+usage() { echo "Usage: $0 [--tool claude|codex|all] [--source <dir>] [--obsidian [<vault>]] [--uninstall] [--dry-run]"; }
 die()   { echo "error: $*" >&2; exit 1; }
 
 while [[ $# -gt 0 ]]; do
@@ -55,6 +56,27 @@ case "$TOOL" in
 esac
 
 CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/medha"
+
+clean_path() {
+  local v="$1"
+  v="${v%$'\r'}"
+  v="${v#\"}"; v="${v%\"}"; v="${v#\'}"; v="${v%\'}"
+  printf '%s' "$v"
+}
+
+# Resolve the Obsidian vault once, before anything is written or removed. A bad --obsidian
+# used to fail after the skills, scripts and templates were already installed.
+resolve_vault() {
+  if [[ -z "$OBSIDIAN_VAULT" && -f "${CONFIG_DIR}/config.md" ]]; then
+    OBSIDIAN_VAULT="$(sed -n 's/^vault:[[:space:]]*//p' "${CONFIG_DIR}/config.md" | head -n 1)"
+  fi
+  OBSIDIAN_VAULT="$(clean_path "$OBSIDIAN_VAULT")"
+  [[ -n "$OBSIDIAN_VAULT" ]] || die "--obsidian needs a vault path (argument or 'vault:' in ${CONFIG_DIR}/config.md)"
+  [[ -d "${OBSIDIAN_VAULT}/.obsidian" ]] || die "not an Obsidian vault (no .obsidian folder): ${OBSIDIAN_VAULT}"
+  PLUGIN_DST="${OBSIDIAN_VAULT}/.obsidian/plugins/medha"
+}
+
+[[ $OBSIDIAN -eq 1 ]] && resolve_vault
 
 if [[ $UNINSTALL -eq 1 ]]; then
   echo "Removing Medha skills and scripts. The vault, config.md and templates stay."
@@ -93,8 +115,20 @@ if [[ $UNINSTALL -eq 1 ]]; then
       [[ -e "$f" ]] || continue
       if [[ $DRY -eq 1 ]]; then echo "  [dry-run] rm -f $f"; else rm -f "$f"; echo "  - ${f#"$HOME"/}"; fi
     done
-    rmdir "${CONFIG_DIR}/scripts" 2>/dev/null || true
+    [[ $DRY -eq 1 ]] || rmdir "${CONFIG_DIR}/scripts" 2>/dev/null || true
   fi
+  if [[ $OBSIDIAN -eq 1 ]]; then
+    for f in manifest.json main.js styles.css; do
+      [[ -f "${PLUGIN_DST}/${f}" ]] || continue
+      if [[ $DRY -eq 1 ]]; then echo "  [dry-run] rm -f ${PLUGIN_DST}/${f}"; else rm -f "${PLUGIN_DST}/${f}"; echo "  - ${PLUGIN_DST}/${f}"; fi
+    done
+    [[ $DRY -eq 1 ]] || rmdir "$PLUGIN_DST" 2>/dev/null || true
+  fi
+  # Say what stays, so nothing is left behind unnamed.
+  for k in "${CONFIG_DIR}/config.md" "${CONFIG_DIR}/templates" "${CONFIG_DIR}"/retired-skills-*; do
+    [[ -e "$k" ]] && echo "  kept ${k#"$HOME"/}"
+  done
+  [[ $OBSIDIAN -eq 1 ]] || echo "  (an Obsidian plugin installed with --obsidian stays: run --uninstall --obsidian to remove it)"
   echo ""
   if [[ $DRY -eq 1 ]]; then echo "Dry run finished. Nothing was changed."; else echo "Medha uninstalled. Your notes were not touched."; fi
   exit 0
@@ -136,6 +170,12 @@ for d in skills scripts templates; do
   [[ -d "${SRC}/${d}" ]] || die "not a Medha checkout (missing ${d}/): ${SRC}"
 done
 
+if [[ $OBSIDIAN -eq 1 ]]; then
+  for f in manifest.json main.js styles.css; do
+    [[ -f "${SRC}/plugin/${f}" ]] || die "not a Medha checkout (missing plugin/${f}): ${SRC}"
+  done
+fi
+
 # ── Retired skills cleanup ───────────────────────────────────────────────────
 
 retired_made=0
@@ -166,24 +206,6 @@ cleanup_retired() {
 # A bad --obsidian used to fail after the skills, scripts and templates were already
 # installed, leaving a half-installed machine behind.
 
-clean_path() {
-  local v="$1"
-  v="${v%$'\r'}"
-  v="${v#\"}"; v="${v%\"}"; v="${v#\'}"; v="${v%\'}"
-  printf '%s' "$v"
-}
-
-if [[ $OBSIDIAN -eq 1 && $UNINSTALL -eq 0 ]]; then
-  for f in manifest.json main.js styles.css; do
-    [[ -f "${SRC}/plugin/${f}" ]] || die "not a Medha checkout (missing plugin/${f}): ${SRC}"
-  done
-  if [[ -z "$OBSIDIAN_VAULT" && -f "${CONFIG_DIR}/config.md" ]]; then
-    OBSIDIAN_VAULT="$(sed -n 's/^vault:[[:space:]]*//p' "${CONFIG_DIR}/config.md" | head -n 1)"
-  fi
-  OBSIDIAN_VAULT="$(clean_path "$OBSIDIAN_VAULT")"
-  [[ -n "$OBSIDIAN_VAULT" ]] || die "--obsidian needs a vault path (argument or 'vault:' in ${CONFIG_DIR}/config.md)"
-  [[ -d "${OBSIDIAN_VAULT}/.obsidian" ]] || die "not an Obsidian vault (no .obsidian folder): ${OBSIDIAN_VAULT}"
-fi
 
 # ── Install skills ───────────────────────────────────────────────────────────
 
@@ -244,6 +266,16 @@ for f in "${SRC}"/scripts/medha-*.sh; do
   echo "  + $(basename "$f")"
 done
 
+# Scripts removed upstream: an installed medha-*.sh the checkout no longer ships is moved
+# aside, so the scripts folder is exactly what this release wrote.
+for f in "${CONFIG_DIR}"/scripts/medha-*.sh; do
+  [[ -e "$f" && ! -e "${SRC}/scripts/$(basename "$f")" ]] || continue
+  ensure_retired_dir
+  act mkdir -p "${RETIRED_DIR}/scripts"
+  act mv "$f" "${RETIRED_DIR}/scripts/$(basename "$f")"
+  echo "  moved stale script $(basename "$f") -> ${RETIRED_DIR}/scripts/"
+done
+
 echo "Installing templates -> ${CONFIG_DIR}/templates"
 act mkdir -p "${CONFIG_DIR}/templates"
 for f in "${SRC}"/templates/*.md; do
@@ -264,15 +296,6 @@ done
 # ── Obsidian plugin ──────────────────────────────────────────────────────────
 
 if [[ $OBSIDIAN -eq 1 ]]; then
-  for f in manifest.json main.js styles.css; do
-    [[ -f "${SRC}/plugin/${f}" ]] || die "not a Medha checkout (missing plugin/${f}): ${SRC}"
-  done
-  if [[ -z "$OBSIDIAN_VAULT" && -f "${CONFIG_DIR}/config.md" ]]; then
-    OBSIDIAN_VAULT="$(sed -n 's/^vault:[[:space:]]*//p' "${CONFIG_DIR}/config.md" | head -n 1)"
-  fi
-  [[ -n "$OBSIDIAN_VAULT" ]] || die "--obsidian needs a vault path (argument or 'vault:' in ${CONFIG_DIR}/config.md)"
-  [[ -d "${OBSIDIAN_VAULT}/.obsidian" ]] || die "not an Obsidian vault (no .obsidian folder): ${OBSIDIAN_VAULT}"
-  PLUGIN_DST="${OBSIDIAN_VAULT}/.obsidian/plugins/medha"
   echo "Installing the Obsidian plugin -> ${PLUGIN_DST}"
   act mkdir -p "$PLUGIN_DST"
   for f in manifest.json main.js styles.css; do

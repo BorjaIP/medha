@@ -83,8 +83,18 @@ bash install.sh --uninstall
 ```
 
 Removes the `medha-*` skills from `~/.claude/skills` and `~/.codex/skills` and the
-`medha-*.sh` scripts from `~/.config/medha/scripts`. It never touches the vault,
-`config.md` or the templates and it is safe to run twice.
+`medha-*.sh` scripts from `~/.config/medha/scripts`. With `--obsidian [<vault>]` it also
+removes the three plugin files it wrote. It never touches the vault, `config.md`, the
+templates or the `retired-skills-*` backups, names each of them in its output and is safe to
+run twice. On install, a `medha-*.sh` script that the release no longer ships is moved to
+`retired-skills-*/scripts/`, not deleted.
+
+## The Obsidian plugin writes the project note
+
+The board plugin edits the project's `project.md` and nothing else: it adds a task, changes a
+status or a field and, from the task's **Delete task** button, removes a task block after a
+confirmation. Only your own tasks (`owner::me`) can be deleted and never one that is
+`in-progress`. It touches no other file, runs no command and makes no network call.
 
 ## Migrating from the old format
 

@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **`install.sh` says only what it does.** The `--hooks` option left the usage line (it was
+  removed earlier and never parsed), the Obsidian check runs once, a script the release no
+  longer ships is moved aside on install, and `--uninstall --obsidian` removes the plugin files
+  it wrote. Uninstall names what it keeps. The plugin's **Delete task** is documented in
+  `docs/configuration.md`.
 - **`medha-run` stops teaching the flow.** 252 lines became 114: the three things Medha asks
   of any harness, the guard, the start/finish calls with their exit codes, the trace format and
   the traps. The four-harness matrix is one row per harness here and the wider table lives in
