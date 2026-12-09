@@ -3,6 +3,7 @@
 # warning: it names the slug and the item number, and it never changes the exit status.
 set -u
 root="$(cd "$(dirname "$0")/.." && pwd)"
+MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/scripts}"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
@@ -20,14 +21,14 @@ mk() { # mk <name> <acceptance>
 with_cmd="$(mk withcmd '1. `bash tests/run.sh` exits 0. 2. `medha status` prints not a project.')"
 without="$(mk without '1. `bash tests/run.sh` exits 0. 2. The board shows the tasks.')"
 
-out="$(bash "$root/scripts/medha-lint.sh" "$with_cmd" 2>&1)"; rc=$?
+out="$(bash "$MEDHA_SCRIPTS/medha-lint.sh" "$with_cmd" 2>&1)"; rc=$?
 if [ "$rc" -eq 0 ] && ! printf '%s' "$out" | grep -q "names no command"; then
   ok "every item with a command: no warning"
 else
   bad "a compliant task warned (rc=$rc): $out"
 fi
 
-out="$(bash "$root/scripts/medha-lint.sh" "$without" 2>&1)"; rc=$?
+out="$(bash "$MEDHA_SCRIPTS/medha-lint.sh" "$without" 2>&1)"; rc=$?
 if [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -q "without acceptance item 2 names no command"; then
   ok "the item without a command is named, with its number"
 else

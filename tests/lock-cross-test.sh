@@ -4,7 +4,8 @@
 # lock, because each one looks correct on its own.
 set -u
 root="$(cd "$(dirname "$0")/.." && pwd)"
-lock="$root/scripts/medha-lock.sh"
+MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/scripts}"
+lock="$MEDHA_SCRIPTS/medha-lock.sh"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 

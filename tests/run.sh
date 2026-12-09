@@ -5,7 +5,30 @@
 set -u
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-lint="$root/scripts/medha-lint.sh"
+
+# One switch decides which implementation every test runs against. `legacy` (the default)
+# is today's bash scripts; `rust` is the `medha` binary reached through tests/shims/, which
+# forward each verb with the argument order the scripts took. The tests never know which.
+case "${MEDHA_IMPL:-legacy}" in
+  legacy)
+    MEDHA_SCRIPTS="$root/scripts"
+    ;;
+  rust)
+    if [ -z "${MEDHA_BIN:-}" ]; then
+      echo "MEDHA_IMPL=rust needs MEDHA_BIN set to the medha binary" >&2; exit 1
+    elif [ ! -f "$MEDHA_BIN" ] || [ ! -x "$MEDHA_BIN" ]; then
+      echo "MEDHA_IMPL=rust: MEDHA_BIN is missing or not executable: $MEDHA_BIN" >&2; exit 1
+    fi
+    MEDHA_SCRIPTS="$root/tests/shims"
+    export MEDHA_BIN
+    ;;
+  *)
+    echo "MEDHA_IMPL must be legacy or rust, got: ${MEDHA_IMPL}" >&2; exit 1
+    ;;
+esac
+export MEDHA_SCRIPTS
+
+lint="$MEDHA_SCRIPTS/medha-lint.sh"
 fx="$root/tests/fixtures"
 fail=0
 
@@ -91,13 +114,13 @@ fi
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
-out="$(bash "$root/scripts/medha-init.sh" "$tmp/proj" 2>&1)"; rc=$?
+out="$(bash "$MEDHA_SCRIPTS/medha-init.sh" "$tmp/proj" 2>&1)"; rc=$?
 if [ "$rc" -eq 0 ] && [ -d "$tmp/proj/notes" ]; then
   pass "medha-init.sh creates the project folder with notes/"
 else
   bad "medha-init.sh: expected $tmp/proj/notes; rc=$rc out=$out"
 fi
-out="$(bash "$root/scripts/medha-init.sh" "$tmp/proj" 2>&1)"; rc=$?
+out="$(bash "$MEDHA_SCRIPTS/medha-init.sh" "$tmp/proj" 2>&1)"; rc=$?
 if [ "$rc" -eq 0 ] && [ -d "$tmp/proj/notes" ]; then
   pass "medha-init.sh is idempotent"
 else
@@ -238,6 +261,12 @@ suite "guardrail-map-test.sh" bash "$root/tests/guardrail-map-test.sh"
 # CODEOWNERS routes every root path and docs/delegation.md keeps its four writers.
 suite "delegation-test.sh" bash "$root/tests/delegation-test.sh"
 suite "lesson-test.sh" bash "$root/tests/lesson-test.sh"
+
+# Byte stability only means something against the binary: it skips itself without
+# MEDHA_BIN, and a skip must not show up as a pass, so legacy mode does not list it.
+if [ "${MEDHA_IMPL:-legacy}" = "rust" ]; then
+  suite "byte-stability-test.sh" bash "$root/tests/byte-stability-test.sh"
+fi
 
 suite "preflight-test.sh" bash "$root/tests/preflight-test.sh"
 suite "layout-test.py" python3 "$root/tests/layout-test.py"

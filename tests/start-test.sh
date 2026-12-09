@@ -2,8 +2,9 @@
 # Tests for scripts/medha-start.sh: a task says in-progress while it is worked on.
 set -u
 root="$(cd "$(dirname "$0")/.." && pwd)"
-script="$root/scripts/medha-start.sh"
-lint="$root/scripts/medha-lint.sh"
+MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/scripts}"
+script="$MEDHA_SCRIPTS/medha-start.sh"
+lint="$MEDHA_SCRIPTS/medha-lint.sh"
 fixture="$root/tests/fixtures/plugin/project.md"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT

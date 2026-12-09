@@ -4,6 +4,7 @@
 # hook is what makes that true without anyone remembering to be disciplined.
 set -u
 root="$(cd "$(dirname "$0")/.." && pwd)"
+MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/scripts}"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
@@ -41,19 +42,19 @@ repo: $repo
   **Trace:** commit deadbee1
 EOF
 
-out="$(bash "$root/scripts/medha-audit.sh" --repo "$repo" --vault "$tmp/vault" --since '10 years ago' 2>&1)"; rc=$?
+out="$(bash "$MEDHA_SCRIPTS/medha-audit.sh" --repo "$repo" --vault "$tmp/vault" --since '10 years ago' 2>&1)"; rc=$?
 case "$out" in
   *"NO TASK"*) ok "a commit no task claims is reported" ;;
   *) bad "the unclaimed commit was not reported: $out" ;;
 esac
 [ "$rc" = 0 ] && ok "without --strict it only reports" || bad "expected 0 without --strict, got $rc"
 
-out="$(bash "$root/scripts/medha-audit.sh" --repo "$repo" --vault "$tmp/vault" --since '10 years ago' --strict 2>&1)"; rc=$?
+out="$(bash "$MEDHA_SCRIPTS/medha-audit.sh" --repo "$repo" --vault "$tmp/vault" --since '10 years ago' --strict 2>&1)"; rc=$?
 [ "$rc" = 1 ] && ok "--strict fails when something is unclaimed" || bad "expected 1 with --strict, got $rc"
 
 # The same commit, once a task's Trace names it, is claimed.
 printf -- '- [ ] #task owner::agent status::done priority::low type::chore slug::names-it\n  **Title:** names it\n  **Trace:** commit %s\n' "$(git -C "$repo" rev-parse --short HEAD)" >> "$note"
-out="$(bash "$root/scripts/medha-audit.sh" --repo "$repo" --vault "$tmp/vault" --since '10 years ago' --strict 2>&1)"; rc=$?
+out="$(bash "$MEDHA_SCRIPTS/medha-audit.sh" --repo "$repo" --vault "$tmp/vault" --since '10 years ago' --strict 2>&1)"; rc=$?
 [ "$rc" = 0 ] && ok "a Trace naming the sha claims it" || bad "a Trace did not claim the commit: $out"
 
 # No hook anywhere: a commit is claimed by the sha written into a task's Trace.
@@ -62,11 +63,11 @@ git -C "$repo" add -A
 git -C "$repo" commit -qm "second commit" --no-verify
 sha="$(git -C "$repo" rev-parse --short HEAD)"
 
-out="$(bash "$root/scripts/medha-audit.sh" --repo "$repo" --vault "$tmp/vault" --since '10 years ago' --strict 2>&1)"; rc=$?
+out="$(bash "$MEDHA_SCRIPTS/medha-audit.sh" --repo "$repo" --vault "$tmp/vault" --since '10 years ago' --strict 2>&1)"; rc=$?
 [ "$rc" = 1 ] && ok "a commit no task claims is reported" || bad "expected 1 with --strict, got $rc"
 
 printf -- '- [ ] #task owner::agent status::done priority::high type::fix slug::wire-it\n  **Title:** wire it\n  **Trace:** commit %s\n' "$sha" >> "$note"
-out="$(bash "$root/scripts/medha-audit.sh" --repo "$repo" --vault "$tmp/vault" --since '10 years ago' --strict 2>&1)"; rc=$?
+out="$(bash "$MEDHA_SCRIPTS/medha-audit.sh" --repo "$repo" --vault "$tmp/vault" --since '10 years ago' --strict 2>&1)"; rc=$?
 [ "$rc" = 0 ] && ok "the Trace alone claims the commit" || bad "the Trace did not claim it: $out"
 
 
@@ -75,7 +76,7 @@ out="$(bash "$root/scripts/medha-audit.sh" --repo "$repo" --vault "$tmp/vault" -
 git -C "$repo" commit -q --allow-empty --no-verify -m "chore: untracked change"
 lone="$(git -C "$repo" rev-parse --short HEAD)"
 printf -- '- [ ] #task owner::agent status::backlog priority::low type::chore slug::noise\n  **Title:** noise\n  **Note:** built at %s\n' "$lone" >> "$note"
-out="$(bash "$root/scripts/medha-audit.sh" --repo "$repo" --vault "$tmp/vault" --since '10 years ago' 2>&1)"
+out="$(bash "$MEDHA_SCRIPTS/medha-audit.sh" --repo "$repo" --vault "$tmp/vault" --since '10 years ago' 2>&1)"
 case "$out" in
   *"$lone"*"NO TASK"*) ok "only Trace lines count as receipts" ;;
   *) bad "a sha in a Note was credited as a receipt: $out" ;;
@@ -85,7 +86,7 @@ esac
 # release checklist turns red the moment the ledger is tidied.
 mkdir -p "$tmp/vault/medha/atlas/logs"
 printf -- '- 2026-12-07 · done · archived-one · merged\n  **Trace:** commit %s\n' "$(git -C "$repo" rev-parse --short HEAD)" > "$tmp/vault/medha/atlas/logs/2026-12.md"
-out="$(bash "$root/scripts/medha-audit.sh" --repo "$repo" --vault "$tmp/vault" --since '10 years ago' 2>&1)"
+out="$(bash "$MEDHA_SCRIPTS/medha-audit.sh" --repo "$repo" --vault "$tmp/vault" --since '10 years ago' 2>&1)"
 case "$out" in
   *"trace"*) ok "an archived task still claims its commit" ;;
   *) bad "archiving lost the receipt: $out" ;;

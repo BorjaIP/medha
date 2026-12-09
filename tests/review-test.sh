@@ -4,6 +4,7 @@
 # on nothing is how a ledger starts lying.
 set -u
 root="$(cd "$(dirname "$0")/.." && pwd)"
+MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/scripts}"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
@@ -66,7 +67,7 @@ status: active
   **Trace:** commit ddd4444
 EOF
 
-review() { bash "$root/scripts/medha-review.sh" "$@"; }
+review() { bash "$MEDHA_SCRIPTS/medha-review.sh" "$@"; }
 # A close costs a lesson; what it says is lesson-test.sh's business.
 lesson="Read the evidence before closing."
 
@@ -162,7 +163,7 @@ repo: $work
   **Trace:** commit $base_sha
 EOF
 printf 'command: true\n' > "$tmp/vault/medha/fresh/verify.md"
-bash "$root/scripts/medha-verify.sh" "$fresh" judged >/dev/null 2>&1
+bash "$MEDHA_SCRIPTS/medha-verify.sh" "$fresh" judged >/dev/null 2>&1
 judged_sha="$(git -C "$work" rev-parse --short HEAD)"
 # The same repository named by URL: the last segment is looked up under MEDHA_REPOS.
 sed -e 's/^title: fresh/title: byurl/' -e 's/^project: fresh/project: byurl/' \
@@ -277,7 +278,7 @@ repo: $paper
   **Trace:** commit $paper_head
 EOF
 printf 'command: true\n' > "$tmp/vault/medha/paper/verify.md"
-bash "$root/scripts/medha-verify.sh" "$docs" bb-docs >/dev/null 2>&1
+bash "$MEDHA_SCRIPTS/medha-verify.sh" "$docs" bb-docs >/dev/null 2>&1
 
 classes="$(for t in aa-nosha bb-docs cc-landed dd-bytrace ee-unmerged ff-failed-on-main zz-failed; do printf '%s=%s ' "$t" "$(class_of paper "$t")"; done)"
 [ "$classes" = "aa-nosha=inspect bb-docs=reversible cc-landed=merged dd-bytrace=merged ee-unmerged=inspect ff-failed-on-main=inspect zz-failed=inspect " ] \
@@ -492,7 +493,7 @@ after="$(grep -cF 'Rejected' "$atlas")"
   || bad "a repeated back added a line ($before -> $after)"
 
 # A resumed attempt prints what was refused before it starts.
-out="$(bash "$root/scripts/medha-start.sh" "$atlas" comes-back 2>&1)"
+out="$(bash "$MEDHA_SCRIPTS/medha-start.sh" "$atlas" comes-back 2>&1)"
 printf '%s' "$out" | grep -q "rejected before: 1 · commit abc1234 (PR #1)" \
   && ok "the resumed attempt reads the rejected list" \
   || bad "start did not print the rejected list: $out"
@@ -514,7 +515,7 @@ status: active
   **Run:** started 2026-12-07 11:00 · ended 2026-12-07 11:20 · outcome failed
   **Trace:** commit abc1234 (PR #1)
 EOF
-out="$(bash "$root/scripts/medha-lint.sh" "$two_runs" 2>&1)"; rc=$?
+out="$(bash "$MEDHA_SCRIPTS/medha-lint.sh" "$two_runs" 2>&1)"; rc=$?
 [ "$rc" = 0 ] && printf '%s' "$out" | grep -q "two-runs has 2 runs and no \*\*Rejected:\*\* line" \
   && ok "lint warns about two runs with nothing rejected" \
   || bad "lint did not warn (rc=$rc): $out"

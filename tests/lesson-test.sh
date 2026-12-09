@@ -3,6 +3,7 @@
 # appended to notes/lessons.md and the weekly view says which ones never became a rule.
 set -u
 root="$(cd "$(dirname "$0")/.." && pwd)"
+MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/scripts}"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 vault="$tmp/vault"
@@ -16,7 +17,7 @@ printf -- '---\nvault: %s\ndelivery:\n---\n' "$vault" > "$tmp/config/medha/confi
 fails=0
 ok() { echo "ok   $1"; }
 bad() { echo "FAIL $1"; fails=$((fails + 1)); }
-review() { bash "$root/scripts/medha-review.sh" "$@"; }
+review() { bash "$MEDHA_SCRIPTS/medha-review.sh" "$@"; }
 
 board="$vault/medha/atlas/project.md"
 lessons="$vault/medha/atlas/notes/lessons.md"
