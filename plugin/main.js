@@ -41,9 +41,11 @@ function parseRun(text) {
   const s = text.match(/started (\d{4}-\d\d-\d\d(?: \d\d:\d\d)?)/);
   const e = text.match(/ended (\d{4}-\d\d-\d\d(?: \d\d:\d\d)?)/);
   const b = text.match(/branch (\S+)/);
+  const a = text.match(/agent (\S+)/);
   if (s) run.started = s[1];
   if (e) run.ended = e[1];
   if (b) run.branch = b[1];
+  if (a) run.agent = a[1];
   return run;
 }
 
@@ -629,6 +631,7 @@ class BoardView extends ItemView {
     richText(line.createSpan({ cls: "medha-title" }), t.title);
     if (t.type) line.createSpan({ cls: "medha-chip", text: t.type });
     if (t.owner === "me") line.createSpan({ cls: "medha-chip is-me", text: "me" });
+    if (t.status === "in-progress" && t.run.agent) line.createSpan({ cls: "medha-chip is-agent", text: t.run.agent });
     const meta = line.createDiv({ cls: "medha-meta" });
     if (showProject) {
       const p = meta.createSpan({ cls: "medha-proj" });
