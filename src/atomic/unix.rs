@@ -44,16 +44,66 @@ pub(super) fn replace_file(tmp: &Path, target: &Path) -> Result<(), AtomicWriteE
     fs::rename(tmp, target).map_err(|err| classify_io_error(target, WriteStage::Rename, err))
 }
 
+/// `EBADF` is 9 on every Unix; std has no kind for it.
+const EBADF: i32 = 9;
+
+/// True when the filesystem refuses `fsync` on a directory (`EINVAL`,
+/// `EOPNOTSUPP`, `ENOSYS`, `EBADF`: CIFS/SMB, FAT32, exFAT, FUSE, some NFS).
+fn dir_fsync_unsupported(err: &io::Error) -> bool {
+    matches!(
+        err.kind(),
+        io::ErrorKind::Unsupported | io::ErrorKind::InvalidInput
+    ) || err.raw_os_error() == Some(EBADF)
+}
+
 /// `fsync` the directory so the rename itself survives a power cut.
+///
+/// A filesystem that cannot sync a directory has nothing to flush, so that is
+/// not a failure.
 ///
 /// # Errors
 /// [`AtomicWriteError::PostRenameSync`]: the rename already happened.
 pub(super) fn sync_parent_dir(parent: &Path, target: &Path) -> Result<(), AtomicWriteError> {
-    File::open(parent)
-        .and_then(|dir| dir.sync_all())
-        .map_err(|err| AtomicWriteError::PostRenameSync {
+    match File::open(parent).and_then(|dir| dir.sync_all()) {
+        Err(err) if !dir_fsync_unsupported(&err) => Err(AtomicWriteError::PostRenameSync {
             path: target.to_path_buf(),
             parent: parent.to_path_buf(),
             message: err.to_string(),
-        })
+        }),
+        _ => Ok(()),
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dir_fsync_refusals_are_not_failures() {
+        for code in [errno::EINVAL, errno::EOPNOTSUPP, errno::ENOSYS, EBADF] {
+            assert!(
+                dir_fsync_unsupported(&io::Error::from_raw_os_error(code)),
+                "errno {code}"
+            );
+        }
+        assert!(dir_fsync_unsupported(&io::ErrorKind::Unsupported.into()));
+    }
+
+    #[test]
+    fn dir_fsync_real_io_errors_still_fail() {
+        for code in [errno::EIO, errno::ENOSPC] {
+            assert!(
+                !dir_fsync_unsupported(&io::Error::from_raw_os_error(code)),
+                "errno {code}"
+            );
+        }
+    }
+
+    mod errno {
+        pub const EIO: i32 = 5;
+        pub const ENOSPC: i32 = 28;
+        pub const EINVAL: i32 = 22;
+        pub const ENOSYS: i32 = 38;
+        pub const EOPNOTSUPP: i32 = 95;
+    }
 }
