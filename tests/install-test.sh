@@ -34,10 +34,18 @@ want=$(ls "$root"/scripts/medha-*.sh | wc -l)
 [ "$ok" -eq 1 ] && [ "$(ls "$h/.config/medha/scripts" | wc -l)" -eq "$want" ] && pass "$want scripts installed and executable" || bad "scripts missing or not executable"
 [ -s "$h/.config/medha/templates/Project.md" ] && pass "template installed" || bad "template missing"
 [ ! -e "$h/.codex" ] && pass "claude install does not touch .codex" || bad ".codex created by claude install"
-if grep -q '^model: haiku' "$h/.claude/skills/medha-add/SKILL.md" \
-   && grep -q '^model: sonnet' "$h/.claude/skills/medha-run/SKILL.md"; then
-  pass "model hints rewritten for claude"
-else bad "model hints not rewritten"; fi
+if grep -q '^model: low' "$h/.claude/skills/medha-add/SKILL.md" \
+   && grep -q '^model: medium' "$h/.claude/skills/medha-run/SKILL.md"; then
+  pass "model hints left alone when no model is pinned"
+else bad "installed skills carry a model name nobody asked for"; fi
+
+# 1b. Pinning a model writes it; without the env var the hint stays neutral.
+h2="$(newhome)"
+out="$(HOME="$h2" XDG_CONFIG_HOME= MEDHA_MODEL_LOW=fast-one MEDHA_MODEL_MEDIUM=big-one bash "$inst" --source "$root" 2>&1)"; rc=$?
+if [ "$rc" -eq 0 ] && grep -q '^model: fast-one' "$h2/.claude/skills/medha-add/SKILL.md" \
+   && grep -q '^model: big-one' "$h2/.claude/skills/medha-run/SKILL.md"; then
+  pass "a pinned model lands in the frontmatter"
+else bad "pinned models not written (exit $rc): $out"; fi
 
 # 2. Installed lint works from the installed path.
 if bash "$h/.config/medha/scripts/medha-lint.sh" "$root/tests/fixtures/valid.md" >/dev/null 2>&1; then

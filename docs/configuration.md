@@ -49,15 +49,16 @@ Skills look for helper scripts in `~/.config/medha/scripts/` first, then in the 
 
 ## Model hints
 
-Each skill has a `model: low|medium` frontmatter hint. The installer rewrites it per tool: defaults `haiku`/`sonnet` for Claude, `gpt-4o-mini`/`gpt-4o` for Codex. Override at install time:
+Each skill has a `model: low|medium` frontmatter hint. The installer leaves it alone unless you pin
+models yourself, so by default each harness runs the skills on whichever model it already uses. To
+pin them at install time:
 
 ```bash
-MEDHA_CLAUDE_LOW=haiku MEDHA_CLAUDE_MEDIUM=sonnet \
-MEDHA_CODEX_LOW=<model> MEDHA_CODEX_MEDIUM=<model> \
+MEDHA_MODEL_LOW=<your-fast-model> MEDHA_MODEL_MEDIUM=<your-default-model> \
   bash install.sh --source .
 ```
 
-The Codex defaults are not verified against current Codex model names; set them to what your account offers. Whether a tool honors the hint is up to the tool.
+Whether a harness honors a `model:` frontmatter hint is up to the harness.
 
 ## Installer options
 
