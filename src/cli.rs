@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use clap::{Parser, Subcommand};
+use clap::{Args, Parser, Subcommand};
 
 #[derive(Debug, Parser)]
 #[command(name = "medha", version, about = "Medha task ledger")]
@@ -51,6 +51,154 @@ pub enum Command {
         #[command(subcommand)]
         action: LockAction,
     },
+    /// Mark a task in-progress, stamp its Run and record its baseline.
+    Start(StartArgs),
+    /// Close a task in review (or send it back with --reopen).
+    Done(DoneArgs),
+    /// Collect git metadata for a task run (read-only).
+    Trace {
+        #[command(subcommand)]
+        action: TraceAction,
+    },
+    /// Append to the monthly log, or archive a done task into it.
+    Log {
+        #[command(subcommand)]
+        action: LogAction,
+    },
+    /// Health report for the configured vault (read-only).
+    Status,
+    /// Deterministic digest of one project.md (read-only).
+    Index(IndexArgs),
+}
+
+/// `medha start <project.md> <slug> [run-body]` or `medha start <slug> --project <P>`.
+#[derive(Debug, Args)]
+pub struct StartArgs {
+    /// `<project.md>` (then SLUG follows), or SLUG when --project is given.
+    #[arg(value_name = "PROJECT.MD|SLUG")]
+    pub first: Option<String>,
+    /// The task slug (positional form).
+    #[arg(value_name = "SLUG")]
+    pub second: Option<String>,
+    /// The body of the **Run:** line (positional form).
+    #[arg(value_name = "RUN-BODY", allow_hyphen_values = true)]
+    pub third: Option<String>,
+    /// Project folder under `<vault>/medha/`.
+    #[arg(long, value_name = "SLUG")]
+    pub project: Option<String>,
+    /// The body of the **Run:** line.
+    #[arg(long, value_name = "BODY", allow_hyphen_values = true)]
+    pub run: Option<String>,
+    /// Start although the review queue is at its cap, and say why.
+    #[arg(
+        long = "override-wip",
+        value_name = "REASON",
+        allow_hyphen_values = true
+    )]
+    pub override_wip: Option<String>,
+    /// Do not run the acceptance command; record why.
+    #[arg(
+        long = "no-baseline",
+        value_name = "REASON",
+        allow_hyphen_values = true
+    )]
+    pub no_baseline: Option<String>,
+}
+
+/// `medha done <project.md> <slug> ...` or `medha done <slug> --project <P> ...`.
+#[derive(Debug, Args)]
+pub struct DoneArgs {
+    /// `<project.md>` (then SLUG follows), or SLUG when --project is given.
+    #[arg(value_name = "PROJECT.MD|SLUG")]
+    pub first: Option<String>,
+    /// The task slug (positional form).
+    #[arg(value_name = "SLUG")]
+    pub second: Option<String>,
+    /// Project folder under `<vault>/medha/`.
+    #[arg(long, value_name = "SLUG")]
+    pub project: Option<String>,
+    /// The **Trace:** evidence (required for owner::agent unless already there).
+    #[arg(long, value_name = "TEXT", allow_hyphen_values = true)]
+    pub trace: Option<String>,
+    /// Replace the **Run:** line.
+    #[arg(long, value_name = "TEXT", allow_hyphen_values = true)]
+    pub run: Option<String>,
+    /// Add a **Note:** line.
+    #[arg(long, value_name = "TEXT", allow_hyphen_values = true)]
+    pub note: Option<String>,
+    /// The sentence worth keeping (required for owner::agent).
+    #[arg(long, value_name = "ONE_LINE", allow_hyphen_values = true)]
+    pub lesson: Option<String>,
+    /// Close although the verdict failed or no longer matches the head.
+    #[arg(long)]
+    pub force: bool,
+    /// Send a task in review back to in-progress, with a reason.
+    #[arg(long, value_name = "REASON", allow_hyphen_values = true)]
+    pub reopen: Option<String>,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum TraceAction {
+    /// Print repo, branch, base, start time and the odd/tasks snapshot.
+    Start {
+        /// A directory inside the git repository.
+        repo: PathBuf,
+    },
+    /// Print commits, diffstats and the odd docs changed since `start`.
+    Finish {
+        /// A directory inside the git repository.
+        repo: PathBuf,
+        /// The `base=` that `start` printed (may be empty).
+        #[arg(allow_hyphen_values = true)]
+        base_sha: String,
+        /// The saved output of `start`.
+        start_output_file: PathBuf,
+        /// List `odd/tasks/<slug>.md` first, even when unchanged.
+        #[arg(long, value_name = "SLUG")]
+        slug: Option<String>,
+        /// Also look up the pull request of the branch with `gh`.
+        #[arg(long)]
+        pr: bool,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum LogAction {
+    /// Append `- <time> · <event> · <slug>[ · <text>]` to `logs/<YYYY-MM>.md`.
+    Event {
+        /// The project folder.
+        project_dir: PathBuf,
+        /// init, created, run-started, run-finished, blocked, review, done, reopened, archived, migrated.
+        event: String,
+        /// A task slug, or `-` for a project-level event.
+        #[arg(allow_hyphen_values = true)]
+        slug: String,
+        /// Free text, joined with spaces.
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        text: Vec<String>,
+    },
+    /// Move the block of a done task from project.md into the month log.
+    Archive {
+        /// The project folder.
+        project_dir: PathBuf,
+        /// The project note.
+        project_md: PathBuf,
+        /// The slug of a done task.
+        slug: String,
+    },
+}
+
+/// `medha index <project.md> [--stale-hours N] [--done-hint N]`.
+#[derive(Debug, Args)]
+pub struct IndexArgs {
+    /// The project note to digest.
+    pub file: PathBuf,
+    /// An in-progress agent task started longer ago than this is stale.
+    #[arg(long = "stale-hours", value_name = "N", default_value_t = 24)]
+    pub stale_hours: u32,
+    /// Hint to archive when more tasks than this are done.
+    #[arg(long = "done-hint", value_name = "N", default_value_t = 20)]
+    pub done_hint: u32,
 }
 
 #[derive(Debug, Subcommand)]
