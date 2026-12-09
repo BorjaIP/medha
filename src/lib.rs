@@ -9,21 +9,32 @@ pub mod clock;
 pub mod error;
 pub mod exit;
 pub mod ledger;
+pub mod lock;
 pub mod paths;
 
 use std::ffi::OsString;
 
-use cli::{Cli, Command, ConfigAction};
+use cli::{Cli, Command, ConfigAction, LockAction};
 use error::MedhaError;
 
-/// Run one parsed invocation and return what belongs on stdout.
+/// What a successful invocation hands back to `main`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RunOutcome {
+    /// Text for stdout; the exit code is 0.
+    Output(String),
+    /// A command that ran under the lock and exited with this code.
+    Exit(u8),
+}
+
+/// Run one parsed invocation and return what belongs on stdout, or the exit
+/// code of a command that ran under the lock.
 ///
 /// `env` looks up environment variables; production passes
 /// `std::env::var_os`, tests pass a closure over a fixed map.
 ///
 /// # Errors
 /// The [`MedhaError`] for whichever contract the invocation broke.
-pub fn run(cli: &Cli, env: &dyn Fn(&str) -> Option<OsString>) -> Result<String, MedhaError> {
+pub fn run(cli: &Cli, env: &dyn Fn(&str) -> Option<OsString>) -> Result<RunOutcome, MedhaError> {
     // Resolved before dispatch so a bad `--now` / `MDN_NOW` is a usage error
     // for every command, even one that does not read the time.
     // The environment is read only when the flag is absent, as `resolve` documents.
@@ -37,7 +48,13 @@ pub fn run(cli: &Cli, env: &dyn Fn(&str) -> Option<OsString>) -> Result<String, 
             })
             .transpose()?,
     };
-    let _clock = clock::resolve(cli.now.as_deref(), env_now.as_deref())?;
+    let clock = clock::resolve(cli.now.as_deref(), env_now.as_deref())?;
+
+    // An explicit `--wait` is checked for every command, like `--now`; the
+    // environment is not read when the flag is present.
+    if let Some(wait) = cli.wait.as_deref() {
+        lock::resolve_timeout(Some(wait), env)?;
+    }
 
     match &cli.command {
         None => Err(MedhaError::Usage(
@@ -47,7 +64,21 @@ pub fn run(cli: &Cli, env: &dyn Fn(&str) -> Option<OsString>) -> Result<String, 
             action: ConfigAction::Path,
         }) => {
             let path = paths::config_path(env, cfg!(windows))?;
-            Ok(format!("{}\n", path.display()))
+            Ok(RunOutcome::Output(format!("{}\n", path.display())))
+        }
+        Some(Command::Lock {
+            action: LockAction::Path { dir },
+        }) => {
+            let path = lock::lock_path(dir, None, env)?;
+            Ok(RunOutcome::Output(format!("{}\n", path.display())))
+        }
+        Some(Command::Lock {
+            action: LockAction::Run { dir, command },
+        }) => {
+            let shown = format!("medha lock run {}", command.join(" "));
+            let options = lock::LockOptions::from_env(env, cli.wait.as_deref(), &shown)?;
+            let code = lock::run_under_lock(dir, command, &options, clock.as_ref(), env)?;
+            Ok(RunOutcome::Exit(code))
         }
     }
 }
