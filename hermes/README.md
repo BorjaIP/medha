@@ -2,7 +2,7 @@
 
 # Medha for Hermes
 
-The agent's side of the [Medha](../README.md) ledger: five tools over the same
+The agent's side of the [Medha](../README.md) ledger: seven tools over the same
 `<vault>/medha/<project>/project.md` notes the board reads, in plain Markdown.
 
 | Tool | What it does |
@@ -27,4 +27,20 @@ it) — outside the vault on purpose, because the vault gets replicated between 
 
 No network, no database, no telemetry, standard library only: the vault is the store.
 
-Install, the skills and the full loop: [`../README.md`](../README.md).
+## Installing it, and what each install gives you
+
+There are two paths and they do not install the same thing:
+
+| Path | Gives you | Missing |
+|---|---|---|
+| `hermes plugins install medha` | the seven tools above, over any vault the config allows | `/medha-init`, `/medha-run`, trace collection, `/medha-archive`, `/medha-daily` — the plugin registers tools, not skills |
+| `bash install.sh --tool hermes` | the nine `medha-*` skills in `~/.hermes/skills/`, the scripts in `~/.config/medha/scripts/` and the project template | the typed tools, which only the plugin provides |
+
+Both write to the same `<vault>/medha/<project>/project.md`, so installing both is the full loop:
+the skills carry the workflow and the tools give an agent that has no skills a typed way in.
+
+Either path needs `~/.config/medha/config.md` with a `vault:` line; `board.py` refuses to guess.
+`/medha-init` writes it, and it is also the only thing that creates a project folder.
+
+Install, the skills and the full loop: [`../README.md`](../README.md) and
+[`../docs/harnesses.md`](../docs/harnesses.md).

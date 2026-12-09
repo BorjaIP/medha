@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **The installer has a Hermes target.** `--tool hermes` (and `--tool all`) writes the nine
+  `medha-*` skills to `~/.hermes/skills/`, where Hermes reads them. The plugin registers tools and
+  nothing else, so a plugin-only install had no `/medha-init`, `/medha-run`, trace collection or
+  archive; the skills and the plugin both write the same `project.md`, so installing both is the
+  full loop. The model hints stay `low`/`medium` (Hermes picks the model per session, not per
+  skill), `--uninstall` with no `--tool` now sweeps all three trees, and `hermes/README.md` says
+  which install gives what. Guarded by `tests/install-test.sh` and `tests/install-e2e.sh`.
 - **The skills find the plugin's scripts again.** They asked for
   `${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/scripts`; Claude Code substitutes the braced token and
   nothing else, so the shell default form reached Bash literally, both variables were unset and the

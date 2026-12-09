@@ -27,7 +27,7 @@ out="$(run "$inst" --source "$root" --tool all --obsidian "$vault")"; rc=$?
 if [ "$rc" -eq 0 ]; then pass "install exits 0"; else bad "install exited $rc: $out"; fi
 
 want_skills="$(find "$root/skills" -mindepth 1 -maxdepth 1 -type d | wc -l)"
-for tool in claude codex; do
+for tool in claude codex hermes; do
   got="$(find "$home/.$tool/skills" -mindepth 1 -maxdepth 1 -type d -name 'medha-*' | wc -l)"
   if [ "$got" -eq "$want_skills" ]; then
     pass "$tool skills installed ($got)"
@@ -94,7 +94,7 @@ fi
 out="$(run "$inst" --uninstall --tool all)"; rc=$?
 if [ "$rc" -eq 0 ]; then pass "uninstall exits 0"; else bad "uninstall exited $rc: $out"; fi
 
-left="$(find "$home/.claude/skills" "$home/.codex/skills" -mindepth 1 -maxdepth 1 -name 'medha-*' 2>/dev/null | wc -l)"
+left="$(find "$home/.claude/skills" "$home/.codex/skills" "$home/.hermes/skills" -mindepth 1 -maxdepth 1 -name 'medha-*' 2>/dev/null | wc -l)"
 if [ "$left" -eq 0 ]; then pass "no medha skill left behind"; else bad "$left medha skill(s) survived the uninstall"; fi
 
 left="$(find "$cfg/scripts" -maxdepth 1 -name '*.sh' 2>/dev/null | wc -l)"

@@ -22,13 +22,13 @@ run_install() {
 newhome() { local h; h="$(mktemp -d "$work/home.XXXXXX")"; echo "$h"; }
 sum() { (cd "$1" && find . -type f -o -type l | LC_ALL=C sort | xargs -r md5sum; find . | LC_ALL=C sort) | md5sum; }
 
-skills=(medha-add medha-archive medha-daily medha-done medha-init medha-run medha-status)
+skills=(medha-add medha-archive medha-daily medha-done medha-init medha-note medha-run medha-status medha-track)
 
 # 1. Fresh claude install.
 h="$(newhome)"; run_install "$h"
 if [ "$rc" -eq 0 ]; then pass "fresh install exits 0"; else bad "fresh install exit $rc: $out"; fi
 ok=1; for s in "${skills[@]}"; do [ -s "$h/.claude/skills/$s/SKILL.md" ] || ok=0; done
-[ "$ok" -eq 1 ] && pass "7 skills installed for claude" || bad "missing skills under .claude/skills"
+[ "$ok" -eq 1 ] && pass "9 skills installed for claude" || bad "missing skills under .claude/skills"
 ok=1; for s in "$root"/scripts/medha-*.sh; do [ -x "$h/.config/medha/scripts/$(basename "$s")" ] || ok=0; done
 want=$(ls "$root"/scripts/medha-*.sh | wc -l)
 [ "$ok" -eq 1 ] && [ "$(ls "$h/.config/medha/scripts" | wc -l)" -eq "$want" ] && pass "$want scripts installed and executable" || bad "scripts missing or not executable"
@@ -100,7 +100,8 @@ ok=1; for s in "${skills[@]}"; do [ -s "$h/.codex/skills/$s/SKILL.md" ] || ok=0;
 [ "$rc" -eq 0 ] && [ "$ok" -eq 1 ] && [ ! -e "$h/.claude" ] && pass "--tool codex writes only ~/.codex/skills" || bad "--tool codex wrong (rc=$rc)"
 h="$(newhome)"; run_install "$h" --tool all
 [ "$rc" -eq 0 ] && [ -s "$h/.claude/skills/medha-run/SKILL.md" ] && [ -s "$h/.codex/skills/medha-run/SKILL.md" ] \
-  && pass "--tool all installs both" || bad "--tool all wrong (rc=$rc)"
+  && [ -s "$h/.hermes/skills/medha-run/SKILL.md" ] \
+  && pass "--tool all installs all three" || bad "--tool all wrong (rc=$rc)"
 
 # 7. Errors.
 h="$(newhome)"; run_install "$h" --bogus
@@ -131,6 +132,17 @@ v3="$work/vault3"; mkdir -p "$v3/.obsidian"
 h="$(newhome)"; run_install "$h" --obsidian "$v3" --dry-run
 [ ! -e "$v3/.obsidian/plugins" ] && pass "--obsidian --dry-run writes nothing" || bad "--obsidian --dry-run wrote files"
 
+
+# Hermes: the same nine skills under ~/.hermes/skills, and no other harness tree touched.
+h="$(newhome)"; run_install "$h" --tool hermes
+ok=1; for s in "${skills[@]}"; do [ -s "$h/.hermes/skills/$s/SKILL.md" ] || ok=0; done
+[ "$rc" -eq 0 ] && [ "$ok" -eq 1 ] && pass "9 skills installed for hermes" || bad "missing skills under .hermes/skills: $out"
+[ ! -e "$h/.claude" ] && [ ! -e "$h/.codex" ] && pass "hermes install touches neither .claude nor .codex" || bad "hermes install created another harness tree"
+grep -q '^model: low' "$h/.hermes/skills/medha-add/SKILL.md" && pass "hermes keeps the model hint as written" || bad "hermes rewrote the model hint"
+ok=1; for s in "$h"/.config/medha/scripts/medha-*.sh; do [ -x "$s" ] || ok=0; done
+[ "$ok" -eq 1 ] && pass "hermes install brings the scripts too" || bad "scripts missing after a hermes install"
+h="$(newhome)"; run_install "$h" --tool hermes --uninstall
+[ ! -e "$h/.hermes/skills" ] || [ -z "$(ls -A "$h/.hermes/skills" 2>/dev/null)" ] && pass "hermes uninstall removes its skills" || bad "hermes uninstall left skills behind"
 
 # The installer writes no git hook. `core.hooksPath` is the one place a hook could
 # appear, so it stays untouched and .git/hooks stays as the user left it.

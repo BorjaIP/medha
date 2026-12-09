@@ -4,13 +4,13 @@
 #
 # Usage:
 #   bash <(curl -fsSL https://raw.githubusercontent.com/BorjaIP/medha/main/install.sh)
-#   bash install.sh [--tool claude|codex|all] [--source <dir>] [--obsidian [<vault>]] [--dry-run]
-#   bash install.sh --uninstall [--tool claude|codex|all] [--dry-run]
+#   bash install.sh [--tool claude|codex|hermes|all] [--source <dir>] [--obsidian [<vault>]] [--dry-run]
+#   bash install.sh --uninstall [--tool claude|codex|hermes|all] [--dry-run]
 #
 # Options:
 #   --uninstall    remove the skills and scripts this installer wrote. The vault, the
 #                  config and the templates are left alone.
-#   --tool <t>     claude (default), codex or all
+#   --tool <t>     claude (default), codex, hermes or all
 #   --source <dir> install from a local checkout; no network is used
 #   --obsidian [v] also install the Obsidian board plugin into <v>/.obsidian/plugins/medha
 #                  (<v> defaults to `vault:` in the Medha config); enable it in
@@ -19,6 +19,7 @@
 #
 # Environment (optional model names written into the `model:` frontmatter hints):
 #   MEDHA_CLAUDE_LOW, MEDHA_CLAUDE_MEDIUM, MEDHA_CODEX_LOW, MEDHA_CODEX_MEDIUM
+#   (Hermes keeps `low`/`medium` as written: it picks the model per session, not per skill.)
 #   The old MERIDIAN_* names still work as a fallback and are deprecated.
 
 set -euo pipefail
@@ -32,7 +33,7 @@ OBSIDIAN_VAULT=""
 DRY=0
 UNINSTALL=0
 
-usage() { echo "Usage: $0 [--tool claude|codex|all] [--source <dir>] [--obsidian [<vault>]] [--hooks <repo>] [--uninstall] [--dry-run]"; }
+usage() { echo "Usage: $0 [--tool claude|codex|hermes|all] [--source <dir>] [--obsidian [<vault>]] [--hooks <repo>] [--uninstall] [--dry-run]"; }
 die()   { echo "error: $*" >&2; exit 1; }
 
 while [[ $# -gt 0 ]]; do
@@ -50,28 +51,30 @@ while [[ $# -gt 0 ]]; do
 done
 
 case "$TOOL" in
-  claude|codex|all) ;;
-  *) die "unknown tool: $TOOL (valid: claude, codex, all)" ;;
+  claude|codex|hermes|all) ;;
+  *) die "unknown tool: $TOOL (valid: claude, codex, hermes, all)" ;;
 esac
 
 CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/medha"
 
 if [[ $UNINSTALL -eq 1 ]]; then
   echo "Removing Medha skills and scripts. The vault, config.md and templates stay."
-  # Without --tool, uninstall both trees: a --tool all install writes both and a
-  # default claude uninstall would leave the codex skills behind, which is not what
+  # Without --tool, uninstall every tree: a --tool all install writes all of them and a
+  # default claude uninstall would leave the codex and hermes skills behind, which is not what
   # "remove the skills and scripts this installer wrote" means.
-  if [[ $TOOL_SET -eq 0 ]]; then TOOLS=(claude codex); else
+  if [[ $TOOL_SET -eq 0 ]]; then TOOLS=(claude codex hermes); else
     case "$TOOL" in
       claude) TOOLS=(claude) ;;
       codex)  TOOLS=(codex) ;;
-      all)    TOOLS=(claude codex) ;;
+      hermes) TOOLS=(hermes) ;;
+      all)    TOOLS=(claude codex hermes) ;;
     esac
   fi
   for t in "${TOOLS[@]}"; do
     case "$t" in
       claude) dst="${HOME}/.claude/skills" ;;
       codex)  dst="${HOME}/.codex/skills" ;;
+      hermes) dst="${HOME}/.hermes/skills" ;;
     esac
     [[ -d "$dst" ]] || continue
     for s in "$dst"/medha-*; do
@@ -105,6 +108,9 @@ claude_low="${MEDHA_CLAUDE_LOW:-${MERIDIAN_CLAUDE_LOW:-haiku}}"
 claude_medium="${MEDHA_CLAUDE_MEDIUM:-${MERIDIAN_CLAUDE_MEDIUM:-sonnet}}"
 codex_low="${MEDHA_CODEX_LOW:-${MERIDIAN_CODEX_LOW:-gpt-4o-mini}}"
 codex_medium="${MEDHA_CODEX_MEDIUM:-${MERIDIAN_CODEX_MEDIUM:-gpt-4o}}"
+# Hermes chooses the model per session, so its hint is written back unchanged.
+hermes_low="${MEDHA_HERMES_LOW:-low}"
+hermes_medium="${MEDHA_HERMES_MEDIUM:-medium}"
 
 CONFIG_DIR="${XDG_CONFIG_HOME:-${HOME}/.config}/medha"
 RETIRED_SKILLS=(medha-plan medha-approve medha-reviewer medha-checkpoint medha-generator medha-loop medha-load medha-sync)
@@ -193,6 +199,7 @@ install_for() {
   case "$tool" in
     claude) skills_dst="${HOME}/.claude/skills" ;;
     codex)  skills_dst="${HOME}/.codex/skills" ;;
+    hermes) skills_dst="${HOME}/.hermes/skills" ;;
   esac
 
   echo "Installing skills for ${tool} -> ${skills_dst}"
@@ -226,9 +233,11 @@ install_for() {
 case "$TOOL" in
   claude) install_for claude "$claude_low" "$claude_medium" ;;
   codex)  install_for codex  "$codex_low"  "$codex_medium" ;;
+  hermes) install_for hermes "$hermes_low" "$hermes_medium" ;;
   all)
     install_for claude "$claude_low" "$claude_medium"
     install_for codex  "$codex_low"  "$codex_medium"
+    install_for hermes "$hermes_low" "$hermes_medium"
     ;;
 esac
 
@@ -290,7 +299,7 @@ if [[ $DRY -eq 1 ]]; then
 else
   echo "Medha installed."
   echo ""
-  echo "Next step: open a Claude Code session and run:"
+  echo "Next step: open a session in your harness and run:"
   echo "  /medha-init name:<your-project-slug>"
   echo ""
   echo "On first run, medha-init asks for your Obsidian vault path"

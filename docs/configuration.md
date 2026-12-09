@@ -41,15 +41,16 @@ Project frontmatter: `title`, `project` (slug), `status` (`active|paused|done|ar
 |---|---|
 | `~/.claude/skills/medha-*/SKILL.md` | The nine skills (Claude Code). |
 | `~/.codex/skills/medha-*/SKILL.md` | The same skills, when installed with `--tool codex` or `all`. |
+| `~/.hermes/skills/medha-*/SKILL.md` | The same skills for Hermes, when installed with `--tool hermes` or `all`. The Hermes plugin registers tools only, so without this the workflow skills are missing. |
 | `~/.config/medha/scripts/` | `medha-lint.sh`, `medha-trace.sh`, `medha-migrate.sh`, `medha-log.sh`, `medha-index.sh`, `medha-lock.sh` (executable). |
 | `~/.config/medha/templates/Project.md` | Template used by `/medha-init`. Stale `Plan.md` and `Task.md` are moved to `retired-skills-<timestamp>/templates/` by the installer. |
 | `~/.config/medha/retired-skills-<date>/` | Only when needed: skills from older versions and backups of overwritten skills. |
 
-Skills look for helper scripts in `~/.config/medha/scripts/` first, then in the `scripts/` folder of the Medha repository and skip the check (saying so) if neither exists.
+Skills look for helper scripts in the plugin's own `scripts/` (a plugin install), then in `~/.config/medha/scripts/`, then in the `scripts/` folder of the Medha repository, and skip the check (saying so) if none exists.
 
 ## Model hints
 
-Each skill has a `model: low|medium` frontmatter hint. The installer rewrites it per tool: defaults `haiku`/`sonnet` for Claude, `gpt-4o-mini`/`gpt-4o` for Codex. Override at install time:
+Each skill has a `model: low|medium` frontmatter hint. The installer rewrites it per tool: defaults `haiku`/`sonnet` for Claude, `gpt-4o-mini`/`gpt-4o` for Codex. Hermes keeps `low`/`medium` as written: it chooses the model per session, not per skill. Override at install time:
 
 ```bash
 MEDHA_CLAUDE_LOW=haiku MEDHA_CLAUDE_MEDIUM=sonnet \
@@ -61,7 +62,7 @@ The Codex defaults are not verified against current Codex model names; set them 
 
 ## Installer options
 
-`--tool claude|codex|all` (default `claude`), `--source <dir>` (install from a local checkout, no network), `--dry-run` (print actions, change nothing). The installer is idempotent: a second run changes nothing.
+`--tool claude|codex|hermes|all` (default `claude`), `--source <dir>` (install from a local checkout, no network), `--dry-run` (print actions, change nothing). The installer is idempotent: a second run changes nothing.
 
 ## Checking the ledger
 
