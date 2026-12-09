@@ -21,8 +21,20 @@ finished has to show it.
 <p align="center">
   <a href="https://borjaip.com/medha/">Website</a> ·
   <a href="CHANGELOG.md">What changed</a> ·
-  <a href="docs/protocol.md">The protocol</a>
+  <a href="docs/protocol.md">The protocol</a> ·
+  <a href="docs/boundaries.md">Who owns what</a>
 </p>
+
+```mermaid
+flowchart LR
+    M["Memory<br/>Engram"] --> L["Ledger<br/>Medha"]
+    S["Store<br/>the vault"] --> C["Chakshu<br/>the eye"]
+    L --> C
+    L --> U["Surface<br/>the board"]
+    C --> U
+```
+
+> Medha holds the record. Chakshu reads it.
 
 ![The Medha board in Obsidian](docs/images/board.png)
 
