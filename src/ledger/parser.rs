@@ -47,7 +47,7 @@ pub(crate) fn parse(raw: &str, index: &LineIndex) -> (DocumentKind, SpanTable) {
             fenced_lines: Vec::new(),
             unterminated_fence: None,
             orphaned_blocks: Vec::new(),
-            conflict_marker_lines: Vec::new(),
+            conflict_marker_lines: conflict_marker_lines(raw, lines),
         },
         task: None,
         fence: None,
@@ -116,7 +116,14 @@ fn parse_frontmatter(raw: &str, lines: &[LineMeta]) -> Option<FrontmatterBlock> 
 /// Scalar cleanup shared with `board.py:_clean_value` and `medha-index.sh`.
 fn clean_scalar(value: &str) -> String {
     let mut v = value.trim_ascii();
-    if let Some(pos) = v.find(" #") {
+    if let Some(quote) = v.chars().next().filter(|c| matches!(c, '"' | '\''))
+        && let Some(close) = v[1..].find(quote)
+        && let after = v[close + 2..].trim_ascii_start()
+        && (after.is_empty() || after.starts_with('#'))
+    {
+        return v[1..=close].trim_ascii().to_string();
+    }
+    if let Some(pos) = [v.find(" #"), v.find("\t#")].into_iter().flatten().min() {
         v = v[..pos].trim_ascii_end();
     }
     let bytes = v.as_bytes();
@@ -136,11 +143,36 @@ fn is_blank(content: &str) -> bool {
 }
 
 fn is_indented(content: &str) -> bool {
-    content.starts_with("  ") || content.starts_with('\t')
+    content.starts_with([' ', '\t'])
 }
 
-fn is_conflict_marker(content: &str) -> bool {
-    content.starts_with("<<<<<<< ") || content == "=======" || content.starts_with(">>>>>>> ")
+fn has_marker(content: &str, marker: &str) -> bool {
+    content
+        .strip_prefix(marker)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with(' '))
+}
+
+/// Line numbers of git conflict markers anywhere in the file, frontmatter and
+/// fences included. `=======` and `|||||||` count only inside an open conflict.
+fn conflict_marker_lines(raw: &str, lines: &[LineMeta]) -> Vec<usize> {
+    let mut in_conflict = false;
+    let mut found = Vec::new();
+    for line in lines {
+        let content = line.content.slice(raw);
+        let marker = if has_marker(content, "<<<<<<<") {
+            in_conflict = true;
+            true
+        } else if has_marker(content, ">>>>>>>") {
+            in_conflict = false;
+            true
+        } else {
+            in_conflict && (content == "=======" || content == "|||||||")
+        };
+        if marker {
+            found.push(line.line_no);
+        }
+    }
+    found
 }
 
 /// The fence byte and run length if the line opens a fence at column 0.
@@ -150,6 +182,9 @@ fn fence_open(content: &str) -> Option<(u8, usize)> {
         return None;
     }
     let run = content.bytes().take_while(|&b| b == byte).count();
+    if byte == b'`' && content[run..].contains('`') {
+        return None;
+    }
     (run >= 3).then_some((byte, run))
 }
 
@@ -260,9 +295,6 @@ impl Scan<'_> {
                     open_line: i,
                 });
                 continue;
-            }
-            if is_conflict_marker(content) {
-                self.spans.conflict_marker_lines.push(line.line_no);
             }
             if let Some(heading) = content.strip_prefix("## ") {
                 self.finish_task(i, None);
@@ -412,6 +444,7 @@ impl Scan<'_> {
             match token.find("::") {
                 Some(sep)
                     if sep > 0
+                        && sep + 2 < token.len()
                         && token.as_bytes()[..sep]
                             .iter()
                             .all(|&b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-') =>

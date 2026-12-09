@@ -78,10 +78,13 @@ fn check_key(key: &str) -> Result<(), CodecError> {
     }
 }
 
-/// An inline `key::value` value: no whitespace, no NUL.
+/// An inline `key::value` value: non-empty, no whitespace, no NUL.
 fn check_token(key: &str, value: &str) -> Result<(), CodecError> {
-    if value.bytes().any(|b| b.is_ascii_whitespace() || b == 0) {
-        return Err(invalid(key, "value must not contain whitespace or NUL"));
+    if value.is_empty() || value.bytes().any(|b| b.is_ascii_whitespace() || b == 0) {
+        return Err(invalid(
+            key,
+            "value must be non-empty and contain no whitespace or NUL",
+        ));
     }
     Ok(())
 }
@@ -92,6 +95,24 @@ fn check_line(key: &str, value: &str) -> Result<(), CodecError> {
         return Err(invalid(key, "value must be a single line without NUL"));
     }
     Ok(())
+}
+
+/// An unknown block name is written between `**` and `:**`, so it must survive a re-parse.
+fn check_block_kind(kind: &BlockKind) -> Result<(), CodecError> {
+    match kind {
+        BlockKind::Unknown(name)
+            if name.is_empty()
+                || name
+                    .bytes()
+                    .any(|b| matches!(b, b'*' | b':' | b'\r' | b'\n' | 0)) =>
+        {
+            Err(invalid(
+                name,
+                "block name must be non-empty without *, :, CR, LF or NUL",
+            ))
+        }
+        _ => Ok(()),
+    }
 }
 
 fn is_kebab(slug: &str) -> bool {
@@ -281,6 +302,7 @@ impl Document {
         kind: BlockKind,
         value: &str,
     ) -> Result<(), CodecError> {
+        check_block_kind(&kind)?;
         check_line(kind.canonical_name(), value)?;
         let task = self.require_task(slug)?;
         let rank = kind.slot_rank();
@@ -288,7 +310,15 @@ impl Document {
             .blocks
             .iter()
             .rfind(|b| b.kind.slot_rank() <= rank)
-            .map_or(task.header_line, |b| b.line_range.end - 1);
+            .map_or_else(
+                || {
+                    task.leading_indented_lines
+                        .last()
+                        .copied()
+                        .unwrap_or(task.header_line)
+                },
+                |b| b.line_range.end - 1,
+            );
         let indent = task
             .blocks
             .first()
@@ -309,13 +339,20 @@ impl Document {
         kind: BlockKind,
         value: &str,
     ) -> Result<bool, CodecError> {
+        check_block_kind(&kind)?;
         check_line(kind.canonical_name(), value)?;
         let task = self.require_task(slug)?;
         let Some(block) = task.block(&kind) else {
             self.append_block(slug, kind, value)?;
             return Ok(true);
         };
-        let start = block.value_span.start;
+        if block.line_range.len() == 1 && block.value == value {
+            return Ok(false);
+        }
+        let mut start = block.value_span.start;
+        if value.is_empty() && self.raw[..start].ends_with("** ") {
+            start -= 1;
+        }
         let last = &self.lines.lines[block.line_range.end - 1];
         let end = if block.line_range.len() == 1 {
             block.value_span.end
@@ -362,6 +399,9 @@ impl Document {
                 second_line: line,
             });
         }
+        if !STATUSES.contains(&task.status.as_str()) {
+            return Err(invalid("status", "must be one of the five statuses"));
+        }
         for (key, value) in [
             ("owner", &task.owner),
             ("status", &task.status),
@@ -370,11 +410,19 @@ impl Document {
         ] {
             check_token(key, value)?;
         }
-        for (key, value) in &task.extra_fields {
+        for (i, (key, value)) in task.extra_fields.iter().enumerate() {
             check_key(key)?;
+            let reserved = matches!(
+                key.as_str(),
+                "owner" | "status" | "priority" | "type" | "slug"
+            );
+            if reserved || task.extra_fields[..i].iter().any(|(k, _)| k == key) {
+                return Err(invalid(key, "key is already set on the task"));
+            }
             check_token(key, value)?;
         }
         for (kind, value) in &task.blocks {
+            check_block_kind(kind)?;
             check_line(kind.canonical_name(), value)?;
         }
 
