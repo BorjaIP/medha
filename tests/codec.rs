@@ -563,3 +563,24 @@ fn frontmatter_quoted_values_keep_a_hash_and_tab_comments_are_cut() -> TestResul
     assert_eq!(value("owner"), Some("bob"));
     Ok(())
 }
+
+#[test]
+fn append_block_below_every_block_keeps_leading_prose_leading() -> TestResult {
+    let task = concat!(
+        "- [ ] #task owner::agent status::backlog priority::low type::chore slug::a\n",
+        "  free prose\n  **Description:** x\n",
+    );
+    let mut doc = Document::parse(format!("{HEAD}## Tasks\n\n{task}"))?;
+    doc.append_block("a", BlockKind::Title, "T")?;
+    let doc = Document::parse(doc.render())?;
+    let a = doc.require_task("a")?;
+    assert_eq!(a.block(&BlockKind::Title).ok_or("no Title")?.value, "T");
+    assert_eq!(a.leading_indented_lines.len(), 1);
+    assert_eq!(
+        a.block(&BlockKind::Description)
+            .ok_or("no Description")?
+            .value,
+        "x"
+    );
+    Ok(())
+}

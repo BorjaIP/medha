@@ -288,7 +288,15 @@ impl Document {
             .blocks
             .iter()
             .rfind(|b| b.kind.slot_rank() <= rank)
-            .map_or(task.header_line, |b| b.line_range.end - 1);
+            .map_or_else(
+                || {
+                    task.leading_indented_lines
+                        .last()
+                        .copied()
+                        .unwrap_or(task.header_line)
+                },
+                |b| b.line_range.end - 1,
+            );
         let indent = task
             .blocks
             .first()
