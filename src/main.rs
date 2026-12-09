@@ -3,7 +3,7 @@ use std::process::ExitCode;
 use clap::Parser;
 use medha::cli::Cli;
 use medha::error::MedhaError;
-use medha::{exit, run};
+use medha::{RunOutcome, exit, run};
 
 fn main() -> ExitCode {
     // clap prints its own message and exits 2 on a bad argument; `--help` and
@@ -11,11 +11,16 @@ fn main() -> ExitCode {
     let cli = Cli::parse();
     let json = cli.json;
 
+    // A signal while waiting for or holding the vault lock must unwind through
+    // `Drop` and exit 130; without the handler the process would die mid-release.
+    let _ = medha::lock::install_signal_handler();
+
     match run(&cli, &|name| std::env::var_os(name)) {
-        Ok(stdout) => {
+        Ok(RunOutcome::Output(stdout)) => {
             print!("{stdout}");
             ExitCode::SUCCESS
         }
+        Ok(RunOutcome::Exit(code)) => ExitCode::from(code),
         Err(err) => {
             report(&err, json);
             exit_code(&err)

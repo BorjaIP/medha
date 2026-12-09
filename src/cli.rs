@@ -23,6 +23,16 @@ pub struct Cli {
     #[arg(long, global = true, value_name = "YYYY-MM-DD HH:MM")]
     pub now: Option<String>,
 
+    /// Seconds to wait for the vault lock before timing out (also `MEDHA_LOCK_TIMEOUT`, default 10).
+    #[arg(
+        long = "wait",
+        alias = "lock-timeout",
+        global = true,
+        value_name = "SECONDS",
+        allow_hyphen_values = true
+    )]
+    pub wait: Option<String>,
+
     /// Optional so a missing command is reported through `MedhaError`, which
     /// honours `--json`, rather than as a bare clap error.
     #[command(subcommand)]
@@ -36,10 +46,32 @@ pub enum Command {
         #[command(subcommand)]
         action: ConfigAction,
     },
+    /// The per-vault write lock.
+    Lock {
+        #[command(subcommand)]
+        action: LockAction,
+    },
 }
 
 #[derive(Debug, Subcommand)]
 pub enum ConfigAction {
     /// Print the resolved config file path and nothing else.
     Path,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum LockAction {
+    /// Print the lock file path for the vault that owns DIR; creates nothing.
+    Path {
+        /// A vault, a project directory or a file inside one.
+        dir: PathBuf,
+    },
+    /// Hold the vault lock of DIR while running a command, then release it.
+    Run {
+        /// A vault, a project directory or a file inside one.
+        dir: PathBuf,
+        /// The command and its arguments, after `--`.
+        #[arg(required = true, trailing_var_arg = true, allow_hyphen_values = true)]
+        command: Vec<String>,
+    },
 }
