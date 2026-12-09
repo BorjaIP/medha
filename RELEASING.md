@@ -51,27 +51,46 @@ which moves the `nightly` tag to that commit and republishes a prerelease with t
 It is the build of what `main` is right now and it is the only thing worth installing before a
 version exists.
 
-Try it in a real vault before tagging:
+Try it in a real vault before tagging. The script downloads the three assets, refuses an error
+page and prints their sha256, so two machines can say they looked at the same build:
 
 ```bash
-# in the vault that already has the plugin
-base=https://github.com/BorjaIP/medha/releases/download/nightly
-curl -fsSL "$base/main.js" -o .obsidian/plugins/medha/main.js
-curl -fsSL "$base/manifest.json" -o .obsidian/plugins/medha/manifest.json
-curl -fsSL "$base/styles.css" -o .obsidian/plugins/medha/styles.css
+scripts/medha-nightly.sh install <vault>
+# sha256 <64 hex>  main.js
+# sha256 <64 hex>  manifest.json
+# sha256 <64 hex>  styles.css
 ```
 
-Then reload the app (`Ctrl+R`) and look at the board: the projects, the counts, a task opening.
-A banner instead of a board is a failed nightly and the banner names the line.
+Then reload the app (`Ctrl+R`) and look at the board. A banner instead of a board is a failed
+nightly and the banner names the line.
 
 **The screen is the gate, not the test suite.** A plugin can pass every unit test and still render
-nothing, which is exactly what happened. Before a tag: open the board, click a tab, open a task,
-come back. If it looks wrong, the nightly is the build to fix — no version was spent.
+nothing, which is exactly what happened in 0.5.1. Before a tag, in this order:
+
+1. Install the nightly and reload, as above. Note the three hashes in the release PR.
+2. Capture the window and check it for the error banner:
+
+   ```bash
+   python3 scripts/medha-screen.py capture board.png
+   python3 scripts/medha-screen.py check board.png
+   ```
+
+   `check` exits 1 when the capture holds the red of Obsidian's error text, the colour of the
+   `.medha-error` banner. It is a tripwire: it proves the banner is absent, not that the board is
+   right. Keep the capture out of the repository.
+3. Look at the screen yourself. This step is human and nothing replaces it:
+   - the projects are listed, and none is missing;
+   - the counts per status match `scripts/medha-status.sh`;
+   - click a tab and the tasks change;
+   - open a task, read its fields, close it and come back to the board;
+   - no banner, no empty pane, no raw error text.
+
+If it looks wrong, the nightly is the build to fix. No version was spent.
 
 ## 3. The version
 
 1. **Green nightly.** The `nightly` run for the commit you are about to tag is green and you have
-   seen the board on screen.
+   done the screen step above.
 
 2. **Bump the version.** The single source of truth is `plugin/manifest.json`; the gate compares it
    with `manifest.json`, `hermes/plugin.yaml` and `versions.json`:
