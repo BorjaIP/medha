@@ -51,22 +51,21 @@ Cross-project commands (`/medha-daily`, `/medha-status`) only require the config
    - **Title:** imperative phrase, at most 80 characters.
    - **Description:** one sentence (at most 120 characters) stating what and why.
    - **Acceptance:** the user's criteria; for agent tasks without any, write 1 to 3 short measurable criteria inferred from the title. Optional for `owner::me`.
-   - **Slug:** 2 to 5 words, kebab-case, pattern `^[a-z0-9]+(-[a-z0-9]+)*$`. GREP `slug::<slug>` in the note; on collision append `-2`, `-3`.
+   - **Slug:** 2 to 5 words, kebab-case, pattern `^[a-z0-9]+(-[a-z0-9]+)*$`. `medha add` derives it from the title; pass `--slug` when the derived one is not what you want.
 
-   **Text safety.** Before writing any title, description, acceptance, note or reason into a vault note or log, wrap every tag-like placeholder such as `<branch-name>`, `<name>` or `</x>` in backticks, unless it is already inside backticks. Obsidian reads a bare `<word>` as an unclosed HTML tag and stops rendering everything below it. Plain text like `a < b` needs no change. `medha-log.sh` applies this rule to log text by itself; `medha-lint.sh` reports any that slipped through.
+   **Text safety.** Before writing any title, description, acceptance, note or reason into a vault note or log, wrap every tag-like placeholder such as `<branch-name>`, `<name>` or `</x>` in backticks, unless it is already inside backticks. Obsidian reads a bare `<word>` as an unclosed HTML tag and stops rendering everything below it. Plain text like `a < b` needs no change. `medha add` applies this rule to the task text by itself; `medha lint` reports any that slipped through.
 
-4. INSERT at the end of the `## Tasks` section (after the last task block, preceded by one blank line):
+4. Add the task:
 
-```markdown
-- [ ] #task owner::<owner> status::backlog priority::<priority> type::<type> slug::<slug>
-  **Title:** <title>
-  **Description:** <description>
-  **Acceptance:** <acceptance>
+```
+medha add "<title>" --project <project> --owner <owner> --type <type> --priority <priority> \
+  --description "<description>" [--acceptance "<acceptance>"] [--slug <slug>]
 ```
 
-5. READ the note back and confirm the line is present, then run `scripts/medha-lint.sh <project.md>` (look in the plugin's `scripts/` first (`${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/scripts`, empty outside a plugin), then `~/.config/medha/scripts/`, then the repository's `scripts/`). Fix any diagnostic that points at the new task. If the script is not found, say the check was skipped.
-6. Log the creation: `medha-log.sh event <vault>/medha/<project> created <slug> "<owner>/<type>"`. Logging rule: look for `medha-log.sh` in `${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/scripts/` first (empty outside a plugin), then `~/.config/medha/scripts/`, then the repository's `scripts/`. If it is missing or fails, print a one-line warning and continue; logging must never fail or block the command.
-7. Confirm:
+It inserts the block at the end of `## Tasks` (adding the section when the note has none) through the codec, logs `created <owner>/<type>` itself and prints the slug. A log line that fails is a warning on stderr: logging must never fail or block the command. Exit 2 with `slug '<slug>' already exists in project '<project>'`: retry once with `--slug <slug>-2`, then `-3`.
+
+5. Run `medha lint <project.md>`. Fix any diagnostic that points at the new task.
+6. Confirm, with the slug it printed:
 
 ```
 Task added to <project>: "<title>" [owner::<owner> status::backlog type::<type> priority::<priority> slug::<slug>]
@@ -79,6 +78,6 @@ Next:
 
 | Case | Handling |
 |---|---|
-| Slug collides | Append `-2`, `-3`. |
+| Slug collides | Retry with `--slug <slug>-2`; the verb refuses a duplicate slug (exit 2) and never appends a suffix itself. |
 | `## Tasks` section missing | Append it at the end of the note, then the task. |
 | User wants the work started now | Suggest `/medha-run "<description>"`, which records and executes in one step. |

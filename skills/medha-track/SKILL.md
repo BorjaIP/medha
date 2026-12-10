@@ -32,19 +32,37 @@ Cross-project commands (`/medha-daily`, `/medha-status`) only require the config
 
 An agent that works without a task leaves a trace in a terminal that nobody reads. The rule is
 one sentence: **if it is worth doing, it is worth being a line in the ledger.** The cost is one
-`medha_add`; the benefit is that the next session, on another machine, with another harness,
+`medha track`; the benefit is that the next session, on another machine, with another harness,
 knows what happened and why.
 
 ## Steps
 
-1. READ `<vault>/medha/<project>/project.md`. Build the list of open tasks (slug, status, priority, title).
+1. Run:
+
+```
+medha track "<what you are about to do>" --project <slug>
+```
+
+It matches an open task by slug or by title, or creates one, and starts it under one vault lock:
+`**Run:**` and `**Baseline:**` before any work, `created` and `run-started` logged, and it prints
+`tracking:`, `created:` and `next:`. With no argument, `medha track` only reads the board and
+prints the open tasks and `next:`.
+
+   - `--no-start` records the task without starting it; `--run "<body>"` sets the `**Run:**` line;
+     `--type <t>` types a new task.
+   - It refuses to start a task whose `blocked_by` is unsettled, and refuses at the review cap
+     (exit 7) unless `--override-wip "<reason>"` — that is the person's call.
+   - `<!-- binary: not yet -->` the no-argument form prints a task table plus `next:`, not the
+     three-line `tracking/created/next` template (that is what `track <what>` prints).
+
 2. Match what the agent is about to do against that list, by meaning, not by wording:
-   - **There is a task for it** -> use it. Do not create a duplicate. If it is `backlog`, start it
-     (`medha_start`, or the `/medha-run` skill), which writes the `**Run:**` block before any work.
+   - **There is a task for it** -> `medha track "<its slug>" --project <slug>` uses it. Do not
+     create a duplicate.
    - **There is a task that covers part of it** -> narrow the work to the task and add the rest as
      a separate task.
-   - **There is no task** -> create one with the `/medha-add` skill (type inferred, priority
-     `medium` unless the user said otherwise), then start it.
+   - **There is no task** -> `medha track` creates it from the description (type inferred,
+     priority `medium` unless the user said otherwise) and starts it; `/medha-add` when it should
+     stay in the backlog.
    - **The work is trivial and reversible** (read a file, answer a question) -> no task. The ledger
      is for work that leaves a change, not for reading.
 3. While working, anything discovered that is worth doing later becomes its own task: a bug found
@@ -72,3 +90,5 @@ tracking: <slug> (<status> -> in-progress)
 created: <slug> | none
 next: <the next ready task for this project, or "nothing ready">
 ```
+
+That is the output of `medha track <what>`: relay it, do not rebuild it.
