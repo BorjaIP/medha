@@ -87,6 +87,15 @@ pub enum Command {
     Note(NoteArgs),
     /// Move the done tasks of a project to the month log.
     Archive(ArchiveArgs),
+    /// Create the folder layout of a project: notes/, verify.md and loop.md.
+    Init(InitArgs),
+}
+
+/// `medha init <DIR>`.
+#[derive(Debug, Args)]
+pub struct InitArgs {
+    /// The project folder; created if missing, nothing in it is rewritten.
+    pub dir: PathBuf,
 }
 
 /// `medha archive <PROJECT> [SLUG...] [--dry-run]`.

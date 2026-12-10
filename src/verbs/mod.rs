@@ -26,6 +26,7 @@ pub mod archive;
 pub mod daily;
 pub mod done;
 pub mod index;
+pub mod init;
 pub mod lint;
 pub mod list;
 pub mod log;
