@@ -192,7 +192,8 @@ fn a_kpi_triple_runs_the_command_not_the_blind_spot() -> TestResult {
     let green = script(&scratch, "green.sh", "exit 0")?;
     fs::write(
         scratch.project_dir("atlas").join("loop.md"),
-        "- kpi:: sh -c 'exit $#' direction:: up blind:: the suite cannot see a bug it never covered\n",
+        "---\nproject: atlas\nkpi: \"sh -c 'exit $#' --direction up\"\n---\n\n# Loop\n\n\
+         - blind:: the suite cannot see a bug it never covered\n",
     )?;
 
     let out = run(&scratch, &repo, &green, &[])?;

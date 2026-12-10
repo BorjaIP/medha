@@ -349,6 +349,7 @@ fn weekly_lists_this_weeks_lessons_the_unruled_older_ones_and_the_blind_spots() 
     let dir = scratch.project_dir("atlas");
     fs::create_dir_all(dir.join("notes"))?;
     fs::create_dir_all(dir.join("docs"))?;
+    fs::create_dir_all(dir.join(".medha"))?;
     fs::write(
         dir.join("notes").join("lessons.md"),
         "# Lessons\n\n- 2026-12-08 · `new` · Fresh lesson,\n  wrapped by hand.\n\
@@ -361,13 +362,19 @@ fn weekly_lists_this_weeks_lessons_the_unruled_older_ones_and_the_blind_spots() 
     )?;
     fs::write(
         dir.join("loop.md"),
-        "- kpi:: cargo test direction:: up blind:: speed value:: 7\n",
+        "---\nproject: atlas\nkpi: \"cargo test --direction up\"\n---\n\n# Loop\n\n\
+         - blind:: speed hides the tests that were never written\n",
+    )?;
+    fs::write(
+        dir.join(".medha").join("loop-log.md"),
+        "**Round:** 1 · started 2026-12-08 09:00 · kpi 5\n\
+         **Round-end:** 1 · ended 2026-12-08 10:00 · kpi 7 · delta +2\n",
     )?;
     let out = scratch.run(&["queue", "--weekly"])?;
     assert_eq!(out.code, 0, "{}", out.stderr);
     assert_eq!(
         out.stdout,
-        "2026-12-08 · new · Fresh lesson, wrapped by hand.\ncandidates for a rule:\n2026-11-02 · loose · Never trust a green suite alone.\natlas: kpi cargo test: 7 · blind: speed\n"
+        "2026-12-08 · new · Fresh lesson, wrapped by hand.\ncandidates for a rule:\n2026-11-02 · loose · Never trust a green suite alone.\natlas: kpi cargo test: 7 · blind: speed hides the tests that were never written\n"
     );
     Ok(())
 }

@@ -29,7 +29,8 @@ if [ "$#" -eq 0 ]; then
 fi
 
 # lint_loop <project.md>: a KPI is a lens, and every lens hides something. `loop.md` lives
-# next to the project note and may declare `kpi:: <command> direction:: <up|down> blind:: <sentence>`.
+# next to the project note and declares the KPI once, as `kpi: "<command> --direction <up|down>"`
+# in its frontmatter; the body carries `- blind:: <sentence>` for what the number cannot see.
 # A KPI without a blind spot is either trivial or misunderstood, so the missing line is an error
 # and a placeholder ("none", "n/a", five words) is the same error.
 lint_loop() {
@@ -39,25 +40,52 @@ lint_loop() {
   [ -f "$loop" ] || return 0
   awk '
     function words(s,   n) { n = split(s, a, /[ \t]+/); return n }
-    /^[ \t]*(-[ \t]+)?kpi::/ {
-      line = $0
-      sub(/^[ \t]*(-[ \t]+)?kpi::[ \t]*/, "", line)
-      cmd = line
-      sub(/[ \t]+(direction|blind|value)::.*$/, "", cmd)
-      if (line !~ /[ \t]blind::/) {
-        printf "%s:%d: error: kpi %s has no blind:: line; a KPI with no blind spot is a metric whose cost is invisible\n", FILENAME, NR, cmd
-        bad = 1
-        next
+    function scalar(v,   q, at) {
+      sub(/^[ \t]+/, "", v)
+      sub(/[ \t]+$/, "", v)
+      q = substr(v, 1, 1)
+      if (q == "\"" || q == "\047") {
+        at = index(substr(v, 2), q)
+        if (at > 0) return substr(v, 2, at - 1)
       }
-      blind = line
-      sub(/^.*[ \t]blind::[ \t]*/, "", blind)
-      sub(/[ \t]+value::.*$/, "", blind)
+      sub(/[ \t]+#.*$/, "", v)
+      sub(/[ \t]+$/, "", v)
+      return v
+    }
+    NR == 1 && $0 != "---" { next }
+    NR == 1 { front = 1; next }
+    front && /^---[ \t\r]*$/ { front = 0; body = 1; next }
+    !front && !body { next }
+    front && /^kpi[ \t]*:/ {
+      v = $0; sub(/^kpi[ \t]*:[ \t]*/, "", v)
+      kpi = scalar(v)
+      sub(/[ \t]+--direction[ \t]+[^ \t]+$/, "", kpi)
+      kpi_line = NR
+      next
+    }
+    front { next }
+    !blind_seen && /^[ \t]*(-[ \t]+)?blind::/ {
+      blind_seen = 1
+      blind = $0
+      sub(/^[ \t]*(-[ \t]+)?blind::[ \t]*/, "", blind)
+      sub(/[ \t]+$/, "", blind)
+      blind_line = NR
+      next
+    }
+    END {
+      if (kpi == "") {
+        printf "%s:1: error: no kpi: in the frontmatter (that is where the loop'"'"'s KPI is declared)\n", FILENAME
+        exit 1
+      }
+      if (!blind_seen) {
+        printf "%s:%d: error: kpi %s has no blind:: line; a KPI with no blind spot is a metric whose cost is invisible\n", FILENAME, kpi_line, kpi
+        exit 1
+      }
       if (words(blind) < 6) {
-        printf "%s:%d: error: kpi %s declares a blind:: of %d words; a placeholder is not a blind spot\n", FILENAME, NR, cmd, words(blind)
-        bad = 1
+        printf "%s:%d: error: kpi %s declares a blind:: of %d words; a placeholder is not a blind spot\n", FILENAME, blind_line, kpi, words(blind)
+        exit 1
       }
     }
-    END { exit bad }
   ' "$loop" || return 1
   return 0
 }

@@ -13,6 +13,7 @@ use crate::error::MedhaError;
 use crate::exit;
 use crate::ledger::Document;
 use crate::lock::{self, LockOptions};
+use crate::loop_contract;
 use crate::verbs::start::baseline_timeout;
 use crate::verbs::{
     Ran, VerbOutput, dir_of, frontmatter_value, git_output, json_pretty, one_line, project_entries,
@@ -267,22 +268,12 @@ fn field_value(text: &str, key: &str) -> Option<String> {
 }
 
 fn kpi_command(text: &str) -> Option<String> {
-    let raw = field_value(text, "kpi::")?;
-    let cut = ["direction::", "blind::"]
-        .iter()
-        .filter_map(|key| {
-            raw.match_indices(key)
-                .map(|(at, _)| at)
-                .find(|at| *at == 0 || raw[..*at].ends_with([' ', '\t']))
-        })
-        .min()
-        .unwrap_or(raw.len());
-    let command = raw[..cut].trim();
-    let command = if command.len() >= 2 && command.starts_with('`') && command.ends_with('`') {
-        &command[1..command.len() - 1]
-    } else {
-        command
-    };
+    let kpi = loop_contract::declare(text)?;
+    let command = kpi.command.as_str();
+    let command = command
+        .strip_prefix('`')
+        .and_then(|rest| rest.strip_suffix('`'))
+        .unwrap_or(command);
     (!command.is_empty()).then(|| command.to_owned())
 }
 

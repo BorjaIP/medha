@@ -183,14 +183,33 @@ pass "host matches"
 kpi=""
 if [ -e "$project/loop.md" ]; then
   [ -r "$project/loop.md" ] || fail "KPI command" "cannot read $project/loop.md"
-  kpi="$(awk '/^[[:space:]]*(-[[:space:]]+)?kpi::/ {
-    sub(/^[[:space:]]*(-[[:space:]]+)?kpi::[[:space:]]*/, "")
-    sub(/(^|[[:space:]]+)(direction|blind)::.*/, "")
-    sub(/[[:space:]]+$/, "")
-    if (/^`.*`$/) $0 = substr($0, 2, length($0) - 2)
-    print
-    exit
-  }' "$project/loop.md")"
+  kpi="$(awk '
+    function scalar(v,   q, at) {
+      sub(/^[[:space:]]+/, "", v)
+      sub(/[[:space:]]+$/, "", v)
+      q = substr(v, 1, 1)
+      if (q == "\"" || q == "\047") {
+        at = index(substr(v, 2), q)
+        if (at > 0) return substr(v, 2, at - 1)
+      }
+      sub(/[[:space:]]+#.*$/, "", v)
+      sub(/[[:space:]]+$/, "", v)
+      return v
+    }
+    NR == 1 && $0 != "---" { exit }
+    NR == 1 { next }
+    /^---[[:space:]]*$/ { exit }
+    /^kpi[[:space:]]*:/ {
+      v = $0
+      sub(/^kpi[[:space:]]*:[[:space:]]*/, "", v)
+      v = scalar(v)
+      sub(/[[:space:]]+--direction[[:space:]]+[^[:space:]]+$/, "", v)
+      sub(/[[:space:]]+$/, "", v)
+      if (v ~ /^`.*`$/) v = substr(v, 2, length(v) - 2)
+      print v
+      exit
+    }
+  ' "$project/loop.md")"
 fi
 if [ -n "$kpi" ]; then
   (cd "$repo" && bash -c "$kpi") </dev/null >/dev/null 2>&1

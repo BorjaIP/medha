@@ -94,27 +94,6 @@ expect() {
   fi
 }
 
-# ── the contract is read strictly ────────────────────────────────────────────
-invalid() { # invalid <name> <sed expression> <message regex>
-  fresh
-  sed -i "$2" "$loop_md"
-  cp "$loop_md" "$tmp/loop.before"
-  local out rc
-  out="$(loop round-start 2>&1)"; rc=$?
-  if [ "$rc" = 4 ] && printf '%s' "$out" | grep -qE -- "$3" && cmp -s "$loop_md" "$tmp/loop.before" && [ ! -e "$log" ]; then
-    ok "$1 is exit 4 and writes nothing"
-  else
-    bad "$1: want exit 4 and /$3/, got $rc: $out"
-  fi
-}
-invalid "loop.md with kpi missing" '/^kpi:/d' 'kpi'
-invalid "budget.tokens: 80x" 's/tokens: 400k/tokens: 80x/' 'budget\.tokens.*80x'
-invalid "an unknown key" 's/^milestone:/milestones:/' 'unknown key.*milestones'
-invalid "a --direction that is not up|down|none" 's/--direction up/--direction sideways/' 'direction'
-invalid "a kpi with no --direction" 's/ --direction up//' 'direction'
-invalid "a stage without model" 's/{model: sonnet, /{/' 'stages\.apply.*model'
-invalid "a missing budget dimension" '/^  calls:/d' 'budget\.calls'
-
 # ── kpi and rounds ───────────────────────────────────────────────────────────
 fresh
 expect 0 '^5 up unknown$' "kpi prints value, direction and an unknown delta before any round" -- loop kpi

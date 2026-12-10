@@ -73,7 +73,9 @@ if [ ! -e "$loop" ]; then
     "" \
     "# Loop" \
     "" \
-    "Prose for humans only. The script never parses this body." > "$loop"; then
+    "Prose for humans only. Everything the loop runs is in the frontmatter above." \
+    "" \
+    "- blind:: write what this number cannot see, in six words or more" > "$loop"; then
     echo "${0##*/}: cannot create ${loop}" >&2
     exit 1
   fi
