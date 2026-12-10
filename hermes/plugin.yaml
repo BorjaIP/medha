@@ -1,5 +1,5 @@
 name: medha
-version: 0.6.3
+version: 0.6.4
 description: >
   Medha keeps a task ledger as plain Markdown in your vault. A task cannot close without a run, a
   commit and a link to the evidence, so every agent that says it finished has to show it. No service,
