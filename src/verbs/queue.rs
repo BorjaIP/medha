@@ -12,7 +12,7 @@ use crate::ledger::{BlockKind, Document};
 use crate::lock::{self, LockOptions};
 use crate::text_safety::safe_text;
 use crate::verbs::done::{
-    append_lessons, hexes_of, normalize_words, on_main, sha_of, verdict_is_stale,
+    append_lessons, has_origin_main, hexes_of, normalize_words, on_main, sha_of, verdict_is_stale,
 };
 use crate::verbs::log::append_event_locked;
 use crate::verbs::{
@@ -215,6 +215,84 @@ fn review_rows(doc: &Document) -> Vec<Row> {
         .collect()
 }
 
+/// The closed tasks of an agent: a task a person closed is their own record, not work
+/// the ledger has to place.
+fn done_rows(doc: &Document) -> Vec<Row> {
+    doc.tasks()
+        .iter()
+        .filter(|task| task.status() == Some("done"))
+        .filter(|task| task.field("owner").is_none_or(|field| field.value != "me"))
+        .filter_map(row_of)
+        .collect()
+}
+
+/// Where the check for a commit can run: the project's repository, if it is on this
+/// machine and it has an `origin/main` to compare against.
+#[derive(Clone, Copy)]
+enum Remote<'a> {
+    Main(&'a Path),
+    NoRepo,
+    NoMain,
+}
+
+#[derive(Clone, Copy)]
+enum Place {
+    Landed,
+    Pending,
+    Unknown,
+}
+
+impl Place {
+    fn word(self) -> &'static str {
+        match self {
+            Self::Landed => "landed",
+            Self::Pending => "pending",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+struct Closed {
+    project: String,
+    slug: String,
+    place: Place,
+    detail: String,
+}
+
+fn closed_of(project: &str, remote: Remote<'_>, row: Row) -> Closed {
+    let (place, detail) = match (row.sha.is_empty(), remote) {
+        (true, _) => (Place::Pending, "no sha".to_owned()),
+        (false, Remote::Main(repo)) if on_main(repo, &row.sha) => {
+            (Place::Landed, format!("sha {}", row.sha))
+        }
+        (false, Remote::Main(_)) => (Place::Pending, format!("sha {}", row.sha)),
+        (false, Remote::NoRepo) => (Place::Unknown, "no repo".to_owned()),
+        (false, Remote::NoMain) => (Place::Unknown, "no origin/main".to_owned()),
+    };
+    Closed {
+        project: project.to_owned(),
+        slug: row.slug,
+        place,
+        detail,
+    }
+}
+
+fn closed_section(out: &mut String, closed: &[Closed]) {
+    if closed.is_empty() {
+        return;
+    }
+    out.push_str("\nclosed\n");
+    for entry in closed {
+        out.push_str(&format!(
+            "  {} · {} · {} · {}\n",
+            entry.project,
+            entry.slug,
+            entry.place.word(),
+            entry.detail
+        ));
+    }
+}
+
 impl Row {
     fn evidence(&self) -> String {
         let mut evidence = match (self.trace.is_empty(), self.stamp.is_empty()) {
@@ -322,6 +400,7 @@ struct Entry {
 fn list(ctx: &Ctx, only: Option<&str>) -> Result<VerbOutput, MedhaError> {
     let now = ctx.clock.now();
     let mut entries = Vec::new();
+    let mut closed = Vec::new();
     for project in load(&ctx.vault, only, ctx.env)? {
         for row in review_rows(&project.doc) {
             let class = classify(project.repo.as_deref(), &row);
@@ -358,40 +437,55 @@ fn list(ctx: &Ctx, only: Option<&str>) -> Result<VerbOutput, MedhaError> {
                 tags,
             });
         }
+        let done = done_rows(&project.doc);
+        if !done.is_empty() {
+            let remote = match project.repo.as_deref() {
+                Some(repo) if has_origin_main(repo) => Remote::Main(repo),
+                Some(_) => Remote::NoMain,
+                None => Remote::NoRepo,
+            };
+            closed.extend(
+                done.into_iter()
+                    .map(|row| closed_of(&project.name, remote, row)),
+            );
+        }
     }
-    if entries.is_empty() {
-        return Ok(VerbOutput {
-            stdout: "nothing to review\n".to_owned(),
-            exit_code: 1,
-            ..VerbOutput::default()
-        });
-    }
-    entries.sort_by(|a, b| {
-        (a.rank, a.order, &a.project, &a.slug).cmp(&(b.rank, b.order, &b.project, &b.slug))
-    });
-    let (green, red, yellow, off) = if color_wanted(ctx) {
-        ("\x1b[32m", "\x1b[31m", "\x1b[33m", "\x1b[0m")
-    } else {
-        ("", "", "", "")
-    };
+    let exit_code = if entries.is_empty() { 1 } else { 0 };
     let mut out = String::new();
-    for entry in &entries {
-        let label = match entry.verdict.as_str() {
-            "passed" => format!("{green}passed{off}"),
-            "stale" => format!("{red}[stale]{off}"),
-            "" => format!("{yellow}no verdict{off}"),
-            other => format!("{red}{other}{off}"),
+    if entries.is_empty() {
+        out.push_str("nothing to review\n");
+    } else {
+        entries.sort_by(|a, b| {
+            (a.rank, a.order, &a.project, &a.slug).cmp(&(b.rank, b.order, &b.project, &b.slug))
+        });
+        let (green, red, yellow, off) = if color_wanted(ctx) {
+            ("\x1b[32m", "\x1b[31m", "\x1b[33m", "\x1b[0m")
+        } else {
+            ("", "", "", "")
         };
-        let class = entry
-            .class
-            .map_or(String::new(), |class| format!("{class} · "));
-        out.push_str(&format!(
-            "{class}{:<10} {:<28} {label}{}\n           {}\n",
-            entry.project, entry.slug, entry.tags, entry.evidence
-        ));
+        for entry in &entries {
+            let label = match entry.verdict.as_str() {
+                "passed" => format!("{green}passed{off}"),
+                "stale" => format!("{red}[stale]{off}"),
+                "" => format!("{yellow}no verdict{off}"),
+                other => format!("{red}{other}{off}"),
+            };
+            let class = entry
+                .class
+                .map_or(String::new(), |class| format!("{class} · "));
+            out.push_str(&format!(
+                "{class}{:<10} {:<28} {label}{}\n           {}\n",
+                entry.project, entry.slug, entry.tags, entry.evidence
+            ));
+        }
+        out.push_str(&format!("\n{} waiting\n", entries.len()));
     }
-    out.push_str(&format!("\n{} waiting\n", entries.len()));
-    Ok(VerbOutput::new(out, String::new()))
+    closed_section(&mut out, &closed);
+    Ok(VerbOutput {
+        stdout: out,
+        exit_code,
+        ..VerbOutput::default()
+    })
 }
 
 fn loop_stop(dir: &Path) -> Option<(String, String)> {

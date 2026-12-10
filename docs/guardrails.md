@@ -48,4 +48,4 @@
 
 - **No vault in a pull request** is a wish: `CONTRIBUTING.md` and the PR template ask for it, and nothing reads the diff for it.
 - **Which checks `main` requires** (`suite`, `template`, `PR Agent - Review`) is a GitHub branch protection setting, not a file here, so no test notices when it changes.
-- **What keeps this table true** is `tests/guardrail-map-test.sh`. It sees `exit N` and `refuse N` lines: a new refusal through `die` or `return N`, one in the Python package, or a new one reusing a code its script already has in a row goes unnoticed.
+- **What keeps this table true** is `tests/guardrail-map-test.sh`. It sees `exit N` and `refuse N` lines: a new refusal through `die` or `return N`, one in the Python package, or a new one reusing a code its verb already has in a row goes unnoticed.

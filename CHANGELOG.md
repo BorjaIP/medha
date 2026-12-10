@@ -13,6 +13,16 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `medha queue --weekly` and `medha loop` no longer parse the file their own way: the `- kpi::`,
   `direction::` and `value::` fields leave the body, lint reports a missing `kpi:` in the frontmatter
   instead of "a KPI with no blind::", and `medha init` scaffolds the blind spot.
+- **The last pages stop naming scripts.** `docs/configuration.md`, `docs/harnesses.md`,
+  `docs/protocol.md`, `docs/guardrails.md` and the `medha-run` skill describe every step as a verb of
+  the `medha` binary on `PATH`, and say what a skill does when the binary lacks one: it names the verb
+  and carries on. The script lookup order (`~/.config/medha/scripts/`, then the repository) is gone
+  from the documents, and a log entry is timestamped by `medha log` rather than by "the script".
+- **A closed task says whether it landed.** `medha queue` ends with a `closed` section where every
+  closed agent task reads `landed`, `pending` or `unknown` beside the sha it names, decided by
+  `on_main` — the check `done` already compares against. A task marked done with a sha nobody
+  merged reads `pending` instead of looking like one that shipped, and a project with no
+  `origin/main` reads `unknown` rather than guessing.
 - **The task list scrolls inside its card.** `.medha-list` was already a dedicated div below
   `.medha-card-head`, but nothing bounded it, so a long board grew the card and a person scrolled the
   whole page to reach the next one. It now carries `max-height: min(60vh, 720px)`,
