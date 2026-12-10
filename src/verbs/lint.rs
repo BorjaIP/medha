@@ -29,8 +29,6 @@ enum Kind {
     Labelled,
     /// `file:line: warning: message`, never fails.
     Warning,
-    /// `file:line: warning: message`, but fails: what a skill without frontmatter gets.
-    WarnedFailure,
 }
 
 impl Kind {
@@ -38,7 +36,7 @@ impl Kind {
         match self {
             Kind::Error => "",
             Kind::Labelled => "error: ",
-            Kind::Warning | Kind::WarnedFailure => "warning: ",
+            Kind::Warning => "warning: ",
         }
     }
 
@@ -116,10 +114,15 @@ pub fn run(
         .iter()
         .map(|file| (file.display().to_string(), lint_file(file, env)))
         .collect();
-    let ok = reports
-        .iter()
-        .flat_map(|(_, diags)| diags)
-        .all(|diag| !diag.finding.2.fails());
+    let (mut warnings, mut errors) = (0, 0);
+    for diag in reports.iter().flat_map(|(_, diags)| diags) {
+        if diag.finding.2.fails() {
+            errors += 1;
+        } else {
+            warnings += 1;
+        }
+    }
+    let ok = errors == 0;
     let stdout = if cli.json {
         let entries: Vec<Value> = reports
             .iter()
@@ -127,14 +130,21 @@ pub fn run(
             .collect();
         json_pretty(&json!({"files": entries, "ok": ok}))
     } else {
-        reports
+        let mut text: String = reports
             .iter()
             .flat_map(|(_, diags)| diags)
             .map(|diag| {
                 let (line, message, kind) = &diag.finding;
                 format!("{}:{line}: {}{message}\n", diag.file, kind.label())
             })
-            .collect()
+            .collect();
+        if warnings + errors > 0 {
+            let verdict = if ok { "ok" } else { "not ok" };
+            text.push_str(&format!(
+                "{verdict}: {warnings} warning(s), {errors} error(s)\n"
+            ));
+        }
+        text
     };
     Ok(VerbOutput {
         stdout,
@@ -362,7 +372,7 @@ fn acceptance_items(text: &str) -> Vec<&str> {
 fn lint_skill(lines: &[&str]) -> Vec<Finding> {
     if lines.first().is_some_and(|first| *first != "---") {
         let message = "missing frontmatter (a skill must start with ---)".to_owned();
-        return vec![(1, message, Kind::WarnedFailure)];
+        return vec![(1, message, Kind::Warning)];
     }
     let (mut closed, mut has_name, mut description) = (false, false, None::<(usize, String)>);
     for (index, line) in lines.iter().enumerate().skip(1) {
@@ -384,11 +394,7 @@ fn lint_skill(lines: &[&str]) -> Vec<Finding> {
         }
     }
     if !closed {
-        return vec![(
-            1,
-            "frontmatter is not closed".to_owned(),
-            Kind::WarnedFailure,
-        )];
+        return vec![(1, "frontmatter is not closed".to_owned(), Kind::Warning)];
     }
     let mut found = Vec::new();
     if !has_name {
@@ -396,7 +402,7 @@ fn lint_skill(lines: &[&str]) -> Vec<Finding> {
     }
     let Some((line, text)) = description else {
         let message = "frontmatter missing \"description\"".to_owned();
-        found.push((1, message, Kind::WarnedFailure));
+        found.push((1, message, Kind::Warning));
         return found;
     };
     if !text.to_lowercase().contains("use when") && spans(&text, '"').is_empty() {
