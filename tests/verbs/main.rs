@@ -5,6 +5,7 @@ mod common;
 
 mod add;
 mod archive;
+mod audit;
 mod daily;
 mod done;
 mod lint;

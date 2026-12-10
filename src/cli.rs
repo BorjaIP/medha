@@ -57,6 +57,8 @@ pub enum Command {
     Done(DoneArgs),
     /// Move a task to review: finished by the work, not yet seen by a person.
     Review(ReviewArgs),
+    /// Report commits that no task claims (read-only).
+    Audit(AuditArgs),
     /// Collect git metadata for a task run (read-only).
     Trace {
         #[command(subcommand)]
@@ -399,6 +401,25 @@ pub struct ReviewArgs {
     /// The **Trace:** evidence; merged into the one already there.
     #[arg(long, value_name = "TEXT", allow_hyphen_values = true)]
     pub trace: Option<String>,
+}
+
+/// `medha audit [--repo PATH] [--since DATE] [--strict]`.
+#[derive(Debug, Args)]
+pub struct AuditArgs {
+    /// The repository to audit (default: the one you are in).
+    #[arg(long, value_name = "PATH")]
+    pub repo: Option<PathBuf>,
+    /// The `git log --since` range (default `14 days ago`).
+    #[arg(
+        long,
+        value_name = "DATE",
+        default_value = "14 days ago",
+        allow_hyphen_values = true
+    )]
+    pub since: String,
+    /// Exit 1 when something is unclaimed.
+    #[arg(long)]
+    pub strict: bool,
 }
 
 #[derive(Debug, Subcommand)]

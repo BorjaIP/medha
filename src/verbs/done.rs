@@ -69,7 +69,7 @@ fn sha_of(run: &str) -> Option<&str> {
 }
 
 /// Commit-looking tokens (7 to 40 lower-case hex digits) of a Trace value.
-fn hexes_of(trace: &str) -> Vec<&str> {
+pub(crate) fn hexes_of(trace: &str) -> Vec<&str> {
     trace
         .split(|c: char| !c.is_ascii_alphanumeric())
         .filter(|token| {
