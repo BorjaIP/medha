@@ -355,6 +355,18 @@ t("the in-progress card names the agent", () => {
   assert.match(css, /\.medha-chip\.is-agent \{[^}]*background:/, "the agent chip is tinted, not grey");
 });
 
+// The card read "1 active, 4 paused" beside a table of five active rows: it counted the
+// selected project on one half and every project on the other.
+t("the active-projects card counts the projects the table lists", () => {
+  const js = fs.readFileSync(path.join(__dirname, "..", "plugin", "main.js"), "utf8");
+  assert.match(js, /const activeProjects = this\.projects\.filter\(\(p\) => p\.status === "active"\)\.length/,
+    "the card counts every project, not the filtered set");
+  assert.match(js, /card\("Active projects", activeProjects, this\.projects\.length - activeProjects \+ " paused"/,
+    "the active and paused halves come from the same list");
+  assert.doesNotMatch(js, /card\("Active projects", stats\.projects/,
+    "no half counts the scoped set beside the total");
+});
+
 console.log("plugin tests passed (" + n + ")");
 
 t("the ribbon icon is the Medha mark, not the old globe", () => {

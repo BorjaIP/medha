@@ -611,7 +611,8 @@ class BoardView extends ItemView {
     };
     const b = stats.byStatus;
     const running = stats.agents.length ? " · " + stats.agents.join(", ") : "";
-    card("Active projects", stats.projects, this.projects.length - stats.projects + " paused", "", "folder-kanban");
+    const activeProjects = this.projects.filter((p) => p.status === "active").length;
+    card("Active projects", activeProjects, this.projects.length - activeProjects + " paused", "", "folder-kanban");
     card("Open tasks", stats.open, b["in-progress"] + " in progress" + running, "", "circle-dashed");
     card("In review", b.review, "waiting for you", b.review ? "is-warn" : "", "eye");
     card("Blocked", b.blocked, b.blocked ? "need attention" : "all clear", b.blocked ? "is-bad" : "is-good", "octagon-alert");

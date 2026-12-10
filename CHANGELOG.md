@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **The active-projects card counts the projects the table lists.** With a project selected it
+  read `1 active, 4 paused` beside a table of five active rows: the count came from the filtered
+  set and the paused half from every project. Both numbers now come from the full list.
 - **The nine skills call the binary, not the scripts.** `medha-add`, `medha-archive`, `medha-daily`,
   `medha-done`, `medha-init`, `medha-note`, `medha-status`, `medha-track` and the trace/log/start/lint
   steps of `medha-run` no longer tell an agent to shell out to `scripts/medha-*.sh`: each step names
