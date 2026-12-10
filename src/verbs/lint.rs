@@ -672,8 +672,23 @@ fn scan_board(lines: &[&str], checkable: bool, wants_verify: bool) -> Vec<Findin
                 .is_some_and(|text| !text.trim_start_matches(WS).is_empty())
             {
                 current.has_baseline = true;
-            } else if block_value(line, "Run").is_some() {
+            } else if let Some(run) = block_value(line, "Run") {
                 current.runs += 1;
+                if let Some(named) = run
+                    .split([' ', '\t', '·'])
+                    .find_map(|token| token.strip_prefix("harness:"))
+                {
+                    if !crate::harness::known(named.trim()) {
+                        scan.err(
+                            number,
+                            format!(
+                                "unknown harness \"{}\" (one of: {})",
+                                named.trim(),
+                                crate::harness::NAMES.join(" ")
+                            ),
+                        );
+                    }
+                }
             } else if block_value(line, "Trace").is_some() {
                 if cites_session(line) {
                     let slug = current.field("slug").unwrap_or("").to_owned();

@@ -75,6 +75,8 @@ pub enum Command {
     Status,
     /// Deterministic digest of one project.md (read-only).
     Index(IndexArgs),
+    /// Counts and latency per harness, read from the receipts.
+    Score(ScoreArgs),
     /// List the tasks of one project or of the vault (read-only).
     List(ListArgs),
     /// List the backlog tasks an agent may start now (read-only).
@@ -675,6 +677,17 @@ pub enum LogAction {
 }
 
 /// `medha index <project.md> [--stale-hours N] [--done-hint N]`.
+/// `medha score <project> [--by harness]`.
+#[derive(Debug, Args)]
+pub struct ScoreArgs {
+    /// Project folder under `<vault>/medha/`.
+    #[arg(value_name = "PROJECT")]
+    pub project: String,
+    /// Group by `harness`; any other field is a usage error.
+    #[arg(long, value_name = "FIELD")]
+    pub by: Option<String>,
+}
+
 #[derive(Debug, Args)]
 pub struct IndexArgs {
     /// The project note to digest.

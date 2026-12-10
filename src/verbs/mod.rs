@@ -43,6 +43,7 @@ pub mod preflight;
 pub mod queue;
 pub mod ready;
 pub mod review;
+pub mod score;
 pub mod start;
 pub mod status;
 pub mod trace;

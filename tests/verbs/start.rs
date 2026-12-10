@@ -21,7 +21,8 @@ fn a_caller_body_keeps_the_start_time_in_front() -> TestResult {
     let text = read(&file)?;
     let line = run_line(&text);
     assert!(line.starts_with("**Run:** started "), "{line}");
-    assert!(line.ends_with(" · agent lilith · text"), "{line}");
+    assert!(line.contains(" · agent lilith · text"), "{line}");
+    assert!(line.contains(" · harness:"), "{line}");
     Ok(())
 }
 
@@ -35,6 +36,8 @@ fn without_a_body_the_start_time_stands_alone() -> TestResult {
     let text = read(&file)?;
     let line = run_line(&text);
     assert!(line.starts_with("**Run:** started "), "{line}");
-    assert_eq!(line, "**Run:** started 2026-12-09 10:00");
+    assert!(line.starts_with("**Run:** started 2026-12-09 10:00 · harness:"), "{line}");
+    let harness = line.rsplit("harness:").next().unwrap_or_default();
+    assert!(medha::harness::known(harness), "{line}");
     Ok(())
 }

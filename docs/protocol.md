@@ -353,7 +353,7 @@ wire-it: passed in 41s (rc=0, log .verify/wire-it.log, sha 4f2a91c0d3e1)
 The receipt is written into the task's `**Run:**`, replacing any previous verdict:
 
 ```markdown
-  **Run:** verified 2026-12-06 23:41 · outcome passed · sha:31167ee · diff:+61/-12,4f · confidence 95
+  **Run:** verified 2026-12-06 23:41 · outcome passed · sha:31167ee · diff:+61/-12,4f · confidence 95 · harness:codex
 ```
 
 A verdict belongs to a commit, so the receipt names it. `sha:` is the short `HEAD` of the
@@ -375,6 +375,16 @@ configured cannot look verified.
 | 6 | The task is still `backlog`; verification is for work that exists. |
 | 3 | The task is already `done`. |
 | 2 | No `verify.md`, no `command:` line, or a bad invocation. |
+
+### The harness: who ran it
+
+`harness:<name>` is written by the **runner** at `medha start`, never by the model that did the
+work: a model can name any harness, an environment variable cannot. The vocabulary is closed and
+`medha lint` rejects anything else: `claude-code`, `codex`, `hermes`, `opencode`, `cursor`,
+`human`, `unknown`. Detection is `MEDHA_HARNESS` when it names a known value, else the first
+signature in the environment (`CLAUDECODE`, `CODEX_HOME`, `HERMES_HOME`, `OPENCODE`,
+`CURSOR_TRACE_ID`), else `unknown`. `medha score <project> --by harness` prints runs, closes,
+review, blocked, pass rate and median latency per harness, with `--json` for the same numbers.
 
 ### The confidence: what the receipt is worth
 
