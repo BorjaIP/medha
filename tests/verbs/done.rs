@@ -36,6 +36,25 @@ fn a_new_trace_extends_the_one_already_there() -> TestResult {
 }
 
 #[test]
+fn a_trace_already_there_is_not_appended_again() -> TestResult {
+    let scratch = Scratch::new("done-trace-same")?;
+    let file = board(&scratch, &["**Title:** Old", "**Trace:** Ran the suite."])?;
+    let out = scratch.run(&[
+        "done",
+        "old",
+        "--project",
+        "atlas",
+        "--trace",
+        "ran the suite",
+    ])?;
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let text = read(&file)?;
+    assert!(text.contains("  **Trace:** Ran the suite.\n"), "{text}");
+    assert!(!text.contains("· ran the suite"), "{text}");
+    Ok(())
+}
+
+#[test]
 fn a_second_done_with_a_trace_leaves_the_file_alone() -> TestResult {
     let scratch = Scratch::new("done-trace-twice")?;
     let file = board(&scratch, &["**Title:** Old"])?;

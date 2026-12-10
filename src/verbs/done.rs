@@ -413,9 +413,10 @@ fn close_task(
     if let Some(trace) = &trace_arg {
         let trace = safe_text(trace);
         let current = block_of(doc.require_task(slug)?, &BlockKind::Trace).to_owned();
+        let new = normalize_words(&trace);
         let value = if current.is_empty() {
             trace
-        } else if current.contains(&trace) {
+        } else if new.is_empty() || normalize_words(&current).contains(&new) {
             current
         } else {
             format!("{current} · {trace}")
