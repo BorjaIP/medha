@@ -22,6 +22,8 @@ jobs:
       - name: Unit and integration tests
         run: cargo test --locked
 
+  # tests/run.sh drives the built binary plus node and the shell harness; that is
+  # not the Rust crate, so it stays on Linux instead of the three-OS matrix.
   suite:
     runs-on: ubuntu-latest
     steps:
@@ -62,6 +64,3 @@ jobs:
 
       - name: cargo test
         run: cargo test
-
-      - name: Shell and plugin tests
-        run: bash tests/run.sh
