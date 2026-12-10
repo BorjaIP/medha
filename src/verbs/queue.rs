@@ -1,15 +1,18 @@
 use std::ffi::OsString;
 use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 
 use chrono::{NaiveDate, NaiveDateTime, NaiveTime};
+use serde_json::Value;
 
 use crate::cli::{Cli, QueueArgs};
 use crate::clock::{self, Clock};
-use crate::config;
+use crate::config::{self, Transport};
 use crate::error::MedhaError;
-use crate::ledger::{BlockKind, Document};
+use crate::ledger::{BlockKind, Document, TaskBlock};
 use crate::lock::{self, LockOptions};
+use crate::score;
 use crate::text_safety::safe_text;
 use crate::verbs::done::{
     append_lessons, has_origin_main, hexes_of, normalize_words, on_main, sha_of, verdict_is_stale,
@@ -18,7 +21,7 @@ use crate::verbs::log::append_event_locked;
 use crate::verbs::{
     VerbOutput, block_of, commit, dir_of, find_project_in_vault, frontmatter_value, git_output,
     one_line, outcome_in, project_entries, read_snapshot, record_gate_refusal, resolve_repo_dir,
-    stamp,
+    run_dir, stamp,
 };
 
 mod weekly;
@@ -831,6 +834,291 @@ fn accept_merged(
     accept(ctx, project, false, true, &slugs, lesson)
 }
 
+/// `git -C <dir> <args>`: stdout when it succeeds, its stderr when it does not.
+fn git_here(dir: &Path, args: &[&str]) -> Result<String, String> {
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(args)
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|err| format!("cannot run git: {err}"))?;
+    if out.status.success() {
+        Ok(String::from_utf8_lossy(&out.stdout)
+            .trim_end_matches(['\r', '\n'])
+            .to_owned())
+    } else {
+        let err = one_line(&String::from_utf8_lossy(&out.stderr), true);
+        Err(if err.is_empty() {
+            format!("git {} failed", args.join(" "))
+        } else {
+            err
+        })
+    }
+}
+
+/// The pull request of the branch checked out in `dir`, as `gh` sees it.
+fn gh_view(dir: &Path) -> Result<Value, (u8, String)> {
+    let out = Command::new("gh")
+        .args([
+            "pr",
+            "view",
+            "--json",
+            "headRefOid,mergeable,statusCheckRollup",
+        ])
+        .current_dir(dir)
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|err| (6, format!("cannot run gh: {err}")))?;
+    if !out.status.success() {
+        return Err((6, one_line(&String::from_utf8_lossy(&out.stderr), true)));
+    }
+    serde_json::from_slice(&out.stdout)
+        .map_err(|err| (6, format!("gh pr view answered nothing usable: {err}")))
+}
+
+/// The conclusions that mean a check did not pass.
+fn red_check(conclusion: &str) -> bool {
+    matches!(
+        conclusion,
+        "FAILURE" | "CANCELLED" | "TIMED_OUT" | "ACTION_REQUIRED" | "STARTUP_FAILURE"
+    )
+}
+
+/// `pr`: merge the pull request of this branch, and only when it judges this commit.
+fn merge_pr(dir: &Path, row: &Row) -> Result<(), (u8, String)> {
+    let view = gh_view(dir)?;
+    let head = view
+        .get("headRefOid")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if !head.starts_with(&row.sha.to_ascii_lowercase()) {
+        return Err((
+            6,
+            format!(
+                "the pull request head is not the judged sha ({} vs {})",
+                head.get(..7).unwrap_or(&head),
+                row.sha
+            ),
+        ));
+    }
+    if view.get("mergeable").and_then(Value::as_str) == Some("CONFLICTING") {
+        return Err((6, "the pull request conflicts with main".to_owned()));
+    }
+    let red: Vec<&str> = view
+        .get("statusCheckRollup")
+        .and_then(Value::as_array)
+        .map(|checks| {
+            checks
+                .iter()
+                .filter_map(|check| check.get("conclusion").and_then(Value::as_str))
+                .filter(|conclusion| red_check(conclusion))
+                .collect()
+        })
+        .unwrap_or_default();
+    if !red.is_empty() {
+        return Err((
+            6,
+            format!("the pull request checks are red ({})", red.join(", ")),
+        ));
+    }
+    let out = Command::new("gh")
+        .args(["pr", "merge", "--squash", "--delete-branch"])
+        .current_dir(dir)
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|err| (6, format!("cannot run gh: {err}")))?;
+    if !out.status.success() {
+        return Err((6, one_line(&String::from_utf8_lossy(&out.stderr), true)));
+    }
+    let _ = git_here(dir, &["fetch", "-q", "origin", "main"]);
+    Ok(())
+}
+
+/// `push`: `git push origin HEAD:main`, and only for the judged commit on a clean tree.
+fn push_main(dir: &Path, row: &Row) -> Result<(), (u8, String)> {
+    let head = git_here(dir, &["rev-parse", "HEAD"]).map_err(|err| (1, err))?;
+    let judged = git_here(
+        dir,
+        &[
+            "rev-parse",
+            "--verify",
+            "-q",
+            &format!("{}^{{commit}}", row.sha),
+        ],
+    )
+    .map_err(|_| {
+        (
+            1,
+            format!("the judged sha {} is not a commit here", row.sha),
+        )
+    })?;
+    if head != judged {
+        return Err((
+            1,
+            format!(
+                "HEAD is not the judged sha {}, so nothing was pushed",
+                row.sha
+            ),
+        ));
+    }
+    // Untracked files never travel with a push, so only a tracked change can make the
+    // tree differ from the commit being landed.
+    if !git_here(dir, &["status", "--porcelain", "--untracked-files=no"])
+        .map_err(|err| (1, err))?
+        .is_empty()
+    {
+        return Err((
+            1,
+            "the tree has uncommitted changes, so nothing was pushed".to_owned(),
+        ));
+    }
+    git_here(dir, &["push", "origin", "HEAD:main"]).map_err(|err| (1, err))?;
+    let _ = git_here(dir, &["fetch", "-q", "origin", "main"]);
+    Ok(())
+}
+
+/// The tasks in review that git alone already proves on `origin/main`.
+fn already_on_main(doc: &Document, repo: Option<&Path>, slugs: &[String]) -> Vec<String> {
+    review_rows(doc)
+        .into_iter()
+        .filter(|row| slugs.is_empty() || slugs.contains(&row.slug))
+        .filter(|row| classify(repo, row).name == Some("merged"))
+        .map(|row| row.slug)
+        .collect()
+}
+
+/// `medha queue --land`: spend the confidence instead of a person where the merge is mechanical.
+fn land(
+    ctx: &Ctx,
+    project: &str,
+    slugs: &[String],
+    lesson: &str,
+) -> Result<VerbOutput, MedhaError> {
+    let policy = config::read_land(ctx.env)?;
+    let file = find_project_in_vault(&ctx.vault, project)?;
+    let dir = dir_of(&file);
+    let doc = Document::from_bytes(&read_snapshot(&file)?)?;
+    let work = run_dir(&dir, &doc);
+    let repo = repo_of(&file, &doc, ctx.env);
+    let mut say = Say::default();
+
+    let mut candidates: Vec<&TaskBlock> = Vec::new();
+    for slug in slugs {
+        let Some(task) = doc.find_task(slug)? else {
+            say.refuse(3, slug, &format!("{slug} not found in {project}"));
+            continue;
+        };
+        match task.status() {
+            Some("done") => say.out.push_str(&format!("{slug}: already done\n")),
+            Some("review") => candidates.push(task),
+            _ => say.refuse(4, slug, &format!("{slug} is not in review")),
+        }
+    }
+    if slugs.is_empty() {
+        candidates = doc
+            .tasks()
+            .iter()
+            .filter(|task| task.status() == Some("review"))
+            .collect();
+    }
+    if candidates.is_empty() {
+        return Ok(VerbOutput {
+            stdout: format!("nothing in review in {project}\n"),
+            exit_code: 1,
+            ..VerbOutput::default()
+        });
+    }
+
+    let mut ready: Vec<(&TaskBlock, u8)> = Vec::new();
+    for task in candidates {
+        let slug = task.slug().unwrap_or_default();
+        let run = task
+            .last_block(&BlockKind::Run)
+            .map_or("", |block| block.value.as_str());
+        let (score, notes) = score::assess(&work, run, task);
+        if score.value < policy.threshold {
+            let why = if notes.is_empty() {
+                String::new()
+            } else {
+                format!(" ({})", notes.join(" · "))
+            };
+            say.refuse(
+                6,
+                slug,
+                &format!(
+                    "refusing: {slug} scores {} below land.threshold {}{why}",
+                    score.value, policy.threshold
+                ),
+            );
+            continue;
+        }
+        ready.push((task, score.value));
+    }
+
+    // Landing without a lesson would merge the work and then fail to close it.
+    if policy.transport != Transport::None
+        && !ready.is_empty()
+        && normalize_words(lesson).is_empty()
+    {
+        return Ok(VerbOutput {
+            stderr: "medha: closing a task needs a lesson: --lesson \"<what you would want to know next time>\"\n"
+                .to_owned(),
+            exit_code: 9,
+            ..VerbOutput::default()
+        });
+    }
+
+    let mut landed: Vec<String> = Vec::new();
+    for (task, value) in ready {
+        let slug = task.slug().unwrap_or_default().to_owned();
+        let Some(row) = row_of(task) else {
+            continue;
+        };
+        let moved = match policy.transport {
+            Transport::None => Ok(false),
+            Transport::Pr => merge_pr(&work, &row).map(|()| true),
+            Transport::Push => push_main(&work, &row).map(|()| true),
+        };
+        match moved {
+            Ok(true) => {
+                say.out.push_str(&format!(
+                    "{slug}: landed through {} · confidence {value}\n",
+                    policy.transport.as_str()
+                ));
+                landed.push(slug);
+            }
+            Ok(false) => say.out.push_str(&format!(
+                "{slug}: confidence {value} · transport {} left it in review\n",
+                policy.transport.as_str()
+            )),
+            Err((code, why)) => say.refuse(
+                code,
+                &slug,
+                &format!("refusing: {slug} did not land: {why}"),
+            ),
+        }
+    }
+
+    // A squash merge leaves no commit behind to be an ancestor of main, so a transport
+    // that reported success is its own proof; only the `none` transport asks git again.
+    let (closing, only_merged) = if landed.is_empty() {
+        (already_on_main(&doc, repo.as_deref(), slugs), true)
+    } else {
+        (landed, false)
+    };
+    if closing.is_empty() {
+        return Ok(say.finish());
+    }
+    let closed = accept(ctx, project, false, only_merged, &closing, lesson)?;
+    say.out.push_str(&closed.stdout);
+    say.err.push_str(&closed.stderr);
+    say.worst = say.worst.max(closed.exit_code);
+    Ok(say.finish())
+}
+
 fn back(ctx: &Ctx, project: &str, slug: &str, reason: &str) -> Result<VerbOutput, MedhaError> {
     let file = find_project_in_vault(&ctx.vault, project)?;
     let options = LockOptions::from_env(ctx.env, ctx.cli.wait.as_deref())?;
@@ -878,13 +1166,13 @@ pub fn run(
     clock: &dyn Clock,
     env: &dyn Fn(&str) -> Option<OsString>,
 ) -> Result<VerbOutput, MedhaError> {
-    let closing = args.accept || args.accept_merged;
+    let closing = args.accept || args.accept_merged || args.land;
     if (args.force && !args.accept)
         || ((args.yes || args.dry_run) && !args.accept_merged)
         || (args.lesson.is_some() && !closing)
     {
         return Err(usage(
-            "[--accept [--force] | --accept-merged [--yes] [--dry-run]] [--lesson TEXT] ...",
+            "[--accept [--force] | --accept-merged [--yes] [--dry-run] | --land] [--lesson TEXT] ...",
         ));
     }
     let vault = config::resolve_vault(cli.vault.as_deref(), env)?;
@@ -914,6 +1202,11 @@ pub fn run(
         match rest {
             [project] => accept_merged(&ctx, project, args.yes && !args.dry_run, &lesson),
             _ => Err(usage("--accept-merged <project> [--yes] [--dry-run]")),
+        }
+    } else if args.land {
+        match rest {
+            [project, slugs @ ..] => land(&ctx, project, slugs, &lesson),
+            _ => Err(usage("--land <project> [<slug>...] --lesson TEXT")),
         }
     } else if args.back {
         match rest {
