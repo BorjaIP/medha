@@ -1,18 +1,16 @@
-//! The one version: `Cargo.toml` declares it and seven files repeat it. The release
+//! The one version: `Cargo.toml` declares it and five files repeat it. The release
 //! workflow tags a commit only when all of them agree, so a stale manifest is a
 //! release that installs something other than the binary it was built from.
 
 use std::path::Path;
 
 /// Every file besides `Cargo.toml` that declares the version.
-pub const DECLARED: [&str; 7] = [
+pub const DECLARED: [&str; 5] = [
     "manifest.json",
     "plugin/manifest.json",
     "plugin.json",
     ".claude-plugin/plugin.json",
     "hermes/plugin.json",
-    "pyproject.toml",
-    "src/medha/__init__.py",
 ];
 
 fn declared_version(rel: &str, text: &str) -> Option<String> {
@@ -98,7 +96,7 @@ mod tests {
         assert!(
             drift
                 .iter()
-                .any(|line| line.starts_with("pyproject.toml: "))
+                .any(|line| line.starts_with("hermes/plugin.json: "))
         );
     }
 }
