@@ -34,6 +34,7 @@ pub mod list;
 pub mod log;
 pub mod nightly;
 pub mod note;
+pub mod pr;
 pub mod preflight;
 pub mod queue;
 pub mod ready;
