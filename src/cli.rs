@@ -85,6 +85,8 @@ pub enum Command {
     Add(AddArgs),
     /// Find or create the task for the work at hand and start it.
     Track(TrackArgs),
+    /// Report the acceptance command, where it runs and the baseline recorded before the work.
+    Acceptance(AcceptanceArgs),
     /// Run the acceptance command of verify.md and stamp the outcome on the task.
     Verify(VerifyArgs),
     /// Run a command inside the budget its task declares.
@@ -259,6 +261,20 @@ pub struct NoteArgs {
     /// Add a dated section to a note that already exists.
     #[arg(long)]
     pub append: bool,
+}
+
+/// `medha acceptance <project.md> <slug>` or `medha acceptance <slug> --project <P>`.
+#[derive(Debug, Args)]
+pub struct AcceptanceArgs {
+    /// `<project.md>` (then SLUG follows), or SLUG when --project is given.
+    #[arg(value_name = "PROJECT.MD|SLUG")]
+    pub first: Option<String>,
+    /// The task slug (positional form).
+    #[arg(value_name = "SLUG")]
+    pub second: Option<String>,
+    /// Project folder under `<vault>/medha/`.
+    #[arg(long, value_name = "SLUG")]
+    pub project: Option<String>,
 }
 
 /// `medha verify <project.md> <slug> [--dry-run]` or `medha verify <slug> --project <P>`.

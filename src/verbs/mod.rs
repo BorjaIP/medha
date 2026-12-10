@@ -21,6 +21,7 @@ use crate::config;
 use crate::error::MedhaError;
 use crate::ledger::{BlockKind, Document, TaskBlock};
 
+pub mod acceptance;
 pub mod add;
 pub mod archive;
 pub mod audit;
