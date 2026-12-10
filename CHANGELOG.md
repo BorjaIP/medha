@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **The last pages stop naming scripts.** `docs/configuration.md`, `docs/harnesses.md`,
+  `docs/protocol.md`, `docs/guardrails.md` and the `medha-run` skill describe every step as a verb of
+  the `medha` binary on `PATH`, and say what a skill does when the binary lacks one: it names the verb
+  and carries on. The script lookup order (`~/.config/medha/scripts/`, then the repository) is gone
+  from the documents, and a log entry is timestamped by `medha log` rather than by "the script".
 - **A closed task says whether it landed.** `medha queue` ends with a `closed` section where every
   closed agent task reads `landed`, `pending` or `unknown` beside the sha it names, decided by
   `on_main` — the check `done` already compares against. A task marked done with a sha nobody

@@ -27,7 +27,7 @@ If anything is missing, say in one line "Medha is not initialized for this proje
 
 Cross-project commands (`/medha-daily`, `/medha-status`) only require the config and at least one project. If there is none, apply this guard to the current repository; if the current directory is not a repository, say there is nothing to show and stop.
 
-## Scripts
+## Verbs
 
 Every verb is a subcommand of `medha`; nothing in this skill names a file. If a verb is missing
 from the binary on this machine, say which one and carry on. Logging is
@@ -127,7 +127,7 @@ not a summary of the diff: it is the decision the next reader needs, in the word
 
 | Trap | What it costs |
 |---|---|
-| Hand-editing `project.md` | a line that looks identical and cannot be checked — every status change goes through the scripts or the note edit this skill describes, nothing else |
+| Hand-editing `project.md` | a line that looks identical and cannot be checked — every status change goes through the verbs or the note edit this skill describes, nothing else |
 | Setting `status::done` | only the human does that, from `review` |
 | Answering the flow's question | the run closes on an assumption |
 | A bare `<placeholder>` (Text safety) | Obsidian reads it as an unclosed HTML tag and stops rendering below it: wrap it in backticks |

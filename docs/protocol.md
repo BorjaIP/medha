@@ -627,7 +627,7 @@ A task migrated in `status::review` gets `**Baseline:** skipped · migrated from
 
 Cold storage lives next to the project note: `<vault>/medha/<slug>/logs/YYYY-MM.md`, one file per month, **append-only**. It replaces `TASK_HISTORY.md`. `project.md` stays the hot working set; logs hold what is closed or old.
 
-Each month file starts with `# Log YYYY-MM` and holds two kinds of entries, every one timestamped `YYYY-MM-DD HH:MM` (local time, taken from the clock by the script):
+Each month file starts with `# Log YYYY-MM` and holds two kinds of entries, every one timestamped `YYYY-MM-DD HH:MM` (local time, taken from the clock by `medha log`):
 
 - **Lifecycle event**, one line: `- <timestamp> · <event> · <slug>[ · <text>]`. `slug` is `-` for project-level events. Events: `init`, `created`, `run-started`, `run-finished`, `blocked`, `review`, `done`, `reopened`, `archived`, `migrated`.
 - **Archived task**, a section: `## <timestamp> · archived · <slug>` followed by the complete task block (task line plus Title, Description, Run, Trace, Note) copied verbatim, indentation preserved.
@@ -820,9 +820,9 @@ Nothing is defaulted. An unknown key, a missing key (all seven, and all four bud
 that cannot be read, a `--direction` that is not `up|down|none`, or a stage without `model` is
 **exit 4**. Token and wall caps use the grammar of [`budget::`](#the-budget-budget); `calls` and
 `attempts` are plain integers. `gates` and `stages` are validated and are for whoever drives the
-loop: the script does not pick a model or meter a stage.
+loop: `medha loop` does not pick a model or meter a stage.
 
-The `--direction` at the end of `kpi` is read by the script and **not passed** to the command.
+The `--direction` at the end of `kpi` is read by `medha loop` and **not passed** to the command.
 The command runs in the project's `repo:`, must exit 0 and print one number.
 
 ### A round
@@ -874,7 +874,7 @@ that reports no usage or of an interrupted run, and a start refused by the board
 ### The stall rule
 
 `round-end` records how many criteria fail. With `--failing <n>` that is the number; without it
-the script runs the suite, keeps the output in `.medha/loop-suite-<round>.log` and counts the
+`medha loop` runs the suite, keeps the output in `.medha/loop-suite-<round>.log` and counts the
 lines that start with `FAIL` or `not ok` (a suite that exits non-zero and names none counts 1).
 
 With three counts recorded, `stall` holds when the newest is greater than or equal to the one two

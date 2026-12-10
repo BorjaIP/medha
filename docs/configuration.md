@@ -49,6 +49,9 @@ nor a network. Point `<DIR>` at the folder your harness reads skills from: `~/.c
 error (exit 2), and the verb prints every path it wrote. A second run rewrites the same nine files
 with the same bytes.
 
+Nothing in a skill names a file; if a verb is missing from the binary on the machine, the skill says
+which one and carries on.
+
 The skills call `medha` verbs, so nothing else is installed: no helper scripts and no templates. A
 plugin install carries `templates/Project.md` at the plugin root, which is where `/medha-init` reads
 it; the copy under `~/.config/medha/templates/` is not written by any installer.
