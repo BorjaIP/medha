@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **The task list scrolls inside its card.** `.medha-list` was already a dedicated div below
+  `.medha-card-head`, but nothing bounded it, so a long board grew the card and a person scrolled the
+  whole page to reach the next one. It now carries `max-height: min(60vh, 720px)`,
+  `overflow-y: auto`, `overscroll-behavior: contain` and the theme's thin scrollbar, so the rows
+  scroll and the tabs and the sort selector stay put. CSS only: no element, no JavaScript.
 - **The skills install without `install.sh`.** That script was the only thing that copied the nine
   `SKILL.md` files into `~/.claude`, `~/.codex` and `~/.hermes`, so installing the skills required a
   checkout and a shell script that could drift from the binary. `medha init --skills <DIR>` writes
