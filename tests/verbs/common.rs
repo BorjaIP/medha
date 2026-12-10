@@ -64,6 +64,7 @@ impl Scratch {
             .env_remove("NO_COLOR")
             .env("HOME", &self.root)
             .env("XDG_CONFIG_HOME", self.root.join("config"))
+            .env("APPDATA", self.root.join("config"))
             .env("MEDHA_LOCK_DIR", self.root.join("locks"))
             .env("MDN_NOW", NOW)
             .current_dir(&self.root);
