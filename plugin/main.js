@@ -42,10 +42,12 @@ function parseRun(text) {
   const e = text.match(/ended (\d{4}-\d\d-\d\d(?: \d\d:\d\d)?)/);
   const b = text.match(/branch (\S+)/);
   const a = text.match(/agent (\S+)/);
+  const h = text.match(/harness:(\S+)/);
   if (s) run.started = s[1];
   if (e) run.ended = e[1];
   if (b) run.branch = b[1];
   if (a) run.agent = a[1];
+  if (h) run.harness = h[1];
   return run;
 }
 
@@ -662,6 +664,10 @@ class BoardView extends ItemView {
     if (t.type) line.createSpan({ cls: "medha-chip", text: t.type });
     if (t.owner === "me") line.createSpan({ cls: "medha-chip is-me", text: "me" });
     if (t.status === "in-progress" && t.run.agent) line.createSpan({ cls: "medha-chip is-agent", text: t.run.agent });
+    if (t.status === "in-progress") {
+      if (t.run.harness) line.createSpan({ cls: "medha-chip is-agent", text: t.run.harness });
+      else if (!t.run.started || t.run.ended) line.createSpan({ cls: "medha-chip is-warn", text: "no run" });
+    }
     const meta = line.createDiv({ cls: "medha-meta" });
     if (showProject) {
       const p = meta.createSpan({ cls: "medha-proj" });
@@ -705,6 +711,7 @@ class BoardView extends ItemView {
     }
     const facts = [];
     if (t.run.branch) facts.push("branch " + t.run.branch);
+    if (t.run.harness) facts.push("harness " + t.run.harness);
     if (t.run.started) facts.push("started " + t.run.started);
     if (t.run.ended) facts.push("ended " + t.run.ended);
     if (t.trace.commits.length) facts.push(t.trace.commits.length + " commits");
