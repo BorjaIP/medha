@@ -132,6 +132,7 @@ pub fn run(cli: &Cli, env: &dyn Fn(&str) -> Option<OsString>) -> Result<RunOutco
         Some(Command::Note(args)) => {
             verbs::note::run(cli, args, clock.as_ref(), env).map(Into::into)
         }
+        Some(Command::Preflight) => verbs::preflight::run(cli, clock.as_ref(), env).map(Into::into),
         Some(Command::Nightly(args)) => verbs::nightly::run(cli, args, env).map(Into::into),
         Some(Command::Init(args)) => verbs::init::run(args).map(Into::into),
         Some(Command::Track(args)) => {

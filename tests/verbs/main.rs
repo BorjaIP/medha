@@ -12,6 +12,7 @@ mod lint;
 mod list;
 mod nightly;
 mod note;
+mod preflight;
 mod ready;
 mod review;
 mod start;
