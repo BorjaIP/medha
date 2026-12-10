@@ -31,6 +31,7 @@
 | A migration does not rewrite what git cannot undo | vault | `medha migrate` | `exit 1` | `--force-ignored` | A project outside any git repository is rewritten with no clean-tree check. |
 | An unattended round starts on a free project and the right host | vault | `medha preflight` | `exit 8` | `MEDHA_HOST` | Without a `host::` line any host passes with a warning. |
 | A done task is not restarted | task | `medha start` | `exit 3` | nobody | `medha_start` refuses too, but editing the status by hand reopens the task. |
+| A running task is not started twice | task | `medha start` | `exit 3` | `--resume` | `medha track` and the Python `medha_start` still continue a task already `in-progress`. |
 | A person writes the acceptance command | task | `medha verify` | `exit 2` | nobody | `written-by: me` is a declaration, not a credential: an agent with write access to the vault can write it. The binary refuses `written-by: agent` or no line with `exit 18`; the legacy script does not. |
 | Only started work is verified | task | `medha verify` | `exit 3`, `exit 6` | nobody | It reads the status, not whether any work was done. |
 | A transcript is not evidence | task | `medha verify` | `exit 7` | nobody | It recognises only a `sessions/` path on the `**Trace:**` line itself. |

@@ -13,6 +13,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `medha queue --weekly` and `medha loop` no longer parse the file their own way: the `- kpi::`,
   `direction::` and `value::` fields leave the body, lint reports a missing `kpi:` in the frontmatter
   instead of "a KPI with no blind::", and `medha init` scaffolds the blind spot.
+- **A start is a claim.** A second `medha start` on a task that is already `in-progress` exits 3 and
+  writes nothing, where it used to succeed in silence and let two agents work the same task.
+  `--resume` takes it over on purpose; a `done` task is still refused first.
 - **The last pages stop naming scripts.** `docs/configuration.md`, `docs/harnesses.md`,
   `docs/protocol.md`, `docs/guardrails.md` and the `medha-run` skill describe every step as a verb of
   the `medha` binary on `PATH`, and say what a skill does when the binary lacks one: it names the verb

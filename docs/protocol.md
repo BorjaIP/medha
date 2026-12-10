@@ -310,11 +310,15 @@ work unblock its children. `medha ready` returns the ready queue in priority ord
 begins. Without it the board keeps saying `backlog` for the whole execution and a stuck task
 looks exactly like an untouched one.
 
+The start is also the claim. A second `medha start` on a task that is already `in-progress` is
+refused with exit 3 and writes nothing, so two agents cannot take the same task; `--resume` takes
+it over on purpose and never revives a `done` one.
+
 The review queue has a cap, and the start is where it holds. Before an `owner::agent` task
 moves to `in-progress`, the tasks of the same project in `status::review` are counted; at or
 above the cap the start is refused (`medha start` exits 7,
 `board.start_task()` raises `WipCapError`), naming the tasks in review and the command that
-reviews them. The cap is `review_wip_cap:` in the frontmatter of `project.md`, 5 when it is
+lists the queue. The cap is `review_wip_cap:` in the frontmatter of `project.md`, 5 when it is
 not set. It is soft: `--override-wip "<reason>"` (`override_wip=` in Python) starts the task
 anyway and appends `override-wip: <slug> · <reason> · <date>` to `logs/<YYYY-MM>.md`, so an
 override is a decision that can be counted later. A person's task (`owner::me`) is never
@@ -407,8 +411,8 @@ of the change, so the evidence has to come from somewhere else.
 - `skipped` is a fact, not an error: there is no `verify.md`, it has no `command:` line, the
   command is not written by a person, the `repo:` is not here, there is no `timeout` command,
   or the command ran over 300 s.
-- `--no-baseline "<reason>"` writes `waived` without running anything. It also works on a task
-  already `in-progress`, which is the way out for one started without a baseline (before this
+- `--no-baseline "<reason>"` writes `waived` without running anything. With `--resume` it also works on a
+  task already `in-progress`, which is the way out for one started without a baseline (before this
   rule, through `medha_start` or `medha start`, or after an interrupted start).
 - The start exits as it would without a baseline: red is the normal case. The command runs
   without the vault lock, and a start can therefore take as long as the command does.

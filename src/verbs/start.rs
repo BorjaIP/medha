@@ -230,7 +230,7 @@ pub(crate) fn begin(
                 }
                 return Err(MedhaError::ReviewCap(format!(
                     "refusing to start {slug}: {} task(s) of {project} are in review (review_wip_cap {cap})\n  \
-                     in review: {}\n  review them first: medha-review.sh {project}\n  \
+                     in review: {}\n  review them first: medha queue {project}\n  \
                      or start anyway and say why: --override-wip \"<reason>\"",
                     in_review.len(),
                     in_review.join(", ")
@@ -354,6 +354,11 @@ pub fn run(
     let guard = lock::acquire_with(project_dir, &options, env)?;
     let before = read_snapshot(file)?;
     let mut doc = Document::from_bytes(&before)?;
+    if !args.resume && doc.find_task(slug)?.and_then(|task| task.status()) == Some("in-progress") {
+        return Err(MedhaError::Conflict(format!(
+            "{slug} is already in progress (pass --resume to take it over)"
+        )));
+    }
     let began = begin(
         &Begin {
             file,
