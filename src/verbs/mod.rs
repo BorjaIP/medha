@@ -25,6 +25,7 @@ pub mod acceptance;
 pub mod add;
 pub mod archive;
 pub mod audit;
+pub mod block;
 pub mod daily;
 pub mod done;
 pub mod exec;
