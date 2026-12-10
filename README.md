@@ -48,9 +48,10 @@ it.
   the vault you already open.
 - **The board is for you.** Totals, the review queue, what each agent is working on. The
   agent never needs to look at it.
-- **Both loops, your call.** Human in the loop or agentic: who closes a task is a policy you
-  set, not a law of the tool. The receipt is required either way, so an autonomous loop
-  cannot sign itself off.
+- **Who signs is your policy, not the tool's.** Review first is the default; a project can
+  declare otherwise with `land.threshold` and `land.transport`, and then `medha queue --land`
+  closes a task whose `confidence` reaches the bar, over a pull request, a push or nothing at
+  all. The receipt is required either way, so a loop signs nothing it cannot prove.
 
 ![Left, what the agent does; right, what Medha records](assets/flow.svg)
 

@@ -939,6 +939,7 @@ Nothing is normalised: a changed blank line is a changed plan.
 | 15 | `regression` | The round's KPI moved against `--direction` from the previous round's (for the first round, from its own start). |
 | 16 | `red-baseline` | `bash tests/run.sh` exited non-zero at `round-start`. |
 | 17 | `gate` | During the round `medha queue` refused a close (5 or 6), or `medha start` refused on the review WIP cap (7). |
+| 19 | `goal` | The `stop:` line of `loop.md` exited 0: the objective the loop was declared for is met. |
 
 `medha exec` writes the spend and the launches into the log as they happen, so every run
 counts, with or without `budget::`, and the note's own `**Budget:**` line being replaced loses

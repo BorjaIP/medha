@@ -59,7 +59,7 @@ fn every_variant_maps_to_its_documented_code() {
 }
 
 #[test]
-fn loop_stop_reasons_map_to_10_through_17() {
+fn loop_stop_reasons_map_to_10_through_17_and_19() {
     let expected = [
         (LoopStop::BudgetTokens, 10, "budget-tokens"),
         (LoopStop::BudgetWall, 11, "budget-wall"),
@@ -69,6 +69,7 @@ fn loop_stop_reasons_map_to_10_through_17() {
         (LoopStop::Regression, 15, "regression"),
         (LoopStop::RedBaseline, 16, "red-baseline"),
         (LoopStop::Gate, 17, "gate"),
+        (LoopStop::Goal, 19, "goal"),
     ];
     assert_eq!(expected.len(), LoopStop::ALL.len());
     for (reason, code, name) in expected {
@@ -81,6 +82,7 @@ fn loop_stop_reasons_map_to_10_through_17() {
     }
     assert_eq!(exit::LOOP_FIRST, 10);
     assert_eq!(exit::LOOP_LAST, 17);
+    assert_eq!(exit::LOOP_GOAL, 19);
 }
 
 #[test]
@@ -99,6 +101,7 @@ fn constants_match_the_table() {
         (exit::LOOP_FIRST, 10),
         (exit::LOOP_LAST, 17),
         (exit::UNTRUSTED, 18),
+        (exit::LOOP_GOAL, 19),
         (exit::INTERRUPTED, 130),
     ];
     for (constant, documented) in table {
