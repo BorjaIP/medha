@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **A loop can be declared for a goal, and ends when the goal is met.** `stop:` is one shell line in
+  `loop.md`'s frontmatter; `medha loop check` runs it at every check and exits **18** `goal` when it
+  exits 0, so a round ends because the work it was declared for is done instead of because a clock
+  or a budget ran out. The line is a condition, not a scheduler: whatever drives the rounds — a
+  person, a harness, `/goal` — still decides how the work inside one happens, and Medha's part is
+  that the condition is written down, checked every round and named in the receipt when it fires.
+  `README.md` and `docs/concepts.md` also stop promising that an autonomous loop cannot sign itself
+  off, which `confidence` and `land.threshold` made untrue; who signs is the project's policy, and
+  the receipt is required either way.
 - **The Hermes plugin is nine skills and a manifest, with no Python in the way.** `hermes/` carried a
   second implementation of the ledger — seven MCP-ish tools in `__init__.py` and `board.py` — and a
   `plugin.yaml` that had to be kept in step with them. It now ships `hermes/plugin.json` (the nine
@@ -21,10 +30,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `src/medha`.
 - **`medha loop` is the round's contract, in the binary.** It reads the frontmatter of `loop.md`
   (an unknown or missing key is exit 4), counts rounds in `.medha/loop-log.md`, stamps and verifies
-  a task's `## Proposal` (`**Plan:**`, exit 6) and `check` stops on the eight named conditions:
+  a task's `## Proposal` (`**Plan:**`, exit 6) and `check` stops on the nine named conditions:
   `budget-tokens` 10, `budget-wall` 11, `budget-calls` 12, `budget-attempts` 13, `stall` 14,
-  `regression` 15, `red-baseline` 16, `gate` 17. It never writes `done`; `medha init` scaffolds the
-  file and no run names `medha-loop.sh`.
+  `regression` 15, `red-baseline` 16, `gate` 17, `goal` 18. It never writes `done`; `medha init`
+  scaffolds the file and no run names `medha-loop.sh`.
 - **`medha acceptance` prints the two halves a receipt has to agree on.** It reports the command
   `verify.md` declares, where it runs and the `**Baseline:**` the task recorded before the work, and
   exits 5 when the command written now is not the one the baseline ran. `start` and `verify` read
