@@ -33,7 +33,7 @@ delivery:
   logs/YYYY-MM.md     append-only events and archived tasks, created on first write
 ```
 
-Project frontmatter: `title`, `project` (slug), `status` (`active|paused|done|archived`), optional `repo` (`owner/name` from the git remote, used to match the current directory to a project), `tags`. Only `active` projects appear in `/medha-daily` and `/medha-status`. The task line, blocks and rules are specified in [protocol.md](protocol.md); validate with `scripts/medha-lint.sh <project.md>`.
+Project frontmatter: `title`, `project` (slug), `status` (`active|paused|done|archived`), optional `repo` (`owner/name` from the git remote, used to match the current directory to a project), `tags`. Only `active` projects appear in `/medha-daily` and `/medha-status`. The task line, blocks and rules are specified in [protocol.md](protocol.md); validate with `medha lint <project.md>`.
 
 ## Installed files
 
@@ -91,4 +91,4 @@ Removes the `medha-*` skills from `~/.claude/skills` and `~/.codex/skills` and t
 
 ## Migrating from the old format
 
-Old projects (plans, approvals, several files) can be converted with `scripts/medha-migrate.sh <project-dir> --dest <dir>` (dry run on a copy) and `--apply` once reviewed. Legacy files go to `archive-legacy/`. The mapping is in section 7 of [protocol.md](protocol.md). Take a backup first if the vault folder is git-ignored; the script refuses `--apply` there unless `--force-ignored` is given.
+Old projects (plans, approvals, several files) can be converted with `medha migrate <project-dir> --dest <dir>` (dry run on a copy) and `--apply` once reviewed. Legacy files go to `archive-legacy/`. The mapping is in section 7 of [protocol.md](protocol.md). Take a backup first if the vault folder is git-ignored; the verb refuses `--apply` there unless `--force-ignored` is given.

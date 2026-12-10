@@ -18,7 +18,7 @@ description: >
   or runs /medha-add.
 ```
 
-`medha-lint` warns, per file, when a `SKILL.md` description carries neither `Use when ...` nor a
+`medha lint` warns, per file, when a `SKILL.md` description carries neither `Use when ...` nor a
 quoted phrase:
 
 ```
@@ -26,7 +26,7 @@ skills/medha-add/SKILL.md:4: warning: description has no trigger: say "Use when 
 ```
 
 It is a warning and never an error: a repository written before the rule must not go red the day
-it lands. Run `bash scripts/medha-lint.sh skills/*/SKILL.md` to see where you stand.
+it lands. Run `medha lint skills/*/SKILL.md` to see where you stand.
 
 ## /medha-init
 
@@ -53,7 +53,7 @@ Records a `backlog` task and nothing else. Defaults: `owner::agent`, `priority::
 /medha-run next
 ```
 
-The single trigger of the flow. Writes the task as `in-progress` with a `**Run:**` block first, runs the work through ODD in the main thread (slug as the ODD feature name, `delivery` from the config), then fills the Run end and the `**Trace:**` block from git and `gh` via `medha-trace.sh` and sets `review`. `task:<slug>` starts a backlog task or resumes an interrupted `in-progress` one (keeping the original start and base); `next` takes the first agent task in `backlog`. It never sets `done`, never toggles receipt-driven development and does not push. Needs git and, for the work itself, Claude Code with gentle-ai ODD.
+The single trigger of the flow. Writes the task as `in-progress` with a `**Run:**` block first, runs the work through ODD in the main thread (slug as the ODD feature name, `delivery` from the config), then fills the Run end and the `**Trace:**` block from git and `gh` via `medha trace` and sets `review`. `task:<slug>` starts a backlog task or resumes an interrupted `in-progress` one (keeping the original start and base); `next` takes the first agent task in `backlog`. It never sets `done`, never toggles receipt-driven development and does not push. Needs git and, for the work itself, Claude Code with gentle-ai ODD.
 
 ### Durable notes after a run
 
@@ -117,8 +117,8 @@ Read-only. A table of counts by status and owner per active project plus totals.
 /medha-archive [project:<slug>]
 ```
 
-For every `done` task runs `medha-log.sh archive`, which moves the block verbatim into the project's `logs/YYYY-MM.md` under a timestamped heading and removes it from `project.md` in one step. Problems (task missing, not done, already archived) are reported and that task is skipped. Nothing is deleted. Secrets are the one exception to verbatim: a credential-shaped token inside the block is written as `[redacted]`.
+For every `done` task runs `medha log archive`, which moves the block verbatim into the project's `logs/YYYY-MM.md` under a timestamped heading and removes it from `project.md` in one step. Problems (task missing, not done, already archived) are reported and that task is skipped. Nothing is deleted. Secrets are the one exception to verbatim: a credential-shaped token inside the block is written as `[redacted]`.
 
 ## Logs and digest
 
-`/medha-add`, `/medha-run`, `/medha-done` and `/medha-init` append one-line lifecycle events through `medha-log.sh`; a missing or failing script only prints a warning. `/medha-daily` and `/medha-status` build their report from `medha-index.sh` output instead of reading whole notes and never read `logs/`; `/medha-status` suggests `/medha-archive` past about 20 done tasks.
+`/medha-add`, `/medha-run`, `/medha-done` and `/medha-init` append one-line lifecycle events through `medha log event`; a missing or failing verb only prints a warning. `/medha-daily` and `/medha-status` build their report from `medha index` output instead of reading whole notes and never read `logs/`; `/medha-status` suggests `/medha-archive` past about 20 done tasks.

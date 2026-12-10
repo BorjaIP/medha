@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # docs/guardrails.md is the index of what refuses what. This keeps it true: every row names
-# a file that exists and a signal found on its code lines, and every exit in scripts/medha-*.sh
-# is in a row or in the allowlist below. Offline, reads only the repository.
+# a file (or a verb that resolves to one) and a signal found on its code lines, and every exit
+# in scripts/medha-*.sh is in a row or in the allowlist below. Offline, reads only the repository.
 # Usage: bash tests/guardrail-map-test.sh
 set -u
 
@@ -71,6 +71,25 @@ rows() {
 # a refusal somebody deleted.
 code() { grep -vE '^[[:space:]]*#' "$1"; }
 
+# enforcer_file <cell>: the script a verb replaced, or the cell itself when it is a path.
+enforcer_file() {
+  case "$1" in
+    "medha pr") echo scripts/medha-pr.sh ;;
+    "medha audit") echo scripts/medha-audit.sh ;;
+    "medha preflight") echo scripts/medha-preflight.sh ;;
+    "medha lint") echo scripts/medha-lint.sh ;;
+    "medha start") echo scripts/medha-start.sh ;;
+    "medha review") echo scripts/medha-review.sh ;;
+    "medha queue") echo scripts/medha-review.sh ;;
+    "medha log") echo scripts/medha-log.sh ;;
+    "medha migrate") echo scripts/medha-migrate.sh ;;
+    "medha verify") echo scripts/medha-verify.sh ;;
+    "medha exec") echo scripts/medha-exec.sh ;;
+    "medha loop") echo scripts/medha-loop.sh ;;
+    *) echo "$1" ;;
+  esac
+}
+
 # has_check <repo> <name>: a job of that name in a workflow. PR-Agent publishes its check
 # itself, so for that one the action, its status setting and the name must all be there.
 has_check() {
@@ -104,10 +123,10 @@ check() {
     [[ $blind == *[A-Za-z]* ]] || problem "$name: Does not cover is empty"
 
     if [[ $path =~ ^\`([^\`]+)\`$ ]]; then
-      path="${BASH_REMATCH[1]}"
+      path="$(enforcer_file "${BASH_REMATCH[1]}")"
       [ -f "$repo/$path" ] || { problem "$name: Enforced by names a missing file: $path"; continue; }
     else
-      problem "$name: Enforced by is not one path in backticks: $path"
+      problem "$name: Enforced by is not one file or verb in backticks: $path"
       continue
     fi
 

@@ -6,6 +6,39 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **`medha loop` is the round's contract, in the binary.** It reads the frontmatter of `loop.md`
+  (an unknown or missing key is exit 4), counts rounds in `.medha/loop-log.md`, stamps and verifies
+  a task's `## Proposal` (`**Plan:**`, exit 6) and `check` stops on the eight named conditions:
+  `budget-tokens` 10, `budget-wall` 11, `budget-calls` 12, `budget-attempts` 13, `stall` 14,
+  `regression` 15, `red-baseline` 16, `gate` 17. It never writes `done`; `medha init` scaffolds the
+  file and no run names `medha-loop.sh`.
+- **`medha acceptance` prints the two halves a receipt has to agree on.** It reports the command
+  `verify.md` declares, where it runs and the `**Baseline:**` the task recorded before the work, and
+  exits 5 when the command written now is not the one the baseline ran. `start` and `verify` read
+  the file through the same code, so a pass and a baseline cannot be about two different commands.
+- **`medha migrate` turns an old project layout into one note.** `--dest <dir>` migrates a copy and
+  never touches the source; `--apply` rewrites in place under the vault lock after the clean-tree
+  check, refuses a git-ignored folder unless `--force-ignored`, moves legacy files to
+  `archive-legacy/` and lints the result (exit 5 when lint fails).
+- **`medha exec` enforces the budget outside the model.** `budget::` on the task line caps wall,
+  tokens, calls and attempts; the runner kills the process group on a wall stop, reads tokens and
+  calls from the command's JSON, sets `status::blocked`, exits 8 and never writes `review`. The
+  attempts cap is refused before launch.
+- **`medha pr` renders the repository template and checks its own body.** A non-conventional title,
+  an empty section, an unticked box or a "verified" block with no evidence is exit 2; `--dry-run`
+  prints the body without calling `gh`.
+- **`budget::` is parsed once and shared by the verbs.** `src/budget.rs` owns the grammar, so
+  `medha lint` rejects a malformed cap and `medha exec` enforces the same numbers; the port tests
+  the wall, token, call and attempt stops rather than trusting a prompt.
+- **Review demands the receipt the script demanded.** `medha review` refuses a task with no passing
+  `outcome passed` in its last `**Run:**` (exit 6), a `review` without a `**Baseline:**` (exit 5),
+  a pass that no longer matches the head of the project's `repo:` (exit 6) and a task outside
+  `in-progress` (exit 4), while a waived baseline still passes. `medha lint` returns 1 when a
+  `review`'s last receipt says `outcome failed`.
+- **`medha-run` names the verbs, not the scripts.** The last two script names in the skill
+  (`medha-exec.sh` and `medha-loop.sh`) are now `medha exec <slug> --project <project> --
+  <command>` and `medha loop check`; the skill names no file, and `tests/skills-test.sh` asserts
+  the commands it names.
 - **A warning is not a failure.** `medha lint` exited 1 whenever it printed a warning, so a vault
   with 141 warnings and no error failed every gate that read the exit code; the three cases that
   tripped it were a skill with no frontmatter, one with frontmatter never closed, and one whose
