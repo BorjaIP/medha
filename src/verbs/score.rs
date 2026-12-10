@@ -39,13 +39,13 @@ fn tally(doc: &Document) -> BTreeMap<String, Row> {
             }
             let started = after(value, "started ");
             let ended = after(value, "ended ");
-            if let (Some(start), Some(end)) = (started, ended) {
-                if let (Ok(start), Ok(end)) = (
+            if let (Some(start), Some(end)) = (started, ended)
+                && let (Ok(start), Ok(end)) = (
                     NaiveDateTime::parse_from_str(&start, "%Y-%m-%d %H:%M"),
                     NaiveDateTime::parse_from_str(&end, "%Y-%m-%d %H:%M"),
-                ) {
-                    latency = Some(end.signed_duration_since(start).num_seconds());
-                }
+                )
+            {
+                latency = Some(end.signed_duration_since(start).num_seconds());
             }
         }
         let row = rows.entry(harness).or_default();
@@ -69,7 +69,11 @@ fn after(value: &str, word: &str) -> Option<String> {
     let rest = &value[start..];
     let end = rest.find(" · ").unwrap_or(rest.len());
     let stamp = rest[..end].trim();
-    let stamp = stamp.split_whitespace().take(2).collect::<Vec<_>>().join(" ");
+    let stamp = stamp
+        .split_whitespace()
+        .take(2)
+        .collect::<Vec<_>>()
+        .join(" ");
     (stamp.len() >= 16).then_some(stamp)
 }
 
@@ -81,13 +85,17 @@ fn median(mut values: Vec<i64>) -> Option<i64> {
     Some(values[values.len() / 2])
 }
 
-pub fn run(cli: &Cli, args: &ScoreArgs, env: &dyn Fn(&str) -> Option<OsString>) -> Result<VerbOutput, MedhaError> {
-    if let Some(field) = args.by.as_deref() {
-        if field != "harness" {
-            return Err(MedhaError::Usage(format!(
-                "usage: medha score <project> [--by harness] (not {field})"
-            )));
-        }
+pub fn run(
+    cli: &Cli,
+    args: &ScoreArgs,
+    env: &dyn Fn(&str) -> Option<OsString>,
+) -> Result<VerbOutput, MedhaError> {
+    if let Some(field) = args.by.as_deref()
+        && field != "harness"
+    {
+        return Err(MedhaError::Usage(format!(
+            "usage: medha score <project> [--by harness] (not {field})"
+        )));
     }
     let vault = crate::config::resolve_vault(cli.vault.as_deref(), env)?;
     let file = find_project_in_vault(&vault, &args.project)?;

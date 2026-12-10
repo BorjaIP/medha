@@ -59,12 +59,7 @@ mod tests {
             .iter()
             .map(|(k, v)| ((*k).to_owned(), OsString::from(v)))
             .collect();
-        move |key| {
-            owned
-                .iter()
-                .find(|(k, _)| k == key)
-                .map(|(_, v)| v.clone())
-        }
+        move |key| owned.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone())
     }
 
     #[test]

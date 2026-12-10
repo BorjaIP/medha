@@ -713,17 +713,16 @@ fn scan_board(
                 if let Some(named) = text
                     .split([' ', '\t', '·'])
                     .find_map(|token| token.strip_prefix("harness:"))
+                    && !crate::harness::known(named.trim())
                 {
-                    if !crate::harness::known(named.trim()) {
-                        scan.err(
-                            number,
-                            format!(
-                                "unknown harness \"{}\" (one of: {})",
-                                named.trim(),
-                                crate::harness::NAMES.join(" ")
-                            ),
-                        );
-                    }
+                    scan.err(
+                        number,
+                        format!(
+                            "unknown harness \"{}\" (one of: {})",
+                            named.trim(),
+                            crate::harness::NAMES.join(" ")
+                        ),
+                    );
                 }
             } else if block_value(line, "Trace").is_some() {
                 if cites_session(line) {

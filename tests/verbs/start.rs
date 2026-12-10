@@ -38,7 +38,10 @@ fn without_a_body_the_start_time_stands_alone() -> TestResult {
     let text = read(&file)?;
     let line = run_line(&text);
     assert!(line.starts_with("**Run:** started "), "{line}");
-    assert!(line.starts_with("**Run:** started 2026-12-09 10:00 · harness:"), "{line}");
+    assert!(
+        line.starts_with("**Run:** started 2026-12-09 10:00 · harness:"),
+        "{line}"
+    );
     let harness = line.rsplit("harness:").next().unwrap_or_default();
     assert!(medha::harness::known(harness), "{line}");
     Ok(())
