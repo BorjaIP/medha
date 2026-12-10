@@ -133,7 +133,8 @@ pub fn run(
                 )),
                 body: format!(
                     "refusing to review '{slug}': the receipt says '{said}'.\n  \
-                     Run medha verify {project} {slug} first; a review without a pass is a claim.\n"
+                     Run medha verify {} {slug} first; a review without a pass is a claim.\n",
+                    file.display()
                 ),
             },
         );
@@ -156,7 +157,8 @@ pub fn run(
                 )),
                 body: format!(
                     "refusing to review '{slug}': the pass at {sha} no longer matches the head.\n  \
-                     run medha verify {project} {slug} again, then review it\n"
+                     run medha verify {} {slug} again, then review it\n",
+                    file.display()
                 ),
             },
         );

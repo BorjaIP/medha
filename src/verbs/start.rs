@@ -14,6 +14,7 @@ use std::time::Duration;
 
 use serde_json::json;
 
+use crate::budget::budget_of_line;
 use crate::cli::{Cli, StartArgs};
 use crate::clock::Clock;
 use crate::error::MedhaError;
@@ -22,8 +23,8 @@ use crate::lock::{self, LockOptions, VaultLockGuard};
 use crate::text_safety::safe_text;
 use crate::verbs::{
     self, Ran, VerbOutput, acceptance_command, command_trust, commit, frontmatter_value,
-    git_output, json_pretty, one_line, project_name, read_snapshot, record_gate_refusal,
-    resolve_target, run_dir, run_with_timeout, shell, stamp,
+    git_output, header_of, json_pretty, next_attempt, one_line, project_name, read_snapshot,
+    record_gate_refusal, resolve_target, run_dir, run_with_timeout, shell, stamp, waiting_on,
 };
 
 /// `review_wip_cap:` when the project does not set one.
@@ -198,6 +199,27 @@ pub(crate) fn begin(
     };
     if status == "done" {
         return Err(MedhaError::Conflict(format!("{slug} is already done")));
+    }
+
+    let task = doc.require_task(slug)?;
+    let caps = budget_of_line(header_of(doc, task))
+        .map_err(|err| MedhaError::Contract(format!("task '{slug}': {err}")))?
+        .unwrap_or_default();
+    let attempt = next_attempt(doc, task);
+    if let Some(cap) = caps.attempts
+        && attempt > cap
+    {
+        return Err(MedhaError::Budget(format!(
+            "refused: attempt {attempt} of {cap}"
+        )));
+    }
+    let waiting = waiting_on(doc, task);
+    if !waiting.is_empty() {
+        return Err(MedhaError::Conflict(format!(
+            "task '{slug}' is waiting on: {} (blocked_by). Start or close them first, \
+             or remove them from blocked_by if the dependency is gone.",
+            waiting.join(", ")
+        )));
     }
 
     // The cap. Counted under the lock, so two starts cannot both see the last

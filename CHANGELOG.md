@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **A blocked or over-budget task is not claimed.** `medha start` refuses a task whose `blocked_by::`
+  is not settled (exit 3) and one whose `budget::` attempts are spent (exit 8), the two refusals only
+  the Python CLI had. `medha track` starts through the same code, so it refuses them too.
 - **The binary is the only implementation.** The Python CLI and the 19 bash scripts are gone, and
   with them `harvest`, `probe`, `brief`, `layout` and `formats`, which only Python had.
 - **A task in review offers the command that closes it.** The board's Command field printed

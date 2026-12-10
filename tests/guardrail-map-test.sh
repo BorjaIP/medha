@@ -39,7 +39,7 @@ queue      3 1 task not found
 review     4 2 the task is not in progress
 round      4 8 no loop.md or repository to close a round in
 round      5 2 the end-to-end command failed
-start      4 1 the task line has no status field (lint names it)
+start      4 2 the task line has no status field, or its budget:: cannot be read (lint names both)
 track      4 1 the task waits on another one
 verify     4 1 the task line has no status field (lint names it)
 '
