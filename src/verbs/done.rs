@@ -19,8 +19,8 @@ use crate::lock::{self, LockOptions};
 use crate::text_safety::safe_text;
 use crate::verbs::log::{Prepared, append_event_locked, prepare_event};
 use crate::verbs::{
-    Target, VerbOutput, commit, frontmatter_value, git_output, io_failure, json_pretty, one_line,
-    project_name, read_snapshot, resolve_target, stamp,
+    Target, VerbOutput, block_of, commit, frontmatter_value, git_output, io_failure, json_pretty,
+    one_line, project_name, read_snapshot, resolve_target, stamp,
 };
 
 /// Lower-case words between single spaces, so that case, punctuation and line
@@ -411,7 +411,16 @@ fn close_task(
         doc.upsert_block(slug, BlockKind::Run, &safe_text(run))?;
     }
     if let Some(trace) = &trace_arg {
-        doc.upsert_block(slug, BlockKind::Trace, &safe_text(trace))?;
+        let trace = safe_text(trace);
+        let current = block_of(doc.require_task(slug)?, &BlockKind::Trace).to_owned();
+        let value = if current.is_empty() {
+            trace
+        } else if current.contains(&trace) {
+            current
+        } else {
+            format!("{current} · {trace}")
+        };
+        doc.upsert_block(slug, BlockKind::Trace, &value)?;
     }
     if lesson.is_some() {
         let link = format!("[[notes/lessons#{slug}]]");

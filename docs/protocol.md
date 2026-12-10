@@ -724,6 +724,11 @@ task that is still in flight points at the notes it produced and `[[project]]` f
 closes the loop. Nothing in the parser treats a wikilink specially: it is text on the line the
 receipt already lives on, which is why this needs no new field and no new tool.
 
+A close extends that line instead of rewriting it: `medha done --trace` merges the incoming text
+into the `**Trace:**` the task already carries, joined with ` · `, and skips it when the same text
+is already there. The wikilinks a task collected on the way to `review` are evidence, and closing
+a task is not the moment to delete them.
+
 **The audit reports, it does not block.** `medha-audit.sh --strict` exits 1 when a commit is
 unclaimed, and that is for whoever wants a gate; the release checklist runs it without the
 flag and reads the list. The ledger's answer for a release is the Trail of the tasks it
