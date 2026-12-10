@@ -21,8 +21,8 @@ use crate::error::MedhaError;
 use crate::ledger::{BlockKind, Document};
 use crate::lock::{self, LockOptions, sha256_hex_32};
 use crate::verbs::{
-    POLL, VerbOutput, acceptance_command, commit, field_of, git_output, io_failure, json_pretty,
-    kill_tree, project_name, read_snapshot, resolve_target, run_dir, shell, stamp,
+    POLL, VerbOutput, acceptance_command, command_trust, commit, field_of, git_output, io_failure,
+    json_pretty, kill_tree, project_name, read_snapshot, resolve_target, run_dir, shell, stamp,
 };
 
 const ENV_TIMEOUT: &str = "MEDHA_VERIFY_TIMEOUT";
@@ -194,12 +194,22 @@ pub fn run(
         )));
     }
     let text = std::fs::read(&verify_md).map_err(|err| io_failure(&verify_md, &err))?;
-    let Some(command_line) = acceptance_command(&String::from_utf8_lossy(&text)) else {
+    let text = String::from_utf8_lossy(&text);
+    let Some(command_line) = acceptance_command(&text) else {
         return Err(MedhaError::Usage(format!(
             "{} has no 'command:' line",
             verify_md.display()
         )));
     };
+    if let Err(why) = command_trust(&text) {
+        return Err(MedhaError::Untrusted(format!(
+            "refusing to verify {slug}: {why}.\n  \
+             A person writes the acceptance command; an agent may ask for verification, \
+             not choose what it means.\n  \
+             The file is {}",
+            verify_md.display()
+        )));
+    }
 
     let doc = Document::from_bytes(&read_snapshot(file)?)?;
     let task = doc.find_task(slug)?.ok_or_else(|| {

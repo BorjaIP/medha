@@ -8,10 +8,10 @@ Small project, short rules.
 bash tests/run.sh
 ```
 
-It runs the linter against the fixtures, the trace and log scripts, the skill files, the
-installer (in a temporary `HOME`) and the plugin's parsing functions with `node`. Needs
-`bash` and Node 20+. No network, no vault of your own: fixtures live in `tests/fixtures/`
-and are synthetic. CI runs the same command on push to `main` and on every pull request.
+It runs the linter against the fixtures, the trace and log scripts, the skill files and the
+plugin's parsing functions with `node`. Needs `bash` and Node 20+. No network, no vault of your
+own: fixtures live in `tests/fixtures/` and are synthetic. CI runs the same command on push to
+`main` and on every pull request.
 
 Run the suite before you open a pull request and paste its last lines in the
 "How it was verified" section.

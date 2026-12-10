@@ -25,7 +25,7 @@ fn the_command_is_the_first_line_that_is_not_a_comment() -> TestResult {
     let scratch = Scratch::new("acceptance-command")?;
     let json = dry_run(
         &scratch,
-        "# command: no\n  # command: no\n  command :  cargo test --locked  \ncommand: later\n",
+        "written-by: me\n# command: no\n  # command: no\n  command :  cargo test --locked  \ncommand: later\n",
         "",
     )?;
     assert_eq!(json["command"], "cargo test --locked");
@@ -48,7 +48,7 @@ fn the_command_runs_in_the_repo_the_project_declares() -> TestResult {
         ),
     ];
     for (frontmatter, want) in cases {
-        let json = dry_run(&scratch, "command: true\n", frontmatter)?;
+        let json = dry_run(&scratch, "written-by: me\ncommand: true\n", frontmatter)?;
         assert_eq!(json["run_dir"], want.as_str(), "{frontmatter}");
     }
     Ok(())

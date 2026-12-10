@@ -14,6 +14,7 @@ pub mod ledger;
 pub mod lock;
 pub mod paths;
 pub mod secrets;
+pub mod skills;
 pub mod text_safety;
 pub mod verbs;
 

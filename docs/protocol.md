@@ -327,15 +327,30 @@ Add a `**Note:**` line to a task when `blocked` to record why.
 A `review` task settles the tasks blocked by it only when its `**Run:**` carries
 `outcome passed` and only one thing may write that word: the verification runner,
 `medha verify`. The command it runs is not an argument. It comes from
-`medha/<project>/verify.md`, which the human writes:
+`medha/<project>/verify.md`, which the human writes, and the file names its author on a
+`written-by:` line beside the command:
 
 ```markdown
 # medha/atlas/verify.md
+written-by: me
 command: bash tests/run.sh
 ```
 
-So an agent can **ask** for verification and cannot **choose** what verification means. The
-command runs in the project's `repo:` when the note declares one, otherwise in the project
+`written-by: me` is the only ordinary value. `medha verify` refuses a file that says
+`written-by: agent`, and refuses one with no `written-by:` line at all, with exit **18**.
+An agent can **ask** for verification and cannot **choose** what verification means. The
+exception is explicit: `trusted: true` on a line of its own makes an `agent` command
+runnable, for a generated command a person has read and adopted.
+
+**This is a declaration, not authentication.** Medha cannot tell who wrote a file. An
+agent with write access to the vault can write `written-by: me`, and that line passes; the
+rule refuses the agent that says so and makes the deception visible in the file, nothing
+more. What actually stops an agent is a filesystem permission or a review of the commit
+that touches `verify.md`, neither of which the ledger controls. `medha start` reads the
+same line and records a `skipped` baseline instead of running an untrusted command, so the
+two places that execute `verify.md` agree.
+
+The command runs in the project's `repo:` when the note declares one, otherwise in the project
 folder; the output is kept in `.verify/<slug>.log` and the sha256 of that output is printed
 with the verdict, so the next person can re-check a pass instead of trusting it.
 
@@ -357,9 +372,9 @@ when the working tree held uncommitted changes. Verifying again replaces both to
 Outside a git repository the receipt says `sha:none`, carries no `diff:`, and the exit
 status is the one the command earned.
 
-`medha init` writes `verify.md` for a new project with the command commented
-out, and the runner refuses a file with no `command:` line, so a project nobody has
-configured cannot look verified.
+`medha init` writes `verify.md` for a new project with both the author and the command
+commented out, and the runner refuses a file with no `command:` line, so a project nobody
+has configured cannot look verified.
 
 | Exit | Meaning |
 |---|---|
@@ -368,6 +383,7 @@ configured cannot look verified.
 | 6 | The task is still `backlog`; verification is for work that exists. |
 | 3 | The task is already `done`. |
 | 2 | No `verify.md`, no `command:` line, or a bad invocation. |
+| 18 | The `command:` was not written by a person: `written-by: agent`, no `written-by:` line, or a value other than `me` or `agent`. |
 
 ### The baseline: the other half of the receipt
 
@@ -389,7 +405,8 @@ of the change, so the evidence has to come from somewhere else.
 
 - The sha is the short `HEAD` at the moment of the run, `no-git` outside a repository.
 - `skipped` is a fact, not an error: there is no `verify.md`, it has no `command:` line, the
-  `repo:` is not here, there is no `timeout` command, or the command ran over 300 s.
+  command is not written by a person, the `repo:` is not here, there is no `timeout` command,
+  or the command ran over 300 s.
 - `--no-baseline "<reason>"` writes `waived` without running anything. It also works on a task
   already `in-progress`, which is the way out for one started without a baseline (before this
   rule, through `medha_start` or `medha start`, or after an interrupted start).
@@ -751,7 +768,7 @@ this section exists to prevent.
 | **D9** The loop advances on `review` **with** a passing receipt | `blocked_by` resolves on `done`, or on `review` when the last `**Run:**` says `outcome passed`. `medha review` is the only sanctioned way into `review` and exits 6 without that word |
 | **D10** Budgets are enforced outside the model | `budget::` on the task line, written by a person and enforced by `medha exec`: a deadline for wall, the JSON the harness prints for tokens and calls, `· back:` and `**Rejected:**` for attempts. A task run without the runner has no wall, token or call cap |
 | **D11** A budget stop is its own outcome | `**Budget:** … · stop <dimension>`, status `blocked`. Never `review`: dressing a stop as a success is how a morning review loses its meaning |
-| **D12** Acceptance is authored by the human | `verify.md` sits next to the project note and `medha verify` reads the command from it, so a worker can ask for verification and cannot choose what it means |
+| **D12** Acceptance is authored by the human | `verify.md` sits next to the project note, names its author on `written-by:`, and `medha verify` refuses anything but a declared person's command (exit 18); `medha start` skips a baseline it does not trust, so a worker can ask for verification and cannot choose what it means |
 | **D13** One executor host per project | the lock is a directory under the vault; Syncthing is transport. Two hosts is a `*.sync-conflict-*`, and `medha lint` reports it rather than merging |
 | **D14** No daemon, no scheduler, no self-grading | there is no process to install: every entry point is a `medha` verb, run by whoever asks. Only `me` moves a task to `done` |
 | **D15** Parallelism arrives last | worktrees and leases exist in the skills; the ledger only guarantees one writer at a time |

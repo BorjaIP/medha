@@ -334,6 +334,57 @@ pub(crate) fn kpi_command(text: &str) -> Option<String> {
     (!command.is_empty()).then(|| command.to_owned())
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CommandAuthor {
+    Me,
+    Agent,
+    Other(String),
+}
+
+#[must_use]
+pub fn command_author(verify_md: &str) -> Option<CommandAuthor> {
+    for line in verify_md.lines() {
+        let trimmed = line.trim_start();
+        if trimmed.starts_with('#') {
+            continue;
+        }
+        if let Some(rest) = trimmed.strip_prefix("written-by")
+            && let Some(value) = rest.trim_start().strip_prefix(':')
+        {
+            return Some(match value.trim() {
+                "me" => CommandAuthor::Me,
+                "agent" => CommandAuthor::Agent,
+                other => CommandAuthor::Other(other.to_owned()),
+            });
+        }
+    }
+    None
+}
+
+#[must_use]
+pub fn command_trusted(verify_md: &str) -> bool {
+    verify_md.lines().any(|line| {
+        let trimmed = line.trim_start();
+        !trimmed.starts_with('#')
+            && trimmed
+                .strip_prefix("trusted")
+                .and_then(|rest| rest.trim_start().strip_prefix(':'))
+                .is_some_and(|value| value.trim() == "true")
+    })
+}
+
+pub fn command_trust(verify_md: &str) -> Result<(), String> {
+    match command_author(verify_md) {
+        Some(CommandAuthor::Me) => Ok(()),
+        Some(CommandAuthor::Agent) if command_trusted(verify_md) => Ok(()),
+        Some(CommandAuthor::Agent) => Err("its command says 'written-by: agent'".to_owned()),
+        Some(CommandAuthor::Other(value)) => {
+            Err(format!("its 'written-by: {value}' is not 'me' or 'agent'"))
+        }
+        None => Err("it has no 'written-by:' line".to_owned()),
+    }
+}
+
 /// Where the acceptance command runs: the `repo:` the project declares, else
 /// the project folder.
 #[must_use]
@@ -788,6 +839,43 @@ mod tests {
         assert_eq!(acceptance_command(text).as_deref(), Some("cargo test"));
         assert_eq!(acceptance_command("# command: nothing yet\n"), None);
         assert_eq!(acceptance_command("command:\ncommand: later\n"), None);
+    }
+
+    #[test]
+    fn the_author_line_decides_whether_the_command_runs() {
+        assert_eq!(
+            command_author("written-by: me\ncommand: true\n"),
+            Some(CommandAuthor::Me)
+        );
+        assert_eq!(
+            command_author("written-by : agent\ncommand: true\n"),
+            Some(CommandAuthor::Agent)
+        );
+        assert_eq!(
+            command_author("# written-by: me\ncommand: true\n"),
+            None,
+            "a commented line is not a declaration"
+        );
+        assert_eq!(
+            command_author("written-by: nobody\n"),
+            Some(CommandAuthor::Other("nobody".to_owned()))
+        );
+        assert!(command_trust("written-by: me\n").is_ok());
+        assert!(command_trust("written-by: agent\ntrusted: true\n").is_ok());
+        assert!(
+            command_trust("written-by: agent\n")
+                .err()
+                .unwrap_or_default()
+                .contains("written-by: agent")
+        );
+        assert!(
+            command_trust("command: true\n")
+                .err()
+                .unwrap_or_default()
+                .contains("no 'written-by:'")
+        );
+        assert!(command_trust("written-by: nobody\n").is_err());
+        assert!(!command_trusted("# trusted: true\n"));
     }
 
     #[test]

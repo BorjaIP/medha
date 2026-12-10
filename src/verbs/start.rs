@@ -21,9 +21,9 @@ use crate::ledger::{BlockKind, Document};
 use crate::lock::{self, LockOptions, VaultLockGuard};
 use crate::text_safety::safe_text;
 use crate::verbs::{
-    self, Ran, VerbOutput, acceptance_command, commit, frontmatter_value, git_output, json_pretty,
-    one_line, project_name, read_snapshot, record_gate_refusal, resolve_target, run_dir,
-    run_with_timeout, shell, stamp,
+    self, Ran, VerbOutput, acceptance_command, command_trust, commit, frontmatter_value,
+    git_output, json_pretty, one_line, project_name, read_snapshot, record_gate_refusal,
+    resolve_target, run_dir, run_with_timeout, shell, stamp,
 };
 
 /// `review_wip_cap:` when the project does not set one.
@@ -97,6 +97,9 @@ fn measure_baseline(
     let Some(command_line) = acceptance_command(&text) else {
         return format!("skipped · no command in verify.md · {now}");
     };
+    if command_trust(&text).is_err() {
+        return format!("skipped · command not written by a person · {now}");
+    }
     let dir = run_dir(project_dir, doc);
     if !dir.is_dir() {
         return format!("skipped · repo not found · {now}");
