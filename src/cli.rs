@@ -87,7 +87,7 @@ pub enum Command {
     Track(TrackArgs),
     /// Run the acceptance command of verify.md and stamp the outcome on the task.
     Verify(VerifyArgs),
-    /// Run a command inside the `budget::` its task declares.
+    /// Run a command inside the budget its task declares.
     Exec(ExecArgs),
     /// Create or extend a durable note under the project.
     Note(NoteArgs),
@@ -101,6 +101,37 @@ pub enum Command {
     Nightly(NightlyArgs),
     /// The queue of tasks waiting on a person: read it, close from it, send back.
     Queue(QueueArgs),
+    /// Open a pull request whose body is the repository template, filled in.
+    Pr(PrArgs),
+}
+
+/// `medha pr --title T --what-file F --why-file F --verified-file F [...]`.
+#[derive(Debug, Args)]
+pub struct PrArgs {
+    /// A Conventional Commit subject: feat|fix|docs|test|refactor|chore.
+    #[arg(long, value_name = "SUBJECT", allow_hyphen_values = true)]
+    pub title: String,
+    /// Replaces the comment under "What changed".
+    #[arg(long = "what-file", value_name = "FILE")]
+    pub what_file: PathBuf,
+    /// Replaces the comment under "Why".
+    #[arg(long = "why-file", value_name = "FILE")]
+    pub why_file: PathBuf,
+    /// Replaces the comment and the console block under "How it was verified".
+    #[arg(long = "verified-file", value_name = "FILE")]
+    pub verified_file: PathBuf,
+    /// Appends `Closes #N` to the Why section.
+    #[arg(long, value_name = "N")]
+    pub closes: Option<String>,
+    /// The branch the pull request targets.
+    #[arg(long, value_name = "BRANCH", default_value = "main")]
+    pub base: String,
+    /// Open it as a draft.
+    #[arg(long)]
+    pub draft: bool,
+    /// Print the rendered body and exit; no `gh`, no network.
+    #[arg(long = "dry-run")]
+    pub dry_run: bool,
 }
 
 /// `medha queue [PROJECT]`, or one mode flag with its arguments.
@@ -225,23 +256,6 @@ pub struct VerifyArgs {
     pub dry_run: bool,
 }
 
-/// `medha exec <project.md> <slug> -- <command...>` or `medha exec <slug> --project <P> -- <command...>`.
-#[derive(Debug, Args)]
-pub struct ExecArgs {
-    /// `<project.md>` (then SLUG follows), or SLUG when --project is given.
-    #[arg(value_name = "PROJECT.MD|SLUG")]
-    pub first: Option<String>,
-    /// The task slug (positional form).
-    #[arg(value_name = "SLUG")]
-    pub second: Option<String>,
-    /// Project folder under `<vault>/medha/`.
-    #[arg(long, value_name = "SLUG")]
-    pub project: Option<String>,
-    /// One shell line, or a program and its arguments.
-    #[arg(last = true, value_name = "COMMAND")]
-    pub command: Vec<String>,
-}
-
 /// `medha track [WHAT] [--project SLUG] [...]`; without WHAT it only reads the board.
 #[derive(Debug, Args)]
 pub struct TrackArgs {
@@ -334,6 +348,28 @@ pub struct AddArgs {
     /// Do nothing when the same task is already there.
     #[arg(long = "if-absent")]
     pub if_absent: bool,
+}
+
+/// `medha exec <project.md> <slug> -- <command...>`: run it inside its budget.
+#[derive(Debug, Args)]
+pub struct ExecArgs {
+    /// `<project.md>` (then SLUG follows), or SLUG when --project is given.
+    #[arg(value_name = "PROJECT.MD|SLUG")]
+    pub first: Option<String>,
+    /// The task slug (positional form).
+    #[arg(value_name = "SLUG")]
+    pub second: Option<String>,
+    /// Project folder under `<vault>/medha/`.
+    #[arg(long, value_name = "SLUG")]
+    pub project: Option<String>,
+    /// The command and its arguments; one word is a whole shell line.
+    #[arg(
+        last = true,
+        allow_hyphen_values = true,
+        value_name = "COMMAND",
+        required = true
+    )]
+    pub command: Vec<String>,
 }
 
 /// `medha lint <project.md>...` or `medha lint --all`.
