@@ -220,11 +220,12 @@ t("addTask rejects an empty title", () => {
 
 // ---- running and deleting tasks from the board
 
-t("runCommand gives a copyable skill command for backlog and in-progress tasks", () => {
+t("runCommand gives a copyable skill command for backlog, in-progress and review tasks", () => {
   const bySlug = (s) => atlas.tasks.find((x) => x.slug === s);
   assert.strictEqual(runCommand(bySlug("reminders")), "/medha-run task:reminders project:atlas");
   assert.strictEqual(runCommand(bySlug("dark-mode-polish")), "/medha-run task:dark-mode-polish project:atlas");
-  assert.strictEqual(runCommand(bySlug("sync-engine-rewrite")), "", "a review task has nothing to launch");
+  assert.strictEqual(runCommand(bySlug("sync-engine-rewrite")), "/medha-done sync-engine-rewrite project:atlas", "a review task is closed with the slug, not the run prefix");
+  assert.strictEqual(runCommand(bySlug("attachment-quota")), "", "a blocked task has nothing to launch");
   assert.strictEqual(runCommand(bySlug("rename-assets")), "", "a done task has nothing to launch");
 });
 
