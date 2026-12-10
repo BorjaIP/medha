@@ -6,6 +6,7 @@ mod common;
 mod add;
 mod archive;
 mod daily;
+mod done;
 mod lint;
 mod list;
 mod note;
