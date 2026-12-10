@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests scripts/medha-index.sh.
+# Tests medha index.
 # Usage: bash tests/index-test.sh
 set -u
 

@@ -5,11 +5,11 @@ Small project, short rules.
 ## Test
 
 ```bash
-bash tests/run.sh
+cargo build --release && bash tests/run.sh
 ```
 
 It runs the linter against the fixtures, the trace and log scripts, the skill files and the
-plugin's parsing functions with `node`. Needs `bash` and Node 20+. No network, no vault of your
+plugin's parsing functions with `node`. Needs Rust, `bash`, `python3` and Node 20+. No network, no vault of your
 own: fixtures live in `tests/fixtures/` and are synthetic. CI runs the same command on push to
 `main` and on every pull request.
 
@@ -22,11 +22,11 @@ Run the suite before you open a pull request and paste its last lines in the
 does. Render it instead:
 
 ```bash
-scripts/medha-pr.sh --title "feat(x): what moved" \
+medha pr --title "feat(x): what moved" \
   --what-file /tmp/what.md --why-file /tmp/why.md --verified-file /tmp/verified.txt
 ```
 
-`scripts/check-pr-body.sh` runs in CI on every PR: a body without the four headings or with
+`.github/scripts/check-pr-body.sh` runs in CI on every PR: a body without the four headings or with
 the checklist unticked fails the `pr-template` workflow.
 
 ## Commits
@@ -48,7 +48,7 @@ says what moved, the body says why when it is not obvious.
 
 Medha's runtime target is a vault. A pull request never carries one: no
 `medha/<project>/project.md` from your notes, no absolute path to a vault, no screenshot
-with personal data, no secret in a fixture. Contributions change the scripts, the skills,
+with personal data, no secret in a fixture. Contributions change the binary, the skills,
 the plugin, the templates and the docs.
 
 ## New mechanics need a test

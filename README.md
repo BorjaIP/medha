@@ -85,7 +85,6 @@ medha init --skills ~/.claude/skills
 ```
 
 Nothing else is copied: the skills call `medha` verbs and the binary is the runtime.
-Without a clone, `uvx medha init my-app --vault ~/Documents/vault` writes the same ledger.
 
 ## Setup
 

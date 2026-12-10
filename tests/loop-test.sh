@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The loop contract: loop.md, round bookkeeping, the plan gate and the eight stop conditions
-# of scripts/medha-loop.sh. Fixtures only: a temp vault, a temp repository whose
+# of medha loop. Fixtures only: a temp vault, a temp repository whose
 # tests/run.sh and KPI read files the test controls, and MDN_NOW as the clock.
 set -u
 root="$(cd "$(dirname "$0")/.." && pwd)"

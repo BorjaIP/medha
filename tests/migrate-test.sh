@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests scripts/medha-migrate.sh against the synthetic old-format fixture.
+# Tests medha migrate against the synthetic old-format fixture.
 # Usage: bash tests/migrate-test.sh
 set -u
 

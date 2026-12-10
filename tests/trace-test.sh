@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests scripts/medha-trace.sh against throwaway git repositories.
+# Tests medha trace against throwaway git repositories.
 # Usage: bash tests/trace-test.sh
 set -u
 

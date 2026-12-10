@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests scripts/medha-lock.sh and the lock that medha-log.sh takes on writes.
+# Tests medha lock and the lock that medha-log.sh takes on writes.
 # Usage: bash tests/lock-test.sh
 set -u
 

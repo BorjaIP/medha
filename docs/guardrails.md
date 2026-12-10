@@ -9,11 +9,11 @@
 | Guardrail | Scope | Enforced by | Signals | May be overridden by | Does not cover |
 |---|---|---|---|---|---|
 | The suite is green | repository | `.github/workflows/tests.yml` | `suite` | a repository admin merging past it | Behaviour that neither `tests/run.sh` nor the one fixture lint asserts still passes. |
-| The PR body follows the template | repository | `scripts/check-pr-body.sh` | `template` | a repository admin merging past it | It checks four headings, non-empty sections and three ticked boxes, not whether any of it is true. |
+| The PR body follows the template | repository | `.github/scripts/check-pr-body.sh` | `template` | a repository admin merging past it | It checks four headings, non-empty sections and three ticked boxes, not whether any of it is true. |
 | A PR review verdict is published | repository | `.github/workflows/pr-agent.yml` | `PR Agent - Review` | a repository admin merging past it | Only `changes_required` is red, because `needs_review` concludes `neutral`, which branch protection counts as passing, and the reader is a model. |
 | Actions are pinned by sha | repository | `tests/pins-test.sh` | `suite` | nobody | It reads `uses:` lines in `.github/workflows/*.yml` only, and branch protection does not bind administrators, so a red merge by the owner would still land. |
 | The three manifests agree on the version | repository | `tests/run.sh` | `suite` | a repository admin merging past it | It compares version strings, not what each package contains. |
-| A GitHub release comes from main and matches its tag | repository | `.github/workflows/release.yml` | `release`, `exit 1` | nobody | `pypi.yml` publishes on the same tag with neither check, and the tag is already pushed when this one refuses. |
+| A GitHub release comes from main and matches its tag | repository | `.github/workflows/release.yml` | `release`, `exit 1` | nobody | The tag is already pushed when this one refuses. |
 | A rendered PR body carries evidence | repository | `medha pr` | `exit 2` | nobody | `gh pr create` skips the verb, and the evidence line is matched as text, never run. |
 | Unclaimed commits are reported | repository | `medha audit` | `exit 1` | running without `--strict` | It trusts a `Medha-Task:` trailer without looking for that task, and the release checklist runs it as a report. |
 | An unattended round starts on a clean, green tree | repository | `medha preflight` | `exit 8` | `MEDHA_BASELINE="<command>"`, which redefines green | It protects only a round whose launcher calls it. |
@@ -24,14 +24,14 @@
 | No review with a failed outcome | vault | `medha lint` | `exit 1` | nobody | `budget-stop`, `aborted` and no outcome all pass, and with several files only the last one is checked. |
 | A KPI says what it makes invisible | vault | `medha lint` | `exit 1` | nobody | It counts the words of `blind::` rather than judging them, and it only sees the one KPI the frontmatter declares. |
 | The review queue has a cap | vault | `medha start` | `exit 7` | `--override-wip "<reason>"`, or raising `review_wip_cap:` | `owner::me` tasks are never capped, and a status edited by hand goes around it. |
-| Only a reviewed task with a Trace is closed | vault | `medha queue` | `exit 4`, `exit 5` | nobody | `medha_done` calls `done_task()`, which closes a task in any status given any trace text. |
+| Only a reviewed task with a Trace is closed | vault | `medha queue` | `exit 4`, `exit 5` | nobody | A status edited by hand goes around it. |
 | A stale or red verdict is not closed | vault | `medha queue` | `exit 6` | `--force` | A task with no verdict closes without `--force`, and with the repository absent from this machine nothing can be called stale. |
-| Closing records a lesson | vault | `medha queue` | `exit 9` | nobody | The Python `accept()` and `done_task()` close a task without one. |
+| Closing records a lesson | vault | `medha queue` | `exit 9` | nobody | A status edited by hand closes a task without one. |
 | Credentials stay out of the logs | vault | `medha log` | `exit 0` | nobody | The caller sees success, and only text written through this verb is filtered, by pattern. |
 | A migration does not rewrite what git cannot undo | vault | `medha migrate` | `exit 1` | `--force-ignored` | A project outside any git repository is rewritten with no clean-tree check. |
 | An unattended round starts on a free project and the right host | vault | `medha preflight` | `exit 8` | `MEDHA_HOST` | Without a `host::` line any host passes with a warning. |
-| A done task is not restarted | task | `medha start` | `exit 3` | nobody | `medha_start` refuses too, but editing the status by hand reopens the task. |
-| A running task is not started twice | task | `medha start` | `exit 3` | `--resume` | `medha track` and the Python `medha_start` still continue a task already `in-progress`. |
+| A done task is not restarted | task | `medha start` | `exit 3` | nobody | Editing the status by hand reopens the task. |
+| A running task is not started twice | task | `medha start` | `exit 3` | `--resume` | `medha track` still continues a task already `in-progress`. |
 | A person writes the acceptance command | task | `medha verify` | `exit 2`, `exit 18` | nobody | `written-by: me` is a declaration, not a credential: an agent with write access to the vault can write it. `written-by: agent` or no line is refused with `exit 18`. |
 | Only started work is verified | task | `medha verify` | `exit 3`, `exit 6` | nobody | It reads the status, not whether any work was done. |
 | A transcript is not evidence | task | `medha verify` | `exit 7` | nobody | It recognises only a `sessions/` path on the `**Trace:**` line itself. |

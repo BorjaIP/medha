@@ -14,6 +14,19 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      - name: Rust 1.90
+        run: |
+          rustup toolchain install 1.90.0 --profile minimal
+          rustup default 1.90.0
+
+      - name: Unit and integration tests
+        run: cargo test --locked
+
+  suite:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "20"
@@ -26,21 +39,6 @@ jobs:
       - name: Build the binary
         run: cargo build --release
 
-      - name: Suite against the binary
-        env:
-          MEDHA_IMPL: rust
-          MEDHA_BIN: ${{ github.workspace }}/target/release/medha
-        run: bash tests/run.sh
-
-  suite:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: "20"
-
       - name: Shell and plugin tests
         run: bash tests/run.sh
 
@@ -48,4 +46,4 @@ jobs:
         run: |
           mkdir -p fixture/demo
           printf -- '---\ntitle: Demo\nproject: demo\nstatus: active\ntags:\n  - project\n---\n# Demo\n\n## Tasks\n\n- [ ] #task owner::agent status::backlog priority::low type::chore slug::smoke\n  **Title:** Smoke test\n  **Acceptance:** the lint accepts this file.\n' > fixture/demo/project.md
-          bash scripts/medha-lint.sh fixture/demo/project.md
+          target/release/medha lint fixture/demo/project.md

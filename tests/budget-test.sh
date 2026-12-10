@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The budget runner: a task declares its caps with `budget::`, scripts/medha-exec.sh enforces
+# The budget runner: a task declares its caps with `budget::`, medha exec enforces
 # them from outside the model, and a stop is `blocked`, never `review`. The harness here is a
 # shell script that sleeps or prints JSONL.
 set -u

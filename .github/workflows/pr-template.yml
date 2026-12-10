@@ -20,4 +20,4 @@ jobs:
       - name: The PR body follows the template
         env:
           BODY: ${{ github.event.pull_request.body }}
-        run: bash scripts/check-pr-body.sh
+        run: bash .github/scripts/check-pr-body.sh

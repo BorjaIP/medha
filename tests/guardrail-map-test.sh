@@ -193,7 +193,7 @@ breaks() {
   local what="$1" expect="$2" out
   rm -rf "$tmp/repo"
   mkdir -p "$tmp/repo"
-  cp -R "$root/docs" "$root/scripts" "$root/src" "$root/tests" "$root/.github" "$root/.pr_agent.toml" "$tmp/repo/"
+  cp -R "$root/docs" "$root/src" "$root/tests" "$root/.github" "$root/.pr_agent.toml" "$tmp/repo/"
   (cd "$tmp/repo" && eval "$3")
   if out="$(check "$tmp/repo")"; then
     bad "$what: accepted"

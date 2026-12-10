@@ -47,7 +47,7 @@ body:
     attributes:
       label: Output of medha-status
       description: >
-        If Medha is initialized, paste the output of `bash scripts/medha-status.sh`
+        If Medha is initialized, paste the output of `medha status`
         (or `/medha-status` inside the agent). Redact vault paths. Leave it empty when no
         vault is configured.
       render: text
@@ -60,7 +60,7 @@ body:
       label: Plugin version
       description: >
         From the Medha entry in Settings → Community plugins, or `plugin/manifest.json`.
-        Write "skills only" if you installed the scripts without the board.
+        Write "skills only" if you installed the skills without the board.
       placeholder: "0.1.0"
     validations:
       required: true

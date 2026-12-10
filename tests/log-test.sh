@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests scripts/medha-log.sh against throwaway project directories.
+# Tests medha log against throwaway project directories.
 # Usage: bash tests/log-test.sh
 set -u
 

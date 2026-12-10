@@ -20,7 +20,7 @@ Every change, including a one-line fix, arrives as a branch and a pull request:
 ```bash
 git switch -c fix/<what-it-fixes>
 # ... work ...
-bash tests/run.sh && node tests/vault-e2e.js
+cargo build --release && bash tests/run.sh && node tests/vault-e2e.js
 git push -u origin fix/<what-it-fixes>
 gh pr create --fill
 ```
