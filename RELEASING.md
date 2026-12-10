@@ -145,6 +145,6 @@ lines of `lock-test.sh` and left a count with nothing above it.
   user's `medha/` folder belong to that user, live outside this repository and are never
   packaged, tagged or shipped.
 - **Installed copies.** `~/.claude/skills/medha-*`, `~/.config/medha/` and the plugin folder
-  inside someone's vault are outputs of `install.sh`; a release does not carry them.
+  inside someone's vault are outputs of `medha init --skills`; a release does not carry them.
 - **Local agent scratch.** `odd/`, `reviews/`, `.atl/`, `.codegraph/` and `plans/` are
   git-ignored working notes. They are not release content and must not be added to one.

@@ -35,7 +35,7 @@ body:
         The shortest sequence that shows it: the command, the agent, and a redacted
         `project.md` when the note matters. A fixture-sized note is usually enough.
       placeholder: |
-        1. bash install.sh --source . --tool codex
+        1. medha init --skills ~/.codex/skills
         2. /medha-run "add rate limiting"
         3. task stays `in-progress` after the run ends
       render: shell

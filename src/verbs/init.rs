@@ -82,12 +82,41 @@ fn scaffold(path: &Path, body: &str) -> Result<bool, MedhaError> {
     Ok(true)
 }
 
+/// Write the nine skills into an existing directory, printing each path written.
+fn install_skills(dir: &Path) -> Result<VerbOutput, MedhaError> {
+    if !dir.exists() {
+        return Err(MedhaError::Usage(format!(
+            "skills directory does not exist: {}",
+            dir.display()
+        )));
+    }
+    if !dir.is_dir() {
+        return Err(MedhaError::Usage(format!(
+            "skills directory is not a directory: {}",
+            dir.display()
+        )));
+    }
+    let mut out = String::new();
+    for path in crate::skills::install(dir)? {
+        out.push_str(&format!("{}\n", path.display()));
+    }
+    Ok(VerbOutput::new(out, String::new()))
+}
+
 /// # Errors
-/// [`MedhaError::Usage`] for a slug that is not kebab-case, [`MedhaError::Failure`]
-/// when a folder or file cannot be created.
+/// [`MedhaError::Usage`] for a slug that is not kebab-case or a skills directory that does not
+/// exist, [`MedhaError::Failure`] when a folder or file cannot be created.
 pub fn run(args: &InitArgs) -> Result<VerbOutput, MedhaError> {
+    if let Some(dir) = &args.skills {
+        return install_skills(dir);
+    }
+    let Some(dir) = args.dir.as_deref() else {
+        return Err(MedhaError::Usage(
+            "init needs a project directory or --skills <DIR>".to_owned(),
+        ));
+    };
     // Textual, like the script: `.` names itself and `/` is kept.
-    let text = args.dir.to_string_lossy();
+    let text = dir.to_string_lossy();
     let dir = match text.trim_end_matches('/') {
         "" => "/",
         trimmed => trimmed,
@@ -144,8 +173,9 @@ mod tests {
         let tmp = std::env::temp_dir().join(format!("medha-init-{}", std::process::id()));
         let dir = tmp.join("proj");
         let args = InitArgs {
-            dir: dir.clone(),
+            dir: Some(dir.clone()),
             project: None,
+            skills: None,
         };
         let first = run(&args)?.stdout;
         assert!(first.contains("project:") && first.contains("verify:") && first.contains("loop:"));
@@ -164,8 +194,9 @@ mod tests {
         let tmp = std::env::temp_dir().join(format!("medha-init-slug-{}", std::process::id()));
         let dir = tmp.join("budget-app");
         run(&InitArgs {
-            dir: dir.clone(),
+            dir: Some(dir.clone()),
             project: None,
+            skills: None,
         })?;
         let text = std::fs::read_to_string(dir.join("project.md"))?;
         assert!(text.contains("title: Budget App\nproject: budget-app\nstatus: active\n"));
