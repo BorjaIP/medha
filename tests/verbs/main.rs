@@ -13,6 +13,7 @@ mod done;
 mod exec;
 mod lint;
 mod list;
+mod r#loop;
 mod migrate;
 mod nightly;
 mod note;
