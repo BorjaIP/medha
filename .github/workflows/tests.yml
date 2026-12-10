@@ -48,7 +48,7 @@ jobs:
           printf -- '---\ntitle: Demo\nproject: demo\nstatus: active\ntags:\n  - project\n---\n# Demo\n\n## Tasks\n\n- [ ] #task owner::agent status::backlog priority::low type::chore slug::smoke\n  **Title:** Smoke test\n  **Acceptance:** the lint accepts this file.\n' > fixture/demo/project.md
           target/release/medha lint fixture/demo/project.md
 
-  rust:
+  os-matrix:
     strategy:
       fail-fast: false
       matrix:
