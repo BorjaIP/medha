@@ -54,7 +54,7 @@ Move the `<vault>/medha/<slug>/` folder — including `project.md`, `logs/`, `no
 
 ## Does Medha touch the rest of my vault?
 
-No. Everything Medha reads or writes stays inside `<vault>/medha/` (plus its own config and lock directories outside the vault). The Obsidian plugin only walks the configured `medha/` root folder, and CLI calls refuse any `--vault` path that is not listed under `vault:` or `vaults:` in `config.md`.
+No. Everything Medha reads or writes stays inside `<vault>/medha/` (plus its own config and lock directories outside the vault). The Obsidian plugin only walks the configured `medha/` root folder, and CLI calls refuse any `--vault` path that is neither inside a vault allowed by `vault:` or `vaults:` in `config.md` nor named in `MEDHA_VAULTS`.
 
 ## Is there a hosted version?
 
