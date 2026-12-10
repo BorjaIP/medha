@@ -106,7 +106,9 @@ pub fn run(cli: &Cli, env: &dyn Fn(&str) -> Option<OsString>) -> Result<RunOutco
         Some(Command::Done(args)) => {
             verbs::done::run(cli, args, clock.as_ref(), env).map(Into::into)
         }
-        Some(Command::Review(args)) => verbs::review::run(cli, args, env).map(Into::into),
+        Some(Command::Review(args)) => {
+            verbs::review::run(cli, args, clock.as_ref(), env).map(Into::into)
+        }
         Some(Command::Audit(args)) => verbs::audit::run(cli, args, env).map(Into::into),
         Some(Command::Trace { action }) => {
             verbs::trace::run(cli, action, clock.as_ref(), env).map(Into::into)
