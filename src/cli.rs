@@ -57,6 +57,8 @@ pub enum Command {
     Done(DoneArgs),
     /// Move a task to review: finished by the work, not yet seen by a person.
     Review(ReviewArgs),
+    /// Report commits that no task claims (read-only).
+    Audit(AuditArgs),
     /// Collect git metadata for a task run (read-only).
     Trace {
         #[command(subcommand)]
@@ -87,10 +89,14 @@ pub enum Command {
     Verify(VerifyArgs),
     /// Create or extend a durable note under the project.
     Note(NoteArgs),
+    /// Refuse to start an unattended round on a broken environment.
+    Preflight,
     /// Move the done tasks of a project to the month log.
     Archive(ArchiveArgs),
     /// Create the folder layout of a project: notes/, verify.md and loop.md.
     Init(InitArgs),
+    /// Copy the `nightly` prerelease of the plugin into a vault, or report what it has.
+    Nightly(NightlyArgs),
     /// The queue of tasks waiting on a person: read it, close from it, send back.
     Queue(QueueArgs),
 }
@@ -138,6 +144,20 @@ pub struct QueueArgs {
 pub struct InitArgs {
     /// The project folder; created if missing, nothing in it is rewritten.
     pub dir: PathBuf,
+}
+
+/// `medha nightly <install|check> <VAULT> [--repo OWNER/NAME]`.
+#[derive(Debug, Args)]
+pub struct NightlyArgs {
+    /// `install` (copy the release assets) or `check` (report the versions).
+    #[arg(value_name = "install|check")]
+    pub first: Option<String>,
+    /// The vault: a folder that holds `.obsidian/`.
+    #[arg(value_name = "VAULT")]
+    pub second: Option<String>,
+    /// The repository whose `nightly` release is read (default `BorjaIP/medha`).
+    #[arg(long, value_name = "OWNER/NAME")]
+    pub repo: Option<String>,
 }
 
 /// `medha archive <PROJECT> [SLUG...] [--dry-run]`.
@@ -439,6 +459,25 @@ pub struct ReviewArgs {
     /// The **Trace:** evidence; merged into the one already there.
     #[arg(long, value_name = "TEXT", allow_hyphen_values = true)]
     pub trace: Option<String>,
+}
+
+/// `medha audit [--repo PATH] [--since DATE] [--strict]`.
+#[derive(Debug, Args)]
+pub struct AuditArgs {
+    /// The repository to audit (default: the one you are in).
+    #[arg(long, value_name = "PATH")]
+    pub repo: Option<PathBuf>,
+    /// The `git log --since` range (default `14 days ago`).
+    #[arg(
+        long,
+        value_name = "DATE",
+        default_value = "14 days ago",
+        allow_hyphen_values = true
+    )]
+    pub since: String,
+    /// Exit 1 when something is unclaimed.
+    #[arg(long)]
+    pub strict: bool,
 }
 
 #[derive(Debug, Subcommand)]
