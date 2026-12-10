@@ -11,6 +11,19 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `on_main` — the check `done` already compares against. A task marked done with a sha nobody
   merged reads `pending` instead of looking like one that shipped, and a project with no
   `origin/main` reads `unknown` rather than guessing.
+- **The skills install without `install.sh`.** That script was the only thing that copied the nine
+  `SKILL.md` files into `~/.claude`, `~/.codex` and `~/.hermes`, so installing the skills required a
+  checkout and a shell script that could drift from the binary. `medha init --skills <DIR>` writes
+  `<DIR>/<skill>/SKILL.md` for the nine skills straight from `include_str!`, prints every path it
+  wrote and refuses a directory that does not exist with exit 2. `install.sh` and its two suites
+  (`install-test.sh`, `install-e2e.sh`) are gone, and the docs name the verb instead. What the
+  script copied besides the skills — `scripts/*.sh`, `templates/Project.md` and the stable Obsidian
+  plugin — has no replacement installer.
+- **The required suite builds the binary and runs the harness against it.** `.github/workflows/tests.yml`
+  gains a `rust` job: it installs Rust 1.90 with a minimal profile, `cargo build --release`, then runs
+  `bash tests/run.sh` with `MEDHA_IMPL=rust` and `MEDHA_BIN` at `target/release/medha`, so the same
+  harness that drives `scripts/` in the `suite` job also drives the binary. The job sits beside
+  `suite`; which of the two `main` requires is still a branch protection setting, not a line here.
 - **The Hermes plugin is nine skills and a manifest, with no Python in the way.** `hermes/` carried a
   second implementation of the ledger — seven MCP-ish tools in `__init__.py` and `board.py` — and a
   `plugin.yaml` that had to be kept in step with them. It now ships `hermes/plugin.json` (the nine

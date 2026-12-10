@@ -97,9 +97,12 @@ pub enum Command {
     Note(NoteArgs),
     /// Refuse to start an unattended round on a broken environment.
     Preflight,
+    /// Close a round: merge branches into `round/<date>`, run e2e, stamp `loop.md`.
+    Round(RoundArgs),
     /// Move the done tasks of a project to the month log.
     Archive(ArchiveArgs),
     /// Create the folder layout of a project: project.md, notes/, verify.md and loop.md.
+    /// With --skills, write the nine skill files into a directory instead.
     Init(InitArgs),
     /// Copy the `nightly` prerelease of the plugin into a vault, or report what it has.
     Nightly(NightlyArgs),
@@ -111,6 +114,23 @@ pub enum Command {
     Migrate(MigrateArgs),
     /// Open a pull request whose body is the repository template, filled in.
     Pr(PrArgs),
+}
+
+/// `medha round --project <SLUG> --e2e <COMMAND> [--branch <NAME>]... [--dry-run]`.
+#[derive(Debug, Args)]
+pub struct RoundArgs {
+    /// Project folder or `project:` slug.
+    #[arg(long, value_name = "SLUG")]
+    pub project: String,
+    /// The end-to-end command; run on the round branch.
+    #[arg(long, value_name = "COMMAND", allow_hyphen_values = true)]
+    pub e2e: String,
+    /// A branch merged into the round, in order; may be repeated.
+    #[arg(long, value_name = "BRANCH")]
+    pub branch: Vec<String>,
+    /// Print the plan and write nothing.
+    #[arg(long = "dry-run")]
+    pub dry_run: bool,
 }
 
 /// `medha loop <COMMAND> [SLUG]` with `--project`, `--kpi` and `--failing`.
@@ -220,14 +240,19 @@ pub struct QueueArgs {
     pub dry_run: bool,
 }
 
-/// `medha init <DIR> [--project SLUG]`.
+/// `medha init <DIR> [--project SLUG]` or `medha init --skills <DIR>`.
 #[derive(Debug, Args)]
+#[command(group(ArgGroup::new("mode").required(true).args(["dir", "skills"])))]
 pub struct InitArgs {
     /// The project folder; created if missing, nothing in it is rewritten.
-    pub dir: PathBuf,
+    #[arg(value_name = "DIR")]
+    pub dir: Option<PathBuf>,
     /// The project slug (default: the folder name); must be kebab-case.
-    #[arg(long, value_name = "SLUG")]
+    #[arg(long, value_name = "SLUG", conflicts_with = "skills")]
     pub project: Option<String>,
+    /// Write the nine `SKILL.md` files into `<DIR>/<skill>/SKILL.md`; `<DIR>` must exist.
+    #[arg(long, value_name = "DIR")]
+    pub skills: Option<PathBuf>,
 }
 
 /// `medha nightly <install|check> <VAULT> [--repo OWNER/NAME]`.

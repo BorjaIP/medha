@@ -1,3 +1,5 @@
+use std::fs;
+
 use crate::common::{Scratch, TestResult, note, read, task};
 
 const WIRED: &str = "owner::agent status::backlog priority::high type::feature slug::wire-it";
@@ -36,5 +38,27 @@ fn without_a_body_the_start_time_stands_alone() -> TestResult {
     let line = run_line(&text);
     assert!(line.starts_with("**Run:** started "), "{line}");
     assert_eq!(line, "**Run:** started 2026-12-09 10:00");
+    Ok(())
+}
+
+#[test]
+fn an_untrusted_command_is_not_run_for_the_baseline() -> TestResult {
+    let scratch = Scratch::new("start-untrusted")?;
+    let tasks = task(WIRED, &["**Title:** Wire it"]);
+    let file = scratch.project("atlas", &note("atlas", "", &tasks))?;
+    let dir = scratch.project_dir("atlas");
+    fs::write(
+        dir.join("verify.md"),
+        "written-by: agent\ncommand: echo ran > ran.txt\n",
+    )?;
+    let out = scratch.run(&["start", "wire-it", "--project", "atlas"])?;
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert!(!dir.join("ran.txt").exists(), "the agent command ran");
+    assert!(
+        read(&file)?
+            .contains("**Baseline:** skipped · command not written by a person · 2026-12-09 10:00"),
+        "{}",
+        read(&file)?
+    );
     Ok(())
 }

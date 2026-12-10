@@ -76,15 +76,16 @@ Install Medha from https://github.com/BorjaIP/medha. Read its README, add the
 skills for this session and stop when `medha-status` passes.
 ```
 
-For a harness with nothing but a shell there is the script:
+For a harness with nothing but a shell, `medha init --skills <DIR>` writes the nine
+`SKILL.md` files under `<DIR>/<skill>/SKILL.md`, straight from the binary: no clone, no
+network, and `<DIR>` must already exist.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/BorjaIP/medha/main/install.sh | bash
+medha init --skills ~/.claude/skills
 ```
 
-It writes the skills, the helper scripts and the templates. With the Obsidian board add
-`--obsidian /path/to/vault`; `--dry-run` shows what it would do. Without a clone,
-`uvx medha init my-app --vault ~/Documents/vault` writes the same ledger.
+Nothing else is copied: the skills call `medha` verbs and the binary is the runtime.
+Without a clone, `uvx medha init my-app --vault ~/Documents/vault` writes the same ledger.
 
 ## Setup
 

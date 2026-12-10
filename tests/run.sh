@@ -238,12 +238,6 @@ suite "gate-test.sh" bash "$root/tests/gate-test.sh"
 # The PR template: the renderer fills it and the CI check rejects a body that skips it.
 suite "pr-template-test.sh" bash "$root/tests/pr-template-test.sh"
 
-# Installer tests (temp HOME, local source).
-suite "install-test.sh" bash "$root/tests/install-test.sh"
-
-# End to end: install, read a project, uninstall, in a sandbox HOME.
-suite "install-e2e.sh" bash "$root/tests/install-e2e.sh"
-
 # Obsidian plugin: pure parsing and filtering functions.
 suite "plugin-test.js" node "$root/tests/plugin-test.js"
 suite "vault-e2e.js" node "$root/tests/vault-e2e.js"

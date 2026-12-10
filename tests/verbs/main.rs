@@ -26,6 +26,8 @@ mod preflight;
 mod queue;
 mod ready;
 mod review;
+mod round;
+mod skills;
 mod start;
 mod track;
 mod verify;
