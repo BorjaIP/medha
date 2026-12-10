@@ -55,7 +55,7 @@ fn outcome_of(run: &str) -> Option<&str> {
 }
 
 /// `sha:<hex>` token of a Run line.
-fn sha_of(run: &str) -> Option<&str> {
+pub(crate) fn sha_of(run: &str) -> Option<&str> {
     run.split([' ', '\t'])
         .find_map(|token| token.strip_prefix("sha:"))
         .map(|hex| {
@@ -115,29 +115,32 @@ fn note_repo(
     git_output(&dir, &["rev-parse", "--git-dir"]).map(|_| dir)
 }
 
+pub(crate) fn on_main(repo: &Path, commit: &str) -> bool {
+    git_output(
+        repo,
+        &[
+            "merge-base",
+            "--is-ancestor",
+            &format!("{commit}^{{commit}}"),
+            "origin/main",
+        ],
+    )
+    .is_some()
+}
+
 /// True when a pass was given on a commit that is no longer the head. A commit
 /// that already reached `origin/main` is exempt: the head moving on is then
 /// main moving on, not work changing under its verdict.
-fn verdict_is_stale(repo: &Path, sha: &str, trace: &str) -> bool {
+pub(crate) fn verdict_is_stale(repo: &Path, sha: &str, trace: &str) -> bool {
+    if sha.is_empty() {
+        return false;
+    }
     let Some(head) = git_output(repo, &["rev-parse", "HEAD"]) else {
         return false;
     };
-    let reached_main = |commit: &str| {
-        git_output(
-            repo,
-            &[
-                "merge-base",
-                "--is-ancestor",
-                &format!("{commit}^{{commit}}"),
-                "origin/main",
-            ],
-        )
-        .is_some()
-    };
     if std::iter::once(sha)
         .chain(hexes_of(trace))
-        .filter(|c| !c.is_empty())
-        .any(reached_main)
+        .any(|commit| on_main(repo, commit))
     {
         return false;
     }
@@ -254,6 +257,31 @@ pub fn run(
     match reopen {
         Some(reason) => reopen_task(cli, &target, &reason, clock),
         None => close_task(cli, args, &target, clock, env),
+    }
+}
+
+pub(crate) fn append_lessons(project_dir: &Path, entries: &str) -> Result<(), MedhaError> {
+    let notes = project_dir.join("notes");
+    std::fs::create_dir_all(&notes).map_err(|err| io_failure(&notes, &err))?;
+    let path = notes.join("lessons.md");
+    match std::fs::read(&path) {
+        Ok(existing) if !existing.is_empty() => {
+            let mut after = existing.clone();
+            if !after.ends_with(b"\n") {
+                after.push(b'\n');
+            }
+            after.extend_from_slice(entries.as_bytes());
+            commit(&path, &after, Some(&existing))
+        }
+        Ok(existing) => {
+            let after = format!("# Lessons\n\n{entries}");
+            commit(&path, after.as_bytes(), Some(&existing))
+        }
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            let after = format!("# Lessons\n\n{entries}");
+            commit(&path, after.as_bytes(), None)
+        }
+        Err(err) => Err(io_failure(&path, &err)),
     }
 }
 
@@ -380,30 +408,9 @@ fn close_task(
     // The lesson lands before the note moves: a task must not read as done
     // with a link to a lesson that could not be written.
     if let Some(text) = &lesson {
-        let notes = project_dir.join("notes");
-        std::fs::create_dir_all(&notes).map_err(|err| io_failure(&notes, &err))?;
-        let path = notes.join("lessons.md");
         let day = clock.now().format("%Y-%m-%d");
         let entry = format!("- {day} · `{slug}` · {}\n", safe_text(text));
-        match std::fs::read(&path) {
-            Ok(existing) if !existing.is_empty() => {
-                let mut after = existing.clone();
-                if !after.ends_with(b"\n") {
-                    after.push(b'\n');
-                }
-                after.extend_from_slice(entry.as_bytes());
-                commit(&path, &after, Some(&existing))?;
-            }
-            Ok(existing) => {
-                let after = format!("# Lessons\n\n{entry}");
-                commit(&path, after.as_bytes(), Some(&existing))?;
-            }
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
-                let after = format!("# Lessons\n\n{entry}");
-                commit(&path, after.as_bytes(), None)?;
-            }
-            Err(err) => return Err(io_failure(&path, &err)),
-        }
+        append_lessons(project_dir, &entry)?;
     }
 
     doc.set_status(slug, "done")?;

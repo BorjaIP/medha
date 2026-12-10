@@ -13,6 +13,7 @@ mod list;
 mod nightly;
 mod note;
 mod preflight;
+mod queue;
 mod ready;
 mod review;
 mod start;

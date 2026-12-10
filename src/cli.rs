@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use clap::{Args, Parser, Subcommand};
+use clap::{ArgGroup, Args, Parser, Subcommand};
 
 #[derive(Debug, Parser)]
 #[command(name = "medha", version, about = "Medha task ledger")]
@@ -97,6 +97,46 @@ pub enum Command {
     Init(InitArgs),
     /// Copy the `nightly` prerelease of the plugin into a vault, or report what it has.
     Nightly(NightlyArgs),
+    /// The queue of tasks waiting on a person: read it, close from it, send back.
+    Queue(QueueArgs),
+}
+
+/// `medha queue [PROJECT]`, or one mode flag with its arguments.
+#[derive(Debug, Args)]
+#[command(group(
+    ArgGroup::new("mode").args(["accept", "accept_merged", "back", "digest", "weekly"])
+))]
+pub struct QueueArgs {
+    /// PROJECT; then SLUG... with --accept, SLUG REASON with --back.
+    #[arg(value_name = "PROJECT [SLUG...|SLUG REASON]")]
+    pub args: Vec<String>,
+    /// Close the named tasks in review as done.
+    #[arg(long)]
+    pub accept: bool,
+    /// Close the tasks in review that are already on origin/main.
+    #[arg(long = "accept-merged")]
+    pub accept_merged: bool,
+    /// Send a task in review back to in-progress, with a reason.
+    #[arg(long)]
+    pub back: bool,
+    /// The queue in a few lines; silent and exit 1 when there is nothing.
+    #[arg(long)]
+    pub digest: bool,
+    /// The lessons of the week and the older ones no rule quotes.
+    #[arg(long)]
+    pub weekly: bool,
+    /// The sentence worth keeping, required to close.
+    #[arg(long, value_name = "ONE_LINE", allow_hyphen_values = true)]
+    pub lesson: Option<String>,
+    /// With --accept: close although the verdict failed or is stale.
+    #[arg(long)]
+    pub force: bool,
+    /// With --accept-merged: close them instead of printing the plan.
+    #[arg(long)]
+    pub yes: bool,
+    /// With --accept-merged: print the plan even with --yes.
+    #[arg(long = "dry-run")]
+    pub dry_run: bool,
 }
 
 /// `medha init <DIR>`.
