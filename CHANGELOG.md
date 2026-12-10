@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **The Hermes plugin is nine skills and a manifest, with no Python in the way.** `hermes/` carried a
+  second implementation of the ledger — seven MCP-ish tools in `__init__.py` and `board.py` — and a
+  `plugin.yaml` that had to be kept in step with them. It now ships `hermes/plugin.json` (the nine
+  skill paths under `skills/`, `tools: []`) and nothing else, so the binary is the only writer.
+  Every action the tools offered is a `medha` command the skills already run: `medha list`,
+  `medha ready`, `medha add`, `medha start`, `medha done`, `medha status`, and `medha queue` for
+  the review queue's list, `--accept`, `--accept-merged` and `--back`. `install.sh` gains
+  `--tool hermes`, which writes the nine `SKILL.md` files to `${HERMES_HOME:-~/.hermes}/skills`,
+  joins `all` and is swept by `--uninstall`; it copies no Python. The tool-name assertions of the
+  deleted `hermes/tests/test_tools.py` move to `tests/plugin-manifest-test.sh`: it parses the
+  manifest, checks every declared skill path and its frontmatter, and fails if a tool is declared
+  again. The suites that imported `hermes/board.py` now import the one Python copy that remains,
+  `src/medha`.
 - **A warning is not a failure.** `medha lint` exited 1 whenever it printed a warning, so a vault
   with 141 warnings and no error failed every gate that read the exit code; the three cases that
   tripped it were a skill with no frontmatter, one with frontmatter never closed, and one whose

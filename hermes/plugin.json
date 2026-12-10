@@ -1,0 +1,26 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "medha",
+  "version": "0.6.4",
+  "description": "A task ledger as plain Markdown: nine skills and no tools. Every task closes on a receipt, and each skill calls the `medha` binary in a shell instead of shipping an implementation of its own.",
+  "author": {
+    "name": "Borja Irigoyen",
+    "url": "https://github.com/BorjaIP/medha"
+  },
+  "homepage": "https://github.com/BorjaIP/medha",
+  "repository": "https://github.com/BorjaIP/medha",
+  "license": "MIT",
+  "keywords": ["tasks", "ledger", "obsidian", "markdown", "receipts"],
+  "skills": [
+    "skills/medha-add",
+    "skills/medha-archive",
+    "skills/medha-daily",
+    "skills/medha-done",
+    "skills/medha-init",
+    "skills/medha-note",
+    "skills/medha-run",
+    "skills/medha-status",
+    "skills/medha-track"
+  ],
+  "tools": []
+}

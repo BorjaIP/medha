@@ -54,7 +54,7 @@ user.
 
 | Harness | Brings | What Medha requires of it |
 |---|---|---|
-| **Hermes** | subagents, one per task | the three things above, through the plugin's tools |
+| **Hermes** | subagents, one per task | the three things above, through the `medha` CLI |
 | **Claude Code** | subagents, one per task | the three things above, through the `medha` CLI |
 | **Codex** | one thread; parallel is your call | the three things above, through the `medha` CLI |
 | **OpenCode** | subagents and custom commands | the three things above, through the `medha` CLI by hand |

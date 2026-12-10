@@ -30,7 +30,7 @@ cat >> "$note" <<'EOF'
   **Title:** the top
 EOF
 
-python3 - "$root/hermes" "$tmp/vault" <<'PY'
+python3 - "$root/src/medha" "$tmp/vault" <<'PY'
 import os, sys
 sys.path.insert(0, sys.argv[1])
 import board

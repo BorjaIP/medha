@@ -41,6 +41,7 @@ Project frontmatter: `title`, `project` (slug), `status` (`active|paused|done|ar
 |---|---|
 | `~/.claude/skills/medha-*/SKILL.md` | The nine skills (Claude Code). |
 | `~/.codex/skills/medha-*/SKILL.md` | The same skills, when installed with `--tool codex` or `all`. |
+| `${HERMES_HOME:-~/.hermes}/skills/medha-*/SKILL.md` | The same skills, when installed with `--tool hermes` or `all`. Skills only: the plugin is a manifest and the nine files, so no Python is copied. |
 | `~/.config/medha/scripts/` | `medha-lint.sh`, `medha-trace.sh`, `medha-migrate.sh`, `medha-log.sh`, `medha-index.sh`, `medha-lock.sh` (executable). |
 | `~/.config/medha/templates/Project.md` | Template used by `/medha-init`. Stale `Plan.md` and `Task.md` are moved to `retired-skills-<timestamp>/templates/` by the installer. |
 | `~/.config/medha/retired-skills-<date>/` | Only when needed: skills from older versions and backups of overwritten skills. |
@@ -62,7 +63,7 @@ Whether a harness honors a `model:` frontmatter hint is up to the harness.
 
 ## Installer options
 
-`--tool claude|codex|all` (default `claude`), `--source <dir>` (install from a local checkout, no network), `--dry-run` (print actions, change nothing). The installer is idempotent: a second run changes nothing.
+`--tool claude|codex|hermes|all` (default `claude`), `--source <dir>` (install from a local checkout, no network), `--dry-run` (print actions, change nothing). The installer is idempotent: a second run changes nothing.
 
 ## Checking the ledger
 
@@ -83,7 +84,8 @@ bash install.sh --uninstall --dry-run
 bash install.sh --uninstall
 ```
 
-Removes the `medha-*` skills from `~/.claude/skills` and `~/.codex/skills` and the
+Removes the `medha-*` skills from `~/.claude/skills`, `~/.codex/skills` and
+`${HERMES_HOME:-~/.hermes}/skills` and the
 `medha-*.sh` scripts from `~/.config/medha/scripts`. It never touches the vault,
 `config.md` or the templates and it is safe to run twice.
 

@@ -194,7 +194,7 @@ done
 
 # The Python surfaces read the line as its own field, not as more of the one above it.
 printf '  **Run:** started\n  **Baseline:** green · exit 0 · abc1234\n  **Trace:** t\n' > "$tmp/block"
-for copy in src/medha hermes; do
+for copy in src/medha; do
   python3 - "$root/$copy" "$tmp/block" <<'PY' \
     && ok "$copy/board.py keeps **Baseline:** apart" || bad "$copy/board.py folded the baseline into Run"
 import sys

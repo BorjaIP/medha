@@ -404,7 +404,7 @@ sys.path.insert(0, sys.argv[1])
 import board
 task = [t for t in board.parse_tasks(open(sys.argv[2]).read()) if t["slug"] == "x"][0]
 assert "sha256" not in task["description"] + task["run"] + task["note"], task
-' "$root/hermes" "$note" && ok "the board does not read the Plan line into another field" \
+' "$root/src/medha" "$note" && ok "the board does not read the Plan line into another field" \
     || bad "the Plan line leaked into another board field"
 fi
 

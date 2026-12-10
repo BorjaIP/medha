@@ -275,7 +275,7 @@ suite "plugin-manifest-test.sh" bash "$root/tests/plugin-manifest-test.sh"
 
 # The Hermes plugin manifest and the app manifest are read by two different
 # installers; when they drift, one of them ships a version number that is a lie.
-het_version="$(sed -n 's/^version: *//p' hermes/plugin.yaml)"
+het_version="$(python3 -c 'import json;print(json.load(open("'"$root"'/hermes/plugin.json"))["version"])')"
 app_version="$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' manifest.json)"
 plug_version="$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' plugin/manifest.json)"
 # Two more installers now read this repository as a plugin: Claude Code reads
@@ -296,8 +296,8 @@ else
   bad "versions.json has no entry for $app_version (Obsidian cannot install it)"
 fi
 
-# The Hermes plugin has its own Python suite; nothing else runs it, so a handler that
-# stops registering a tool would ship with every other test green.
-suite "hermes/tests/test_tools.py" python3 "$root/hermes/tests/test_tools.py"
+# The Hermes plugin used to carry its own Python suite that no other test ran, so a handler
+# that stopped registering a tool shipped with every other test green. It now ships no tools:
+# `plugin-manifest-test.sh` above asserts the manifest and the nine skill paths instead.
 
 if [ "$fail" -eq 0 ]; then echo "all tests passed"; else echo "$fail test(s) failed"; exit 1; fi
