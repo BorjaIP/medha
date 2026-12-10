@@ -87,6 +87,8 @@ pub enum Command {
     Track(TrackArgs),
     /// Run the acceptance command of verify.md and stamp the outcome on the task.
     Verify(VerifyArgs),
+    /// Run a command inside the budget its task declares.
+    Exec(ExecArgs),
     /// Create or extend a durable note under the project.
     Note(NoteArgs),
     /// Refuse to start an unattended round on a broken environment.
@@ -315,6 +317,28 @@ pub struct AddArgs {
     /// Do nothing when the same task is already there.
     #[arg(long = "if-absent")]
     pub if_absent: bool,
+}
+
+/// `medha exec <project.md> <slug> -- <command...>`: run it inside its budget.
+#[derive(Debug, Args)]
+pub struct ExecArgs {
+    /// `<project.md>` (then SLUG follows), or SLUG when --project is given.
+    #[arg(value_name = "PROJECT.MD|SLUG")]
+    pub first: Option<String>,
+    /// The task slug (positional form).
+    #[arg(value_name = "SLUG")]
+    pub second: Option<String>,
+    /// Project folder under `<vault>/medha/`.
+    #[arg(long, value_name = "SLUG")]
+    pub project: Option<String>,
+    /// The command and its arguments; one word is a whole shell line.
+    #[arg(
+        last = true,
+        allow_hyphen_values = true,
+        value_name = "COMMAND",
+        required = true
+    )]
+    pub command: Vec<String>,
 }
 
 /// `medha lint <project.md>...` or `medha lint --all`.
