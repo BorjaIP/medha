@@ -31,28 +31,30 @@ Cross-project commands (`/medha-daily`, `/medha-status`) only require the config
 ## Steps
 
 1. READ `${XDG_CONFIG_HOME:-$HOME/.config}/medha/config.md`; take `vault:`. (The init guard guarantees it exists.)
-2. Discover projects: for each `<vault>/medha/*/project.md` READ only the frontmatter and keep those with `status: active`.
-3. For each active project run `medha-index.sh <project.md>` (look in the plugin's `scripts/` first (`${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/scripts`, empty outside a plugin), then `~/.config/medha/scripts/`, then the repository's `scripts/`; if not found, say the digest is unavailable and stop). Build the report from its output only; do not read the whole note:
-   - **A - Review:** the `review=` lines (slug, owner, priority, title, trace text). Agent finished or you asked for review; it waits for `/medha-done`.
-   - **B - Mine:** the `mine=` lines (`owner::me`, backlog or in-progress).
-   - **C - Blocked:** the `blocked=` lines, with the note when present.
-   READ a task's full block (GREP its `slug::`) only when you need a Trace link or Note for a task the digest listed. Never read `logs/`.
-4. Print the brief. Skip projects with no items. Within a project the order is A, then B, then C. Inside B, `priority::high` first.
+2. Run:
+
+```
+medha daily
+```
+
+It discovers every `<vault>/medha/*/project.md` with `status: active`, digests each with the same function `medha index` uses and prints the brief: **A - Review** (agent finished or you asked for review; it waits for `/medha-done`), then **B - Mine** (`owner::me`, backlog or in-progress, `priority::high` first), then **C - Blocked**, skipping projects with no items. Relay its output; do not read the notes yourself. Never read `logs/`. READ a task's full block (GREP its `slug::`) only when you need a Trace link or Note the brief did not carry.
+3. The brief is:
 
 ```
 Medha Daily - <YYYY-MM-DD>
 --------------------------------------------
 
 <title> (<slug>)
-  [review]  <slug>  <title>  [<owner>]  trace: <link, or "none">
-  [mine]    <slug>  <title>  [<priority>]  <status>
-  [blocked] <slug>  <title>  [<owner>]  <note, if present>
+  [review]  <slug>  (<priority>): <title> -> <trace, or "-">
+  [mine]    <slug>  (<priority>): <title>
+  [blocked] <slug>  (<priority>): <title> (<note, or "no note">)
 ```
 
-   - The trace is the `trace=` text of the digest line (the first Markdown link text, or the first segment such as `commits ...`).
-   - After the brief print the actions that apply: `/medha-done <slug>` for review items, `/medha-run task:<slug>` for unblocked agent work the user wants started.
+   `<!-- binary: not yet -->` there is no owner column and no status column, so the older `<title> [<owner>]` / `<status>` shape cannot be reproduced verbatim; do not reconstruct it by reading the notes.
 
-5. Summary line, omitting zero counts:
+   After the brief print the actions that apply: `/medha-done <slug>` for review items, `/medha-run task:<slug>` for unblocked agent work the user wants started.
+
+4. Summary line, the last line of the same report, omitting zero counts:
 
 ```
 --------------------------------------------

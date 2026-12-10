@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **The nine skills call the binary, not the scripts.** `medha-add`, `medha-archive`, `medha-daily`,
+  `medha-done`, `medha-init`, `medha-note`, `medha-status`, `medha-track` and the trace/log/start/lint
+  steps of `medha-run` no longer tell an agent to shell out to `scripts/medha-*.sh`: each step names
+  one `medha` command — `init`, `add`, `list`, `ready`, `start`, `done`, `trace`, `log`, `status`,
+  `index`, `lint`, `verify`, `note`, `archive`, `track`, `daily`. `medha-run` keeps the exec and loop
+  scripts, because those verbs are not ported yet, and the six places where the binary is thinner
+  than the prose carry a `<!-- binary: not yet -->` marker instead of a silent gap. `tests/skills-test.sh`
+  follows the flip: it asserts the command each skill names and the rules that survived, not the
+  retired script names.
 - **An open `Run:` is in progress, whatever the status token says.** The board trusted the
   `status::` token alone, so a task whose writer had started a run but not yet flipped the token
   stayed `backlog` and sat in the wrong tab, and a token outside `review / in-progress / backlog /
