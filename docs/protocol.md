@@ -123,6 +123,8 @@ Blocks are indented by two spaces and follow the task line. Order: Title, Descri
 
 All dates use ISO format `YYYY-MM-DD HH:MM` (24 hour, local time). Segments are separated by ` · `.
 
+A `start` given a body keeps it in the `**Run:**` line after the start time: `started <YYYY-MM-DD HH:MM> · <body>`. A body that already begins with `started ` is written as it is, so a caller that composes the whole line is not stamped twice.
+
 ### The gate: in-progress to review
 
 A review is a claim that the work passes its own acceptance command, so the transition is a
