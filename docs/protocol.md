@@ -400,6 +400,14 @@ has configured cannot look verified.
 | 2 | No `verify.md`, no `command:` line, or a bad invocation. |
 | 18 | The `command:` was not written by a person: `written-by: agent`, no `written-by:` line, or a value other than `me` or `agent`. |
 
+### The checkout: which tree the run happened in
+
+`checkout:<path>` is the git toplevel of the directory the runner stood in at `medha start`. A task
+started in a worktree is judged there and not in the project's `repo:`, because a walk in the wrong
+tree blesses the wrong code: the same acceptance command can pass in one checkout and fail in the
+other. `medha verify` prefers this path when it still exists and falls back to `repo:` when it does
+not.
+
 ### The harness: who ran it
 
 `harness:<name>` is written by the **runner** at `medha start`, never by the model that did the
@@ -507,7 +515,7 @@ a missing clone is not evidence of drift.
 | `medha queue --accept atlas wire-it --force --lesson "..."` | closes it even when the verdict is `[stale]` or failed |
 | `medha queue --accept-merged atlas` | prints the tasks already on `origin/main`; writes nothing |
 | `medha queue --accept-merged atlas --yes --lesson "..."` | closes those and only those (`--dry-run` wins over `--yes`) |
-| `medha queue --land atlas [slug...] --lesson "..."` | lands every named task (or every task in review) whose confidence is at or above `land.threshold`, then closes it through the same path as `--accept-merged` |
+| `medha queue --land atlas [slug...] --lesson "..."` | lands every named task (or every task in review) whose confidence is at or above `land.threshold` and whose pull request judges that commit with every check finished and green, then closes it through the same path as `--accept-merged`. A check that is still running is not a green check, and neither is a legacy commit status with `state: PENDING` |
 | `medha queue --weekly [atlas]` | the lessons of the last seven days, then the older ones that are candidates for a rule |
 | `medha queue --back atlas wire-it "reason"` | returns it to `in-progress` and appends `· back: reason` to the `**Run:**` |
 

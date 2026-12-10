@@ -8,7 +8,7 @@
 
 use std::ffi::OsString;
 use std::fs::File;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::{Duration, Instant};
 
@@ -29,6 +29,21 @@ const ENV_TIMEOUT: &str = "MEDHA_VERIFY_TIMEOUT";
 const DEFAULT_TIMEOUT_SECS: u64 = 1800;
 /// What `timeout` exits with when it kills the command.
 const TIMED_OUT: i32 = 124;
+/// The checkout the latest run of this task was started in, when the Run line names one that
+/// still exists. A worktree run judged in the project checkout would bless the wrong tree.
+fn checkout_of(doc: &Document, slug: &str) -> Option<PathBuf> {
+    let task = doc
+        .tasks()
+        .iter()
+        .find(|task| task.field("slug").map(|field| field.value.as_str()) == Some(slug))?;
+    let run = task.blocks_of(&BlockKind::Run).last()?.value.as_str();
+    let named = run
+        .split('\u{b7}')
+        .find_map(|part| part.trim().strip_prefix("checkout:"))?;
+    let path = PathBuf::from(named.trim());
+    (path.is_absolute() && path.is_dir()).then_some(path)
+}
+
 /// The empty tree of a SHA-1 repository: the first commit's change is the whole tree.
 const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbf2158";
 
@@ -272,7 +287,7 @@ pub fn run(
         Some(_) => {}
     }
     let touch = field_of(task, "touch").to_owned();
-    let dir = run_dir(project_dir, &doc);
+    let dir = checkout_of(&doc, slug).unwrap_or_else(|| run_dir(project_dir, &doc));
     if !dir.is_dir() {
         return Err(MedhaError::Usage(format!(
             "run directory does not exist: {}",

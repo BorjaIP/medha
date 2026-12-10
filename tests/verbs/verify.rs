@@ -294,3 +294,33 @@ fn a_crlf_bom_board_keeps_its_bytes() -> TestResult {
     );
     Ok(())
 }
+
+#[test]
+fn a_run_judges_its_own_checkout_not_the_project_one() -> TestResult {
+    let scratch = Scratch::new("verify-checkout")?;
+    let main = scratch.root.join("main");
+    fs::create_dir_all(&main)?;
+    fs::write(main.join("passed.txt"), "x")?;
+    let work = scratch.root.join("worktree");
+    fs::create_dir_all(&work)?;
+    let dir = scratch.project_dir("atlas");
+    scratch.project(
+        "atlas",
+        &note("atlas", "", &running(&["**Title:** Wire it"])),
+    )?;
+    fs::write(
+        dir.join("project.md"),
+        format!(
+            "---\nproject: atlas\nstatus: active\nrepo: {}\n---\n# atlas\n\n## Tasks\n\n- [ ] #task {RUNNING}\n  **Title:** Wire it\n  **Run:** started 2026-12-10 09:00 \u{b7} checkout:{}\n",
+            main.display(),
+            work.display()
+        ),
+    )?;
+    fs::write(
+        dir.join("verify.md"),
+        "written-by: me\ncommand: test -f passed.txt\n",
+    )?;
+    let out = verify(&scratch, &[])?;
+    assert_eq!(out.code, 5, "{}\n{}", out.stdout, out.stderr);
+    Ok(())
+}

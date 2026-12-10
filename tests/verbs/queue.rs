@@ -830,3 +830,42 @@ fn push_refuses_a_tracked_change_and_a_head_that_moved_past_the_receipt() -> Tes
     );
     Ok(())
 }
+
+#[cfg(unix)]
+#[test]
+fn a_check_still_running_is_not_a_green_check() -> TestResult {
+    let scratch = Scratch::new("queue-land-pending")?;
+    let (repo, _, head) = repo_with_remote(&scratch)?;
+    let full = git(&repo, &["rev-parse", "HEAD"])?;
+    let file = board(
+        &scratch,
+        &format!("repo: {}\n", repo.display()),
+        &landed_task(&head),
+    )?;
+    review_json(&repo, &head, "pass", &[])?;
+
+    let pending = fake_gh(
+        &scratch.root.join("pending-bin"),
+        &format!(
+            "{{\"headRefOid\":\"{full}\",\"mergeable\":\"MERGEABLE\",\"statusCheckRollup\":[{{\"name\":\"suite\",\"conclusion\":\"\"}},{{\"context\":\"legacy/ci\",\"state\":\"PENDING\"}}]}}"
+        ),
+    )?;
+    let out = run_with_path(
+        &scratch,
+        &pending,
+        &["queue", "--land", "atlas", "--lesson", LESSON],
+    )?;
+    assert_eq!(out.code, 6, "{}\n{}", out.stdout, out.stderr);
+    assert!(
+        out.stderr
+            .contains("the pull request checks are still running (suite, legacy/ci)"),
+        "{}",
+        out.stderr
+    );
+    assert!(
+        !pending.join("merged").exists(),
+        "merged on a pending check"
+    );
+    let _ = file;
+    Ok(())
+}

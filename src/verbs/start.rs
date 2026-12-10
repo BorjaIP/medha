@@ -378,12 +378,15 @@ pub fn run(
         .filter(|body| !body.is_empty())
         .unwrap_or_default();
     let harness = crate::harness::detect(env);
+    let checkout = git_output(Path::new("."), &["rev-parse", "--show-toplevel"])
+        .map(|top| format!(" · checkout:{top}"))
+        .unwrap_or_default();
     let run_body = if body.starts_with("started ") {
-        format!("{body} · harness:{harness}")
+        format!("{body} · harness:{harness}{checkout}")
     } else if body.is_empty() {
-        format!("started {now} · harness:{harness}")
+        format!("started {now} · harness:{harness}{checkout}")
     } else {
-        format!("started {now} · {body} · harness:{harness}")
+        format!("started {now} · {body} · harness:{harness}{checkout}")
     };
 
     let options = LockOptions::from_env(env, cli.wait.as_deref())?;

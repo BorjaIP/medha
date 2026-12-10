@@ -878,12 +878,38 @@ fn gh_view(dir: &Path) -> Result<Value, (u8, String)> {
         .map_err(|err| (6, format!("gh pr view answered nothing usable: {err}")))
 }
 
-/// The conclusions that mean a check did not pass.
-fn red_check(conclusion: &str) -> bool {
-    matches!(
-        conclusion,
-        "FAILURE" | "CANCELLED" | "TIMED_OUT" | "ACTION_REQUIRED" | "STARTUP_FAILURE"
-    )
+/// What a single entry of `statusCheckRollup` says.
+#[derive(PartialEq, Eq, Debug)]
+enum Check {
+    Green,
+    Red,
+    /// Queued, in progress or expected: not green, so not landable.
+    Pending,
+}
+
+/// A check run carries `conclusion`; a legacy commit status carries `state`. An entry with
+/// neither, or with a conclusion GitHub has not filled in yet, is still running.
+fn check_state(check: &Value) -> (String, Check) {
+    let verdict = check
+        .get("conclusion")
+        .and_then(Value::as_str)
+        .or_else(|| check.get("state").and_then(Value::as_str))
+        .unwrap_or("");
+    let name = check
+        .get("name")
+        .or_else(|| check.get("context"))
+        .and_then(Value::as_str)
+        .filter(|name| !name.is_empty())
+        .unwrap_or(verdict)
+        .to_owned();
+    let state = match verdict {
+        "SUCCESS" | "NEUTRAL" | "SKIPPED" => Check::Green,
+        "FAILURE" | "ERROR" | "CANCELLED" | "TIMED_OUT" | "ACTION_REQUIRED" | "STARTUP_FAILURE" => {
+            Check::Red
+        }
+        _ => Check::Pending,
+    };
+    (name, state)
 }
 
 /// `pr`: merge the pull request of this branch, and only when it judges this commit.
@@ -907,21 +933,36 @@ fn merge_pr(dir: &Path, row: &Row) -> Result<(), (u8, String)> {
     if view.get("mergeable").and_then(Value::as_str) == Some("CONFLICTING") {
         return Err((6, "the pull request conflicts with main".to_owned()));
     }
-    let red: Vec<&str> = view
+    let (red, pending): (Vec<String>, Vec<String>) = view
         .get("statusCheckRollup")
         .and_then(Value::as_array)
         .map(|checks| {
             checks
                 .iter()
-                .filter_map(|check| check.get("conclusion").and_then(Value::as_str))
-                .filter(|conclusion| red_check(conclusion))
-                .collect()
+                .fold((Vec::new(), Vec::new()), |mut acc, check| {
+                    let (name, state) = check_state(check);
+                    match state {
+                        Check::Red => acc.0.push(name),
+                        Check::Pending => acc.1.push(name),
+                        Check::Green => {}
+                    }
+                    acc
+                })
         })
         .unwrap_or_default();
     if !red.is_empty() {
         return Err((
             6,
             format!("the pull request checks are red ({})", red.join(", ")),
+        ));
+    }
+    if !pending.is_empty() {
+        return Err((
+            6,
+            format!(
+                "the pull request checks are still running ({})",
+                pending.join(", ")
+            ),
         ));
     }
     let out = Command::new("gh")
