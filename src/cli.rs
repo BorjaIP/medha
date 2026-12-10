@@ -99,6 +99,28 @@ pub enum Command {
     Nightly(NightlyArgs),
     /// The queue of tasks waiting on a person: read it, close from it, send back.
     Queue(QueueArgs),
+    /// Convert an old project layout to the single-file layout, on a copy or in place.
+    Migrate(MigrateArgs),
+}
+
+/// `medha migrate <PROJECT_DIR> --dest <DIR>` or `--apply`.
+#[derive(Debug, Args)]
+#[command(group(ArgGroup::new("mode").required(true).args(["dest", "apply"])))]
+pub struct MigrateArgs {
+    /// The old project folder.
+    pub project_dir: PathBuf,
+    /// Dry run: migrate a copy here (absent or empty); the source is never modified.
+    #[arg(long, value_name = "DIR")]
+    pub dest: Option<PathBuf>,
+    /// Migrate in place, under the vault lock; the git tree must be clean.
+    #[arg(long)]
+    pub apply: bool,
+    /// Written as `repo:` in the frontmatter when the note has none.
+    #[arg(long, value_name = "PATH")]
+    pub repo: Option<String>,
+    /// With --apply: proceed although the folder is git-ignored (back it up first).
+    #[arg(long = "force-ignored")]
+    pub force_ignored: bool,
 }
 
 /// `medha queue [PROJECT]`, or one mode flag with its arguments.

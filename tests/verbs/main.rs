@@ -10,6 +10,7 @@ mod daily;
 mod done;
 mod lint;
 mod list;
+mod migrate;
 mod nightly;
 mod note;
 mod preflight;
