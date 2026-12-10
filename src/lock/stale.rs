@@ -117,7 +117,48 @@ fn liveness_impl(pid: u32) -> ProcessLiveness {
     }
 }
 
-#[cfg(not(unix))]
+#[cfg(windows)]
+fn liveness_impl(pid: u32) -> ProcessLiveness {
+    use std::ffi::c_void;
+
+    const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x0000_1000;
+    const STILL_ACTIVE: u32 = 259;
+    const ERROR_ACCESS_DENIED: i32 = 5;
+    const ERROR_INVALID_PARAMETER: i32 = 87;
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn OpenProcess(desired_access: u32, inherit_handle: i32, pid: u32) -> *mut c_void;
+        fn GetExitCodeProcess(process: *mut c_void, exit_code: *mut u32) -> i32;
+        fn CloseHandle(object: *mut c_void) -> i32;
+    }
+
+    // SAFETY: a pid is a plain integer; the handle is checked for null before
+    // use and every handle opened here is closed on the same path.
+    let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+    if handle.is_null() {
+        return match std::io::Error::last_os_error().raw_os_error() {
+            Some(ERROR_INVALID_PARAMETER) => ProcessLiveness::Dead,
+            Some(ERROR_ACCESS_DENIED) => ProcessLiveness::Alive,
+            _ => ProcessLiveness::Unknown,
+        };
+    }
+    let mut exit_code = 0u32;
+    let ok = unsafe { GetExitCodeProcess(handle, &mut exit_code) };
+    unsafe { CloseHandle(handle) };
+    if ok == 0 {
+        return ProcessLiveness::Unknown;
+    }
+    // An exited process keeps its pid while a handle to it is open, so the exit
+    // code, not `OpenProcess` succeeding, is what says it is gone.
+    if exit_code == STILL_ACTIVE {
+        ProcessLiveness::Alive
+    } else {
+        ProcessLiveness::Dead
+    }
+}
+
+#[cfg(all(not(unix), not(windows)))]
 fn liveness_impl(_pid: u32) -> ProcessLiveness {
     ProcessLiveness::Unknown
 }
@@ -129,7 +170,6 @@ mod tests {
     #[test]
     fn pid_zero_is_dead_and_this_process_is_alive() {
         assert_eq!(check_pid_liveness(0), ProcessLiveness::Dead);
-        #[cfg(unix)]
         assert_eq!(
             check_pid_liveness(std::process::id()),
             ProcessLiveness::Alive
