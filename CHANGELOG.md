@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **A warning is not a failure.** `medha lint` exited 1 whenever it printed a warning, so a vault
+  with 141 warnings and no error failed every gate that read the exit code; the three cases that
+  tripped it were a skill with no frontmatter, one with frontmatter never closed, and one whose
+  frontmatter carries no `description`. The exit code now says one thing — is there an error — and
+  the JSON `ok` field follows the same rule. The human output gains a closing summary line when
+  there is anything to report, `ok: 141 warning(s), 0 error(s)`; a clean board still prints nothing.
 - **The `**Run:**` line carries the time the run started.** `medha start` with a body wrote that
   body verbatim, so the line read `agent lilith` and the age of the run could not be read
   anywhere. The line now leads with `started <YYYY-MM-DD HH:MM>` and the caller text follows
