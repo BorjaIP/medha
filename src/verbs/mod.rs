@@ -32,6 +32,7 @@ pub mod list;
 pub mod log;
 pub mod note;
 pub mod ready;
+pub mod review;
 pub mod start;
 pub mod status;
 pub mod trace;

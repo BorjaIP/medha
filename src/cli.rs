@@ -55,6 +55,8 @@ pub enum Command {
     Start(StartArgs),
     /// Close a task in review (or send it back with --reopen).
     Done(DoneArgs),
+    /// Move a task to review: finished by the work, not yet seen by a person.
+    Review(ReviewArgs),
     /// Collect git metadata for a task run (read-only).
     Trace {
         #[command(subcommand)]
@@ -380,6 +382,23 @@ pub struct DoneArgs {
     /// Send a task in review back to in-progress, with a reason.
     #[arg(long, value_name = "REASON", allow_hyphen_values = true)]
     pub reopen: Option<String>,
+}
+
+/// `medha review <project.md> <slug>` or `medha review <slug> --project <P>`.
+#[derive(Debug, Args)]
+pub struct ReviewArgs {
+    /// `<project.md>` (then SLUG follows), or SLUG when --project is given.
+    #[arg(value_name = "PROJECT.MD|SLUG")]
+    pub first: Option<String>,
+    /// The task slug (positional form).
+    #[arg(value_name = "SLUG")]
+    pub second: Option<String>,
+    /// Project folder under `<vault>/medha/`.
+    #[arg(long, value_name = "SLUG")]
+    pub project: Option<String>,
+    /// The **Trace:** evidence; merged into the one already there.
+    #[arg(long, value_name = "TEXT", allow_hyphen_values = true)]
+    pub trace: Option<String>,
 }
 
 #[derive(Debug, Subcommand)]
