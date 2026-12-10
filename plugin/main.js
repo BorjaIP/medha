@@ -115,14 +115,16 @@ function parseProject(text, slug, path) {
 
 function summarize(projects) {
   const byStatus = Object.fromEntries(STATUSES.map((s) => [s, 0]));
+  const agents = new Set();
   let open = 0;
   for (const p of projects) {
     for (const t of p.tasks) {
       byStatus[t.status] = (byStatus[t.status] || 0) + 1;
       if (t.status !== "done") open++;
+      if (t.status === "in-progress" && t.run.agent) agents.add(t.run.agent);
     }
   }
-  return { projects: projects.filter((p) => p.status === "active").length, open, byStatus };
+  return { projects: projects.filter((p) => p.status === "active").length, open, byStatus, agents: [...agents].sort() };
 }
 
 function filterTasks(tasks, f) {
@@ -155,6 +157,12 @@ function ago(s, now) {
   if (mins < 60) return mins + "m ago";
   if (mins < 1440) return Math.round(mins / 60) + "h ago";
   return Math.round(mins / 1440) + "d ago";
+}
+
+// A review task is waiting on its owner, so its age reads as a wait, not as history.
+function waiting(s, now) {
+  const age = ago(s, now);
+  return age ? "waiting " + age.replace(/ ago$/, "") : "";
 }
 
 // Splits free text into plain and inline-code parts. Medha wraps tag-like text in backticks,
@@ -602,8 +610,9 @@ class BoardView extends ItemView {
       c.createDiv({ cls: "medha-stat-sub " + (tone || ""), text: sub });
     };
     const b = stats.byStatus;
+    const running = stats.agents.length ? " · " + stats.agents.join(", ") : "";
     card("Active projects", stats.projects, this.projects.length - stats.projects + " paused", "", "folder-kanban");
-    card("Open tasks", stats.open, b["in-progress"] + " in progress", "", "circle-dashed");
+    card("Open tasks", stats.open, b["in-progress"] + " in progress" + running, "", "circle-dashed");
     card("In review", b.review, "waiting for you", b.review ? "is-warn" : "", "eye");
     card("Blocked", b.blocked, b.blocked ? "need attention" : "all clear", b.blocked ? "is-bad" : "is-good", "octagon-alert");
   }
@@ -645,7 +654,8 @@ class BoardView extends ItemView {
     const bars = meta.createSpan({ cls: "medha-prio", attr: { "aria-label": t.priority } });
     const lvl = { high: 3, medium: 2, low: 1 }[t.priority] || 2;
     for (let i = 1; i <= 3; i++) bars.createSpan({ cls: i <= lvl ? "on" : "" });
-    meta.createSpan({ cls: "medha-when", text: ago(t.run.ended || t.run.started, new Date()) || "—" });
+    const when = t.status === "review" ? waiting(t.run.ended || t.run.started, new Date()) : ago(t.run.ended || t.run.started, new Date());
+    meta.createSpan({ cls: "medha-when", text: when || "—" });
     line.onclick = () => {
       this.expanded.has(key) ? this.expanded.delete(key) : this.expanded.add(key);
       row.toggleClass("is-open", this.expanded.has(key));
@@ -744,7 +754,7 @@ class BoardView extends ItemView {
       const r = list.createDiv({ cls: "medha-side-row" });
       r.createSpan({ cls: "medha-dot", attr: { style: "background:hsl(" + hue(t.project) + " 60% 55%)" } });
       richText(r.createSpan({ cls: "medha-side-title" }), t.title);
-      r.createSpan({ cls: "medha-when", text: ago(t.run.ended, new Date()) });
+      r.createSpan({ cls: "medha-when", text: waiting(t.run.ended || t.run.started, new Date()) || "—" });
       r.onclick = async () => {
         const file = this.app.vault.getAbstractFileByPath(t.path);
         if (file) await this.app.workspace.getLeaf("tab").openFile(file, { eState: { line: t.line } });
@@ -926,4 +936,4 @@ class MedhaSettings extends PluginSettingTab {
 }
 
 module.exports = MedhaPlugin;
-Object.assign(module.exports, { default: MedhaPlugin, parseProject, summarize, filterTasks, sortTasks, ago, splitCode, slugify, uniqueSlug, safeText, buildTaskBlock, addTask, removeTask, runCommand, noteTitle, noteRows, describeError });
+Object.assign(module.exports, { default: MedhaPlugin, parseProject, summarize, filterTasks, sortTasks, ago, waiting, splitCode, slugify, uniqueSlug, safeText, buildTaskBlock, addTask, removeTask, runCommand, noteTitle, noteRows, describeError });
