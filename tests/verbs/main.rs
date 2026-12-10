@@ -8,6 +8,7 @@ mod add;
 mod archive;
 mod audit;
 mod budget;
+mod config;
 mod daily;
 mod done;
 mod exec;

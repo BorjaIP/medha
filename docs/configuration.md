@@ -20,8 +20,10 @@ delivery:
 | Field | Required | Meaning |
 |---|---|---|
 | `vault` | yes | Absolute path of the vault root. Projects live in `<vault>/medha/<slug>/project.md`. |
-| `vaults` | no | The extra vaults a call may name with `vault=<path>`. The configured `vault` is always allowed; anything not in this list is refused. One `- path` per line or an inline `[a, b]`. |
+| `vaults` | no | The extra vaults a call may name with `vault=<path>`. The configured `vault` is always allowed, and so is any folder inside an allowed vault; anything else is refused. One `- path` per line or an inline `[a, b]`. |
 | `delivery` | no | Free-text sentence that `/medha-run` passes verbatim to ODD, for example `single PR; I accept size:exception`. Empty means ODD defaults. |
+
+`MEDHA_VAULTS`, a `:`-separated list of paths, adds to that allow-list without a config edit: a `mktemp -d` vault for a test, or a second checkout that passes `--vault` its own. It never changes which vault is the default.
 
 ## Vault layout
 

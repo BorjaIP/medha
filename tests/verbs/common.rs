@@ -60,6 +60,7 @@ impl Scratch {
             .env_remove("MDN_NOW")
             .env_remove("MEDHA_CONFIG")
             .env_remove("MEDHA_REPOS")
+            .env_remove("MEDHA_VAULTS")
             .env_remove("NO_COLOR")
             .env("HOME", &self.root)
             .env("XDG_CONFIG_HOME", self.root.join("config"))
