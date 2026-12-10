@@ -2,7 +2,7 @@
 # medha-start.sh - mark a task as in-progress and stamp when the work began.
 #
 # Usage: medha-start.sh <project.md> <slug> [run-body] [--override-wip "<reason>"]
-#                       [--no-baseline "<reason>"]
+#                       [--no-baseline "<reason>"] [--resume]
 #
 # A task that is being worked on and still says status::backlog makes the board
 # lie for as long as the work lasts. This sets status::in-progress and, when the
@@ -14,7 +14,7 @@
 #
 # The review queue has a cap, and here is where it holds. Before an owner::agent task
 # starts, the tasks of the same project in status::review are counted: at or above the
-# cap the start is refused with exit 7, naming them and the command that reviews them.
+# cap the start is refused with exit 7, naming them and the command that lists the queue.
 # Work that nobody has looked at is not a reason to produce more of it. The cap is
 # `review_wip_cap:` in the frontmatter of project.md, 5 when it is not set. It is soft:
 # --override-wip "<reason>" starts the task anyway and appends
@@ -29,11 +29,11 @@
 #   **Baseline:** waived · <reason> · <date>   --no-baseline "<reason>"
 # A red baseline is the normal case and never changes the exit status. The command runs
 # without the vault lock, so other writers are not held for as long as it takes.
-# --no-baseline also writes its waiver on a task that is already running, which is the
+# --resume --no-baseline writes its waiver on a task that is already running, which is the
 # way out for one that was started without a baseline.
 #
-# Exit status: 0 changed or already in progress, 1 task not found, 2 usage,
-#              3 the task is done, 4 the line has no status:: field,
+# Exit status: 0 started, or resumed with --resume, 1 task not found, 2 usage,
+#              3 the task is done or already in progress, 4 the line has no status:: field,
 #              7 the review queue of the project is at its cap.
 # Requires bash, awk and sed; the baseline also uses git and timeout (or gtimeout) when
 # they are there. MDN_NOW="YYYY-MM-DD HH:MM" overrides the clock of the override and
@@ -42,7 +42,7 @@
 set -u
 
 usage() {
-  echo "usage: ${0##*/} <project.md> <slug> [run-body] [--override-wip \"<reason>\"] [--no-baseline \"<reason>\"]" >&2
+  echo "usage: ${0##*/} <project.md> <slug> [run-body] [--override-wip \"<reason>\"] [--no-baseline \"<reason>\"] [--resume]" >&2
   exit 2
 }
 
@@ -50,6 +50,7 @@ override=""
 override_set=0
 waiver=""
 waiver_set=0
+resume=0
 args=()
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -63,6 +64,8 @@ while [ "$#" -gt 0 ]; do
       waiver="$2"; waiver_set=1; shift 2 ;;
     --no-baseline=*)
       waiver="${1#--no-baseline=}"; waiver_set=1; shift ;;
+    --resume)
+      resume=1; shift ;;
     *) args+=("$1"); shift ;;
   esac
 done
@@ -170,6 +173,8 @@ write_baseline() {
   mv -f "$tmp" "$file"
 }
 
+medha_lock_acquire "$(dirname "$file")" || exit $?
+
 # The line that declares the task, and nothing that merely mentions the slug.
 line="$(awk -v s="slug::$slug" '
   $0 ~ /^- \[[ x]\] #task/ && index($0, s) > 0 { print NR; exit }
@@ -186,9 +191,12 @@ case "$head" in
 esac
 case "$head" in
   *"status::done"*) echo "${0##*/}: $slug is already done" >&2; exit 3 ;;
+  *"status::in-progress"*)
+    if [ "$resume" != 1 ]; then
+      echo "${0##*/}: $slug is already in progress (pass --resume to take it over)" >&2
+      exit 3
+    fi ;;
 esac
-
-medha_lock_acquire "$(dirname "$file")" || exit $?
 
 # The cap. Counted under the lock, so two starts cannot both see the last free slot.
 # Only an agent's task that is not already running is held back; a task that is itself
@@ -226,7 +234,7 @@ if printf '%s\n' "$head" | grep -Eq '(^| )owner::agent( |$)' \
       {
         echo "${0##*/}: refusing to start $slug: $count task(s) of $project are in review (review_wip_cap $cap)"
         echo "  in review: $(printf '%s\n' "$in_review" | paste -sd, - | sed 's/,/, /g')"
-        echo "  review them first: medha-review.sh $project"
+        echo "  review them first: medha queue $project"
         echo "  or start anyway and say why: --override-wip \"<reason>\""
       } >&2
       medha_loop_refused "$(dirname "$file")" 7 "$slug"

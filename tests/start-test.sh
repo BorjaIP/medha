@@ -30,14 +30,40 @@ check "the Run line carries the stamp and the repo" "$?"
 
 # Running it again changes nothing.
 cp "$tmp/project.md" "$tmp/before.md"
-bash "$script" "$tmp/project.md" reminders >/dev/null 2>&1
-cmp -s "$tmp/project.md" "$tmp/before.md"; check "start is idempotent" "$?"
+bash "$script" "$tmp/project.md" reminders --resume >/dev/null 2>&1
+cmp -s "$tmp/project.md" "$tmp/before.md"; check "start --resume is idempotent" "$?"
+
+grep 'slug::reminders$' "$tmp/project.md" > "$tmp/line-before"
+out="$(bash "$script" "$tmp/project.md" reminders 2>&1 >/dev/null)"; rc=$?
+[ "$rc" = 3 ]; check "a second start on an in-progress task exits 3" "$?"
+printf '%s\n' "$out" | grep -qF 'reminders is already in progress (pass --resume to take it over)'
+check "the refusal names --resume" "$?"
+cmp -s "$tmp/project.md" "$tmp/before.md"; check "the refused second start writes nothing" "$?"
+bash "$script" "$tmp/project.md" reminders --resume >/dev/null 2>&1; rc=$?
+[ "$rc" = 0 ]; check "the same start with --resume exits 0" "$?"
+grep 'slug::reminders$' "$tmp/project.md" | cmp -s - "$tmp/line-before"
+check "--resume leaves the status line unchanged" "$?"
+cmp -s "$tmp/project.md" "$tmp/before.md"; check "--resume leaves the task byte-identical" "$?"
+[ ! -e "$tmp/logs" ]; check "--resume logs nothing" "$?"
+
+race="$tmp/race"
+mkdir -p "$race"
+printf -- '---\ntitle: race\nproject: race\nstatus: active\n---\n\n- [ ] #task owner::agent status::backlog priority::high type::feature slug::contested\n  **Title:** contested\n' > "$race/project.md"
+for n in 1 2 3 4 5; do
+  ( bash "$script" "$race/project.md" contested >/dev/null 2>&1; echo "$?" > "$race/rc-$n" ) &
+done
+wait
+[ "$(cat "$race"/rc-* | sort -n | tr '\n' ' ')" = "0 3 3 3 3 " ]
+check "of five simultaneous starts exactly one wins" "$?"
 
 # A done task is refused, and the file is untouched.
 cp "$tmp/project.md" "$tmp/before.md"
 bash "$script" "$tmp/project.md" login-timeout >/dev/null 2>&1; rc=$?
 [ "$rc" = 3 ]; check "a done task is refused with exit 3" "$?"
 cmp -s "$tmp/project.md" "$tmp/before.md"; check "the refused call changes nothing" "$?"
+bash "$script" "$tmp/project.md" login-timeout --resume >/dev/null 2>&1; rc=$?
+[ "$rc" = 3 ]; check "--resume does not revive a done task" "$?"
+cmp -s "$tmp/project.md" "$tmp/before.md"; check "the refused resume changes nothing" "$?"
 
 # An unknown slug, a bad one and a missing argument are usage errors.
 bash "$script" "$tmp/project.md" no-such-task >/dev/null 2>&1; rc=$?
@@ -72,8 +98,8 @@ cmp -s "$wip/project.md" "$tmp/wip-before.md"; check "the refused start changes 
 [ ! -e "$wip/logs" ]; check "the refused start logs nothing" "$?"
 printf '%s\n' "$out" | grep -q 'rev-one, rev-two, rev-three, rev-four, rev-five'
 check "the refusal lists the slugs in review" "$?"
-printf '%s\n' "$out" | grep -q 'medha-review.sh wip'
-check "the refusal names the command that reviews them" "$?"
+printf '%s\n' "$out" | grep -q 'medha queue wip'
+check "the refusal names the command that lists the queue" "$?"
 
 bash "$script" "$wip/project.md" mine >/dev/null 2>&1; rc=$?
 [ "$rc" = 0 ] && grep -q 'owner::me status::in-progress .*slug::mine$' "$wip/project.md"
@@ -88,8 +114,8 @@ check "--override-wip starts the task" "$?"
 grep -qx -- '- override-wip: sixth · hotfix · 2026-12-07' "$wip/logs/2026-12.md" 2>/dev/null
 check "the override is in the month log with its reason" "$?"
 
-bash "$script" "$wip/project.md" sixth >/dev/null 2>&1; rc=$?
-[ "$rc" = 0 ]; check "a task already in progress is not refused again" "$?"
+bash "$script" "$wip/project.md" sixth --resume >/dev/null 2>&1; rc=$?
+[ "$rc" = 0 ]; check "a resumed task is not held by the cap" "$?"
 
 # The cap is the project's to set.
 sed -i.bak 's/^status: active$/status: active\nreview_wip_cap: 6/' "$wip/project.md" && rm -f "$wip/project.md.bak"

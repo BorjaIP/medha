@@ -51,7 +51,7 @@ pub enum Command {
         #[command(subcommand)]
         action: LockAction,
     },
-    /// Mark a task in-progress, stamp its Run and record its baseline.
+    /// Claim a task: mark it in-progress, stamp its Run and record its baseline.
     Start(StartArgs),
     /// Close a task in review (or send it back with --reopen).
     Done(DoneArgs),
@@ -555,6 +555,11 @@ pub struct StartArgs {
         allow_hyphen_values = true
     )]
     pub no_baseline: Option<String>,
+    #[arg(
+        long,
+        help = "Take over a task that is already in progress; without it the start is refused"
+    )]
+    pub resume: bool,
 }
 
 /// `medha done <project.md> <slug> ...` or `medha done <slug> --project <P> ...`.

@@ -115,7 +115,7 @@ out="$(review --review gate one 2>&1)"; rc=$?
   && ok "review without a baseline exits 5 and moves nothing" || bad "no baseline (rc=$rc): $out"
 
 # 6. A waiver closes the requirement, and the digest says why.
-start "$note" one --no-baseline "docs only" >/dev/null 2>&1
+start "$note" one --resume --no-baseline "docs only" >/dev/null 2>&1
 out="$(review --review gate one 2>&1)"; rc=$?
 [ "$rc" = 0 ] && grep -q 'status::review .*slug::one' "$note" \
   && ok "after a waived baseline the same move succeeds" || bad "waived review (rc=$rc): $out"
@@ -126,7 +126,7 @@ printf '%s\n' "$out" | grep -q 'one .*waived: docs only' \
 # 7. One baseline per task: a second start adds none, and a restart replaces it.
 board twice false
 start "$note" one >/dev/null 2>&1
-start "$note" one >/dev/null 2>&1
+start "$note" one --resume >/dev/null 2>&1
 [ "$(baselines)" = 1 ] && ok "two starts leave one baseline" || bad "$(baselines) baselines: $(shows)"
 printf 'written-by: me\ncommand: true\n' > "$tmp/vault/medha/twice/verify.md"
 sed -i.bak 's/status::in-progress/status::backlog/' "$note"
@@ -137,7 +137,7 @@ start "$note" one >/dev/null 2>&1
 # A resume is not a transition: the work has already begun, so nothing is measured.
 board resume false
 sed -i.bak 's/status::backlog/status::in-progress/' "$note"
-start "$note" one >/dev/null 2>&1
+start "$note" one --resume >/dev/null 2>&1
 [ "$(baselines)" = 0 ] && ok "a resume writes no baseline" || bad "resume wrote one: $(shows)"
 
 # A red baseline needs a pass given on another commit than the one that was red.

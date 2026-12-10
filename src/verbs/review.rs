@@ -44,7 +44,7 @@ fn baseline_refusal(file: &Path, slug: &str, baseline: &str, run: Option<&str>) 
             body: format!(
                 "checks-fail-first: {slug} has no baseline\n  \
                  medha-start.sh writes it before the work; for one already under way:\n  \
-                 scripts/medha-start.sh {} {slug} --no-baseline \"<reason>\"\n",
+                 scripts/medha-start.sh {} {slug} --resume --no-baseline \"<reason>\"\n",
                 file.display()
             ),
         });
