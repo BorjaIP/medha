@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **An open `Run:` is in progress, whatever the status token says.** The board trusted the
+  `status::` token alone, so a task whose writer had started a run but not yet flipped the token
+  stayed `backlog` and sat in the wrong tab, and a token outside `review / in-progress / backlog /
+  blocked / done` dropped the task out of every tab. A `Run:` with a start and no end now reads as
+  `in-progress` when the token is `backlog` or not a status at all, and any other unknown token
+  falls back to `backlog`.
 - **`medha-run` stops teaching the flow.** 252 lines became 114: the three things Medha asks
   of any harness, the guard, the start/finish calls with their exit codes, the trace format and
   the traps. The four-harness matrix is one row per harness here and the wider table lives in

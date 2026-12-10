@@ -302,6 +302,31 @@ t("noteRows only keeps the project the prefix belongs to", () => {
   assert.strictEqual(rows[1].folder, "deep");
 });
 
+// A status token that lags behind the Run block used to hide the task from every card and tab.
+t("an open run shows as in progress even when the token says backlog", () => {
+  const text = [
+    "---", "title: T", "project: t", "---", "",
+    "## Tasks", "",
+    "- [ ] #task owner::agent status::backlog priority::high type::chore slug::lagging",
+    "  **Title:** Lagging",
+    "  **Run:** started 2026-12-10 10:00 · agent claude-code",
+    "",
+    "- [ ] #task owner::agent status::done priority::high type::chore slug::closed",
+    "  **Title:** Closed",
+    "  **Run:** started 2026-12-10 09:00 · ended 2026-12-10 09:30",
+    "",
+    "- [ ] #task owner::agent status::wip priority::high type::chore slug::unknown",
+    "  **Title:** Unknown",
+    "",
+  ].join("\n");
+  const p = parseProject(text, "t", "medha/t/project.md");
+  const by = Object.fromEntries(p.tasks.map((x) => [x.slug, x.status]));
+  assert.strictEqual(by.lagging, "in-progress");
+  assert.strictEqual(by.closed, "done");
+  assert.strictEqual(by.unknown, "backlog", "a token outside STATUSES falls back instead of vanishing");
+  assert.strictEqual(summarize([p]).byStatus["in-progress"], 1);
+});
+
 console.log("plugin tests passed (" + n + ")");
 
 t("the ribbon icon is the Medha mark, not the old globe", () => {

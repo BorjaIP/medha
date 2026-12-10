@@ -74,6 +74,10 @@ function parseProject(text, slug, path) {
     cur.acceptance = (cur.fields.acceptance || "").trim();
     cur.note = (cur.fields.note || "").trim();
     cur.run = parseRun(cur.fields.run || "");
+    // An open Run is the evidence of work; the status token is only the writer's claim.
+    const running = Boolean(cur.run.started) && !cur.run.ended;
+    if (running && (cur.status === "backlog" || !STATUSES.includes(cur.status))) cur.status = "in-progress";
+    else if (!STATUSES.includes(cur.status)) cur.status = "backlog";
     cur.trace = parseTrace(cur.fields.trace || "");
     delete cur.fields;
     project.tasks.push(cur);
