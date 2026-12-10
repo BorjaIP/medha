@@ -14,6 +14,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (`install-test.sh`, `install-e2e.sh`) are gone, and the docs name the verb instead. What the
   script copied besides the skills — `scripts/*.sh`, `templates/Project.md` and the stable Obsidian
   plugin — has no replacement installer.
+- **The required suite builds the binary and runs the harness against it.** `.github/workflows/tests.yml`
+  gains a `rust` job: it installs Rust 1.90 with a minimal profile, `cargo build --release`, then runs
+  `bash tests/run.sh` with `MEDHA_IMPL=rust` and `MEDHA_BIN` at `target/release/medha`, so the same
+  harness that drives `scripts/` in the `suite` job also drives the binary. The job sits beside
+  `suite`; which of the two `main` requires is still a branch protection setting, not a line here.
 - **The Hermes plugin is nine skills and a manifest, with no Python in the way.** `hermes/` carried a
   second implementation of the ledger — seven MCP-ish tools in `__init__.py` and `board.py` — and a
   `plugin.yaml` that had to be kept in step with them. It now ships `hermes/plugin.json` (the nine
