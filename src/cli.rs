@@ -87,6 +87,8 @@ pub enum Command {
     Verify(VerifyArgs),
     /// Create or extend a durable note under the project.
     Note(NoteArgs),
+    /// Refuse to start an unattended round on a broken environment.
+    Preflight,
     /// Move the done tasks of a project to the month log.
     Archive(ArchiveArgs),
     /// Create the folder layout of a project: notes/, verify.md and loop.md.

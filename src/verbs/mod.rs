@@ -31,6 +31,7 @@ pub mod lint;
 pub mod list;
 pub mod log;
 pub mod note;
+pub mod preflight;
 pub mod ready;
 pub mod review;
 pub mod start;

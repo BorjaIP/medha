@@ -67,7 +67,7 @@ fn review_cap(doc: &Document) -> (usize, Option<String>) {
     }
 }
 
-fn baseline_timeout(env: &dyn Fn(&str) -> Option<OsString>) -> u64 {
+pub(crate) fn baseline_timeout(env: &dyn Fn(&str) -> Option<OsString>) -> u64 {
     env(ENV_BASELINE_TIMEOUT)
         .and_then(|value| value.into_string().ok())
         .filter(|text| !text.is_empty() && !text.starts_with('0'))
