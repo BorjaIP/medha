@@ -15,8 +15,8 @@ use crate::ledger::Document;
 use crate::lock::{self, LockOptions};
 use crate::verbs::start::baseline_timeout;
 use crate::verbs::{
-    Ran, VerbOutput, dir_of, frontmatter_value, git_output, json_pretty, one_line, project_entries,
-    resolve_repo_dir, run_with_timeout, shell, stamp,
+    Ran, VerbOutput, dir_of, field_value, frontmatter_value, git_output, json_pretty, kpi_command,
+    one_line, project_entries, resolve_repo_dir, run_with_timeout, shell, stamp,
 };
 
 const ENV_REPO: &str = "MEDHA_REPO";
@@ -255,35 +255,15 @@ fn lock_free(
     Ok(())
 }
 
-fn field_value(text: &str, key: &str) -> Option<String> {
-    text.lines().find_map(|line| {
-        let line = line.trim_start();
-        let line = match line.strip_prefix('-') {
-            Some(rest) if rest.starts_with([' ', '\t']) => rest.trim_start(),
-            _ => line,
-        };
-        line.strip_prefix(key).map(|value| value.trim().to_owned())
-    })
-}
-
-fn kpi_command(text: &str) -> Option<String> {
-    let raw = field_value(text, "kpi::")?;
-    let cut = ["direction::", "blind::"]
-        .iter()
-        .filter_map(|key| {
-            raw.match_indices(key)
-                .map(|(at, _)| at)
-                .find(|at| *at == 0 || raw[..*at].ends_with([' ', '\t']))
-        })
-        .min()
-        .unwrap_or(raw.len());
-    let command = raw[..cut].trim();
-    let command = if command.len() >= 2 && command.starts_with('`') && command.ends_with('`') {
-        &command[1..command.len() - 1]
-    } else {
-        command
-    };
-    (!command.is_empty()).then(|| command.to_owned())
+fn failed_round(project: &Path) -> Option<String> {
+    let text = std::fs::read_to_string(project.join("loop.md")).ok()?;
+    let line = text
+        .lines()
+        .map(|line| line.trim_end_matches('\r'))
+        .rfind(|line| line.starts_with("**Round:**"))?;
+    line.split(" · ")
+        .any(|field| field == "e2e failed")
+        .then(|| format!("the last round failed its e2e: {line}"))
 }
 
 fn machine() -> String {
@@ -338,6 +318,10 @@ pub fn run(
         return Ok(report.fail("lock free", &why));
     }
     report.pass("lock free");
+
+    if let Some(failed) = failed_round(&project) {
+        return Ok(report.fail("round green", &failed));
+    }
 
     let note = project.join("project.md");
     match std::fs::read_to_string(&note) {

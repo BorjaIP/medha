@@ -43,6 +43,7 @@ pub mod preflight;
 pub mod queue;
 pub mod ready;
 pub mod review;
+pub mod round;
 pub mod start;
 pub mod status;
 pub mod trace;
@@ -294,6 +295,43 @@ pub fn acceptance_command(verify_md: &str) -> Option<String> {
         }
     }
     None
+}
+
+/// The first line of `text` whose value for `key` is non-empty: the `key` at the start, or
+/// after a list dash. The value is trimmed but may keep trailing markers.
+#[must_use]
+pub(crate) fn field_value(text: &str, key: &str) -> Option<String> {
+    text.lines().find_map(|line| {
+        let line = line.trim_start();
+        let line = match line.strip_prefix('-') {
+            Some(rest) if rest.starts_with([' ', '\t']) => rest.trim_start(),
+            _ => line,
+        };
+        line.strip_prefix(key).map(|value| value.trim().to_owned())
+    })
+}
+
+/// The command of the first `kpi::` line of a `loop.md` body: everything up to the next
+/// `direction::`, `blind::` or `value::` marker, with one pair of backticks removed.
+#[must_use]
+pub(crate) fn kpi_command(text: &str) -> Option<String> {
+    let raw = field_value(text, "kpi::")?;
+    let cut = ["direction::", "blind::", "value::"]
+        .iter()
+        .filter_map(|key| {
+            raw.match_indices(key)
+                .map(|(at, _)| at)
+                .find(|at| *at == 0 || raw[..*at].ends_with([' ', '\t']))
+        })
+        .min()
+        .unwrap_or(raw.len());
+    let command = raw[..cut].trim();
+    let command = if command.len() >= 2 && command.starts_with('`') && command.ends_with('`') {
+        &command[1..command.len() - 1]
+    } else {
+        command
+    };
+    (!command.is_empty()).then(|| command.to_owned())
 }
 
 /// Where the acceptance command runs: the `repo:` the project declares, else
