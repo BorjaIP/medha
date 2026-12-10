@@ -77,6 +77,9 @@ The table is what each harness offers, not what it must do: Medha ships no flow 
    `medha add "<title>" --project <project> --type <t> --priority <p>` — it logs `created`
    itself and prints the slug. `medha start` flips an existing line; it cannot create one, and
    improvising the edit by hand is how a board breaks.
+   **Quoting.** Each `<placeholder>` is one shell argument: single-quote the value and close the
+   quote as `'\''` when the text itself carries a single quote, so a `"`, a backtick or `$(...)` in a
+   title taken from the person's request can neither break the command nor execute.
    An `in-progress` task with a `**Run:**` block is a **resume**: keep `started` and `base`, and
    log `run-started <slug> resumed`.
 3. **Record before executing.** On a resume, skip this step except its log item. Otherwise

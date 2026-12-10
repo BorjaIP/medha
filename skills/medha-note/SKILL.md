@@ -61,7 +61,7 @@ It writes `notes/<topic>.md` as `# <Title>` plus the body, or with `--append` ad
 
    - `<!-- binary: not yet -->` no frontmatter: the note is `# <Title>` and the body, without `title`, `created`, `aliases` or `tags`. One `##` heading per idea is still the rule for the body.
    - The topic must be kebab-case. A note that already exists needs `--append` (exit 4 otherwise), and `--append` needs a body.
-   - `--body` takes the whole text as one argument; use `--body-file <path>` or `--stdin` when it is long or carries quotes.
+   - `--body` takes the whole text: **Quoting.** it is one shell argument, so single-quote it and close the quote as `'\''` when the text itself carries a single quote, and a `"`, a backtick or `$(...)` in it can neither break the command nor execute. Use `--body-file <path>` or `--stdin` when the text is long or carries quotes.
 
 4. READ the note back; the verb prints its path.
 

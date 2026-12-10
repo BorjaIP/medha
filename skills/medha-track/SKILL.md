@@ -50,6 +50,9 @@ prints the open tasks and `next:`.
 
    - `--no-start` records the task without starting it; `--run "<body>"` sets the `**Run:**` line;
      `--type <t>` types a new task.
+   - **Quoting.** Each `<placeholder>` is one shell argument: single-quote the value and close the
+     quote as `'\''` when the text itself carries a single quote, so a `"`, a backtick or `$(...)`
+     in what you are about to do can neither break the command nor execute.
    - It refuses to start a task whose `blocked_by` is unsettled, and refuses at the review cap
      (exit 7) unless `--override-wip "<reason>"` — that is the person's call.
    - `<!-- binary: not yet -->` the no-argument form prints a task table plus `next:`, not the
