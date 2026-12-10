@@ -318,7 +318,7 @@ The review queue has a cap, and the start is where it holds. Before an `owner::a
 moves to `in-progress`, the tasks of the same project in `status::review` are counted; at or
 above the cap the start is refused (`medha start` exits 7,
 `board.start_task()` raises `WipCapError`), naming the tasks in review and the command that
-reviews them. The cap is `review_wip_cap:` in the frontmatter of `project.md`, 5 when it is
+lists the queue. The cap is `review_wip_cap:` in the frontmatter of `project.md`, 5 when it is
 not set. It is soft: `--override-wip "<reason>"` (`override_wip=` in Python) starts the task
 anyway and appends `override-wip: <slug> · <reason> · <date>` to `logs/<YYYY-MM>.md`, so an
 override is a decision that can be counted later. A person's task (`owner::me`) is never

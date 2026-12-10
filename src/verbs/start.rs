@@ -230,7 +230,7 @@ pub(crate) fn begin(
                 }
                 return Err(MedhaError::ReviewCap(format!(
                     "refusing to start {slug}: {} task(s) of {project} are in review (review_wip_cap {cap})\n  \
-                     in review: {}\n  review them first: medha review {project}\n  \
+                     in review: {}\n  review them first: medha queue {project}\n  \
                      or start anyway and say why: --override-wip \"<reason>\"",
                     in_review.len(),
                     in_review.join(", ")

@@ -14,7 +14,7 @@
 #
 # The review queue has a cap, and here is where it holds. Before an owner::agent task
 # starts, the tasks of the same project in status::review are counted: at or above the
-# cap the start is refused with exit 7, naming them and the command that reviews them.
+# cap the start is refused with exit 7, naming them and the command that lists the queue.
 # Work that nobody has looked at is not a reason to produce more of it. The cap is
 # `review_wip_cap:` in the frontmatter of project.md, 5 when it is not set. It is soft:
 # --override-wip "<reason>" starts the task anyway and appends
@@ -234,7 +234,7 @@ if printf '%s\n' "$head" | grep -Eq '(^| )owner::agent( |$)' \
       {
         echo "${0##*/}: refusing to start $slug: $count task(s) of $project are in review (review_wip_cap $cap)"
         echo "  in review: $(printf '%s\n' "$in_review" | paste -sd, - | sed 's/,/, /g')"
-        echo "  review them first: medha review $project"
+        echo "  review them first: medha queue $project"
         echo "  or start anyway and say why: --override-wip \"<reason>\""
       } >&2
       medha_loop_refused "$(dirname "$file")" 7 "$slug"

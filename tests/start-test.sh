@@ -98,8 +98,8 @@ cmp -s "$wip/project.md" "$tmp/wip-before.md"; check "the refused start changes 
 [ ! -e "$wip/logs" ]; check "the refused start logs nothing" "$?"
 printf '%s\n' "$out" | grep -q 'rev-one, rev-two, rev-three, rev-four, rev-five'
 check "the refusal lists the slugs in review" "$?"
-printf '%s\n' "$out" | grep -q 'medha review wip'
-check "the refusal names the command that reviews them" "$?"
+printf '%s\n' "$out" | grep -q 'medha queue wip'
+check "the refusal names the command that lists the queue" "$?"
 
 bash "$script" "$wip/project.md" mine >/dev/null 2>&1; rc=$?
 [ "$rc" = 0 ] && grep -q 'owner::me status::in-progress .*slug::mine$' "$wip/project.md"
