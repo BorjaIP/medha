@@ -67,11 +67,12 @@ fn every_error_names_its_line_and_fails() -> TestResult {
         assert_eq!(code, 1, "{fields}: {out}");
         assert!(out.contains(want), "{fields}: {out}");
     }
-    let (_, out) = lint(
+    let (code, out) = lint(
         &scratch,
         &task("owner::me status::backlog priority::high type::chore", &[]),
     )?;
-    assert!(out.contains(":9: missing field"), "{out}");
+    assert!(code == 1 && out.contains(":9: missing field"), "{out}");
+    assert!(out.ends_with("not ok: 0 warning(s), 1 error(s)\n"), "{out}");
     Ok(())
 }
 
@@ -139,6 +140,7 @@ fn warnings_never_change_the_exit_status() -> TestResult {
         out.contains(":11: warning: description is 601 chars (over 600)"),
         "{out}"
     );
+    assert!(out.ends_with("ok: 1 warning(s), 0 error(s)\n"), "{out}");
 
     let transcript = task(
         "owner::agent status::done priority::low type::fix slug::a",
@@ -259,13 +261,13 @@ fn a_skill_is_linted_for_its_trigger_only() -> TestResult {
             0,
             "",
         ),
-        ("no frontmatter\n", 1, "1: warning: missing frontmatter"),
+        ("no frontmatter\n", 0, "1: warning: missing frontmatter"),
         (
             "---\nname: a\n---\n",
-            1,
+            0,
             "warning: frontmatter missing \"description\"",
         ),
-        ("---\nname: a\n", 1, "warning: frontmatter is not closed"),
+        ("---\nname: a\n", 0, "warning: frontmatter is not closed"),
     ] {
         fs::write(&skill, text)?;
         let out = scratch.run(&["lint", &skill.display().to_string()])?;
@@ -313,7 +315,10 @@ fn usage_and_unreadable_files() -> TestResult {
     let missing = scratch.run(&["lint", "nowhere.md"])?;
     assert_eq!(
         (missing.code, missing.stdout.as_str()),
-        (1, "nowhere.md:0: cannot read file\n")
+        (
+            1,
+            "nowhere.md:0: cannot read file\nnot ok: 0 warning(s), 1 error(s)\n"
+        )
     );
     Ok(())
 }
