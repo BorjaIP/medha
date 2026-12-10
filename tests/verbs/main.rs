@@ -7,6 +7,7 @@ mod acceptance;
 mod add;
 mod archive;
 mod audit;
+mod block;
 mod budget;
 mod config;
 mod daily;

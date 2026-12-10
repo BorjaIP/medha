@@ -57,6 +57,8 @@ pub enum Command {
     Done(DoneArgs),
     /// Move a task to review: finished by the work, not yet seen by a person.
     Review(ReviewArgs),
+    /// Mark a task blocked, with the reason in its Note.
+    Block(BlockArgs),
     /// Report commits that no task claims (read-only).
     Audit(AuditArgs),
     /// Collect git metadata for a task run (read-only).
@@ -577,6 +579,26 @@ pub struct ReviewArgs {
     /// The **Trace:** evidence; merged into the one already there.
     #[arg(long, value_name = "TEXT", allow_hyphen_values = true)]
     pub trace: Option<String>,
+}
+
+/// `medha block <project.md> <slug> --reason <TEXT>` or `medha block <slug> --project <P>`.
+#[derive(Debug, Args)]
+pub struct BlockArgs {
+    /// `<project.md>` (then SLUG follows), or SLUG when --project is given.
+    #[arg(value_name = "PROJECT.MD|SLUG")]
+    pub first: Option<String>,
+    /// The task slug (positional form).
+    #[arg(value_name = "SLUG")]
+    pub second: Option<String>,
+    /// Project folder under `<vault>/medha/`.
+    #[arg(long, value_name = "SLUG")]
+    pub project: Option<String>,
+    /// Why the task cannot continue; merged into its **Note:**.
+    #[arg(long, value_name = "TEXT", allow_hyphen_values = true)]
+    pub reason: Option<String>,
+    /// Block a task that is already done.
+    #[arg(long)]
+    pub force: bool,
 }
 
 /// `medha audit [--repo PATH] [--since DATE] [--strict]`.
