@@ -126,6 +126,9 @@ pub fn run(cli: &Cli, env: &dyn Fn(&str) -> Option<OsString>) -> Result<RunOutco
         Some(Command::Verify(args)) => {
             verbs::verify::run(cli, args, clock.as_ref(), env).map(Into::into)
         }
+        Some(Command::Exec(args)) => {
+            verbs::exec::run(cli, args, clock.as_ref(), env).map(Into::into)
+        }
         Some(Command::Archive(args)) => {
             verbs::archive::run(cli, args, clock.as_ref(), env).map(Into::into)
         }
@@ -141,6 +144,7 @@ pub fn run(cli: &Cli, env: &dyn Fn(&str) -> Option<OsString>) -> Result<RunOutco
         Some(Command::Migrate(args)) => {
             verbs::migrate::run(cli, args, clock.as_ref(), env).map(Into::into)
         }
+        Some(Command::Pr(args)) => verbs::pr::run(args).map(Into::into),
         Some(Command::Track(args)) => {
             verbs::track::run(cli, args, clock.as_ref(), env).map(Into::into)
         }

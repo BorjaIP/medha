@@ -26,6 +26,7 @@ pub mod archive;
 pub mod audit;
 pub mod daily;
 pub mod done;
+pub mod exec;
 pub mod index;
 pub mod init;
 pub mod lint;
@@ -34,6 +35,7 @@ pub mod log;
 pub mod migrate;
 pub mod nightly;
 pub mod note;
+pub mod pr;
 pub mod preflight;
 pub mod queue;
 pub mod ready;
@@ -303,29 +305,36 @@ pub fn run_dir(project_dir: &Path, doc: &Document) -> PathBuf {
     }
 }
 
-/// One line for the loop round that counts gate stops. A project that never
+/// Append one line to the round log of a project that has one. A project that never
 /// started a round has no `.medha/loop-log.md` and nothing is written.
 ///
 /// Returns a warning when the line could not be appended.
 #[must_use]
-pub fn record_gate_refusal(project_dir: &Path, code: i32, slug: &str, now: &str) -> Option<String> {
+pub fn loop_record(project_dir: &Path, line: &str) -> Option<String> {
     use std::io::Write;
     let log = project_dir.join(".medha").join("loop-log.md");
     if !log.is_file() {
         return None;
     }
-    let line = format!("**Gate:** exit {code} · {slug} · {now}\n");
     let written = std::fs::OpenOptions::new()
         .append(true)
         .open(&log)
-        .and_then(|mut file| file.write_all(line.as_bytes()));
+        .and_then(|mut file| file.write_all(format!("{line}\n").as_bytes()));
     written.err().map(|_| {
         format!(
-            "medha: warning: not recorded in {}: {}\n",
-            log.display(),
-            line.trim_end()
+            "medha: warning: not recorded in {}: {line}\n",
+            log.display()
         )
     })
+}
+
+/// One line for the loop round that counts gate stops.
+#[must_use]
+pub fn record_gate_refusal(project_dir: &Path, code: i32, slug: &str, now: &str) -> Option<String> {
+    loop_record(
+        project_dir,
+        &format!("**Gate:** exit {code} · {slug} · {now}"),
+    )
 }
 
 // --- projects of a vault ---------------------------------------------------

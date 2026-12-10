@@ -12,6 +12,8 @@ pub struct Budget {
     pub wall: Option<u64>,
     pub attempts: Option<u64>,
     pub calls: Option<u64>,
+    pub raw_tokens: Option<String>,
+    pub raw_wall: Option<String>,
 }
 
 const UNREADABLE: &str = "tokens 80k|1.5m|80000, wall 90s|25m|2h, attempts 3a, calls 120c";
@@ -105,6 +107,11 @@ pub fn parse_budget(value: &str) -> Result<Budget, String> {
         }
         // Whole units only: `1.5m` tokens is 1500000, `0.5k` is 500.
         *slot = Some(amount as u64);
+        match dim {
+            Dim::Tokens => budget.raw_tokens = Some(item.to_owned()),
+            Dim::Wall => budget.raw_wall = Some(item.to_owned()),
+            Dim::Attempts | Dim::Calls => {}
+        }
     }
     Ok(budget)
 }
@@ -122,7 +129,9 @@ mod tests {
                 tokens: Some(80_000),
                 wall: Some(1500),
                 attempts: Some(3),
-                calls: Some(120)
+                calls: Some(120),
+                raw_tokens: Some("80k".to_owned()),
+                raw_wall: Some("25m".to_owned()),
             }
         );
         assert_eq!(parse_budget("1.5m").map(|b| b.tokens), Ok(Some(1_500_000)));
