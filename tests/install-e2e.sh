@@ -19,7 +19,7 @@ fail=0
 pass() { printf 'ok   %s\n' "$1"; }
 bad()  { printf 'FAIL %s\n' "$1"; fail=$((fail + 1)); }
 
-run() { HOME="$home" XDG_CONFIG_HOME= bash "$@" 2>&1; }
+run() { HOME="$home" HERMES_HOME= XDG_CONFIG_HOME= bash "$@" 2>&1; }
 
 # ── Install ──────────────────────────────────────────────────────────────────
 
@@ -27,14 +27,23 @@ out="$(run "$inst" --source "$root" --tool all --obsidian "$vault")"; rc=$?
 if [ "$rc" -eq 0 ]; then pass "install exits 0"; else bad "install exited $rc: $out"; fi
 
 want_skills="$(find "$root/skills" -mindepth 1 -maxdepth 1 -type d | wc -l)"
-for tool in claude codex; do
-  got="$(find "$home/.$tool/skills" -mindepth 1 -maxdepth 1 -type d -name 'medha-*' | wc -l)"
+for tool in claude codex hermes; do
+  case "$tool" in
+    claude) skills="$home/.claude/skills" ;;
+    codex)  skills="$home/.codex/skills" ;;
+    hermes) skills="$home/.hermes/skills" ;;
+  esac
+  got="$(find "$skills" -mindepth 1 -maxdepth 1 -type d -name 'medha-*' | wc -l)"
   if [ "$got" -eq "$want_skills" ]; then
     pass "$tool skills installed ($got)"
   else
     bad "$tool skills: expected $want_skills, found $got"
   fi
 done
+
+# The plugin is a manifest and the skills; no Python file is installed for any harness.
+py="$(find "$home" -name '*.py' | wc -l)"
+if [ "$py" -eq 0 ]; then pass "no Python file installed"; else bad "$py Python file(s) installed"; fi
 
 # Runtime scripts only: scripts/check-pr-body.sh is CI tooling and is not installed.
 want_scripts="$(find "$root/scripts" -maxdepth 1 -name 'medha-*.sh' | wc -l)"
@@ -94,7 +103,7 @@ fi
 out="$(run "$inst" --uninstall --tool all)"; rc=$?
 if [ "$rc" -eq 0 ]; then pass "uninstall exits 0"; else bad "uninstall exited $rc: $out"; fi
 
-left="$(find "$home/.claude/skills" "$home/.codex/skills" -mindepth 1 -maxdepth 1 -name 'medha-*' 2>/dev/null | wc -l)"
+left="$(find "$home/.claude/skills" "$home/.codex/skills" "$home/.hermes/skills" -mindepth 1 -maxdepth 1 -name 'medha-*' 2>/dev/null | wc -l)"
 if [ "$left" -eq 0 ]; then pass "no medha skill left behind"; else bad "$left medha skill(s) survived the uninstall"; fi
 
 left="$(find "$cfg/scripts" -maxdepth 1 -name '*.sh' 2>/dev/null | wc -l)"

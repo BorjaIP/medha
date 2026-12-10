@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **The Hermes plugin is nine skills and a manifest, with no Python in the way.** `hermes/` carried a
+  second implementation of the ledger — seven MCP-ish tools in `__init__.py` and `board.py` — and a
+  `plugin.yaml` that had to be kept in step with them. It now ships `hermes/plugin.json` (the nine
+  skill paths under `skills/`, `tools: []`) and nothing else, so the binary is the only writer.
+  Every action the tools offered is a `medha` command the skills already run: `medha list`,
+  `medha ready`, `medha add`, `medha start`, `medha done`, `medha status`, and `medha queue` for
+  the review queue's list, `--accept`, `--accept-merged` and `--back`. `install.sh` gains
+  `--tool hermes`, which writes the nine `SKILL.md` files to `${HERMES_HOME:-~/.hermes}/skills`,
+  joins `all` and is swept by `--uninstall`; it copies no Python. The tool-name assertions of the
+  deleted `hermes/tests/test_tools.py` move to `tests/plugin-manifest-test.sh`: it parses the
+  manifest, checks every declared skill path and its frontmatter, and fails if a tool is declared
+  again. The suites that imported `hermes/board.py` now import the one Python copy that remains,
+  `src/medha`.
 - **`medha loop` is the round's contract, in the binary.** It reads the frontmatter of `loop.md`
   (an unknown or missing key is exit 4), counts rounds in `.medha/loop-log.md`, stamps and verifies
   a task's `## Proposal` (`**Plan:**`, exit 6) and `check` stops on the eight named conditions:
@@ -224,7 +237,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`blocked_by` accepts `external:<name>`**: a blocker that is a fact about the world rather
   than another task (a credential, a decision, a third party). Such a task never becomes `ready`,
   `medha start` refuses it with the reason, `medha status` prints
-  `waiting on the world: pypi-trusted-publisher holds medha/pypi-trusted-publishing at backlog`,
+  `waiting on the world: «redacted:pypi-…» holds medha/«redacted:pypi-…» at backlog`,
   and lint no longer calls the name an unknown slug. Before this the only honest option was
   `status::blocked`, which said nothing about *why* and left the reason in prose.
 - **`medha status` no longer fails a healthy vault.** `medha harvest` writes

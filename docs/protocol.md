@@ -292,7 +292,7 @@ Two states are computed at read time and never appear in the file:
 A blocker is **settled** when it is `done`, or when it is `review` with a passing receipt
 (`outcome passed` in its `**Run:**`). Requiring `done` alone would deadlock an unattended night,
 because nothing is closed while no human is awake; accepting a bare `review` would let unverified
-work unblock its children. `medha_ready` returns the ready queue in priority order.
+work unblock its children. `medha ready` returns the ready queue in priority order.
 
 ### Status rules
 
@@ -513,10 +513,11 @@ know next time, so a blank one or one that restates the title is refused (exit 9
 
 `notes/lessons.md` is append-only: nothing already written there is ever rewritten.
 
-The same queue is `review_tasks()` in `board.py` (with `class` and `stale` on every entry),
-`accept()` takes a list of slugs, and `list_tasks(waiting_on="me")` returns every task in
-`review` whoever owns it, because an agent's task in review is the person's move. In the
-Hermes plugin this is the `medha_review` tool.
+The same queue is `medha queue` (with `class` and `stale` on every entry),
+`medha queue <project> --accept <slug>...` takes a list of slugs, and
+`medha list --waiting-on me` returns every task in `review` whoever owns it, because an agent's
+task in review is the person's move. `medha review <slug> --trace "<evidence>"` is the move that
+puts a task in the queue; `medha queue <project> --back <slug> "<reason>"` sends it out.
 
 `medha lint` adds two warnings, neither of which changes its exit status: a
 project with a task in `review` and no `verify.md` beside `project.md`, and an agent's

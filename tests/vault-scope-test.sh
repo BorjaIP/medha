@@ -9,7 +9,7 @@ trap 'rm -rf "$tmp"' EXIT
 
 export XDG_CONFIG_HOME="$tmp/config"
 export XDG_STATE_HOME="$tmp/state"
-export MEDHA_PLUGIN_DIR="$root/hermes"
+export MEDHA_PLUGIN_DIR="$root/src/medha"
 
 vault_a="$tmp/vault-a"
 vault_b="$tmp/vault-b"

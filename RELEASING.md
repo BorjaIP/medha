@@ -74,11 +74,11 @@ come back. If it looks wrong, the nightly is the build to fix — no version was
    seen the board on screen.
 
 2. **Bump the version.** The single source of truth is `plugin/manifest.json`; the gate compares it
-   with `manifest.json`, `hermes/plugin.yaml` and `versions.json`:
+   with `manifest.json`, `hermes/plugin.json`, the Claude Code and Codex manifests and `versions.json`:
 
    ```bash
-   for f in manifest.json plugin/manifest.json hermes/plugin.yaml; do
-     sed -i 's/"version": "[^"]*"/"version": "X.Y.Z"/; s/^version: .*/version: X.Y.Z/' "$f"
+   for f in manifest.json plugin/manifest.json hermes/plugin.json; do
+     sed -i 's/"version": "[^"]*"/"version": "X.Y.Z"/' "$f"
    done
    node -e 'const f="versions.json",d=require("./"+f);d["X.Y.Z"]="1.4.0";require("fs").writeFileSync(f,JSON.stringify(d,null,2)+"\n")'
    bash tests/run.sh | tail -1

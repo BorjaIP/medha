@@ -192,7 +192,7 @@ board 'budget::80k,25m,1a,120c' '**Run:** started 2026-12-08 00:00 · ended · b
 out="$(python3 - "$root" "$tmp/vault" <<'EOF' 2>&1
 import sys
 sys.dont_write_bytecode = True
-sys.path.insert(0, sys.argv[1] + "/hermes")
+sys.path.insert(0, sys.argv[1] + "/src/medha")
 import board
 
 path = sys.argv[2] + "/medha/atlas/project.md"
@@ -213,7 +213,7 @@ board 'budget::80k' '**Run:** started 2026-12-08 00:00 · ended' '**Trace:** com
 out="$(python3 - "$root" "$note" <<'EOF' 2>&1
 import sys
 sys.dont_write_bytecode = True
-sys.path.insert(0, sys.argv[1] + "/hermes")
+sys.path.insert(0, sys.argv[1] + "/src/medha")
 import board
 
 task = next(t for t in board.parse_tasks(open(sys.argv[2], encoding="utf-8").read()) if t["slug"] == "x")
@@ -221,7 +221,6 @@ print(task["trace"])
 EOF
 )"
 [ "$out" = 'commits abc1234' ] && ok "the Budget line is not read as part of the Trace" || bad "trace: $out"
-cmp -s "$root/hermes/board.py" "$root/src/medha/board.py" && ok "the two board.py are byte-identical" || bad "board.py drifted"
 
 # ── 7. the lock is free while the command runs ───────────────────────────────
 board 'budget::1.0m,2000s'

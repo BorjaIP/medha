@@ -4,13 +4,15 @@
 #
 # Usage:
 #   bash <(curl -fsSL https://raw.githubusercontent.com/BorjaIP/medha/main/install.sh)
-#   bash install.sh [--tool claude|codex|all] [--source <dir>] [--obsidian [<vault>]] [--dry-run]
-#   bash install.sh --uninstall [--tool claude|codex|all] [--dry-run]
+#   bash install.sh [--tool claude|codex|hermes|all] [--source <dir>] [--obsidian [<vault>]] [--dry-run]
+#   bash install.sh --uninstall [--tool claude|codex|hermes|all] [--dry-run]
 #
 # Options:
 #   --uninstall    remove the skills and scripts this installer wrote. The vault, the
 #                  config and the templates are left alone.
-#   --tool <t>     claude (default), codex or all
+#   --tool <t>     claude (default), codex, hermes or all
+#                  hermes installs the nine SKILL.md files to ${HERMES_HOME:-~/.hermes}/skills:
+#                  the Medha plugin is skills and a manifest, so there is no Python tree to copy
 #   --source <dir> install from a local checkout; no network is used
 #   --obsidian [v] also install the Obsidian board plugin into <v>/.obsidian/plugins/medha
 #                  (<v> defaults to `vault:` in the Medha config); enable it in
@@ -31,7 +33,7 @@ OBSIDIAN_VAULT=""
 DRY=0
 UNINSTALL=0
 
-usage() { echo "Usage: $0 [--tool claude|codex|all] [--source <dir>] [--obsidian [<vault>]] [--hooks <repo>] [--uninstall] [--dry-run]"; }
+usage() { echo "Usage: $0 [--tool claude|codex|hermes|all] [--source <dir>] [--obsidian [<vault>]] [--hooks <repo>] [--uninstall] [--dry-run]"; }
 die()   { echo "error: $*" >&2; exit 1; }
 
 while [[ $# -gt 0 ]]; do
@@ -49,28 +51,34 @@ while [[ $# -gt 0 ]]; do
 done
 
 case "$TOOL" in
-  claude|codex|all) ;;
-  *) die "unknown tool: $TOOL (valid: claude, codex, all)" ;;
+  claude|codex|hermes|all) ;;
+  *) die "unknown tool: $TOOL (valid: claude, codex, hermes, all)" ;;
 esac
 
 CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/medha"
+# Hermes keeps its skills under $HERMES_HOME and picks the model per session, so `--tool hermes`
+# copies the nine SKILL.md files and leaves the `model:` hint as written. It copies no Python:
+# the plugin is a manifest and the skills, and the binary it calls ships on its own.
+HERMES_SKILLS="${HERMES_HOME:-${HOME}/.hermes}/skills"
 
 if [[ $UNINSTALL -eq 1 ]]; then
   echo "Removing Medha skills and scripts. The vault, config.md and templates stay."
-  # Without --tool, uninstall both trees: a --tool all install writes both and a
-  # default claude uninstall would leave the codex skills behind, which is not what
+  # Without --tool, uninstall every tree: a --tool all install writes all of them and a
+  # default claude uninstall would leave the codex and hermes skills behind, which is not what
   # "remove the skills and scripts this installer wrote" means.
-  if [[ $TOOL_SET -eq 0 ]]; then TOOLS=(claude codex); else
+  if [[ $TOOL_SET -eq 0 ]]; then TOOLS=(claude codex hermes); else
     case "$TOOL" in
       claude) TOOLS=(claude) ;;
       codex)  TOOLS=(codex) ;;
-      all)    TOOLS=(claude codex) ;;
+      hermes) TOOLS=(hermes) ;;
+      all)    TOOLS=(claude codex hermes) ;;
     esac
   fi
   for t in "${TOOLS[@]}"; do
     case "$t" in
       claude) dst="${HOME}/.claude/skills" ;;
       codex)  dst="${HOME}/.codex/skills" ;;
+      hermes) dst="$HERMES_SKILLS" ;;
     esac
     [[ -d "$dst" ]] || continue
     for s in "$dst"/medha-*; do
@@ -193,6 +201,7 @@ install_for() {
   case "$tool" in
     claude) skills_dst="${HOME}/.claude/skills" ;;
     codex)  skills_dst="${HOME}/.codex/skills" ;;
+    hermes) skills_dst="$HERMES_SKILLS" ;;
   esac
 
   echo "Installing skills for ${tool} -> ${skills_dst}"
@@ -230,9 +239,12 @@ install_for() {
 case "$TOOL" in
   claude) install_for claude "$claude_low" "$claude_medium" ;;
   codex)  install_for codex  "$codex_low"  "$codex_medium" ;;
+  # Empty model args: the hint is copied as written, because Hermes picks the model per session.
+  hermes) install_for hermes "" "" ;;
   all)
     install_for claude "$claude_low" "$claude_medium"
     install_for codex  "$codex_low"  "$codex_medium"
+    install_for hermes "" ""
     ;;
 esac
 
@@ -294,7 +306,7 @@ if [[ $DRY -eq 1 ]]; then
 else
   echo "Medha installed."
   echo ""
-  echo "Next step: open a Claude Code session and run:"
+  echo "Next step: open a session in your harness and run:"
   echo "  /medha-init name:<your-project-slug>"
   echo ""
   echo "On first run, medha-init asks for your Obsidian vault path"

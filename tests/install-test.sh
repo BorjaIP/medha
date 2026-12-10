@@ -17,7 +17,7 @@ trap 'rm -rf "$work"' EXIT
 # run_install <home> [args...] -> sets $out and $rc
 run_install() {
   local h="$1"; shift
-  out="$(HOME="$h" XDG_CONFIG_HOME= bash "$inst" --source "$root" "$@" 2>&1)"; rc=$?
+  out="$(HOME="$h" HERMES_HOME= XDG_CONFIG_HOME= bash "$inst" --source "$root" "$@" 2>&1)"; rc=$?
 }
 newhome() { local h; h="$(mktemp -d "$work/home.XXXXXX")"; echo "$h"; }
 sum() { (cd "$1" && find . -type f -o -type l | LC_ALL=C sort | xargs -r md5sum; find . | LC_ALL=C sort) | md5sum; }
@@ -109,6 +109,21 @@ ok=1; for s in "${skills[@]}"; do [ -s "$h/.codex/skills/$s/SKILL.md" ] || ok=0;
 h="$(newhome)"; run_install "$h" --tool all
 [ "$rc" -eq 0 ] && [ -s "$h/.claude/skills/medha-run/SKILL.md" ] && [ -s "$h/.codex/skills/medha-run/SKILL.md" ] \
   && pass "--tool all installs both" || bad "--tool all wrong (rc=$rc)"
+
+# 6b. hermes: the plugin is a manifest and nine skills, so nothing Python is copied.
+h="$(newhome)"; run_install "$h" --tool hermes
+ok=1; for s in "$root"/skills/*/; do [ -s "$h/.hermes/skills/$(basename "$s")/SKILL.md" ] || ok=0; done
+[ "$rc" -eq 0 ] && [ "$ok" -eq 1 ] && [ ! -e "$h/.claude" ] && [ ! -e "$h/.codex" ] \
+  && pass "--tool hermes writes the nine skills to ~/.hermes/skills" || bad "--tool hermes wrong (rc=$rc)"
+[ "$(find "$h/.hermes" -name '*.py' | wc -l)" -eq 0 ] && pass "no Python is installed for hermes" || bad "a Python file landed under .hermes"
+grep -q '^model: low' "$h/.hermes/skills/medha-add/SKILL.md" \
+  && pass "hermes keeps the model hint as written" || bad "the hermes copy lost its model hint"
+run_install "$h" --uninstall --tool hermes
+[ "$rc" -eq 0 ] && [ -z "$(find "$h/.hermes/skills" -mindepth 1 -maxdepth 1 -name 'medha-*' 2>/dev/null)" ] \
+  && pass "hermes uninstall leaves no medha skill" || bad "hermes uninstall left skills behind"
+h="$(newhome)"; run_install "$h" --tool all
+[ "$rc" -eq 0 ] && [ -s "$h/.hermes/skills/medha-run/SKILL.md" ] \
+  && pass "--tool all includes hermes" || bad "--tool all does not include hermes (rc=$rc)"
 
 # 7. Errors.
 h="$(newhome)"; run_install "$h" --bogus
