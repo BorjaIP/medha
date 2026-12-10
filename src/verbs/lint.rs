@@ -710,6 +710,21 @@ fn scan_board(
                 current.run_ended = text
                     .split(|c: char| !c.is_ascii_alphanumeric())
                     .any(|word| word == "ended");
+                if let Some(named) = text
+                    .split([' ', '\t', '·'])
+                    .find_map(|token| token.strip_prefix("harness:"))
+                {
+                    if !crate::harness::known(named.trim()) {
+                        scan.err(
+                            number,
+                            format!(
+                                "unknown harness \"{}\" (one of: {})",
+                                named.trim(),
+                                crate::harness::NAMES.join(" ")
+                            ),
+                        );
+                    }
+                }
             } else if block_value(line, "Trace").is_some() {
                 if cites_session(line) {
                     let slug = current.field("slug").unwrap_or("").to_owned();

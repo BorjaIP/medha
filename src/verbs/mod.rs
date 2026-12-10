@@ -46,6 +46,7 @@ pub mod queue;
 pub mod ready;
 pub mod review;
 pub mod round;
+pub mod score;
 pub mod start;
 pub mod status;
 pub mod trace;

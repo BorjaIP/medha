@@ -377,12 +377,13 @@ pub fn run(
         .map(|body| safe_text(&one_line(body, false)))
         .filter(|body| !body.is_empty())
         .unwrap_or_default();
+    let harness = crate::harness::detect(env);
     let run_body = if body.starts_with("started ") {
-        body
+        format!("{body} · harness:{harness}")
     } else if body.is_empty() {
-        format!("started {now}")
+        format!("started {now} · harness:{harness}")
     } else {
-        format!("started {now} · {body}")
+        format!("started {now} · {body} · harness:{harness}")
     };
 
     let options = LockOptions::from_env(env, cli.wait.as_deref())?;
