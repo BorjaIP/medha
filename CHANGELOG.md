@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **A closed task says whether it landed.** `medha queue` ends with a `closed` section where every
+  closed agent task reads `landed`, `pending` or `unknown` beside the sha it names, decided by
+  `on_main` — the check `done` already compares against. A task marked done with a sha nobody
+  merged reads `pending` instead of looking like one that shipped, and a project with no
+  `origin/main` reads `unknown` rather than guessing.
 - **The task list scrolls inside its card.** `.medha-list` was already a dedicated div below
   `.medha-card-head`, but nothing bounded it, so a long board grew the card and a person scrolled the
   whole page to reach the next one. It now carries `max-height: min(60vh, 720px)`,

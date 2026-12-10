@@ -128,6 +128,17 @@ pub(crate) fn on_main(repo: &Path, commit: &str) -> bool {
     .is_some()
 }
 
+/// True when `origin/main` resolves in `repo`. `on_main` fails the same way for
+/// "not an ancestor" and for "no such ref", so the caller that has to tell
+/// `pending` from `unknown` asks this first.
+pub(crate) fn has_origin_main(repo: &Path) -> bool {
+    git_output(
+        repo,
+        &["rev-parse", "--verify", "-q", "origin/main^{commit}"],
+    )
+    .is_some()
+}
+
 /// True when a pass was given on a commit that is no longer the head. A commit
 /// that already reached `origin/main` is exempt: the head moving on is then
 /// main moving on, not work changing under its verdict.

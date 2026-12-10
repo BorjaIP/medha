@@ -13,6 +13,13 @@ fn review(slug: &str, blocks: &[&str]) -> String {
     )
 }
 
+fn closed(slug: &str, blocks: &[&str]) -> String {
+    task(
+        &format!("owner::agent status::done priority::low type::chore slug::{slug}"),
+        blocks,
+    )
+}
+
 fn board(
     scratch: &Scratch,
     repo: &str,
@@ -51,6 +58,65 @@ fn repo_on_a_branch(
     git(&repo, &["checkout", "-q", "-b", "feat"])?;
     let head = commit(&repo, "two\n")?;
     Ok((repo, base, head))
+}
+
+#[test]
+fn a_closed_task_says_whether_its_commit_is_on_main() -> TestResult {
+    let scratch = Scratch::new("queue-landed")?;
+    let (repo, base, head) = repo_on_a_branch(&scratch)?;
+    board(
+        &scratch,
+        &format!("repo: {}\n", repo.display()),
+        &[
+            review("waiting", &["**Trace:** t"]),
+            closed(
+                "merged",
+                &[&format!("**Run:** outcome passed · sha:{base}")],
+            ),
+            closed("open", &[&format!("**Run:** outcome passed · sha:{head}")]),
+            closed("bare", &["**Trace:** branch feat"]),
+            task(
+                "owner::me status::done priority::low type::chore slug::mine",
+                &[],
+            ),
+        ]
+        .concat(),
+    )?;
+    let out = scratch.run(&["queue", "atlas", "--no-color"])?;
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let closed = format!(
+        "\nclosed\n  atlas · merged · landed · sha {base}\n  atlas · open · pending · sha {head}\n  atlas · bare · pending · no sha\n"
+    );
+    assert!(
+        out.stdout.ends_with(&closed),
+        "expected {closed:?} at the end of {}",
+        out.stdout
+    );
+    assert!(!out.stdout.contains("mine"), "{}", out.stdout);
+    Ok(())
+}
+
+#[test]
+fn without_origin_main_a_closed_task_reads_unknown_and_the_queue_still_runs() -> TestResult {
+    let scratch = Scratch::new("queue-unknown")?;
+    let repo = scratch.root.join("noremote");
+    fs::create_dir_all(&repo)?;
+    git(&repo, &["init", "-q", "-b", "trunk"])?;
+    let base = commit(&repo, "one\n")?;
+    board(
+        &scratch,
+        &format!("repo: {}\n", repo.display()),
+        &closed("alone", &[&format!("**Run:** outcome passed · sha:{base}")]),
+    )?;
+    let out = scratch.run(&["queue", "atlas", "--no-color"])?;
+    assert_eq!(out.code, 1, "{}", out.stderr);
+    assert!(
+        out.stdout
+            .ends_with("\nclosed\n  atlas · alone · unknown · no origin/main\n"),
+        "{}",
+        out.stdout
+    );
+    Ok(())
 }
 
 #[test]
