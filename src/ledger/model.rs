@@ -109,6 +109,7 @@ pub enum BlockKind {
     Title,
     Description,
     Acceptance,
+    Scope,
     Run,
     Worktree,
     Baseline,
@@ -127,6 +128,7 @@ impl BlockKind {
             "Title" => Self::Title,
             "Description" => Self::Description,
             "Acceptance" => Self::Acceptance,
+            "Scope" => Self::Scope,
             "Run" => Self::Run,
             "Worktree" => Self::Worktree,
             "Baseline" => Self::Baseline,
@@ -145,6 +147,7 @@ impl BlockKind {
             Self::Title => "Title",
             Self::Description => "Description",
             Self::Acceptance => "Acceptance",
+            Self::Scope => "Scope",
             Self::Run => "Run",
             Self::Worktree => "Worktree",
             Self::Baseline => "Baseline",
@@ -158,7 +161,7 @@ impl BlockKind {
     }
 
     /// Canonical insertion order from `docs/protocol.md` section 4:
-    /// Title, Description, Acceptance, Run, Worktree, Baseline, Trace,
+    /// Title, Description, Acceptance, Scope, Run, Worktree, Baseline, Trace,
     /// Rejected, Note, Budget, Plan, then unknown names.
     #[must_use]
     pub fn slot_rank(&self) -> u8 {
@@ -166,15 +169,16 @@ impl BlockKind {
             Self::Title => 0,
             Self::Description => 1,
             Self::Acceptance => 2,
-            Self::Run => 3,
-            Self::Worktree => 4,
-            Self::Baseline => 5,
-            Self::Trace => 6,
-            Self::Rejected => 7,
-            Self::Note => 8,
-            Self::Budget => 9,
-            Self::Plan => 10,
-            Self::Unknown(_) => 11,
+            Self::Scope => 3,
+            Self::Run => 4,
+            Self::Worktree => 5,
+            Self::Baseline => 6,
+            Self::Trace => 7,
+            Self::Rejected => 8,
+            Self::Note => 9,
+            Self::Budget => 10,
+            Self::Plan => 11,
+            Self::Unknown(_) => 12,
         }
     }
 }

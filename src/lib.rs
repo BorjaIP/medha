@@ -14,6 +14,7 @@ pub mod ledger;
 pub mod lock;
 pub mod loop_contract;
 pub mod paths;
+pub mod score;
 pub mod secrets;
 pub mod skills;
 pub mod text_safety;
