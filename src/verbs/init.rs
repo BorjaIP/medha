@@ -35,7 +35,9 @@ stages:
 
 # Loop
 
-Prose for humans only. The script never parses this body.
+Prose for humans only. Everything the loop runs is in the frontmatter above.
+
+- blind:: write what this number cannot see, in six words or more
 "#;
 
 /// `my-app` -> `My App`, the title the other projects carry.

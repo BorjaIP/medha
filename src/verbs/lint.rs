@@ -14,6 +14,7 @@ use crate::cli::{Cli, LintArgs};
 use crate::config;
 use crate::error::MedhaError;
 use crate::ledger::Document;
+use crate::loop_contract;
 use crate::text_safety::has_bare_tag;
 use crate::verbs::{
     VerbOutput, dir_of, frontmatter_value, is_kebab_slug, json_pretty, outcome_in, project_entries,
@@ -830,67 +831,33 @@ fn dependencies(lines: &[&str]) -> Vec<Finding> {
 
 // --- loop.md ----------------------------------------------------------------
 
-/// `text` up to the first run of blanks that is followed by one of `keys`.
-fn before_key<'a>(text: &'a str, keys: &[&str]) -> &'a str {
-    let mut previous_blank = false;
-    for (at, c) in text.char_indices() {
-        let blank = WS.contains(&c);
-        if blank && !previous_blank {
-            let after = text[at..].trim_start_matches(WS);
-            if keys.iter().any(|key| after.starts_with(key)) {
-                return &text[..at];
-            }
-        }
-        previous_blank = blank;
-    }
-    text
-}
-
-/// Fields as awk counts them when splitting on runs of blanks.
-fn field_count(text: &str) -> usize {
-    if text.is_empty() {
-        return 0;
-    }
-    let mut count = 1;
-    let mut previous_blank = false;
-    for c in text.chars() {
-        let blank = WS.contains(&c);
-        count += usize::from(blank && !previous_blank);
-        previous_blank = blank;
-    }
-    count
-}
-
 /// A KPI is a lens, and every lens hides something: one with no blind spot, or a placeholder
 /// of fewer than six words, is a metric whose cost is invisible.
 fn blind_spots(text: &str) -> Vec<(usize, String)> {
-    let mut found = Vec::new();
-    for (index, line) in text.lines().enumerate() {
-        let trimmed = line.trim_start_matches(WS);
-        let after_dash = match trimmed.strip_prefix('-') {
-            Some(rest) if rest.starts_with(WS) => rest.trim_start_matches(WS),
-            Some(_) => continue,
-            None => trimmed,
-        };
-        let Some(kpi) = after_dash.strip_prefix("kpi::") else {
-            continue;
-        };
-        let kpi = kpi.trim_start_matches(WS);
-        let command = before_key(kpi, &["direction::", "blind::", "value::"]);
-        let number = index + 1;
-        let blind_at = [" blind::", "\tblind::"]
-            .iter()
-            .filter_map(|marker| kpi.rfind(marker).map(|at| at + marker.len()))
-            .max();
-        let Some(blind_at) = blind_at else {
-            found.push((number, format!("kpi {command} has no blind:: line; a KPI with no blind spot is a metric whose cost is invisible")));
-            continue;
-        };
-        let blind = before_key(kpi[blind_at..].trim_start_matches(WS), &["value::"]);
-        let words = field_count(blind);
-        if words < 6 {
-            found.push((number, format!("kpi {command} declares a blind:: of {words} words; a placeholder is not a blind spot")));
-        }
+    let Some(kpi) = loop_contract::declare(text) else {
+        return vec![(
+            1,
+            "no kpi: in the frontmatter (that is where the loop's KPI is declared)".to_owned(),
+        )];
+    };
+    let Some(blind) = kpi.blind else {
+        return vec![(
+            kpi.line,
+            format!(
+                "kpi {} has no blind:: line; a KPI with no blind spot is a metric whose cost is invisible",
+                kpi.command
+            ),
+        )];
+    };
+    let words = blind.words();
+    if words < 6 {
+        return vec![(
+            blind.line,
+            format!(
+                "kpi {} declares a blind:: of {words} words; a placeholder is not a blind spot",
+                kpi.command
+            ),
+        )];
     }
-    found
+    Vec::new()
 }

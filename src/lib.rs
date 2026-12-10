@@ -12,6 +12,7 @@ pub mod error;
 pub mod exit;
 pub mod ledger;
 pub mod lock;
+pub mod loop_contract;
 pub mod paths;
 pub mod secrets;
 pub mod skills;

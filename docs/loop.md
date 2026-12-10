@@ -3,30 +3,37 @@
 `loop.md` lives next to `project.md` in `medha/<project>/`. It is where a project says what "better"
 means, so that a nightly round can be judged instead of admired.
 
-## Two readers, one file
+## One declaration
 
 The **frontmatter** is the contract of a round (`kpi:`, `budget:`, `stages:`), read only by
 `medha loop` and described in [protocol.md, "The loop"](protocol.md#the-loop).
-`medha init` scaffolds it. The `kpi::` lines below live in the **body**, which that
-verb never parses: they are what lint, the weekly review and preflight read.
-
-## A KPI carries three fields, not one
+`medha init` scaffolds it. The KPI is declared there once.
 
 ```
-- kpi:: bash tests/run.sh direction:: up blind:: it cannot see a bug the suite never covered
-- kpi:: python3 tools/coverage.py direction:: up blind:: abstentions look like caution and hide the gaps value:: 0.62
+---
+kpi: "bash tests/run.sh --direction up"
+---
+
+# Loop
+
+Prose for humans only.
+
+- blind:: it cannot see a bug the suite never covered
 ```
 
-| Field | What it is |
-|---|---|
-| `kpi:: <command>` | the command whose exit code or last line is the number. It must be runnable by a machine, not a sentiment |
-| `direction:: <up\|down>` | which way is better. Without it a number has no meaning |
-| `blind:: <sentence>` | **what the number cannot see.** Six words minimum, because a placeholder is a decision not to answer |
-| `value:: <last read>` | optional: what the last run recorded. It is written by whoever ran the command, never invented by a report |
+| Where | Field | What it is |
+|---|---|---|
+| frontmatter | `kpi: <command> --direction <up\|down\|none>` | the command whose last line is the number, and which way is better. A number without a direction has no meaning |
+| body | `- blind:: <sentence>` | **what the number cannot see.** Six words minimum, because a placeholder is a decision not to answer |
+
+`medha loop`, `medha lint`, `medha queue --weekly` and `medha preflight` read the command from that
+one place. The last value a round recorded is not written back into `loop.md`: it lives in
+`.medha/loop-log.md`, which `medha loop round-start` and `round-end` write, and a report quotes it
+or says `unknown`.
 
 ## Why `blind::` is an error when it is missing
 
-`medha lint` fails a `loop.md` whose KPI has no `blind::`, and fails one whose blind spot is under
+`medha lint` fails a `loop.md` whose body has no `blind::`, and fails one whose blind spot is under
 six words. Two examples from the rule, both of them real habits:
 
 - A project whose KPI is **"the suite passes"** cannot notice that the suite does not cover the bug.
@@ -39,9 +46,10 @@ case into the open, where the weekly review can act on it instead of trusting th
 
 ## Where it is read
 
-- `medha lint` — errors on a KPI that has no `blind::` or a placeholder one.
-- `medha queue --weekly` — prints every KPI beside its blind spot, with the recorded
-  value or `unknown`. **It never runs the command**: a weekly report that executes project code is a
-  report nobody can run on a laptop they do not trust.
-- `medha preflight` — runs the first KPI command before an unattended round, because
-  there the command's exit code decides whether the round starts at all.
+- `medha loop` — the frontmatter, as the round's contract.
+- `medha lint` — errors on a KPI with no `blind::` or a placeholder one.
+- `medha queue --weekly` — prints the KPI beside its blind spot, with the value the last round
+  recorded or `unknown`. **It never runs the command**: a weekly report that executes project code
+  is a report nobody can run on a laptop they do not trust.
+- `medha preflight` — runs the KPI command before an unattended round, because there the command's
+  exit code decides whether the round starts at all.

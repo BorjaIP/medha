@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **One declaration and one validator per contract.** The loop's KPI is declared once, in the
+  frontmatter of `loop.md` (`kpi: "<command> --direction <up|down|none>"`), and the only line a verb
+  reads in the body is `- blind:: <sentence>`. `src/loop_contract.rs` owns both reads, the word count
+  and the `kpi <value>` a round writes to `.medha/loop-log.md`, so `medha lint`, `medha preflight`,
+  `medha queue --weekly` and `medha loop` no longer parse the file their own way: the `- kpi::`,
+  `direction::` and `value::` fields leave the body, lint reports a missing `kpi:` in the frontmatter
+  instead of "a KPI with no blind::", and `medha init` scaffolds the blind spot.
 - **The last pages stop naming scripts.** `docs/configuration.md`, `docs/harnesses.md`,
   `docs/protocol.md`, `docs/guardrails.md` and the `medha-run` skill describe every step as a verb of
   the `medha` binary on `PATH`, and say what a skill does when the binary lacks one: it names the verb

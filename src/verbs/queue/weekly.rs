@@ -4,6 +4,7 @@ use chrono::{NaiveDate, TimeDelta};
 
 use super::{Ctx, load};
 use crate::error::MedhaError;
+use crate::loop_contract;
 use crate::verbs::done::normalize_words;
 use crate::verbs::{VerbOutput, dir_of, find_project_in_vault};
 
@@ -67,41 +68,16 @@ fn lesson_rows(text: &str) -> Vec<(String, String, String)> {
     rows
 }
 
-fn blind_spot(project: &str, line: &str) -> Option<String> {
-    let line = line.trim_start_matches([' ', '\t']);
-    let line = line
-        .strip_prefix('-')
-        .map_or(line, |rest| rest.trim_start_matches([' ', '\t']));
-    let line = line.strip_prefix("kpi::")?.trim_start_matches([' ', '\t']);
-    let marker = |key: &str| format!("{key}::");
-    let split_at = |text: &str, keys: &[&str]| {
-        keys.iter()
-            .filter_map(|key| {
-                text.match_indices(&marker(key))
-                    .find(|(at, _)| text[..*at].ends_with([' ', '\t']))
-                    .map(|(at, _)| at)
-            })
-            .min()
-    };
-    let command = match split_at(line, &["direction", "blind", "value"]) {
-        Some(at) => line[..at].trim_end_matches([' ', '\t']),
-        None => line,
-    };
-    let after_last = |key: &str| {
-        line.rmatch_indices(&marker(key))
-            .find(|(at, _)| line[..*at].ends_with([' ', '\t']))
-            .map(|(at, found)| line[at + found.len()..].trim_start_matches([' ', '\t']))
-    };
-    let blind = after_last("blind").map_or_else(
+fn blind_spot(project: &str, text: &str, log: &str) -> Option<String> {
+    let kpi = loop_contract::declare(text)?;
+    let blind = kpi.blind.map_or_else(
         || "(no blind:: declared; medha-lint fails this)".to_owned(),
-        |text| match split_at(text, &["value"]) {
-            Some(at) => text[..at].trim_end_matches([' ', '\t']).to_owned(),
-            None => text.to_owned(),
-        },
+        |blind| blind.sentence,
     );
-    let value = after_last("value").map_or("unknown", |text| text.trim_end());
+    let value = loop_contract::recorded(log).unwrap_or_else(|| "unknown".to_owned());
     Some(format!(
-        "{project}: kpi {command}: {value} · blind: {blind}"
+        "{project}: kpi {}: {value} · blind: {blind}",
+        kpi.command
     ))
 }
 
@@ -133,10 +109,9 @@ pub(super) fn run(ctx: &Ctx, only: Option<&str>) -> Result<VerbOutput, MedhaErro
             }
         }
         if let Ok(text) = std::fs::read_to_string(dir.join("loop.md")) {
-            blind.extend(
-                text.lines()
-                    .filter_map(|line| blind_spot(&project.name, line)),
-            );
+            let log =
+                std::fs::read_to_string(dir.join(".medha").join("loop-log.md")).unwrap_or_default();
+            blind.extend(blind_spot(&project.name, &text, &log));
         }
     }
     recent.sort();

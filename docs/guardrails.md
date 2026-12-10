@@ -22,7 +22,7 @@
 | Review and done carry a Trace | vault | `medha lint` | `exit 1` | nobody | `owner::me` is exempt and the Trace only has to exist, so lint never asks a `done` task for a passing receipt. |
 | A review in the ledger carries a Baseline | vault | `medha lint` | `exit 1` | `--no-baseline "<reason>"` | A `done` task without one only warns. |
 | No review with a failed outcome | vault | `medha lint` | `exit 1` | nobody | `budget-stop`, `aborted` and no outcome all pass, and with several files only the last one is checked. |
-| A KPI says what it makes invisible | vault | `medha lint` | `exit 1` | nobody | It counts the words of `blind::` rather than judging them, and with several files only the last one is checked. |
+| A KPI says what it makes invisible | vault | `medha lint` | `exit 1` | nobody | It counts the words of `blind::` rather than judging them, and it only sees the one KPI the frontmatter declares. |
 | The review queue has a cap | vault | `medha start` | `exit 7` | `--override-wip "<reason>"`, or raising `review_wip_cap:` | `owner::me` tasks are never capped, and a status edited by hand goes around it. |
 | Only a reviewed task with a Trace is closed | vault | `medha queue` | `exit 4`, `exit 5` | nobody | `medha_done` calls `done_task()`, which closes a task in any status given any trace text. |
 | A stale or red verdict is not closed | vault | `medha queue` | `exit 6` | `--force` | A task with no verdict closes without `--force`, and with the repository absent from this machine nothing can be called stale. |

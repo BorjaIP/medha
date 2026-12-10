@@ -220,27 +220,35 @@ fn a_kpi_needs_a_blind_spot_of_six_words() -> TestResult {
     let scratch = Scratch::new("lint-loop")?;
     let tasks = task(GOOD, &["**Title:** One"]);
     let loop_md = scratch.project_dir("atlas").join("loop.md");
-    for (text, want) in [
+    for (text, line, want) in [
         (
-            "kpi:: bash k.sh direction:: up\n",
+            "---\nproject: atlas\nkpi: \"bash k.sh --direction up\"\n---\n\n# Loop\n",
+            3,
             "kpi bash k.sh has no blind:: line",
         ),
         (
-            "- kpi:: bash k.sh direction:: up blind:: none\n",
+            "---\nproject: atlas\nkpi: \"bash k.sh --direction up\"\n---\n\n- blind:: none\n",
+            6,
             "declares a blind:: of 1 words",
+        ),
+        (
+            "---\nproject: atlas\n---\n\n- blind:: it hides how long the suite takes overall\n",
+            1,
+            "no kpi: in the frontmatter",
         ),
     ] {
         lint(&scratch, &tasks)?;
         fs::write(&loop_md, text)?;
         let (code, out) = lint(&scratch, &tasks)?;
         assert!(
-            code == 1 && out.contains("loop.md:1: error: ") && out.contains(want),
+            code == 1 && out.contains(&format!("loop.md:{line}: error: ")) && out.contains(want),
             "{out}"
         );
     }
     fs::write(
         &loop_md,
-        "kpi:: bash k.sh blind:: it hides how long the suite takes overall value:: 3\n",
+        "---\nproject: atlas\nkpi: \"bash k.sh --direction up\"\n---\n\n\
+         - blind:: it hides how long the suite takes overall\n",
     )?;
     assert_eq!(lint(&scratch, &tasks)?, (0, String::new()));
     Ok(())

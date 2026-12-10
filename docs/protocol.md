@@ -792,8 +792,10 @@ testimony wearing a receipt.
 
 A task has a budget; a **round** is the level above it: what may happen across several tasks in
 one sitting, and when it has to stop. The contract is the frontmatter of
-`medha/<project>/loop.md`, and `medha loop` is what reads it. The body is prose for
-humans and is never parsed.
+`medha/<project>/loop.md`, and `medha loop` is what reads it. The body is prose for humans; the
+only line a verb reads there is `- blind:: <sentence>`, the blind spot `medha lint` and
+`medha queue --weekly` ask of the KPI. The KPI value a round records is written to
+`.medha/loop-log.md`, never back into `loop.md`.
 
 ```markdown
 ---
@@ -814,6 +816,8 @@ stages:
 ---
 
 # Loop
+
+- blind:: it cannot see a bug the suite never covered
 ```
 
 Nothing is defaulted. An unknown key, a missing key (all seven, and all four budgets), a cap
