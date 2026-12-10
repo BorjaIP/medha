@@ -146,15 +146,22 @@ fn sha256(input: &[u8]) -> [u8; 32] {
     out
 }
 
-/// The first 16 bytes (128 bits) of the SHA-256 of `input`, as 32 lowercase hex characters.
+/// The SHA-256 of `input`, as 64 lowercase hex characters.
 #[must_use]
-pub fn sha256_hex_32(input: &[u8]) -> String {
-    let digest = sha256(input);
-    let mut hex = String::with_capacity(32);
-    for byte in &digest[..16] {
+pub fn sha256_hex(input: &[u8]) -> String {
+    let mut hex = String::with_capacity(64);
+    for byte in sha256(input) {
         // Writing to a String cannot fail.
         let _ = write!(hex, "{byte:02x}");
     }
+    hex
+}
+
+/// The first 16 bytes (128 bits) of the SHA-256 of `input`, as 32 lowercase hex characters.
+#[must_use]
+pub fn sha256_hex_32(input: &[u8]) -> String {
+    let mut hex = sha256_hex(input);
+    hex.truncate(32);
     hex
 }
 

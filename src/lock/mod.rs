@@ -15,6 +15,6 @@ pub use acquire::{
     ENV_LOCK_TIMEOUT, LockOptions, VaultLockGuard, acquire_with, resolve_timeout, run_under_lock,
 };
 pub use error::LockError;
-pub use hash::{lock_path, resolve_vault_root, sha256_hex_32};
+pub use hash::{lock_path, resolve_vault_root, sha256_hex, sha256_hex_32};
 pub use signal::{install_signal_handler, is_interrupted};
 pub use stale::{ProcessLiveness, check_pid_liveness, inspect};

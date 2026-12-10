@@ -101,10 +101,32 @@ pub enum Command {
     Nightly(NightlyArgs),
     /// The queue of tasks waiting on a person: read it, close from it, send back.
     Queue(QueueArgs),
+    /// The contract of a round: the KPI, the bookkeeping, the eight stops, the plan gate.
+    Loop(LoopArgs),
     /// Convert an old project layout to the single-file layout, on a copy or in place.
     Migrate(MigrateArgs),
     /// Open a pull request whose body is the repository template, filled in.
     Pr(PrArgs),
+}
+
+/// `medha loop <COMMAND> [SLUG]` with `--project`, `--kpi` and `--failing`.
+#[derive(Debug, Args)]
+pub struct LoopArgs {
+    /// kpi, round-start, round-end, status, check, stop, plan-stamp or plan-verify.
+    #[arg(value_name = "COMMAND")]
+    pub command: Option<String>,
+    /// The condition of `stop`, or the task slug of `plan-stamp`/`plan-verify`.
+    #[arg(value_name = "SLUG")]
+    pub operand: Option<String>,
+    /// Project folder under `<vault>/medha/`, its `project:` slug, or a directory that holds project.md.
+    #[arg(long, value_name = "SLUG")]
+    pub project: Option<String>,
+    /// round-end: the value the KPI ended at.
+    #[arg(long, value_name = "NUMBER", allow_hyphen_values = true)]
+    pub kpi: Option<String>,
+    /// round-end: the failing criteria; default is to run the suite and count its FAIL lines.
+    #[arg(long, value_name = "COUNT", allow_hyphen_values = true)]
+    pub failing: Option<String>,
 }
 
 /// `medha migrate <PROJECT_DIR> --dest <DIR>` or `--apply`.
