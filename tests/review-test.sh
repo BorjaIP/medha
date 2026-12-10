@@ -162,7 +162,7 @@ repo: $work
   **Run:** verified 2026-12-07 08:00 · outcome passed · sha:$base_sha
   **Trace:** commit $base_sha
 EOF
-printf 'command: true\n' > "$tmp/vault/medha/fresh/verify.md"
+printf 'written-by: me\ncommand: true\n' > "$tmp/vault/medha/fresh/verify.md"
 bash "$MEDHA_SCRIPTS/medha-verify.sh" "$fresh" judged >/dev/null 2>&1
 judged_sha="$(git -C "$work" rev-parse --short HEAD)"
 # The same repository named by URL: the last segment is looked up under MEDHA_REPOS.
@@ -277,7 +277,7 @@ repo: $paper
   **Run:** verified 2026-12-07 08:00 · outcome failed · sha:$paper_head
   **Trace:** commit $paper_head
 EOF
-printf 'command: true\n' > "$tmp/vault/medha/paper/verify.md"
+printf 'written-by: me\ncommand: true\n' > "$tmp/vault/medha/paper/verify.md"
 bash "$MEDHA_SCRIPTS/medha-verify.sh" "$docs" bb-docs >/dev/null 2>&1
 
 classes="$(for t in aa-nosha bb-docs cc-landed dd-bytrace ee-unmerged ff-failed-on-main zz-failed; do printf '%s=%s ' "$t" "$(class_of paper "$t")"; done)"
