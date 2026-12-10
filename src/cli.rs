@@ -103,6 +103,8 @@ pub enum Command {
     Queue(QueueArgs),
     /// The contract of a round: the KPI, the bookkeeping, the eight stops, the plan gate.
     Loop(LoopArgs),
+    /// Convert an old project layout to the single-file layout, on a copy or in place.
+    Migrate(MigrateArgs),
     /// Open a pull request whose body is the repository template, filled in.
     Pr(PrArgs),
 }
@@ -125,6 +127,26 @@ pub struct LoopArgs {
     /// round-end: the failing criteria; default is to run the suite and count its FAIL lines.
     #[arg(long, value_name = "COUNT", allow_hyphen_values = true)]
     pub failing: Option<String>,
+}
+
+/// `medha migrate <PROJECT_DIR> --dest <DIR>` or `--apply`.
+#[derive(Debug, Args)]
+#[command(group(ArgGroup::new("mode").required(true).args(["dest", "apply"])))]
+pub struct MigrateArgs {
+    /// The old project folder.
+    pub project_dir: PathBuf,
+    /// Dry run: migrate a copy here (absent or empty); the source is never modified.
+    #[arg(long, value_name = "DIR")]
+    pub dest: Option<PathBuf>,
+    /// Migrate in place, under the vault lock; the git tree must be clean.
+    #[arg(long)]
+    pub apply: bool,
+    /// Written as `repo:` in the frontmatter when the note has none.
+    #[arg(long, value_name = "PATH")]
+    pub repo: Option<String>,
+    /// With --apply: proceed although the folder is git-ignored (back it up first).
+    #[arg(long = "force-ignored")]
+    pub force_ignored: bool,
 }
 
 /// `medha pr --title T --what-file F --why-file F --verified-file F [...]`.
