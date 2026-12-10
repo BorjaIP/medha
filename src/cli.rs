@@ -632,7 +632,7 @@ pub enum LogAction {
         #[arg(allow_hyphen_values = true)]
         slug: String,
         /// Free text, joined with spaces.
-        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        #[arg(value_name = "TEXT", num_args = 0..)]
         text: Vec<String>,
     },
     /// Move the block of a done task from project.md into the month log.
