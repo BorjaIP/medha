@@ -32,6 +32,7 @@ pub mod init;
 pub mod lint;
 pub mod list;
 pub mod log;
+pub mod migrate;
 pub mod nightly;
 pub mod note;
 pub mod pr;
