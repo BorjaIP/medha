@@ -1,6 +1,6 @@
 //! `medha index`: a deterministic, read-only digest of one `project.md`.
 //!
-//! Replaces `scripts/medha-index.sh`. It reads the given file only, never
+//! It reads the given file only, never
 //! `logs/`, takes no lock and writes nothing.
 
 use chrono::NaiveDateTime;

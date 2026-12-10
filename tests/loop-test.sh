@@ -403,7 +403,7 @@ rm -rf "$dir"
 bash "$MEDHA_SCRIPTS/medha-init.sh" "$dir" >/dev/null
 printf -- '---\ntitle: atlas\nproject: atlas\nstatus: active\nrepo: %s\n---\n\n# atlas\n\n## Tasks\n' "$repo" > "$note"
 mkdir -p "$repo/scripts"
-echo 'echo 3' > "$repo/scripts/medha-kpi.sh"
+echo 'echo 3' > "$repo/scripts/kpi.sh"
 if grep -q '^round: 0$' "$loop_md" && grep -q -- '--direction up' "$loop_md" \
   && [ "$(loop kpi 2>&1)" = "3 up unknown" ] && bash "$MEDHA_SCRIPTS/medha-lint.sh" "$note" >/dev/null 2>&1; then
   ok "medha-init.sh scaffolds a valid loop.md with round 0 and --direction up"

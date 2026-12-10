@@ -1,7 +1,6 @@
 //! `config.md` and the vault allow-list.
 //!
-//! The file is read line by line, with or without `---` fences, like
-//! `config_vaults` in `src/medha/board.py`:
+//! The file is read line by line, with or without `---` fences:
 //!
 //! ```text
 //! vault: ~/vault            # the vault used when a call names none

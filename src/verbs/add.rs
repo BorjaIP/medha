@@ -1,6 +1,6 @@
 //! `medha add`: a task in the backlog, recorded and not started.
 //!
-//! Replaces `add` in `src/medha/cli.py` and `board.add_task`. The task goes in through the
+//! The task goes in through the
 //! codec, so CRLF, a BOM and a missing final newline survive.
 
 use std::ffi::OsString;

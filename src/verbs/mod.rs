@@ -97,7 +97,7 @@ pub fn is_kebab_slug(text: &str) -> bool {
         })
 }
 
-/// A readable slug of at most 48 characters, cut at a word (`board.py:_slugify`).
+/// A readable slug of at most 48 characters, cut at a word.
 #[must_use]
 pub fn slugify(title: &str) -> String {
     let mut slug = String::new();

@@ -1,6 +1,6 @@
 //! `medha list`: every task of one project or of the whole vault (read-only).
 //!
-//! Replaces `list` in `src/medha/cli.py` and `board.list_tasks`. No lock, nothing written.
+//! No lock, nothing written.
 
 use std::ffi::OsString;
 use std::path::PathBuf;

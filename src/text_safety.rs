@@ -2,8 +2,7 @@
 //!
 //! Obsidian reads a bare `<word>` as an unclosed HTML tag and stops rendering
 //! everything below it, so every tag-like token outside inline code is wrapped
-//! in backticks. The scanner is a hand-written equivalent of the awk program in
-//! `scripts/medha-log.sh`:
+//! in backticks. The scanner is a hand-written equivalent of:
 //!
 //! ```text
 //! /<\/?[A-Za-z][A-Za-z0-9._:-]*([ \t][^<>`]*)?\/?>/

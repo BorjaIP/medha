@@ -1,6 +1,6 @@
 //! `medha log event` and `medha log archive`: the append-only monthly log.
 //!
-//! Replaces `scripts/medha-log.sh`. Both actions validate before taking the
+//! Both actions validate before taking the
 //! lock, so a bad call never touches the vault.
 
 use std::ffi::OsString;

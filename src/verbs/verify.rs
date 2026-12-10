@@ -1,6 +1,6 @@
 //! `medha verify`: run the acceptance command a person wrote and stamp the outcome.
 //!
-//! Replaces `scripts/medha-verify.sh`. The command is not an argument: it is the first
+//! The command is not an argument: it is the first
 //! `command:` of the `verify.md` beside the project note, so an agent can ask for a
 //! verification and cannot choose what it means. It runs **outside** the vault lock, its
 //! output goes to a file of its own, and the lock is taken only to publish

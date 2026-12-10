@@ -20,7 +20,7 @@ const LOOP: &str = r#"---
 project: {name}
 milestone: m1
 round: 0
-kpi: "bash scripts/medha-kpi.sh --direction up"
+kpi: "bash scripts/kpi.sh --direction up"
 gates: [plan, review]
 budget:
   tokens: 400k

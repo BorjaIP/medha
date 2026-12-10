@@ -43,8 +43,8 @@ fn baseline_refusal(file: &Path, slug: &str, baseline: &str, run: Option<&str>) 
             err: MedhaError::Verification(format!("checks-fail-first: {slug} has no baseline")),
             body: format!(
                 "checks-fail-first: {slug} has no baseline\n  \
-                 medha-start.sh writes it before the work; for one already under way:\n  \
-                 scripts/medha-start.sh {} {slug} --resume --no-baseline \"<reason>\"\n",
+                 medha start writes it before the work; for one already under way:\n  \
+                 medha start {} {slug} --resume --no-baseline \"<reason>\"\n",
                 file.display()
             ),
         });
@@ -66,7 +66,7 @@ fn baseline_refusal(file: &Path, slug: &str, baseline: &str, run: Option<&str>) 
         )),
         body: format!(
             "checks-fail-first: {slug} was red at {base_sha} and its pass is stamped {said}\n  \
-             commit the work, then run scripts/medha-verify.sh {} {slug} again\n",
+             commit the work, then run medha verify {} {slug} again\n",
             file.display()
         ),
     })
@@ -133,7 +133,7 @@ pub fn run(
                 )),
                 body: format!(
                     "refusing to review '{slug}': the receipt says '{said}'.\n  \
-                     Run scripts/medha-verify.sh {project} {slug} first; a review without a pass is a claim.\n"
+                     Run medha verify {project} {slug} first; a review without a pass is a claim.\n"
                 ),
             },
         );
@@ -156,7 +156,7 @@ pub fn run(
                 )),
                 body: format!(
                     "refusing to review '{slug}': the pass at {sha} no longer matches the head.\n  \
-                     run scripts/medha-verify.sh {project} {slug} again, then review it\n"
+                     run medha verify {project} {slug} again, then review it\n"
                 ),
             },
         );

@@ -1,6 +1,6 @@
 //! Taking, holding and releasing the vault lock.
 //!
-//! The same lock `scripts/medha-lock.sh` and the plugin take: the directory
+//! The lock is the directory
 //! `<lock dir>/<cksum>.lock`, created with `mkdir` (atomic, and it fails when the
 //! name exists on every local filesystem). `pid`, `started` and an `owner` token
 //! go inside. A lock whose pid is gone and which has sat for the grace period is

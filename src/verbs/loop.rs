@@ -1459,7 +1459,7 @@ pub fn run(
     let loop_md = dir.join("loop.md");
     let bytes = std::fs::read(&loop_md).map_err(|_| {
         MedhaError::Contract(format!(
-            "no {} (scripts/medha-init.sh scaffolds one)",
+            "no {} (medha init scaffolds one)",
             loop_md.display()
         ))
     })?;

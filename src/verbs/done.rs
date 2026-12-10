@@ -1,8 +1,6 @@
 //! `medha done`: close a task in review, or send it back with `--reopen`.
 //!
-//! There was no `scripts/medha-done.sh`: the skill told the model to edit the
-//! note by hand, with no lock. This verb does the same under the vault lock,
-//! with the guardrails of `docs/guardrails.md` (trace, verdict, lesson), and
+//! It edits the note under the vault lock, with the guardrails of `docs/guardrails.md` (trace, verdict, lesson), and
 //! writes `notes/lessons.md` before `project.md` so a task never points at a
 //! lesson that failed to land.
 

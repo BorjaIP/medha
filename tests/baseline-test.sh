@@ -157,7 +157,7 @@ verify "$note" one >/dev/null 2>&1
 out="$(review --review work one 2>&1)"; rc=$?
 [ "$rc" = 6 ] && printf '%s\n' "$out" | grep -q 'checks-fail-first: one' \
   && ok "a pass on the baseline commit does not satisfy a red baseline" || bad "same sha (rc=$rc): $out"
-printf '%s\n' "$out" | grep -qF "scripts/medha-verify.sh $note one" \
+printf '%s\n' "$out" | grep -qF "medha verify $note one" \
   && ok "the refusal names a verify command that can be run" || bad "hint: $out"
 commit work
 verify "$note" one >/dev/null 2>&1

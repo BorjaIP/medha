@@ -1,7 +1,6 @@
 //! Secret hygiene for text that lands in a log (`docs/protocol.md`, "Secrets").
 //!
-//! A hand-written, regex-free port of the awk program embedded in
-//! `scripts/medha-log.sh`:
+//! Hand-written and regex-free:
 //!
 //! * [`check_refusal`] decides whether text names a credential at all (the
 //!   event is then dropped);
