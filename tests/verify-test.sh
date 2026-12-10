@@ -214,7 +214,7 @@ run_line() { grep 'Run:' "$1"; }
 
 head_sha="$(git -C "$work" rev-parse --short HEAD)"
 out="$(bash "$MEDHA_SCRIPTS/medha-verify.sh" "$stamp/project.md" judged 2>&1)"; rc=$?
-[ "$rc" = 0 ] && run_line "$stamp/project.md" | grep -q "outcome passed · sha:$head_sha · diff:+3/-0,2f\$" \
+[ "$rc" = 0 ] && run_line "$stamp/project.md" | grep -qE "outcome passed · sha:$head_sha · diff:\+3/-0,2f( · confidence [0-9]+)?\$" \
   && ok "the receipt carries sha: and diff: beside the outcome" \
   || bad "no sha/diff in the receipt (rc=$rc): $(run_line "$stamp/project.md")"
 run_line "$stamp/project.md" | grep -q "^  \*\*Run:\*\* started 2026-12-07 09:00 · repo acme/work · outcome passed" \
@@ -228,7 +228,7 @@ out="$(bash "$MEDHA_SCRIPTS/medha-verify.sh" "$stamp/project.md" judged 2>&1)"; 
 line="$(run_line "$stamp/project.md")"
 if [ "$rc" = 0 ] && [ "$(printf '%s\n' "$line" | grep -o 'sha:' | wc -l)" = 1 ] \
   && [ "$(printf '%s\n' "$line" | grep -o 'diff:' | wc -l)" = 1 ] \
-  && printf '%s\n' "$line" | grep -q "sha:$new_sha · diff:+4/-0,2f\$"; then
+  && printf '%s\n' "$line" | grep -qE "sha:$new_sha · diff:\+4/-0,2f( · confidence [0-9]+)?\$"; then
   ok "verifying again replaces sha: and diff: instead of adding them"
 else
   bad "the receipt accumulated (rc=$rc): $line"
@@ -237,14 +237,14 @@ fi
 # Uncommitted changes were part of what the command saw; the receipt says so.
 printf 'scratch\n' >> "$work/b.txt"
 out="$(bash "$MEDHA_SCRIPTS/medha-verify.sh" "$stamp/project.md" judged 2>&1)"; rc=$?
-run_line "$stamp/project.md" | grep -q "diff:+4/-0,2f+dirty\$" \
+run_line "$stamp/project.md" | grep -qE "diff:\+4/-0,2f\+dirty( · confidence [0-9]+)?\$" \
   && ok "a dirty working tree is marked +dirty" || bad "dirty tree not marked: $(run_line "$stamp/project.md")"
 git -C "$work" checkout -q -- b.txt
 
 # No origin/main to compare with: the last commit is the change.
 git -C "$work" update-ref -d refs/remotes/origin/main
 out="$(bash "$MEDHA_SCRIPTS/medha-verify.sh" "$stamp/project.md" judged 2>&1)"; rc=$?
-run_line "$stamp/project.md" | grep -q "sha:$new_sha · diff:+1/-0,1f\$" \
+run_line "$stamp/project.md" | grep -qE "sha:$new_sha · diff:\+1/-0,1f( · confidence [0-9]+)?\$" \
   && ok "without origin/main the diff falls back to HEAD~1" \
   || bad "no fallback diff: $(run_line "$stamp/project.md")"
 
@@ -265,7 +265,7 @@ status: active
 EOF
 printf 'command: true\n' > "$plain/verify.md"
 out="$(bash "$MEDHA_SCRIPTS/medha-verify.sh" "$plain/project.md" no-repo 2>&1)"; rc=$?
-if [ "$rc" = 0 ] && run_line "$plain/project.md" | grep -q "outcome passed · sha:none\$" \
+if [ "$rc" = 0 ] && run_line "$plain/project.md" | grep -qE "outcome passed · sha:none( · confidence [0-9]+)?\$" \
   && ! grep -q 'diff:' "$plain/project.md"; then
   ok "outside a git repository the receipt says sha:none and the pass still exits 0"
 else
@@ -277,7 +277,7 @@ case "$out" in
 esac
 printf 'command: false\n' > "$plain/verify.md"
 out="$(bash "$MEDHA_SCRIPTS/medha-verify.sh" "$plain/project.md" no-repo 2>&1)"; rc=$?
-[ "$rc" = 5 ] && run_line "$plain/project.md" | grep -q "outcome failed · sha:none\$" \
+[ "$rc" = 5 ] && run_line "$plain/project.md" | grep -qE "outcome failed · sha:none( · confidence [0-9]+)?\$" \
   && ok "outside a git repository a failure still exits 5" \
   || bad "non-git failure wrong (rc=$rc): $(run_line "$plain/project.md")"
 

@@ -107,12 +107,13 @@ Parsing rule: extract tokens with `/\b(\w+)::(\S+)/g` from the checkbox line.
 
 ## 4. Blocks
 
-Blocks are indented by two spaces and follow the task line. Order: Title, Description, Acceptance, Run, Trace. `**Baseline:**` is written by `medha start` after `**Run:**` and `**Budget:**` by the runner at the end of the block, as is `**Plan:**` by [the loop](#the-loop).
+Blocks are indented by two spaces and follow the task line. Order: Title, Description, Acceptance, Scope, Run, Trace. `**Baseline:**` is written by `medha start` after `**Run:**` and `**Budget:**` by the runner at the end of the block, as is `**Plan:**` by [the loop](#the-loop).
 
 ```
   **Title:** <imperative string>
   **Description:** <free text>
   **Acceptance:** <definition of done>          (optional)
+  **Scope:** src/score.rs, docs/*.md             (optional, comma-separated globs)
   **Run:** started <YYYY-MM-DD HH:MM> · ended <YYYY-MM-DD HH:MM> · repo <path> · branch <name> · base <sha>
   **Baseline:** <red|green> · exit <n> · <sha> · <YYYY-MM-DD HH:MM> · `<command>`
   **Trace:** [<label>](<link>) · engram <topic_key> · commits <sha, sha> · PR <#n or url>
@@ -120,6 +121,11 @@ Blocks are indented by two spaces and follow the task line. Order: Title, Descri
   **Budget:** opened <YYYY-MM-DD HH:MM> · <caps> · spent <tokens> tokens, <calls> calls, <seconds>s
   **Plan:** sha256:<64 hex> · <YYYY-MM-DD HH:MM>
 ```
+
+`**Scope:**` is what a person declared the change would touch, as a comma-separated list of
+globs: `*` stays inside one path segment, `**` crosses them. It is optional, and a task
+without it loses only the scope half of the confidence penalty below; a task that already
+exists is never rewritten to add one.
 
 All dates use ISO format `YYYY-MM-DD HH:MM` (24 hour, local time). Segments are separated by ` · `.
 
@@ -347,7 +353,7 @@ wire-it: passed in 41s (rc=0, log .verify/wire-it.log, sha 4f2a91c0d3e1)
 The receipt is written into the task's `**Run:**`, replacing any previous verdict:
 
 ```markdown
-  **Run:** verified 2026-12-06 23:41 · outcome passed · sha:31167ee · diff:+61/-12,4f
+  **Run:** verified 2026-12-06 23:41 · outcome passed · sha:31167ee · diff:+61/-12,4f · confidence 95
 ```
 
 A verdict belongs to a commit, so the receipt names it. `sha:` is the short `HEAD` of the
@@ -355,7 +361,8 @@ repository the command ran in. `diff:+A/-D,Nf` is the size of the change against
 `origin/main` (against `HEAD~1` when there is no `origin/main`), with `+dirty` appended
 when the working tree held uncommitted changes. Verifying again replaces both tokens.
 Outside a git repository the receipt says `sha:none`, carries no `diff:`, and the exit
-status is the one the command earned.
+status is the one the command earned. `confidence N` is written on every outcome, 0
+included, and always sits after `diff:` and before `boundary:`.
 
 `medha init` writes `verify.md` for a new project with the command commented
 out, and the runner refuses a file with no `command:` line, so a project nobody has
@@ -368,6 +375,34 @@ configured cannot look verified.
 | 6 | The task is still `backlog`; verification is for work that exists. |
 | 3 | The task is already `done`. |
 | 2 | No `verify.md`, no `command:` line, or a bad invocation. |
+
+### The confidence: what the receipt is worth
+
+`confidence N` is a **weighted checklist, not a probability**: 100 minus penalties, floored
+at 0. Four signals zero it and stop the evaluation, and each of the rest costs once however
+many times it appears, except the findings, which cost per finding.
+
+| # | Signal | Penalty |
+|---|---|---|
+| Z1 | `verdict: "block"` in `.medha/review.json` (by contract, only the five guardrails) | score = 0 |
+| Z2 | the acceptance command failed (`outcome failed`) | score = 0 |
+| Z3 | the judged sha is not `HEAD` (the `[stale]` the queue prints) | score = 0 |
+| Z4 | the review names a sha other than the one in `sha:` | score = 0 |
+| D1 | no review file, or `verdict` is not `pass` | -25 |
+| D2 | per finding: `high` / `medium` / `low` | -15 / -5 / 0 |
+| D3 | the diff leaves `**Scope:**`, or insertions + deletions exceed 1000 | -20 |
+| D4 | the `**Trace:**` names no commit and no `PR ` | -10 |
+| D5 | the working tree was dirty (`diff:` ends in `+dirty`) | -10 |
+
+A pass with one medium finding, 240 lines inside its scope, a traced commit and a clean tree
+scores 95; the same change at 1400 lines scores 75; a high and a medium at 80 lines scores
+exactly 80, which is where `land.threshold` starts.
+
+The review is the JSON object [review-contract.md](review-contract.md) defines, read from
+`<run_dir>/.medha/review.json` beside the work, so the score never needs a forge. A malformed
+file counts as no review. The number is a **record, not an input**: `medha verify` writes it,
+and `medha queue --land` recomputes the same checklist before acting, so a hand-edited
+receipt cannot buy a landing.
 
 ### The baseline: the other half of the receipt
 

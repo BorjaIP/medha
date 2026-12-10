@@ -33,7 +33,7 @@ const TIMED_OUT: i32 = 124;
 const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbf2158";
 
 /// Whether `path` is matched by `glob`: `*` stays inside a path segment, `**` crosses them.
-fn glob_matches(glob: &[u8], path: &[u8]) -> bool {
+pub(crate) fn glob_matches(glob: &[u8], path: &[u8]) -> bool {
     match glob.split_first() {
         None => path.is_empty(),
         Some((b'*', rest)) => {
@@ -113,17 +113,43 @@ fn judged(dir: &Path) -> (String, Option<String>) {
     (format!("sha:{short}"), Some(diff))
 }
 
-/// The Run line without an earlier verification: its outcome, `sha:`, `diff:` and boundary.
-fn without_receipt(run: &str) -> String {
+/// The Run line without an earlier verification: its outcome, `sha:`, `diff:`, the
+/// confidence and the boundary.
+pub(crate) fn without_receipt(run: &str) -> String {
     run.split(" · ")
         .filter(|part| {
             !(part.starts_with("outcome ")
                 || part.starts_with("sha:")
                 || part.starts_with("diff:")
+                || part.starts_with("confidence ")
                 || part.starts_with("boundary:"))
         })
         .collect::<Vec<_>>()
         .join(" · ")
+}
+
+/// What a verification appends: `sha:`, `diff:`, `confidence N`, then the files that
+/// broke `touch::`. The confidence sits between the diff and the boundary, so a reader
+/// sees what was judged before the number and what it cost after it.
+pub(crate) fn receipt_of(
+    sha_token: &str,
+    diff: Option<&str>,
+    confidence: u8,
+    offending: &[String],
+) -> String {
+    let mut receipt = format!(" · {sha_token}");
+    if let Some(diff) = diff {
+        receipt.push_str(&format!(" · {diff}"));
+    }
+    receipt.push_str(&format!(" · confidence {confidence}"));
+    if !offending.is_empty() {
+        let boundary = offending
+            .iter()
+            .map(|path| format!(" {path}"))
+            .collect::<String>();
+        receipt.push_str(&format!(" · boundary:{boundary}"));
+    }
+    receipt
 }
 
 fn timeout_secs(env: &dyn Fn(&str) -> Option<OsString>) -> u64 {
@@ -298,15 +324,6 @@ pub fn run(
         }
     }
     let outcome = if rc == 0 { "passed" } else { "failed" };
-    let boundary = offending
-        .iter()
-        .map(|path| format!(" {path}"))
-        .collect::<String>();
-    let boundary_note = if offending.is_empty() {
-        String::new()
-    } else {
-        format!(" · boundary:{boundary}")
-    };
     let (sha_token, diff) = judged(&dir);
     if diff.is_none() {
         stderr.push_str(&format!(
@@ -314,10 +331,14 @@ pub fn run(
             dir.display()
         ));
     }
-    let receipt = match &diff {
-        Some(diff) => format!(" · {sha_token} · {diff}"),
-        None => format!(" · {sha_token}"),
+    // The score is computed from the receipt being written, not from the one it
+    // replaces: a second verification must never inherit the first one's number.
+    let scored = match &diff {
+        Some(diff) => format!("outcome {outcome} · {sha_token} · {diff}"),
+        None => format!("outcome {outcome} · {sha_token}"),
     };
+    let confidence = crate::score::of(&dir, &scored, task).value;
+    let receipt = receipt_of(&sha_token, diff.as_deref(), confidence, &offending);
 
     let options = LockOptions::from_env(env, cli.wait.as_deref())?;
     let _guard = lock::acquire_with(project_dir, &options, env)?;
@@ -331,14 +352,11 @@ pub fn run(
         .map(|block| without_receipt(&block.value));
     match run_value {
         Some(run) => {
-            let updated = format!("{run} · outcome {outcome}{receipt}{boundary_note}");
+            let updated = format!("{run} · outcome {outcome}{receipt}");
             doc.upsert_block(slug, BlockKind::Run, &updated)?;
         }
         None => {
-            let line = format!(
-                "verified {} · outcome {outcome}{receipt}{boundary_note}",
-                stamp(clock)
-            );
+            let line = format!("verified {} · outcome {outcome}{receipt}", stamp(clock));
             doc.append_block(slug, BlockKind::Run, &line)?;
         }
     }
@@ -356,6 +374,7 @@ pub fn run(
     let stdout = if cli.json {
         json_pretty(&json!({
             "boundary_violations": offending,
+            "confidence": confidence,
             "diff": diff,
             "dry_run": false,
             "exit_code": rc,
@@ -424,7 +443,7 @@ mod tests {
 
     #[test]
     fn an_earlier_receipt_is_dropped() {
-        let run = "started 2026-12-07 09:00 · outcome failed · sha:abc1234 · diff:+1/-0,1f+dirty · boundary: README.md · repo acme";
+        let run = "started 2026-12-07 09:00 · outcome failed · sha:abc1234 · diff:+1/-0,1f+dirty · confidence 40 · boundary: README.md · repo acme";
         assert_eq!(without_receipt(run), "started 2026-12-07 09:00 · repo acme");
     }
 }

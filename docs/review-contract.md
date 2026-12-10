@@ -47,6 +47,7 @@ Reply with **one JSON object and nothing else**:
 
 ```json
 {
+  "sha": "31167ee",
   "verdict": "pass" | "block",
   "solves": "at most three lines, what this change achieves",
   "findings": [
@@ -60,8 +61,20 @@ Reply with **one JSON object and nothing else**:
 
 Rules for the output:
 
+- `sha` is `git rev-parse --short HEAD` at review time. A verdict belongs to a commit, so the
+  review names the one it read: `medha verify` and `medha queue --land` compare its first seven
+  hex characters with the `sha:` of the receipt and refuse the score when they disagree.
 - `verdict: "block"` **only** for a guardrail above. Everything else is `pass`.
 - `findings` is ordered by severity, capped at five. Omit anything cosmetic rather than pad the list.
 - Cite `file` and `line` from the diff. A finding without a location is an opinion and must be dropped.
 - If the diff is documentation only, `solves` says so and `findings` is empty.
 - Never invent behaviour you cannot see in the diff. Say "not visible in the diff" instead.
+
+## Where the object lives
+
+The reviewer writes it to `<run_dir>/.medha/review.json`, beside the work, where `run_dir` is
+the `repo:` of the project note (the folder the acceptance command runs in). That path is the
+whole contract between the review and the ledger: `medha verify` reads it to compute
+`confidence N`, and `medha queue --land` reads it again before acting, so neither one needs
+GitHub, a token or a network. A malformed file counts as no review, which costs 25 points and
+never zeroes the score on its own.

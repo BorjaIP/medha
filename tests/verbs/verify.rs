@@ -50,7 +50,9 @@ fn a_pass_is_stamped_logged_and_summarised() -> TestResult {
     );
     let text = read(&file)?;
     assert!(
-        text.contains("  **Run:** verified 2026-12-09 10:00 · outcome passed · sha:none\n"),
+        text.contains(
+            "  **Run:** verified 2026-12-09 10:00 · outcome passed · sha:none · confidence 65\n"
+        ),
         "{text}"
     );
     assert_eq!(
@@ -93,7 +95,9 @@ fn a_failure_exits_5_and_still_prints_the_receipt() -> TestResult {
     assert!(out.stderr.contains("boom\nbang\n"), "{}", out.stderr);
     let text = read(&file)?;
     assert!(
-        text.contains("**Run:** started 2026-12-01 09:00 · outcome failed · sha:none\n"),
+        text.contains(
+            "**Run:** started 2026-12-01 09:00 · outcome failed · sha:none · confidence 0\n"
+        ),
         "{text}"
     );
     assert_eq!(text.matches("outcome").count(), 1);
@@ -242,7 +246,7 @@ fn a_crlf_bom_board_keeps_its_bytes() -> TestResult {
     assert_eq!(verify(&scratch, &[])?.code, 0);
     let after = fs::read_to_string(&file)?;
     assert!(after.starts_with("\u{feff}---\r\n"), "{after:?}");
-    assert!(after.contains("  **Title:** Wire it\r\n  **Run:** verified 2026-12-09 10:00 · outcome passed · sha:none\r\n"), "{after:?}");
+    assert!(after.contains("  **Title:** Wire it\r\n  **Run:** verified 2026-12-09 10:00 · outcome passed · sha:none · confidence 65\r\n"), "{after:?}");
     assert!(
         !after.replace("\r\n", "").contains('\n'),
         "a bare LF crept in: {after:?}"

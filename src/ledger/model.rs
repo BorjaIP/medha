@@ -109,6 +109,7 @@ pub enum BlockKind {
     Title,
     Description,
     Acceptance,
+    Scope,
     Run,
     Baseline,
     Trace,
@@ -126,6 +127,7 @@ impl BlockKind {
             "Title" => Self::Title,
             "Description" => Self::Description,
             "Acceptance" => Self::Acceptance,
+            "Scope" => Self::Scope,
             "Run" => Self::Run,
             "Baseline" => Self::Baseline,
             "Trace" => Self::Trace,
@@ -143,6 +145,7 @@ impl BlockKind {
             Self::Title => "Title",
             Self::Description => "Description",
             Self::Acceptance => "Acceptance",
+            Self::Scope => "Scope",
             Self::Run => "Run",
             Self::Baseline => "Baseline",
             Self::Trace => "Trace",
@@ -155,22 +158,23 @@ impl BlockKind {
     }
 
     /// Canonical insertion order from `docs/protocol.md` section 4:
-    /// Title, Description, Acceptance, Run, Baseline, Trace, Rejected, Note,
-    /// Budget, Plan, then unknown names.
+    /// Title, Description, Acceptance, Scope, Run, Baseline, Trace, Rejected,
+    /// Note, Budget, Plan, then unknown names.
     #[must_use]
     pub fn slot_rank(&self) -> u8 {
         match self {
             Self::Title => 0,
             Self::Description => 1,
             Self::Acceptance => 2,
-            Self::Run => 3,
-            Self::Baseline => 4,
-            Self::Trace => 5,
-            Self::Rejected => 6,
-            Self::Note => 7,
-            Self::Budget => 8,
-            Self::Plan => 9,
-            Self::Unknown(_) => 10,
+            Self::Scope => 3,
+            Self::Run => 4,
+            Self::Baseline => 5,
+            Self::Trace => 6,
+            Self::Rejected => 7,
+            Self::Note => 8,
+            Self::Budget => 9,
+            Self::Plan => 10,
+            Self::Unknown(_) => 11,
         }
     }
 }

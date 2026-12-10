@@ -13,6 +13,7 @@ pub mod exit;
 pub mod ledger;
 pub mod lock;
 pub mod paths;
+pub mod score;
 pub mod secrets;
 pub mod text_safety;
 pub mod verbs;
