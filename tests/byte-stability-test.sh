@@ -23,7 +23,8 @@ pass() { printf 'ok   %s\n' "$1"; }
 bad()  { printf 'FAIL %s\n' "$1"; fail=$((fail + 1)); }
 
 # No verb rewrites a ledger yet, so the round trip is the one that reads it all: lint --json.
-# Its exit status is not asserted here (lint may rightly flag the mixed file); the bytes are.
+# The fixtures are valid (the mixed one only warns), so lint must succeed and say so: a binary
+# without the verb exits 2 without opening the file, and the bytes alone would still compare equal.
 for name in crlf-project.md bom-project.md mixed-project.md; do
   if [ ! -f "$fx/$name" ]; then
     bad "$name: fixture is missing"
@@ -31,12 +32,20 @@ for name in crlf-project.md bom-project.md mixed-project.md; do
   fi
   mkdir -p "$tmp/$name.d"
   cp "$fx/$name" "$tmp/$name.d/$name"
-  out="$("$MEDHA_BIN" lint --json "$tmp/$name.d/$name" 2>&1)"; rc=$?
-  if cmp -s "$fx/$name" "$tmp/$name.d/$name"; then
-    pass "$name is byte-identical after lint --json"
+  out="$("$MEDHA_BIN" lint --json "$tmp/$name.d/$name" 2>"$tmp/err")"; rc=$?
+  if [ "$rc" -ne 0 ] || ! printf '%s' "$out" | grep -q '"ok": true'; then
+    bad "$name: lint --json must exit 0 with ok true (rc=$rc): $out $(cat "$tmp/err")"
+  elif cmp -s "$fx/$name" "$tmp/$name.d/$name"; then
+    pass "$name lints clean and is byte-identical after lint --json"
   else
-    bad "$name changed after lint --json (rc=$rc): $out"
+    bad "$name changed after lint --json"
   fi
 done
+
+out="$("$MEDHA_BIN" lint "$fx/mixed-project.md" 2>&1)"
+case "$out" in
+  *"mixed LF and CRLF"*) pass "mixed-project.md is flagged as mixed" ;;
+  *) bad "mixed-project.md was not flagged as mixed: $out" ;;
+esac
 
 if [ "$fail" -eq 0 ]; then exit 0; else echo "$fail test(s) failed"; exit 1; fi

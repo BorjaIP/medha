@@ -30,6 +30,17 @@ pub fn safe_text(input: &str) -> String {
     out
 }
 
+/// Whether `input` has a tag-like token outside inline code: what `safe_text` would wrap.
+#[must_use]
+pub fn has_bare_tag(input: &str) -> bool {
+    input.split('`').step_by(2).any(|segment| {
+        segment
+            .bytes()
+            .enumerate()
+            .any(|(at, byte)| byte == b'<' && tag_end(segment.as_bytes(), at).is_some())
+    })
+}
+
 fn wrap_segment(segment: &str, out: &mut String) {
     let bytes = segment.as_bytes();
     let mut cursor = 0;
@@ -118,6 +129,16 @@ mod tests {
             assert_eq!(safe_text(input), want, "input {input:?}");
             assert_eq!(safe_text(want), want, "idempotent on {want:?}");
         }
+    }
+
+    #[test]
+    fn bare_tags_are_the_ones_safe_text_wraps() {
+        use super::has_bare_tag;
+        assert!(has_bare_tag("at <branch-name> ready"));
+        assert!(has_bare_tag("x `y` <b>"));
+        assert!(!has_bare_tag("keep `<name>` as is"));
+        assert!(!has_bare_tag("if a < b then"));
+        assert!(!has_bare_tag("x `y <b>"));
     }
 
     #[test]

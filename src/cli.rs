@@ -69,6 +69,242 @@ pub enum Command {
     Status,
     /// Deterministic digest of one project.md (read-only).
     Index(IndexArgs),
+    /// List the tasks of one project or of the vault (read-only).
+    List(ListArgs),
+    /// List the backlog tasks an agent may start now (read-only).
+    Ready(ReadyArgs),
+    /// What needs the person today, across the active projects (read-only).
+    Daily(DailyArgs),
+    /// Validate project notes against the protocol (read-only).
+    Lint(LintArgs),
+    /// Add a backlog task to a project.
+    Add(AddArgs),
+    /// Find or create the task for the work at hand and start it.
+    Track(TrackArgs),
+    /// Run the acceptance command of verify.md and stamp the outcome on the task.
+    Verify(VerifyArgs),
+    /// Create or extend a durable note under the project.
+    Note(NoteArgs),
+    /// Move the done tasks of a project to the month log.
+    Archive(ArchiveArgs),
+}
+
+/// `medha archive <PROJECT> [SLUG...] [--dry-run]`.
+#[derive(Debug, Args)]
+pub struct ArchiveArgs {
+    /// Project folder, `project:` slug or path of a `project.md`.
+    pub project: String,
+    /// Only these tasks (default: every done task).
+    pub slugs: Vec<String>,
+    /// Report what would move and write nothing.
+    #[arg(long = "dry-run")]
+    pub dry_run: bool,
+}
+
+/// `medha note <TOPIC> --project <SLUG> [...]`.
+#[derive(Debug, Args)]
+pub struct NoteArgs {
+    /// Kebab-case subject; the note is `notes/<topic>.md`.
+    pub topic: String,
+    /// Project folder or `project:` slug.
+    #[arg(long, value_name = "SLUG")]
+    pub project: String,
+    #[arg(
+        long,
+        value_name = "TEXT",
+        allow_hyphen_values = true,
+        conflicts_with_all = ["body_file", "stdin"]
+    )]
+    pub body: Option<String>,
+    #[arg(long = "body-file", value_name = "PATH", conflicts_with = "stdin")]
+    pub body_file: Option<PathBuf>,
+    /// Read the body from standard input.
+    #[arg(long)]
+    pub stdin: bool,
+    /// Title of a new note (default: the topic, spelled out).
+    #[arg(long, value_name = "STR", allow_hyphen_values = true)]
+    pub title: Option<String>,
+    /// Heading of the dated section added by --append (default `Update`).
+    #[arg(long, value_name = "STR", allow_hyphen_values = true)]
+    pub heading: Option<String>,
+    /// Add the note to the `**Trace:**` of this task.
+    #[arg(long = "link-task", value_name = "SLUG")]
+    pub link_task: Option<String>,
+    /// Add a dated section to a note that already exists.
+    #[arg(long)]
+    pub append: bool,
+}
+
+/// `medha verify <project.md> <slug> [--dry-run]` or `medha verify <slug> --project <P>`.
+#[derive(Debug, Args)]
+pub struct VerifyArgs {
+    /// `<project.md>` (then SLUG follows), or SLUG when --project is given.
+    #[arg(value_name = "PROJECT.MD|SLUG")]
+    pub first: Option<String>,
+    /// The task slug (positional form).
+    #[arg(value_name = "SLUG")]
+    pub second: Option<String>,
+    /// Project folder under `<vault>/medha/`.
+    #[arg(long, value_name = "SLUG")]
+    pub project: Option<String>,
+    /// Print what would run and stop.
+    #[arg(long = "dry-run")]
+    pub dry_run: bool,
+}
+
+/// `medha track [WHAT] [--project SLUG] [...]`; without WHAT it only reads the board.
+#[derive(Debug, Args)]
+pub struct TrackArgs {
+    /// What you are about to do: a task slug, a title, or a new title.
+    pub what: Option<String>,
+    /// Project folder or `project:` slug (default: the project whose `repo:` is this repository).
+    #[arg(long, value_name = "SLUG")]
+    pub project: Option<String>,
+    /// Slug to match, or to give a new task.
+    #[arg(long, value_name = "KEBAB", requires = "what")]
+    pub slug: Option<String>,
+    /// Type of a new task (default chore).
+    #[arg(
+        long = "type",
+        requires = "what",
+        value_parser = ["feature", "fix", "research", "review", "chore"]
+    )]
+    pub task_type: Option<String>,
+    /// Priority of a new task (default medium).
+    #[arg(long, requires = "what", value_parser = ["high", "medium", "low"])]
+    pub priority: Option<String>,
+    /// The body of the **Run:** line.
+    #[arg(
+        long,
+        value_name = "BODY",
+        requires = "what",
+        allow_hyphen_values = true
+    )]
+    pub run: Option<String>,
+    /// Start the task (the default).
+    #[arg(long, requires = "what", conflicts_with = "no_start")]
+    pub start: bool,
+    /// Record the task without starting it.
+    #[arg(long = "no-start", requires = "what")]
+    pub no_start: bool,
+    /// Do not run the acceptance command; record why.
+    #[arg(
+        long = "no-baseline",
+        value_name = "REASON",
+        requires = "what",
+        allow_hyphen_values = true
+    )]
+    pub no_baseline: Option<String>,
+    /// Start although the review queue is at its cap, and say why.
+    #[arg(
+        long = "override-wip",
+        value_name = "REASON",
+        requires = "what",
+        allow_hyphen_values = true
+    )]
+    pub override_wip: Option<String>,
+}
+
+/// `medha add <TITLE> --project <SLUG> [...]`.
+#[derive(Debug, Args)]
+pub struct AddArgs {
+    /// What the task is, in one line.
+    pub title: String,
+    /// Project folder or `project:` slug.
+    #[arg(long, value_name = "SLUG")]
+    pub project: String,
+    /// Kebab-case slug (default: derived from the title).
+    #[arg(long, value_name = "KEBAB")]
+    pub slug: Option<String>,
+    #[arg(long, default_value = "agent", value_parser = ["me", "agent"])]
+    pub owner: String,
+    #[arg(long, default_value = "medium", value_parser = ["high", "medium", "low"])]
+    pub priority: String,
+    #[arg(
+        long = "type",
+        default_value = "chore",
+        value_parser = ["feature", "fix", "research", "review", "chore"]
+    )]
+    pub task_type: String,
+    #[arg(long, value_name = "TEXT", allow_hyphen_values = true)]
+    pub description: Option<String>,
+    #[arg(long, value_name = "TEXT", allow_hyphen_values = true)]
+    pub acceptance: Option<String>,
+    /// Comma-separated task slugs or `external:<name>`.
+    #[arg(long = "blocked-by", value_name = "SLUG,...")]
+    pub blocked_by: Option<String>,
+    #[arg(long, value_name = "SLUG")]
+    pub milestone: Option<String>,
+    /// For example `80k,25m,3a`.
+    #[arg(long, value_name = "SPEC")]
+    pub budget: Option<String>,
+    /// Comma-separated globs the task may change.
+    #[arg(long, value_name = "GLOB,...")]
+    pub touch: Option<String>,
+    /// Do nothing when the same task is already there.
+    #[arg(long = "if-absent")]
+    pub if_absent: bool,
+}
+
+/// `medha lint <project.md>...` or `medha lint --all`.
+#[derive(Debug, Args)]
+pub struct LintArgs {
+    /// The notes to lint.
+    #[arg(value_name = "FILE")]
+    pub files: Vec<PathBuf>,
+    /// Lint every project of the vault.
+    #[arg(long)]
+    pub all: bool,
+}
+
+/// `medha daily [--stale-hours N] [--done-hint N]`.
+#[derive(Debug, Args)]
+pub struct DailyArgs {
+    /// An in-progress agent task started longer ago than this is stale.
+    #[arg(
+        long = "stale-hours",
+        value_name = "N",
+        default_value_t = 24,
+        value_parser = clap::value_parser!(u32).range(1..)
+    )]
+    pub stale_hours: u32,
+    /// Hint to archive when more tasks than this are done.
+    #[arg(
+        long = "done-hint",
+        value_name = "N",
+        default_value_t = 20,
+        value_parser = clap::value_parser!(u32).range(1..)
+    )]
+    pub done_hint: u32,
+}
+
+/// `medha list [--project P] [--status S] [--waiting-on me] [--repo OWNER/NAME]`.
+#[derive(Debug, Args)]
+pub struct ListArgs {
+    /// Only this project (folder or `project:` slug).
+    #[arg(long, value_name = "SLUG")]
+    pub project: Option<String>,
+    /// Only tasks in this status.
+    #[arg(
+        long,
+        value_name = "STATUS",
+        value_parser = ["backlog", "in-progress", "review", "done", "blocked"]
+    )]
+    pub status: Option<String>,
+    /// `me`: what waits on the person, that is every task in review.
+    #[arg(long = "waiting-on", value_name = "WHO", value_parser = ["me"])]
+    pub waiting_on: Option<String>,
+    /// Only the project whose frontmatter `repo:` is this `owner/name`.
+    #[arg(long, value_name = "OWNER/NAME")]
+    pub repo: Option<String>,
+}
+
+/// `medha ready [--project P]`.
+#[derive(Debug, Args)]
+pub struct ReadyArgs {
+    /// Only this project (folder or `project:` slug).
+    #[arg(long, value_name = "SLUG")]
+    pub project: Option<String>,
 }
 
 /// `medha start <project.md> <slug> [run-body]` or `medha start <slug> --project <P>`.
