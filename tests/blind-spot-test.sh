@@ -2,7 +2,7 @@
 # blind-spot-test.sh - a KPI must say what it makes invisible.
 set -u
 root="$(cd "$(dirname "$0")/.." && pwd)"
-MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/scripts}"
+MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/tests/shims}"
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 export XDG_CONFIG_HOME="$tmp/config" MEDHA_VAULT="$tmp/vault" MEDHA_HOST="$(hostname -s 2>/dev/null || echo test)"
 mkdir -p "$XDG_CONFIG_HOME/medha" "$MEDHA_VAULT/medha/atlas"

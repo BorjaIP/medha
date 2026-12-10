@@ -3,7 +3,7 @@
 # told apart from a command that was already green. Throwaway vault and repositories only.
 set -u
 root="$(cd "$(dirname "$0")/.." && pwd)"
-MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/scripts}"
+MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/tests/shims}"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
@@ -190,20 +190,6 @@ for demo in "$root"/examples/demo/medha/*/project.md; do
   out="$(lint "$demo" 2>&1)"; rc=$?
   [ "$rc" = 0 ] && ! printf '%s\n' "$out" | grep -q 'Baseline' \
     && ok "demo $(basename "$(dirname "$demo")") lints with baselines" || bad "demo (rc=$rc): $out"
-done
-
-# The Python surfaces read the line as its own field, not as more of the one above it.
-printf '  **Run:** started\n  **Baseline:** green · exit 0 · abc1234\n  **Trace:** t\n' > "$tmp/block"
-for copy in src/medha; do
-  python3 - "$root/$copy" "$tmp/block" <<'PY' \
-    && ok "$copy/board.py keeps **Baseline:** apart" || bad "$copy/board.py folded the baseline into Run"
-import sys
-sys.dont_write_bytecode = True
-sys.path.insert(0, sys.argv[1])
-import board
-fields = board._block_fields(open(sys.argv[2], encoding="utf-8").read().splitlines())
-sys.exit(0 if fields["run"] == "started" and fields["trace"] == "t" else 1)
-PY
 done
 
 if [ "$fails" -gt 0 ]; then echo "$fails check(s) failed"; exit 1; fi

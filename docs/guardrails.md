@@ -32,7 +32,7 @@
 | An unattended round starts on a free project and the right host | vault | `medha preflight` | `exit 8` | `MEDHA_HOST` | Without a `host::` line any host passes with a warning. |
 | A done task is not restarted | task | `medha start` | `exit 3` | nobody | `medha_start` refuses too, but editing the status by hand reopens the task. |
 | A running task is not started twice | task | `medha start` | `exit 3` | `--resume` | `medha track` and the Python `medha_start` still continue a task already `in-progress`. |
-| A person writes the acceptance command | task | `medha verify` | `exit 2` | nobody | `written-by: me` is a declaration, not a credential: an agent with write access to the vault can write it. The binary refuses `written-by: agent` or no line with `exit 18`; the legacy script does not. |
+| A person writes the acceptance command | task | `medha verify` | `exit 2`, `exit 18` | nobody | `written-by: me` is a declaration, not a credential: an agent with write access to the vault can write it. `written-by: agent` or no line is refused with `exit 18`. |
 | Only started work is verified | task | `medha verify` | `exit 3`, `exit 6` | nobody | It reads the status, not whether any work was done. |
 | A transcript is not evidence | task | `medha verify` | `exit 7` | nobody | It recognises only a `sessions/` path on the `**Trace:**` line itself. |
 | The acceptance command passes | task | `medha verify` | `exit 5` | nobody | It is only as strong as the one command in `verify.md`. |
@@ -49,4 +49,4 @@
 
 - **No vault in a pull request** is a wish: `CONTRIBUTING.md` and the PR template ask for it, and nothing reads the diff for it.
 - **Which checks `main` requires** (`suite`, `template`, `PR Agent - Review`) is a GitHub branch protection setting, not a file here, so no test notices when it changes.
-- **What keeps this table true** is `tests/guardrail-map-test.sh`. It sees `exit N` and `refuse N` lines: a new refusal through `die` or `return N`, one in the Python package, or a new one reusing a code its verb already has in a row goes unnoticed.
+- **What keeps this table true** is `tests/guardrail-map-test.sh`. It sees the `MedhaError` classes and exit codes written in `src/verbs/`: a new refusal in a module those verbs share, or one reusing a code its verb already has in a row, goes unnoticed.

@@ -3,7 +3,7 @@
 # warning: it names the slug and the item number, and it never changes the exit status.
 set -u
 root="$(cd "$(dirname "$0")/.." && pwd)"
-MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/scripts}"
+MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/tests/shims}"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 

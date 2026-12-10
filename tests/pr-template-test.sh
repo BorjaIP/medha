@@ -6,7 +6,7 @@
 set -u
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/scripts}"
+MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/tests/shims}"
 pr="$MEDHA_SCRIPTS/medha-pr.sh"
 chk="$root/scripts/check-pr-body.sh"
 tmp="$(mktemp -d)"

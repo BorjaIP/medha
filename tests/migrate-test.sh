@@ -4,7 +4,7 @@
 set -u
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/scripts}"
+MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/tests/shims}"
 mig="$MEDHA_SCRIPTS/medha-migrate.sh"
 fx="$root/tests/fixtures/old-project"
 golden="$root/tests/fixtures/old-project.expected.md"

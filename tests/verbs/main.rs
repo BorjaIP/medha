@@ -29,5 +29,6 @@ mod review;
 mod round;
 mod skills;
 mod start;
+mod status;
 mod track;
 mod verify;

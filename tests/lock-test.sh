@@ -4,7 +4,7 @@
 set -u
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/scripts}"
+MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/tests/shims}"
 lock="$MEDHA_SCRIPTS/medha-lock.sh"
 log="$MEDHA_SCRIPTS/medha-log.sh"
 tmp="$(mktemp -d)"

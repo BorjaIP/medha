@@ -4,7 +4,7 @@
 # for reasons the test cannot explain.
 set -u
 root="$(cd "$(dirname "$0")/.." && pwd)"
-MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/scripts}"
+MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/tests/shims}"
 nightly="$MEDHA_SCRIPTS/medha-nightly.sh"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
