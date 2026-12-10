@@ -2,8 +2,8 @@
 
 Medha is a plugin: nine skills and nothing running in the background. No server, no port, no
 process to supervise. The skills read and write the same `medha/<project>/project.md` the CLI and
-the Obsidian plugin use, and every step they take is a verb of the `medha` binary on `PATH`; no
-skill names a file.
+the Obsidian plugin use, and every step they take is a verb of the `medha` binary: no script is
+installed next to them and no skill names a file.
 
 ## Claude Code
 
@@ -93,15 +93,15 @@ API key and nothing to install for the board, which is Obsidian or `medha-status
 
 | Agent | What to install | What the agent can do with Medha | What it cannot |
 |---|---|---|---|
-| **Claude Code** | `bash install.sh` (default `--tool claude`): `~/.claude/skills/medha-*/SKILL.md`, `~/.config/medha/scripts/*.sh`, `~/.config/medha/templates/Project.md` | the nine skills — `/medha-init`, `/medha-add`, `/medha-run`, `/medha-done`, `/medha-daily`, `/medha-note`, `/medha-status`, `/medha-archive`, `/medha-track`; `/medha-run` records the task as `in-progress` before the first write, executes with whatever flow is already installed (ODD, a review skill, TDD) and fills Run and Trace from git through `medha trace` | set `status::done` (only you do), push or open a PR on its own, answer the flow's questions for you, query across projects, or write to one project from two sessions: one writer per vault, enforced by the lock. Skill behavior depends on the model that follows it — `tests/skills-test.sh` checks structure, not behavior |
-| **Codex** | `bash install.sh --tool codex`: the same skills under `~/.codex/skills/medha-*/SKILL.md`, with the model hints rewritten to `gpt-4o-mini`/`gpt-4o` (`MEDHA_CODEX_LOW`/`MEDHA_CODEX_MEDIUM` override them) | the same skills and the same verbs, over the same notes; per `docs/configuration.md` you drive the run yourself and the receipt is still `medha trace` | the same three refusals as Claude Code. Whether Codex honors the `model:` hint is up to Codex, the default model names are not verified against current Codex and no full run is verified here against a live Codex session |
+| **Claude Code** | `/plugin install medha --marketplace BorjaIP/medha`; without the plugin store, `medha init --skills ~/.claude/skills` writes the nine `~/.claude/skills/medha-*/SKILL.md` | the nine skills — `/medha-init`, `/medha-add`, `/medha-run`, `/medha-done`, `/medha-daily`, `/medha-note`, `/medha-status`, `/medha-archive`, `/medha-track`; `/medha-run` records the task as `in-progress` before the first write, executes with whatever flow is already installed (ODD, a review skill, TDD) and fills Run and Trace from git through `medha trace` | set `status::done` (only you do), push or open a PR on its own, answer the flow's questions for you, query across projects, or write to one project from two sessions: one writer per vault, enforced by the lock. Skill behavior depends on the model that follows it — `tests/skills-test.sh` checks structure, not behavior |
+| **Codex** | `codex plugin marketplace add BorjaIP/medha` then `codex plugin add medha@medha`; without the plugin store, `medha init --skills ~/.codex/skills` writes the same nine files under `~/.codex/skills/medha-*/SKILL.md` | the same skills and the same verbs, over the same notes; per `docs/configuration.md` you drive the run yourself and the receipt is still `medha trace` | the same three refusals as Claude Code. Whether Codex honors the `model:` hint is up to Codex, and no full run is verified here against a live Codex session |
 | **Hermes** | `hermes plugins install medha` (the [catalogue](https://hermesagent.com/marketplace/medha) entry; from a clone, `hermes plugins validate ./hermes --install-deps`) | the same nine skills Claude Code and Codex get, and each writes through the `medha` binary: `medha add`, `medha start`, `medha done`, `medha trace`, `medha log event`, `medha archive`, `medha queue`. `plugin.json` declares the nine skill paths and `tools: []`: there is no second implementation of the ledger inside the plugin | register a tool, a hook or a slash command: a portable package carries skills and MCP servers, and Medha ships no server. `medha done` closes a task, so "only the human closes" is a convention on this side, not a mechanism |
-| **OpenClaw** (or any other harness) | `git clone https://github.com/BorjaIP/medha && cd medha`, then `bash install.sh --tool codex` if it reads `~/.codex/skills/`, or copy `skills/*/SKILL.md` wherever it looks for skills. The runtime is the same three commands: `medha start <project.md> <slug>`, `medha verify <project> <slug>`, `medha trace` | read the board as Markdown, take a task to `in-progress`, run its acceptance command, write the receipt. No plugin, no daemon, no key | the same three refusals as the others, and no `/medha-*` slash command unless the harness reads skills from a path `install.sh` writes. There is no OpenClaw-specific adapter in this repository: the row is the generic path, verified on Claude Code and Codex only |
+| **OpenClaw** (or any other harness) | `medha init --skills <the folder it reads skills from>`. The runtime is the same three commands: `medha start <project.md> <slug>`, `medha verify <project> <slug>`, `medha trace` | read the board as Markdown, take a task to `in-progress`, run its acceptance command, write the receipt. No plugin, no daemon, no key | the same three refusals as the others, and no `/medha-*` slash command unless the harness reads skills from the folder you passed to `medha init --skills`. There is no OpenClaw-specific adapter in this repository: the row is the generic path, verified on Claude Code and Codex only |
 
 ### Verified and how
 
-Read in this repository to write the rows above: `install.sh` (targets, paths, model
-defaults), `docs/configuration.md` (installed files), `docs/skills.md` and `skills/*/SKILL.md`
+Read in this repository to write the rows above: `src/skills.rs` (the nine embedded files and
+where they are written), `docs/configuration.md` (installed files), `docs/skills.md` and `skills/*/SKILL.md`
 (the nine skills, their arguments and their rules), `hermes/plugin.json` (the nine skill paths,
 `tools: []`) and `medha lock` (the lock).
 

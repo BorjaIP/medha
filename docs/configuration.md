@@ -37,35 +37,30 @@ Project frontmatter: `title`, `project` (slug), `status` (`active|paused|done|ar
 
 ## Installed files
 
-`install.sh` places files under your home directory:
+`medha init --skills <DIR>` writes the nine skills into a directory that already exists:
 
 | Path | Content |
 |---|---|
-| `~/.claude/skills/medha-*/SKILL.md` | The nine skills (Claude Code). |
-| `~/.codex/skills/medha-*/SKILL.md` | The same skills, when installed with `--tool codex` or `all`. |
-| `${HERMES_HOME:-~/.hermes}/skills/medha-*/SKILL.md` | The same skills, when installed with `--tool hermes` or `all`. Skills only: the plugin is a manifest and the nine files, so no Python is copied. |
-| `~/.config/medha/scripts/` | `medha-lint.sh`, `medha-trace.sh`, `medha-migrate.sh`, `medha-log.sh`, `medha-index.sh`, `medha-lock.sh` (executable). |
-| `~/.config/medha/templates/Project.md` | Template used by `/medha-init`. Stale `Plan.md` and `Task.md` are moved to `retired-skills-<timestamp>/templates/` by the installer. |
-| `~/.config/medha/retired-skills-<date>/` | Only when needed: skills from older versions and backups of overwritten skills. |
+| `<DIR>/medha-*/SKILL.md` | `medha-add`, `medha-archive`, `medha-daily`, `medha-done`, `medha-init`, `medha-note`, `medha-run`, `medha-status` and `medha-track`. |
 
-Skills call the `medha` binary on `PATH` for every verb; nothing in a skill names a file. If a verb is missing from the binary on the machine, the skill says which one and carries on.
+The files are compiled into the binary with `include_str!`, so the install needs neither a checkout
+nor a network. Point `<DIR>` at the folder your harness reads skills from: `~/.claude/skills`,
+`~/.codex/skills` or `${HERMES_HOME:-~/.hermes}/skills`. A directory that does not exist is a usage
+error (exit 2), and the verb prints every path it wrote. A second run rewrites the same nine files
+with the same bytes.
+
+Nothing in a skill names a file; if a verb is missing from the binary on the machine, the skill says
+which one and carries on.
+
+The skills call `medha` verbs, so nothing else is installed: no helper scripts and no templates. A
+plugin install carries `templates/Project.md` at the plugin root, which is where `/medha-init` reads
+it; the copy under `~/.config/medha/templates/` is not written by any installer.
 
 ## Model hints
 
-Each skill has a `model: low|medium` frontmatter hint. The installer leaves it alone unless you pin
-models yourself, so by default each harness runs the skills on whichever model it already uses. To
-pin them at install time:
-
-```bash
-MEDHA_MODEL_LOW=<your-fast-model> MEDHA_MODEL_MEDIUM=<your-default-model> \
-  bash install.sh --source .
-```
-
-Whether a harness honors a `model:` frontmatter hint is up to the harness.
-
-## Installer options
-
-`--tool claude|codex|hermes|all` (default `claude`), `--source <dir>` (install from a local checkout, no network), `--dry-run` (print actions, change nothing). The installer is idempotent: a second run changes nothing.
+Each skill carries a `model: low|medium` frontmatter hint, and `medha init --skills` writes the file
+as it is. Unset, each harness runs the skills on whichever model it already uses; whether it honors
+the hint is up to the harness.
 
 ## Checking the ledger
 
@@ -81,15 +76,14 @@ cannot be read or the plugin manifest is not valid JSON, `2` usage error.
 
 ## Uninstalling
 
+`medha init --skills` only writes, and no verb deletes outside the vault. Remove the nine
+`medha-*` folders from the skills directory you installed into:
+
 ```bash
-bash install.sh --uninstall --dry-run
-bash install.sh --uninstall
+rm -rf ~/.claude/skills/medha-*
 ```
 
-Removes the `medha-*` skills from `~/.claude/skills`, `~/.codex/skills` and
-`${HERMES_HOME:-~/.hermes}/skills` and the
-`medha-*.sh` scripts from `~/.config/medha/scripts`. It never touches the vault,
-`config.md` or the templates and it is safe to run twice.
+The vault, `config.md` and any plugin folder inside the vault stay.
 
 ## Migrating from the old format
 

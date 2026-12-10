@@ -56,8 +56,8 @@ hermes plugins install medha
 ```
 
 From a clone, `hermes plugins validate ./hermes` checks the package before a harness loads it.
-For a Hermes that has no plugin install, `bash install.sh --tool hermes` copies the nine
-`SKILL.md` files to `~/.hermes/skills/` and nothing else from this directory.
+For a Hermes that has no plugin install, `medha init --skills ~/.hermes/skills` writes the nine
+`SKILL.md` files and nothing else from this directory.
 
 ## What this plugin cannot do
 
