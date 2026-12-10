@@ -53,6 +53,7 @@ It validates the transition (an agent task must be in `review`; a person's may b
 
    - `--lesson` is required for `owner::agent` (exit 9): the one line worth keeping next time, never a restatement of the title, never blank. Optional for `owner::me`. When the person closes an agent task, take it from the run's `**Note:**` or the decision in its Trace; if the run left neither, ask once — never invent one.
    - A `failed`, `budget-stop`, `aborted` or stale verdict is refused (exit 6). `--force` is the person's call, not the agent's.
+   - **Quoting.** Each `<placeholder>` is one shell argument: single-quote the value and close the quote as `'\''` when the text itself carries a single quote, so a `"`, a backtick or `$(...)` in the lesson or in the person's comment can neither break the command nor execute. Never build the line by concatenating unquoted text.
    - **Text safety.** `medha done` wraps every tag-like placeholder such as `<branch-name>` in backticks itself and refuses text that names a credential; the rule still governs anything this skill writes into the note by hand.
 
 ### Reopen (`reopen:"reason"`)

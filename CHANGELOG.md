@@ -17,7 +17,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   scripts, because those verbs are not ported yet, and the six places where the binary is thinner
   than the prose carry a `<!-- binary: not yet -->` marker instead of a silent gap. `tests/skills-test.sh`
   follows the flip: it asserts the command each skill names and the rules that survived, not the
-  retired script names.
+  retired script names. Because those commands now carry titles, note bodies and review comments, the
+  five skills that interpolate free text state the quoting rule (one shell argument, single-quoted)
+  and `tests/skills-test.sh` pins it.
 - **An open `Run:` is in progress, whatever the status token says.** The board trusted the
   `status::` token alone, so a task whose writer had started a run but not yet flipped the token
   stayed `backlog` and sat in the wrong tab, and a token outside `review / in-progress / backlog /
