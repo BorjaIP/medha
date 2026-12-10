@@ -23,6 +23,7 @@ use crate::ledger::{BlockKind, Document, TaskBlock};
 
 pub mod add;
 pub mod archive;
+pub mod audit;
 pub mod daily;
 pub mod done;
 pub mod index;
@@ -30,6 +31,7 @@ pub mod init;
 pub mod lint;
 pub mod list;
 pub mod log;
+pub mod nightly;
 pub mod note;
 pub mod preflight;
 pub mod ready;

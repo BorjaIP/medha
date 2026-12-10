@@ -5,10 +5,12 @@ mod common;
 
 mod add;
 mod archive;
+mod audit;
 mod daily;
 mod done;
 mod lint;
 mod list;
+mod nightly;
 mod note;
 mod preflight;
 mod ready;
