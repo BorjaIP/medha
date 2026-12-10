@@ -666,6 +666,31 @@ pub fn waiting_on(doc: &Document, task: &TaskBlock) -> Vec<String> {
         .collect()
 }
 
+/// The task line as it is written in the note.
+#[must_use]
+pub fn header_of<'a>(doc: &'a Document, task: &TaskBlock) -> &'a str {
+    doc.line_index()
+        .lines
+        .get(task.header_line)
+        .map_or("", |line| line.content.slice(doc.render()))
+}
+
+/// The attempt the next run would be: one more than the `· back:` and **Rejected:** already there.
+#[must_use]
+pub fn next_attempt(doc: &Document, task: &TaskBlock) -> u64 {
+    let backs: usize = task
+        .blocks_of(&BlockKind::Run)
+        .map(|block| {
+            block
+                .value_span
+                .slice(doc.render())
+                .matches("\u{b7} back:")
+                .count()
+        })
+        .sum();
+    (backs + task.blocks_of(&BlockKind::Rejected).count()) as u64 + 1
+}
+
 /// The git repository a note's `repo:` names on this machine: a path, or a URL or owner/name
 /// whose last segment is found under `$MEDHA_REPOS` (default `~/projects`).
 #[must_use]

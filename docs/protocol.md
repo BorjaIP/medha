@@ -241,7 +241,7 @@ write the `**Budget:**` line, never while the command runs. A new run replaces t
 **A stop is `blocked`, never `review`.** The line ends in
 `stop tokens|wall|calls · <spent>/<cap>` and the process group is killed. A task whose attempts
 are spent is refused before anything starts: the line says `stop attempts · N/M`, the status
-stays `in-progress`, and the board's `start_task()` refuses it with the same
+stays `in-progress`, and `medha start` refuses it with exit 8 and the same
 `refused: attempt N of M`. Finishing inside budget never moves the status: `medha verify`
 decides whether the work reaches review.
 
@@ -312,7 +312,8 @@ looks exactly like an untouched one.
 
 The start is also the claim. A second `medha start` on a task that is already `in-progress` is
 refused with exit 3 and writes nothing, so two agents cannot take the same task; `--resume` takes
-it over on purpose and never revives a `done` one.
+it over on purpose and never revives a `done` one. A task that still waits on its `blocked_by::` is
+refused with exit 3 too, and `--resume` does not skip that.
 
 The review queue has a cap, and the start is where it holds. Before an `owner::agent` task
 moves to `in-progress`, the tasks of the same project in `status::review` are counted; at or

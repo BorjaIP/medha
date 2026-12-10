@@ -25,7 +25,8 @@ use crate::error::MedhaError;
 use crate::ledger::{BlockKind, Document};
 use crate::lock::{self, LockOptions};
 use crate::verbs::{
-    POLL, VerbOutput, commit, kill_tree, loop_record, read_snapshot, resolve_target, shell, stamp,
+    POLL, VerbOutput, commit, header_of, kill_tree, loop_record, next_attempt, read_snapshot,
+    resolve_target, shell, stamp,
 };
 
 /// The command is over, so waiting longer for a busy vault costs nothing.
@@ -346,11 +347,7 @@ pub fn run(
     let task = doc.find_task(slug)?.ok_or_else(|| {
         MedhaError::Failure(format!("task {slug} not found in {}", file.display()))
     })?;
-    let header = doc
-        .line_index()
-        .lines
-        .get(task.header_line)
-        .map_or("", |line| line.content.slice(doc.render()));
+    let header = header_of(&doc, task);
     let status = task.status().unwrap_or("");
     if status != "in-progress" {
         let what = if status.is_empty() {
@@ -365,18 +362,7 @@ pub fn run(
     let caps = budget_of_line(header)
         .map_err(|err| MedhaError::Contract(format!("{slug}: {err}")))?
         .unwrap_or_default();
-    let spent = task
-        .blocks_of(&BlockKind::Run)
-        .map(|block| {
-            block
-                .value_span
-                .slice(doc.render())
-                .matches("\u{b7} back:")
-                .count() as u64
-        })
-        .sum::<u64>()
-        + task.blocks_of(&BlockKind::Rejected).count() as u64;
-    let attempt = spent + 1;
+    let attempt = next_attempt(&doc, task);
 
     if let Some(cap) = caps.attempts
         && attempt > cap

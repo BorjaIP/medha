@@ -32,6 +32,8 @@
 | An unattended round starts on a free project and the right host | vault | `medha preflight` | `exit 8` | `MEDHA_HOST` | Without a `host::` line any host passes with a warning. |
 | A done task is not restarted | task | `medha start` | `exit 3` | nobody | Editing the status by hand reopens the task. |
 | A running task is not started twice | task | `medha start` | `exit 3` | `--resume` | `medha track` still continues a task already `in-progress`. |
+| A blocked task is not claimed | task | `medha start` | `exit 3` | a person editing `blocked_by::` on the task line | A blocker in `review` with a passing receipt counts as settled, and a status edited by hand goes around it. |
+| An over-budget task is not claimed | task | `medha start` | `exit 8` | a person raising `budget::` on the task line | Only the attempts cap is compared, by counting `· back:` and `**Rejected:**`: tokens, wall and calls are metered by `medha exec` alone. |
 | A person writes the acceptance command | task | `medha verify` | `exit 2`, `exit 18` | nobody | `written-by: me` is a declaration, not a credential: an agent with write access to the vault can write it. `written-by: agent` or no line is refused with `exit 18`. |
 | Only started work is verified | task | `medha verify` | `exit 3`, `exit 6` | nobody | It reads the status, not whether any work was done. |
 | A transcript is not evidence | task | `medha verify` | `exit 7` | nobody | It recognises only a `sessions/` path on the `**Trace:**` line itself. |

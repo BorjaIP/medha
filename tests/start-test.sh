@@ -125,6 +125,45 @@ check "review_wip_cap in the frontmatter raises the cap" "$?"
 [ "$(grep -c 'override-wip' "$wip/logs/2026-12.md")" = 1 ]
 check "a start under the cap logs no override" "$?"
 
+# A blocked or over-budget task is not claimed.
+guard="$tmp/guard"
+mkdir -p "$guard"
+{
+  printf -- '---\ntitle: guard\nproject: guard\nstatus: active\n---\n\n# guard\n\n## Tasks\n\n'
+  t='- [ ] #task owner::agent priority::high type::feature'
+  printf -- '%s status::backlog slug::base\n  **Title:** base\n' "$t"
+  printf -- '%s status::review slug::passed\n  **Title:** passed\n  **Run:** outcome passed\n' "$t"
+  printf -- '%s status::backlog slug::waits blocked_by::base\n  **Title:** waits\n' "$t"
+  printf -- '%s status::backlog slug::settled blocked_by::passed\n  **Title:** settled\n' "$t"
+  printf -- '%s status::backlog slug::world blocked_by::external:legal\n  **Title:** world\n' "$t"
+  printf -- '%s status::backlog slug::spent budget::2a\n  **Title:** spent\n  **Run:** one · back: no\n  **Rejected:** no\n' "$t"
+  printf -- '%s status::backlog slug::last budget::2a\n  **Title:** last\n  **Run:** one · back: no\n' "$t"
+  printf -- '%s status::backlog slug::garbled budget::lots\n  **Title:** garbled\n' "$t"
+} > "$guard/project.md"
+cp "$guard/project.md" "$tmp/guard-before.md"
+
+# refused <what> <exit> <fragment> <slug> [flag...]
+refused() {
+  local what="$1" want="$2" text="$3" out rc; shift 3
+  out="$(bash "$script" "$guard/project.md" "$@" 2>&1)"; rc=$?
+  [ "$rc" = "$want" ] && [[ $out == *"$text"* ]] && cmp -s "$guard/project.md" "$tmp/guard-before.md"
+  check "$what is refused with exit $want and nothing is written" "$?"
+}
+refused "a blocked task" 3 "task 'waits' is waiting on: base (blocked_by)." waits
+refused "a task waiting on the world" 3 "waiting on: external:legal" world
+refused "a task with its attempts spent" 8 "refused: attempt 3 of 2" spent
+refused "a spent task with --resume" 8 "refused: attempt 3 of 2" spent --resume
+refused "an unreadable budget" 4 "task 'garbled': budget:: cannot read" garbled
+for slug in settled last base; do
+  bash "$script" "$guard/project.md" "$slug" >/dev/null 2>&1; rc=$?
+  [ "$rc" = 0 ] && grep -q "status::in-progress slug::$slug" "$guard/project.md"
+  check "$slug is neither blocked nor over budget and starts" "$?"
+done
+sed -i.bak '/slug::base$/s/in-progress/done/' "$guard/project.md"
+bash "$script" "$guard/project.md" waits >/dev/null 2>&1; rc=$?
+[ "$rc" = 0 ] && grep -q 'status::in-progress slug::waits' "$guard/project.md"
+check "a task starts once its blocker is done" "$?"
+
 echo
 if [ "$fails" -ne 0 ]; then
   echo "$fails check(s) failed"
