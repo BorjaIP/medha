@@ -47,3 +47,21 @@ jobs:
           mkdir -p fixture/demo
           printf -- '---\ntitle: Demo\nproject: demo\nstatus: active\ntags:\n  - project\n---\n# Demo\n\n## Tasks\n\n- [ ] #task owner::agent status::backlog priority::low type::chore slug::smoke\n  **Title:** Smoke test\n  **Acceptance:** the lint accepts this file.\n' > fixture/demo/project.md
           target/release/medha lint fixture/demo/project.md
+
+  rust:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Every manifest declares the Cargo.toml version
+        run: cargo xtask check-versions
+
+      - name: cargo test
+        run: cargo test
+
+      - name: Shell and plugin tests
+        run: bash tests/run.sh
