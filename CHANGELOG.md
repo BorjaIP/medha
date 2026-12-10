@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **The tasks card can be ordered by priority, age or last activity.** The tab row gains a select
+  — default, priority, newest, oldest, last activity, title — and the choice is kept in the view's
+  settings beside the tab. No new field and no index: the line number is the creation order the
+  vault already keeps, and the `Run:` block is the last activity.
 - **The active-projects card counts the projects the table lists.** With a project selected it
   read `1 active, 4 paused` beside a table of five active rows: the count came from the filtered
   set and the paused half from every project. Both numbers now come from the full list.

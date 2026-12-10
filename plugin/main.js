@@ -21,7 +21,7 @@ const ICON_SVG =
 const STATUSES = ["review", "in-progress", "backlog", "blocked", "done"];
 const STATUS_LABEL = { review: "Review", "in-progress": "In progress", backlog: "Backlog", blocked: "Blocked", done: "Done" };
 const PRIORITY_RANK = { high: 0, medium: 1, low: 2 };
-const DEFAULTS = { root: "medha", userName: "", owner: "agent", tab: "review", project: "all" };
+const DEFAULTS = { root: "medha", userName: "", owner: "agent", tab: "review", project: "all", sortBy: "" };
 
 // ---------------------------------------------------------------- parsing
 
@@ -137,11 +137,21 @@ function filterTasks(tasks, f) {
   );
 }
 
-function sortTasks(tasks, status) {
-  const stamp = (t) => t.run.ended || t.run.started || "";
+const SORTS = {
+  priority: (a, b) => (PRIORITY_RANK[a.priority] ?? 1) - (PRIORITY_RANK[b.priority] ?? 1) || a.line - b.line,
+  newest: (a, b) => b.line - a.line,
+  oldest: (a, b) => a.line - b.line,
+  activity: (a, b) => stampOf(b).localeCompare(stampOf(a)) || b.line - a.line,
+  title: (a, b) => a.title.localeCompare(b.title),
+};
+
+const stampOf = (t) => t.run.ended || t.run.started || "";
+
+function sortTasks(tasks, status, mode) {
+  if (mode && SORTS[mode]) return tasks.slice().sort(SORTS[mode]);
   return tasks.slice().sort((a, b) => {
-    if (status === "review" || status === "done") return stamp(b).localeCompare(stamp(a));
-    return (PRIORITY_RANK[a.priority] ?? 1) - (PRIORITY_RANK[b.priority] ?? 1) || a.line - b.line;
+    if (status === "review" || status === "done") return stampOf(b).localeCompare(stampOf(a));
+    return SORTS.priority(a, b);
   });
 }
 
@@ -631,8 +641,14 @@ class BoardView extends ItemView {
       b.createSpan({ cls: "medha-count", text: String(n) });
       b.onclick = () => this.set("tab", st);
     }
+    const sort = head.createEl("select", { cls: "medha-sort", attr: { "aria-label": "Sort tasks" } });
+    for (const [value, label] of [["", "Sort: default"], ["priority", "Priority"], ["newest", "Newest"], ["oldest", "Oldest"], ["activity", "Last activity"], ["title", "Title"]]) {
+      sort.createEl("option", { value, text: label });
+    }
+    sort.value = s.sortBy || "";
+    sort.onchange = () => this.set("sortBy", sort.value);
     const list = card.createDiv({ cls: "medha-list" });
-    const rows = sortTasks(tasks.filter((t) => t.status === s.tab), s.tab);
+    const rows = sortTasks(tasks.filter((t) => t.status === s.tab), s.tab, s.sortBy);
     if (!rows.length) list.createDiv({ cls: "medha-empty", text: "Nothing in " + STATUS_LABEL[s.tab].toLowerCase() + "." });
     for (const t of rows) this.taskRow(list, t, true);
   }

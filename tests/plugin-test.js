@@ -4,7 +4,7 @@
 const assert = require("assert");
 const fs = require("fs");
 const path = require("path");
-const { parseProject, summarize, filterTasks, splitCode, slugify, uniqueSlug, safeText, buildTaskBlock, addTask, removeTask, runCommand, waiting, noteRows, noteTitle, describeError } = require("../plugin/main.js");
+const { parseProject, summarize, filterTasks, sortTasks, splitCode, slugify, uniqueSlug, safeText, buildTaskBlock, addTask, removeTask, runCommand, waiting, noteRows, noteTitle, describeError } = require("../plugin/main.js");
 const { execFileSync, spawnSync } = require("child_process");
 const os = require("os");
 
@@ -367,8 +367,6 @@ t("the active-projects card counts the projects the table lists", () => {
     "no half counts the scoped set beside the total");
 });
 
-console.log("plugin tests passed (" + n + ")");
-
 t("the ribbon icon is the Medha mark, not the old globe", () => {
   const js = fs.readFileSync(path.join(__dirname, "../plugin/main.js"), "utf8");
   const svgLine = js.slice(js.indexOf("const ICON_SVG"), js.indexOf("const ICON_SVG") + 400);
@@ -379,3 +377,16 @@ t("the ribbon icon is the Medha mark, not the old globe", () => {
   const geo = (s) => ((s.match(/d="M[^"]+"/g) || []).join("").match(/\d+/g) || []).join(",");
   assert.ok(geo(svg).startsWith(geo(svgLine)), "the logo file uses the same geometry");
 });
+
+// The board has to be orderable: the line number is the creation order the vault keeps.
+t("sortTasks orders by priority, by creation and by last activity", () => {
+  const mk = (slug, priority, line, started) => ({ slug, priority, line, title: slug, run: { started, ended: "" } });
+  const tasks = [mk("old-low", "low", 10, "2026-12-01 09:00"), mk("new-high", "high", 40, ""), mk("mid-high", "high", 20, "2026-12-09 10:00")];
+  assert.deepStrictEqual(sortTasks(tasks, "backlog", "priority").map((x) => x.slug), ["mid-high", "new-high", "old-low"]);
+  assert.deepStrictEqual(sortTasks(tasks, "backlog", "newest").map((x) => x.slug), ["new-high", "mid-high", "old-low"]);
+  assert.deepStrictEqual(sortTasks(tasks, "backlog", "oldest").map((x) => x.slug), ["old-low", "mid-high", "new-high"]);
+  assert.deepStrictEqual(sortTasks(tasks, "backlog", "activity").map((x) => x.slug), ["mid-high", "old-low", "new-high"]);
+  assert.deepStrictEqual(sortTasks(tasks, "backlog").map((x) => x.slug), ["mid-high", "new-high", "old-low"]);
+});
+
+console.log("plugin tests passed (" + n + ")");

@@ -127,3 +127,6 @@
   .medha-cmd-row { flex-wrap: wrap; }
   .medha-cmd-row button { width: 100%; }
 }
+
+.medha-card-head .medha-tabs { margin-left: auto; }
+.medha-card-head .medha-sort { margin-left: 8px; font-size: var(--font-ui-smaller); }
