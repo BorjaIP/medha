@@ -3,6 +3,7 @@
 # appended to notes/lessons.md and the weekly view says which ones never became a rule.
 set -u
 root="$(cd "$(dirname "$0")/.." && pwd)"
+MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/scripts}"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 vault="$tmp/vault"
@@ -16,7 +17,7 @@ printf -- '---\nvault: %s\ndelivery:\n---\n' "$vault" > "$tmp/config/medha/confi
 fails=0
 ok() { echo "ok   $1"; }
 bad() { echo "FAIL $1"; fails=$((fails + 1)); }
-review() { bash "$root/scripts/medha-review.sh" "$@"; }
+review() { bash "$MEDHA_SCRIPTS/medha-review.sh" "$@"; }
 
 board="$vault/medha/atlas/project.md"
 lessons="$vault/medha/atlas/notes/lessons.md"
@@ -31,8 +32,8 @@ lessons="$vault/medha/atlas/notes/lessons.md"
 # 1. No lesson, no close.
 cp "$board" "$tmp/before.md"
 out="$(review --accept atlas add-export 2>&1)"; rc=$?
-want='medha-review.sh: closing a task needs a lesson: --lesson "<what you would want to know next time>"'
-[ "$rc" = 9 ] && [ "$out" = "$want" ] && cmp -s "$board" "$tmp/before.md" && [ ! -e "$lessons" ] \
+want='closing a task needs a lesson: --lesson "<what you would want to know next time>"'
+[ "$rc" = 9 ] && [ "${out#*: }" = "$want" ] && cmp -s "$board" "$tmp/before.md" && [ ! -e "$lessons" ] \
   && ok "done without --lesson exits 9 and the task stays in review" \
   || bad "expected 9 and an untouched board (rc=$rc): $out"
 

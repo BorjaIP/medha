@@ -162,7 +162,7 @@ frontmatter_get() {
 }
 
 vault_root() {
-  [ -f "$CONFIG" ] || die "no $CONFIG: run install.sh or write 'vault: <path>' there"
+  [ -f "$CONFIG" ] || die "no $CONFIG: write 'vault: <path>' there"
   local v
   v="$(frontmatter_get "$CONFIG" vault)"
   [ -n "$v" ] || v="$(awk '/^vault[[:space:]]*:/ { sub(/^vault[[:space:]]*:[[:space:]]*/, ""); gsub(/^["'"'"']|["'"'"']$/, ""); print; exit }' "$CONFIG")"
@@ -536,10 +536,10 @@ weekly() {
 
 # weekly_blind_spots [<project>]: every KPI beside the blind spot it declares. A number without
 # its blind spot is the half of the picture that flatters, so the line is printed even when there
-# is no number to put next to it. The command is never run here: this reads what the last run
-# recorded (`value::`), and says `unknown` when nothing did.
+# is no number to put next to it. The command is never run here: this reads the KPI value the last
+# round recorded in .medha/loop-log.md, and says `unknown` when no round recorded one.
 weekly_blind_spots() {
-  local only="${1:-}" note dir project loop
+  local only="${1:-}" note dir project loop log value
   for note in "$MEDHA_VAULT"/medha/*/project.md; do
     [ -f "$note" ] || continue
     dir="$(dirname "$note")"
@@ -547,17 +547,54 @@ weekly_blind_spots() {
     if [ -n "$only" ] && [ "$project" != "$only" ]; then continue; fi
     loop="$dir/loop.md"
     [ -f "$loop" ] || continue
-    awk -v project="$project" '
-      /^[ \t]*(-[ \t]+)?kpi::/ {
-        line = $0
-        sub(/^[ \t]*(-[ \t]+)?kpi::[ \t]*/, "", line)
-        cmd = line; sub(/[ \t]+(direction|blind|value)::.*$/, "", cmd)
-        blind = line
-        if (line ~ /[ \t]blind::/) { sub(/^.*[ \t]blind::[ \t]*/, "", blind); sub(/[ \t]+value::.*$/, "", blind) }
-        else blind = "(no blind:: declared; medha-lint fails this)"
-        value = "unknown"
-        if (line ~ /[ \t]value::/) { value = line; sub(/^.*[ \t]value::[ \t]*/, "", value); sub(/[ \t]+$/, "", value) }
-        printf "%s: kpi %s: %s · blind: %s\n", project, cmd, value, blind
+    log="$dir/.medha/loop-log.md"
+    value=""
+    if [ -f "$log" ]; then
+      value="$(awk -F' · ' '
+        { sub(/\r$/, "") }
+        $1 ~ /^\*\*Round(-end)?:\*\* / {
+          for (i = 2; i <= NF; i++)
+            if ($i ~ /^kpi[ \t]/) { last = $i; sub(/^kpi[ \t]+/, "", last) }
+        }
+        END { if (last != "") print last }
+      ' "$log")"
+    fi
+    awk -v project="$project" -v value="${value:-unknown}" '
+      function scalar(v,   q, at) {
+        sub(/^[ \t]+/, "", v)
+        sub(/[ \t]+$/, "", v)
+        q = substr(v, 1, 1)
+        if (q == "\"" || q == "\047") {
+          at = index(substr(v, 2), q)
+          if (at > 0) return substr(v, 2, at - 1)
+        }
+        sub(/[ \t]+#.*$/, "", v)
+        sub(/[ \t]+$/, "", v)
+        return v
+      }
+      NR == 1 && $0 != "---" { exit }
+      NR == 1 { front = 1; next }
+      front && /^---[ \t\r]*$/ { front = 0; body = 1; next }
+      !front && !body { next }
+      front && /^kpi[ \t]*:/ && kpi == "" {
+        kpi = $0
+        sub(/^kpi[ \t]*:[ \t]*/, "", kpi)
+        kpi = scalar(kpi)
+        sub(/[ \t]+--direction[ \t]+[^ \t]+$/, "", kpi)
+        next
+      }
+      front { next }
+      !blind_seen && /^[ \t]*(-[ \t]+)?blind::/ {
+        blind_seen = 1
+        blind = $0
+        sub(/^[ \t]*(-[ \t]+)?blind::[ \t]*/, "", blind)
+        sub(/[ \t]+$/, "", blind)
+        next
+      }
+      END {
+        if (kpi == "") exit
+        if (!blind_seen) blind = "(no blind:: declared; medha-lint fails this)"
+        printf "%s: kpi %s: %s · blind: %s\n", project, kpi, value, blind
       }
     ' "$loop"
   done

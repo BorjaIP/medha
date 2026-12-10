@@ -4,6 +4,7 @@
 # shell script that sleeps or prints JSONL.
 set -u
 root="$(cd "$(dirname "$0")/.." && pwd)"
+MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/scripts}"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
@@ -19,8 +20,8 @@ bad() { echo "FAIL $1"; fails=$((fails + 1)); }
 
 dir="$tmp/vault/medha/atlas"
 note="$dir/project.md"
-exec_sh="$root/scripts/medha-exec.sh"
-lint="$root/scripts/medha-lint.sh"
+exec_sh="$MEDHA_SCRIPTS/medha-exec.sh"
+lint="$MEDHA_SCRIPTS/medha-lint.sh"
 
 # board <budget-field> [extra block lines...]: one in-progress task, `slug::x`, plus a
 # neighbour whose slug starts the same way and must never be touched.
@@ -191,7 +192,7 @@ board 'budget::80k,25m,1a,120c' '**Run:** started 2026-12-08 00:00 · ended · b
 out="$(python3 - "$root" "$tmp/vault" <<'EOF' 2>&1
 import sys
 sys.dont_write_bytecode = True
-sys.path.insert(0, sys.argv[1] + "/hermes")
+sys.path.insert(0, sys.argv[1] + "/src/medha")
 import board
 
 path = sys.argv[2] + "/medha/atlas/project.md"
@@ -212,7 +213,7 @@ board 'budget::80k' '**Run:** started 2026-12-08 00:00 · ended' '**Trace:** com
 out="$(python3 - "$root" "$note" <<'EOF' 2>&1
 import sys
 sys.dont_write_bytecode = True
-sys.path.insert(0, sys.argv[1] + "/hermes")
+sys.path.insert(0, sys.argv[1] + "/src/medha")
 import board
 
 task = next(t for t in board.parse_tasks(open(sys.argv[2], encoding="utf-8").read()) if t["slug"] == "x")
@@ -220,14 +221,13 @@ print(task["trace"])
 EOF
 )"
 [ "$out" = 'commits abc1234' ] && ok "the Budget line is not read as part of the Trace" || bad "trace: $out"
-cmp -s "$root/hermes/board.py" "$root/src/medha/board.py" && ok "the two board.py are byte-identical" || bad "board.py drifted"
 
 # ── 7. the lock is free while the command runs ───────────────────────────────
 board 'budget::1.0m,2000s'
 run x -- "touch '$tmp/launched'; while [ -e '$tmp/launched' ]; do sleep 0.1; done" >"$tmp/run.out" 2>&1 &
 runner=$!
 for _ in $(seq 100); do [ -e "$tmp/launched" ] && break; sleep 0.1; done
-out="$(MEDHA_LOCK_TIMEOUT=2 bash "$root/scripts/medha-lock.sh" run "$dir" -- \
+out="$(MEDHA_LOCK_TIMEOUT=2 bash "$MEDHA_SCRIPTS/medha-lock.sh" run "$dir" -- \
   sed -i 's/\*\*Title:\*\* neighbour/**Title:** written mid-run/' "$note" 2>&1)"; rc=$?
 rm -f "$tmp/launched"
 wait "$runner"; run_rc=$?

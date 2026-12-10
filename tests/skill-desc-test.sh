@@ -4,6 +4,7 @@
 # not go red on the day it lands.
 set -u
 root="$(cd "$(dirname "$0")/.." && pwd)"
+MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/scripts}"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
@@ -31,15 +32,15 @@ missing="$(mk missing '---
 name: missing
 ---')"
 
-out="$(bash "$root/scripts/medha-lint.sh" "$good" 2>&1)"; rc=$?
+out="$(bash "$MEDHA_SCRIPTS/medha-lint.sh" "$good" 2>&1)"; rc=$?
 [ "$rc" = 0 ] && ! printf '%s' "$out" | grep -q warning \
   && ok "a description with a spoken trigger is silent" || bad "a good skill warned: $out"
 
-out="$(bash "$root/scripts/medha-lint.sh" "$vague" 2>&1)"; rc=$?
+out="$(bash "$MEDHA_SCRIPTS/medha-lint.sh" "$vague" 2>&1)"; rc=$?
 [ "$rc" = 0 ] && printf '%s' "$out" | grep -q "vague/SKILL.md:.*warning: description has no trigger" \
   && ok "a vague description is named, with its file" || bad "the vague skill was not reported (rc=$rc): $out"
 
-out="$(bash "$root/scripts/medha-lint.sh" "$missing" 2>&1)"; rc=$?
+out="$(bash "$MEDHA_SCRIPTS/medha-lint.sh" "$missing" 2>&1)"; rc=$?
 printf '%s' "$out" | grep -q 'missing "description"' \
   && ok "a skill with no description is reported" || bad "a missing description was not reported: $out"
 
@@ -49,7 +50,7 @@ name: quoted
 description: >
   Adds a task to the board. Triggered by "queue this for later".
 ---')"
-out="$(bash "$root/scripts/medha-lint.sh" "$quoted" 2>&1)"
+out="$(bash "$MEDHA_SCRIPTS/medha-lint.sh" "$quoted" 2>&1)"
 printf '%s' "$out" | grep -q warning && bad "a quoted phrase was not accepted as a trigger: $out" \
   || ok "a quoted phrase is a trigger"
 
@@ -66,12 +67,12 @@ status: active
 - [ ] #task owner::agent status::backlog priority::high type::feature slug::one
   **Title:** one
 EOF
-out="$(bash "$root/scripts/medha-lint.sh" "$board" 2>&1)"; rc=$?
+out="$(bash "$MEDHA_SCRIPTS/medha-lint.sh" "$board" 2>&1)"; rc=$?
 [ "$rc" = 0 ] && ! printf '%s' "$out" | grep -q "description has no trigger" \
   && ok "a board is not linted as a skill" || bad "the skill rule leaked into a board: $out"
 
 # Nothing here changes the exit status of a real board: warnings never fail the build.
-out="$(bash "$root/scripts/medha-lint.sh" "$vague" "$good" 2>&1)"; rc=$?
+out="$(bash "$MEDHA_SCRIPTS/medha-lint.sh" "$vague" "$good" 2>&1)"; rc=$?
 [ "$rc" = 0 ] && ok "warnings never fail the run" || bad "a warning changed the exit status ($rc)"
 
 if [ "$fails" -gt 0 ]; then echo "$fails check(s) failed"; exit 1; fi

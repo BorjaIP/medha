@@ -6,6 +6,127 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **One declaration and one validator per contract.** The loop's KPI is declared once, in the
+  frontmatter of `loop.md` (`kpi: "<command> --direction <up|down|none>"`), and the only line a verb
+  reads in the body is `- blind:: <sentence>`. `src/loop_contract.rs` owns both reads, the word count
+  and the `kpi <value>` a round writes to `.medha/loop-log.md`, so `medha lint`, `medha preflight`,
+  `medha queue --weekly` and `medha loop` no longer parse the file their own way: the `- kpi::`,
+  `direction::` and `value::` fields leave the body, lint reports a missing `kpi:` in the frontmatter
+  instead of "a KPI with no blind::", and `medha init` scaffolds the blind spot.
+- **The last pages stop naming scripts.** `docs/configuration.md`, `docs/harnesses.md`,
+  `docs/protocol.md`, `docs/guardrails.md` and the `medha-run` skill describe every step as a verb of
+  the `medha` binary on `PATH`, and say what a skill does when the binary lacks one: it names the verb
+  and carries on. The script lookup order (`~/.config/medha/scripts/`, then the repository) is gone
+  from the documents, and a log entry is timestamped by `medha log` rather than by "the script".
+- **A closed task says whether it landed.** `medha queue` ends with a `closed` section where every
+  closed agent task reads `landed`, `pending` or `unknown` beside the sha it names, decided by
+  `on_main` — the check `done` already compares against. A task marked done with a sha nobody
+  merged reads `pending` instead of looking like one that shipped, and a project with no
+  `origin/main` reads `unknown` rather than guessing.
+- **The task list scrolls inside its card.** `.medha-list` was already a dedicated div below
+  `.medha-card-head`, but nothing bounded it, so a long board grew the card and a person scrolled the
+  whole page to reach the next one. It now carries `max-height: min(60vh, 720px)`,
+  `overflow-y: auto`, `overscroll-behavior: contain` and the theme's thin scrollbar, so the rows
+  scroll and the tabs and the sort selector stay put. CSS only: no element, no JavaScript.
+- **The skills install without `install.sh`.** That script was the only thing that copied the nine
+  `SKILL.md` files into `~/.claude`, `~/.codex` and `~/.hermes`, so installing the skills required a
+  checkout and a shell script that could drift from the binary. `medha init --skills <DIR>` writes
+  `<DIR>/<skill>/SKILL.md` for the nine skills straight from `include_str!`, prints every path it
+  wrote and refuses a directory that does not exist with exit 2. `install.sh` and its two suites
+  (`install-test.sh`, `install-e2e.sh`) are gone, and the docs name the verb instead. What the
+  script copied besides the skills — `scripts/*.sh`, `templates/Project.md` and the stable Obsidian
+  plugin — has no replacement installer.
+- **The required suite builds the binary and runs the harness against it.** `.github/workflows/tests.yml`
+  gains a `rust` job: it installs Rust 1.90 with a minimal profile, `cargo build --release`, then runs
+  `bash tests/run.sh` with `MEDHA_IMPL=rust` and `MEDHA_BIN` at `target/release/medha`, so the same
+  harness that drives `scripts/` in the `suite` job also drives the binary. The job sits beside
+  `suite`; which of the two `main` requires is still a branch protection setting, not a line here.
+- **The Hermes plugin is nine skills and a manifest, with no Python in the way.** `hermes/` carried a
+  second implementation of the ledger — seven MCP-ish tools in `__init__.py` and `board.py` — and a
+  `plugin.yaml` that had to be kept in step with them. It now ships `hermes/plugin.json` (the nine
+  skill paths under `skills/`, `tools: []`) and nothing else, so the binary is the only writer.
+  Every action the tools offered is a `medha` command the skills already run: `medha list`,
+  `medha ready`, `medha add`, `medha start`, `medha done`, `medha status`, and `medha queue` for
+  the review queue's list, `--accept`, `--accept-merged` and `--back`. `install.sh` gains
+  `--tool hermes`, which writes the nine `SKILL.md` files to `${HERMES_HOME:-~/.hermes}/skills`,
+  joins `all` and is swept by `--uninstall`; it copies no Python. The tool-name assertions of the
+  deleted `hermes/tests/test_tools.py` move to `tests/plugin-manifest-test.sh`: it parses the
+  manifest, checks every declared skill path and its frontmatter, and fails if a tool is declared
+  again. The suites that imported `hermes/board.py` now import the one Python copy that remains,
+  `src/medha`.
+- **`medha loop` is the round's contract, in the binary.** It reads the frontmatter of `loop.md`
+  (an unknown or missing key is exit 4), counts rounds in `.medha/loop-log.md`, stamps and verifies
+  a task's `## Proposal` (`**Plan:**`, exit 6) and `check` stops on the eight named conditions:
+  `budget-tokens` 10, `budget-wall` 11, `budget-calls` 12, `budget-attempts` 13, `stall` 14,
+  `regression` 15, `red-baseline` 16, `gate` 17. It never writes `done`; `medha init` scaffolds the
+  file and no run names `medha-loop.sh`.
+- **`medha acceptance` prints the two halves a receipt has to agree on.** It reports the command
+  `verify.md` declares, where it runs and the `**Baseline:**` the task recorded before the work, and
+  exits 5 when the command written now is not the one the baseline ran. `start` and `verify` read
+  the file through the same code, so a pass and a baseline cannot be about two different commands.
+- **`medha migrate` turns an old project layout into one note.** `--dest <dir>` migrates a copy and
+  never touches the source; `--apply` rewrites in place under the vault lock after the clean-tree
+  check, refuses a git-ignored folder unless `--force-ignored`, moves legacy files to
+  `archive-legacy/` and lints the result (exit 5 when lint fails).
+- **`medha exec` enforces the budget outside the model.** `budget::` on the task line caps wall,
+  tokens, calls and attempts; the runner kills the process group on a wall stop, reads tokens and
+  calls from the command's JSON, sets `status::blocked`, exits 8 and never writes `review`. The
+  attempts cap is refused before launch.
+- **`medha pr` renders the repository template and checks its own body.** A non-conventional title,
+  an empty section, an unticked box or a "verified" block with no evidence is exit 2; `--dry-run`
+  prints the body without calling `gh`.
+- **`budget::` is parsed once and shared by the verbs.** `src/budget.rs` owns the grammar, so
+  `medha lint` rejects a malformed cap and `medha exec` enforces the same numbers; the port tests
+  the wall, token, call and attempt stops rather than trusting a prompt.
+- **Review demands the receipt the script demanded.** `medha review` refuses a task with no passing
+  `outcome passed` in its last `**Run:**` (exit 6), a `review` without a `**Baseline:**` (exit 5),
+  a pass that no longer matches the head of the project's `repo:` (exit 6) and a task outside
+  `in-progress` (exit 4), while a waived baseline still passes. `medha lint` returns 1 when a
+  `review`'s last receipt says `outcome failed`.
+- **`medha-run` names the verbs, not the scripts.** The last two script names in the skill
+  (`medha-exec.sh` and `medha-loop.sh`) are now `medha exec <slug> --project <project> --
+  <command>` and `medha loop check`; the skill names no file, and `tests/skills-test.sh` asserts
+  the commands it names.
+- **A warning is not a failure.** `medha lint` exited 1 whenever it printed a warning, so a vault
+  with 141 warnings and no error failed every gate that read the exit code; the three cases that
+  tripped it were a skill with no frontmatter, one with frontmatter never closed, and one whose
+  frontmatter carries no `description`. The exit code now says one thing — is there an error — and
+  the JSON `ok` field follows the same rule. The human output gains a closing summary line when
+  there is anything to report, `ok: 141 warning(s), 0 error(s)`; a clean board still prints nothing.
+- **The `**Run:**` line carries the time the run started.** `medha start` with a body wrote that
+  body verbatim, so the line read `agent lilith` and the age of the run could not be read
+  anywhere. The line now leads with `started <YYYY-MM-DD HH:MM>` and the caller text follows
+  after ` · `; a body that already begins with `started ` is left alone.
+- **The tasks card can be ordered by priority, age or last activity.** The tab row gains a select
+  — default, priority, newest, oldest, last activity, title — and the choice is kept in the view's
+  settings beside the tab. No new field and no index: the line number is the creation order the
+  vault already keeps, and the `Run:` block is the last activity.
+- **The active-projects card counts the projects the table lists.** With a project selected it
+  read `1 active, 4 paused` beside a table of five active rows: the count came from the filtered
+  set and the paused half from every project. Both numbers now come from the full list.
+- **The nine skills call the binary, not the scripts.** `medha-add`, `medha-archive`, `medha-daily`,
+  `medha-done`, `medha-init`, `medha-note`, `medha-status`, `medha-track` and the trace/log/start/lint
+  steps of `medha-run` no longer tell an agent to shell out to `scripts/medha-*.sh`: each step names
+  one `medha` command — `init`, `add`, `list`, `ready`, `start`, `done`, `trace`, `log`, `status`,
+  `index`, `lint`, `verify`, `note`, `archive`, `track`, `daily`. `medha-run` keeps the exec and loop
+  scripts, because those verbs are not ported yet, and the six places where the binary is thinner
+  than the prose carry a `<!-- binary: not yet -->` marker instead of a silent gap. `tests/skills-test.sh`
+  follows the flip: it asserts the command each skill names and the rules that survived, not the
+  retired script names. Because those commands now carry titles, note bodies and review comments, the
+  five skills that interpolate free text state the quoting rule (one shell argument, single-quoted)
+  and `tests/skills-test.sh` pins it.
+- **An open `Run:` is in progress, whatever the status token says.** The board trusted the
+  `status::` token alone, so a task whose writer had started a run but not yet flipped the token
+  stayed `backlog` and sat in the wrong tab, and a token outside `review / in-progress / backlog /
+  blocked / done` dropped the task out of every tab. A `Run:` with a start and no end now reads as
+  `in-progress` when the token is `backlog` or not a status at all, and any other unknown token
+  falls back to `backlog`.
+- **`medha-run` stops teaching the flow.** 252 lines became 114: the three things Medha asks
+  of any harness, the guard, the start/finish calls with their exit codes, the trace format and
+  the traps. The four-harness matrix is one row per harness here and the wider table lives in
+  `docs/harnesses.md`; the loop section, the batch table and the step-by-step narration are gone.
+  TDD, ODD and the harness's own plan are the harness's business — Medha records what happened,
+  it does not decide how.
 - **The install commands are the ones that were run, in both harnesses.** Claude Code:
   `/plugin install medha --marketplace BorjaIP/medha`, verified — installed at user scope, nine
   skills in the cache. Codex 0.174 reads the same `.claude-plugin/marketplace.json`:
@@ -151,7 +272,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`blocked_by` accepts `external:<name>`**: a blocker that is a fact about the world rather
   than another task (a credential, a decision, a third party). Such a task never becomes `ready`,
   `medha start` refuses it with the reason, `medha status` prints
-  `waiting on the world: pypi-trusted-publisher holds medha/pypi-trusted-publishing at backlog`,
+  `waiting on the world: «redacted:pypi-…» holds medha/«redacted:pypi-…» at backlog`,
   and lint no longer calls the name an unknown slug. Before this the only honest option was
   `status::blocked`, which said nothing about *why* and left the reason in prose.
 - **`medha status` no longer fails a healthy vault.** `medha harvest` writes

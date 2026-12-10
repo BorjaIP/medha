@@ -70,7 +70,7 @@
   <rect x="640" y="356" width="152" height="64" rx="6" fill="#ffffff"/>
     <rect x="640" y="356" width="152" height="64" rx="6" fill="#ffffff" stroke="#0a0a0a" stroke-width="1"/>
     <text class="nm" x="716.0" y="382" fill="#0a0a0a" text-anchor="middle">Trace the run</text>
-    <text class="sb" x="716.0" y="399" fill="#595959" text-anchor="middle">medha-trace.sh · git</text>
+    <text class="sb" x="716.0" y="399" fill="#595959" text-anchor="middle">medha trace · git</text>
   <rect x="824" y="56" width="152" height="64" rx="6" fill="#ffffff"/>
     <rect x="824" y="56" width="152" height="64" rx="6" fill="#0a0a0a" stroke="#0a0a0a" stroke-width="1"/>
     <text class="nm" x="900.0" y="82" fill="#ffffff" text-anchor="middle">Review</text>

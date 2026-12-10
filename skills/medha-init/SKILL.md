@@ -50,8 +50,9 @@ delivery:
 # Medha Configuration
 
 > `vault`: absolute path of the Obsidian vault root. Projects live in `<vault>/medha/<slug>/project.md`.
-> `delivery` (optional): a free-text sentence passed verbatim to the ODD workflow by `/medha-run`,
-> for example `single PR; I accept size:exception`. Leave it empty to use the ODD defaults.
+> `delivery` (optional): a free-text sentence passed verbatim to the harness workflow by
+> `/medha-run`, for example `single PR; I accept size:exception`. Leave it empty to let the
+> harness use its own default.
 ````
 
 ### 2. Validate arguments
@@ -70,19 +71,21 @@ If the folder exists without a `project.md`, warn and ask whether to continue (i
 
 ### 4. Create the project note
 
-Create `<vault>/medha/` if needed, then create the project folder and its empty `notes/` folder with `scripts/medha-init.sh <vault>/medha/<slug>` (plugin copy: `${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/scripts/medha-init.sh`; installed copy: `~/.config/medha/scripts/medha-init.sh`; when neither is available, `mkdir -p <vault>/medha/<slug>/notes` does the same). Then WRITE `<vault>/medha/<slug>/project.md` from `templates/Project.md` (plugin copy: `${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/templates/Project.md`; installed copy: `~/.config/medha/templates/Project.md`). Replace the Templater expressions with literal values:
+Create `<vault>/medha/` if needed, then run `medha init <vault>/medha/<slug>`. It creates the project folder and a `project.md` board whose title is the slug in title case (`my-app` -> `My App`), with `status: active`, the `tags` list, the `## Notes` and `## Tasks` sections and the `> TODO:` description, and prints its path as `project: <path>`; it also creates the empty `notes/` and, when they are missing, `verify.md` (the acceptance command, commented out) and `loop.md` (the loop contract); it never rewrites a file that exists. Then REPLACE the title, the `repo:` line and the description line of that `project.md` with the ones resolved here, taking the shape from `templates/Project.md` (plugin copy: `${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/templates/Project.md`; installed copy: `~/.config/medha/templates/Project.md`). Replace the Templater expressions with literal values:
 
 - `title`: the title; `project`: the slug; `status: active`.
 - `repo`: the path when known, otherwise remove the line.
 - The description line under the heading: the `description` argument if given, otherwise the line from "Description derivation" (formatted `> <line>`), otherwise the `> TODO: add a one-line description of this project.` placeholder.
 
-**Text safety.** Before writing any title, description, acceptance, note or reason into a vault note or log, wrap every tag-like placeholder such as `<branch-name>`, `<name>` or `</x>` in backticks, unless it is already inside backticks. Obsidian reads a bare `<word>` as an unclosed HTML tag and stops rendering everything below it. Plain text like `a < b` needs no change. `medha-log.sh` applies this rule to log text by itself; `medha-lint.sh` reports any that slipped through. A derived description already has backticks and HTML stripped (see "Description derivation"); this rule covers a `description` argument given as is.
+`medha init` writes `project.md`; the config file on first run and the derived description are this skill's.
+
+**Text safety.** Before writing any title, description, acceptance, note or reason into a vault note or log, wrap every tag-like placeholder such as `<branch-name>`, `<name>` or `</x>` in backticks, unless it is already inside backticks. Obsidian reads a bare `<word>` as an unclosed HTML tag and stops rendering everything below it. Plain text like `a < b` needs no change. `medha log event` applies this rule to log text by itself; `medha lint` reports any that slipped through. A derived description already has backticks and HTML stripped (see "Description derivation"); this rule covers a `description` argument given as is.
 
 `notes/` starts empty and stays optional: it holds the project's durable knowledge, one note per subject (decisions, findings, measurements) and never a database, so a run that leaves nothing worth keeping writes nothing there. The `logs/` folder appears later, when the first event or `/medha-archive` writes to it.
 
-Run `scripts/medha-lint.sh <project.md>` (look in the plugin's `scripts/` first (`${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/scripts`, empty outside a plugin), then `~/.config/medha/scripts/`, then the repository's `scripts/`; if not found, say the check was skipped). A note with no tasks is valid.
+Run `medha lint <project.md>`. A note with no tasks is valid.
 
-Log the creation: `medha-log.sh event <vault>/medha/<slug> init - "<description source>"` (the evidence file, `argument` or `placeholder`). Logging rule: look for `medha-log.sh` in `${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/scripts/` first (empty outside a plugin), then `~/.config/medha/scripts/`, then the repository's `scripts/`. If it is missing or fails, print a one-line warning and continue; logging must never fail or block the command.
+Log the creation: `medha log event <vault>/medha/<slug> init - "<description source>"` (the evidence file, `argument` or `placeholder`). It redacts a secret and applies the text-safety rule itself; if it fails, print a one-line warning and continue — logging must never fail or block the command.
 
 
 ### 5. Confirm

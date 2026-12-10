@@ -3,6 +3,7 @@
 # told apart from a command that was already green. Throwaway vault and repositories only.
 set -u
 root="$(cd "$(dirname "$0")/.." && pwd)"
+MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/scripts}"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
@@ -17,10 +18,10 @@ fails=0
 ok() { echo "ok   $1"; }
 bad() { echo "FAIL $1"; fails=$((fails + 1)); }
 
-start() { bash "$root/scripts/medha-start.sh" "$@"; }
-review() { bash "$root/scripts/medha-review.sh" "$@"; }
-verify() { bash "$root/scripts/medha-verify.sh" "$@"; }
-lint() { bash "$root/scripts/medha-lint.sh" "$@"; }
+start() { bash "$MEDHA_SCRIPTS/medha-start.sh" "$@"; }
+review() { bash "$MEDHA_SCRIPTS/medha-review.sh" "$@"; }
+verify() { bash "$MEDHA_SCRIPTS/medha-verify.sh" "$@"; }
+lint() { bash "$MEDHA_SCRIPTS/medha-lint.sh" "$@"; }
 
 # board <project> [command]: a project with one backlog task `one`, and a verify.md
 # when a command is given.
@@ -37,7 +38,7 @@ status: active
 - [ ] #task owner::agent status::backlog priority::high type::feature slug::one
   **Title:** one
 EOF
-  [ -z "${2:-}" ] || printf '# written by a person\ncommand: %s\n' "$2" > "$dir/verify.md"
+  [ -z "${2:-}" ] || printf 'written-by: me\ncommand: %s\n' "$2" > "$dir/verify.md"
   note="$dir/project.md"
 }
 baselines() { grep -c '^  \*\*Baseline:\*\*' "$note"; }
@@ -63,7 +64,7 @@ start "$note" one >/dev/null 2>&1; rc=$?
 [ "$rc" = 0 ] && has_line '**Baseline:** skipped · no verify.md · 2026-12-08 11:20' \
   && ok "no verify.md writes skipped and exits 0" || bad "no verify.md (rc=$rc): $(shows)"
 board nocommand
-printf '# command: nothing yet\n' > "$tmp/vault/medha/nocommand/verify.md"
+printf 'written-by: me\n# command: nothing yet\n' > "$tmp/vault/medha/nocommand/verify.md"
 start "$note" one >/dev/null 2>&1; rc=$?
 [ "$rc" = 0 ] && has_line '**Baseline:** skipped · no command in verify.md · 2026-12-08 11:20' \
   && ok "a verify.md with no command is skipped too" || bad "no command (rc=$rc): $(shows)"
@@ -88,7 +89,7 @@ MEDHA_BASELINE_TIMEOUT=1 start "$note" one >/dev/null 2>&1; rc=$?
   && ok "a command over the cap is skipped" || bad "timeout (rc=$rc): $(shows)"
 
 # The command runs outside the vault lock: a command that writes the vault is not blocked.
-board unlocked "bash $root/scripts/medha-lock.sh run $tmp/vault/medha/unlocked -- true"
+board unlocked "bash $MEDHA_SCRIPTS/medha-lock.sh run $tmp/vault/medha/unlocked -- true"
 MEDHA_LOCK_TIMEOUT=2 start "$note" one >/dev/null 2>&1
 grep -q '^  \*\*Baseline:\*\* green' "$note" \
   && ok "the vault is not locked while the baseline runs" || bad "the lock was held: $(shows)"
@@ -127,7 +128,7 @@ board twice false
 start "$note" one >/dev/null 2>&1
 start "$note" one >/dev/null 2>&1
 [ "$(baselines)" = 1 ] && ok "two starts leave one baseline" || bad "$(baselines) baselines: $(shows)"
-printf 'command: true\n' > "$tmp/vault/medha/twice/verify.md"
+printf 'written-by: me\ncommand: true\n' > "$tmp/vault/medha/twice/verify.md"
 sed -i.bak 's/status::in-progress/status::backlog/' "$note"
 start "$note" one >/dev/null 2>&1
 [ "$(baselines)" = 1 ] && grep -q '^  \*\*Baseline:\*\* green' "$note" \
@@ -193,7 +194,7 @@ done
 
 # The Python surfaces read the line as its own field, not as more of the one above it.
 printf '  **Run:** started\n  **Baseline:** green · exit 0 · abc1234\n  **Trace:** t\n' > "$tmp/block"
-for copy in src/medha hermes; do
+for copy in src/medha; do
   python3 - "$root/$copy" "$tmp/block" <<'PY' \
     && ok "$copy/board.py keeps **Baseline:** apart" || bad "$copy/board.py folded the baseline into Run"
 import sys

@@ -1,0 +1,193 @@
+use std::ffi::OsString;
+use std::path::Path;
+
+use serde_json::json;
+
+use crate::cli::{Cli, ReviewArgs};
+use crate::clock::Clock;
+use crate::error::MedhaError;
+use crate::ledger::{BlockKind, Document};
+use crate::lock::{self, LockOptions};
+use crate::text_safety::safe_text;
+use crate::verbs::done::{normalize_words, sha_of, verdict_is_stale};
+use crate::verbs::{
+    VerbOutput, block_of, commit, frontmatter_value, json_pretty, one_line, outcome_in,
+    project_name, read_snapshot, record_gate_refusal, resolve_repo_dir, resolve_target, stamp,
+};
+
+struct Refusal {
+    err: MedhaError,
+    body: String,
+}
+
+fn refuse(cli: &Cli, refusal: Refusal) -> Result<VerbOutput, MedhaError> {
+    if cli.json {
+        return Err(refusal.err);
+    }
+    Ok(VerbOutput {
+        stdout: String::new(),
+        stderr: refusal.body,
+        exit_code: u8::try_from(refusal.err.code()).unwrap_or(1),
+    })
+}
+
+fn recorded(project_dir: &Path, code: i32, slug: &str, now: &str) {
+    if let Some(warning) = record_gate_refusal(project_dir, code, slug, now) {
+        eprint!("{warning}");
+    }
+}
+
+fn baseline_refusal(file: &Path, slug: &str, baseline: &str, run: Option<&str>) -> Option<Refusal> {
+    if baseline.is_empty() {
+        return Some(Refusal {
+            err: MedhaError::Verification(format!("checks-fail-first: {slug} has no baseline")),
+            body: format!(
+                "checks-fail-first: {slug} has no baseline\n  \
+                 medha-start.sh writes it before the work; for one already under way:\n  \
+                 scripts/medha-start.sh {} {slug} --no-baseline \"<reason>\"\n",
+                file.display()
+            ),
+        });
+    }
+    let base_sha = baseline
+        .strip_prefix("red · ")
+        .and_then(|rest| rest.split(" · ").nth(1))?;
+    if base_sha == "no-git" {
+        return None;
+    }
+    let pass = run.and_then(sha_of);
+    if pass.is_some_and(|sha| !sha.starts_with(base_sha) && !base_sha.starts_with(sha)) {
+        return None;
+    }
+    let said = pass.unwrap_or("with no sha").to_owned();
+    Some(Refusal {
+        err: MedhaError::Refusal(format!(
+            "checks-fail-first: {slug} was red at {base_sha} and its pass is stamped {said}"
+        )),
+        body: format!(
+            "checks-fail-first: {slug} was red at {base_sha} and its pass is stamped {said}\n  \
+             commit the work, then run scripts/medha-verify.sh {} {slug} again\n",
+            file.display()
+        ),
+    })
+}
+
+pub fn run(
+    cli: &Cli,
+    args: &ReviewArgs,
+    clock: &dyn Clock,
+    env: &dyn Fn(&str) -> Option<OsString>,
+) -> Result<VerbOutput, MedhaError> {
+    let target = resolve_target(
+        cli.vault.as_deref(),
+        args.project.as_deref(),
+        [args.first.as_deref(), args.second.as_deref()],
+        env,
+    )?;
+    let (file, slug, project_dir) = (&target.file, &target.slug, &target.project_dir);
+    let trace = args
+        .trace
+        .as_ref()
+        .map(|text| one_line(text, false))
+        .filter(|text| !text.is_empty());
+    let options = LockOptions::from_env(env, cli.wait.as_deref())?;
+    let _guard = lock::acquire_with(project_dir, &options, env)?;
+    let now = stamp(clock);
+
+    let before = read_snapshot(file)?;
+    let mut doc = Document::from_bytes(&before)?;
+    let task = doc
+        .find_task(slug)?
+        .ok_or_else(|| MedhaError::Usage(format!("task not found: {slug}")))?;
+    let status = task
+        .status()
+        .ok_or_else(|| MedhaError::Contract(format!("{slug} has no status:: field")))?
+        .to_owned();
+    let run = task
+        .last_block(&BlockKind::Run)
+        .map(|block| block.value.clone());
+    let baseline = block_of(task, &BlockKind::Baseline).to_owned();
+    let seen_trace = block_of(task, &BlockKind::Trace).to_owned();
+    let project = project_name(&doc, project_dir);
+    let repo = frontmatter_value(&doc, "repo").and_then(|raw| resolve_repo_dir(file, raw, env));
+
+    if status != "in-progress" {
+        return refuse(
+            cli,
+            Refusal {
+                err: MedhaError::Contract(format!("'{slug}' is {status}, not in-progress")),
+                body: format!("'{slug}' is {status}, not in-progress\n"),
+            },
+        );
+    }
+
+    let receipt = run.as_deref().and_then(outcome_in);
+    if receipt != Some("passed") {
+        let said = receipt.unwrap_or("nothing");
+        recorded(project_dir, 6, slug, &now);
+        return refuse(
+            cli,
+            Refusal {
+                err: MedhaError::Refusal(format!(
+                    "refusing to review '{slug}': the receipt says '{said}'"
+                )),
+                body: format!(
+                    "refusing to review '{slug}': the receipt says '{said}'.\n  \
+                     Run scripts/medha-verify.sh {project} {slug} first; a review without a pass is a claim.\n"
+                ),
+            },
+        );
+    }
+
+    if let Some(refusal) = baseline_refusal(file, slug, &baseline, run.as_deref()) {
+        recorded(project_dir, refusal.err.code(), slug, &now);
+        return refuse(cli, refusal);
+    }
+
+    if let (Some(sha), Some(repo)) = (run.as_deref().and_then(sha_of), repo.as_deref())
+        && verdict_is_stale(repo, sha, &seen_trace)
+    {
+        recorded(project_dir, 6, slug, &now);
+        return refuse(
+            cli,
+            Refusal {
+                err: MedhaError::Refusal(format!(
+                    "refusing to review '{slug}': the pass at {sha} is stale"
+                )),
+                body: format!(
+                    "refusing to review '{slug}': the pass at {sha} no longer matches the head.\n  \
+                     run scripts/medha-verify.sh {project} {slug} again, then review it\n"
+                ),
+            },
+        );
+    }
+
+    doc.set_status(slug, "review")?;
+    if let Some(trace) = &trace {
+        let trace = safe_text(trace);
+        let current = block_of(doc.require_task(slug)?, &BlockKind::Trace).to_owned();
+        let new = normalize_words(&trace);
+        let value = if current.is_empty() {
+            trace
+        } else if new.is_empty() || normalize_words(&current).contains(&new) {
+            current
+        } else {
+            format!("{current} · {trace}")
+        };
+        doc.upsert_block(slug, BlockKind::Trace, &value)?;
+    }
+    commit(file, doc.render_bytes(), Some(&before))?;
+
+    let stdout = if cli.json {
+        json_pretty(&json!({
+            "changed": true,
+            "path": file.display().to_string(),
+            "project": project,
+            "slug": slug,
+            "status": "review",
+        }))
+    } else {
+        format!("{slug}: review\n")
+    };
+    Ok(VerbOutput::new(stdout, String::new()))
+}

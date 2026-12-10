@@ -55,11 +55,11 @@ has "$f" '140' && pass "medha-init: 140 character limit" || bad "medha-init: mis
 has "$f" '## Auto mode' && pass "medha-init: auto mode section" || bad "medha-init: missing '## Auto mode'"
 has "$f" 'never invent' && pass "medha-init: never invent rule" || bad "medha-init: missing 'never invent'"
 has "$f" 'already initialized' && pass "medha-init: idempotent re-run message" || bad "medha-init: missing 'already initialized'"
-has "$f" 'notes/' && has "$f" 'medha-init.sh' && pass "medha-init: creates notes/ through medha-init.sh" || bad "medha-init: missing the notes/ folder step"
+has "$f" 'notes/' && has "$f" 'medha init' && pass "medha-init: creates notes/ through medha init" || bad "medha-init: missing the notes/ folder step"
 
 # The run skill hands execution to the harness and only asks Medha's three things.
 has "$sk/medha-run/SKILL.md" 'the harness does' && pass "medha-run: execution belongs to the harness" || bad "medha-run: does not say who executes"
-has "$sk/medha-run/SKILL.md" 'medha-start.sh' && pass "medha-run: starts the task through medha-start.sh" || bad "medha-run: never mentions medha-start.sh"
+has "$sk/medha-run/SKILL.md" 'medha start' && pass "medha-run: starts the task through medha start" || bad "medha-run: never mentions medha start"
 has "$sk/medha-run/SKILL.md" 'Splitting a batch' && pass "medha-run: says how a batch is split" || bad "medha-run: no batch section"
 has "$sk/medha-run/SKILL.md" 'share a file' && pass "medha-run: forbids two workers on one file" || bad "medha-run: no shared-file rule"
 
@@ -97,25 +97,35 @@ for s in "${skills[@]}"; do
 done
 
 # Logs and digest wiring (structure only: checks phrases, not model behavior).
-has "$sk/medha-archive/SKILL.md" 'medha-log.sh archive' && pass "medha-archive: uses medha-log.sh archive" || bad "medha-archive: missing 'medha-log.sh archive'"
+has "$sk/medha-archive/SKILL.md" 'medha archive' && pass "medha-archive: uses medha archive" || bad "medha-archive: missing 'medha archive'"
 has "$sk/medha-note/SKILL.md" 'One subject, one file' && pass "medha-note: one note per subject" || bad "medha-note: missing the one-file rule"
 has "$sk/medha-note/SKILL.md" 'notes/' && pass "medha-note: writes under notes/" || bad "medha-note: does not name notes/"
-for s in medha-add medha-run medha-done medha-init medha-note; do
-  has "$sk/$s/SKILL.md" 'medha-log.sh event' && pass "$s: logs with medha-log.sh event" || bad "$s: missing 'medha-log.sh event'"
+has "$sk/medha-note/SKILL.md" 'it belongs in `medha log event`, not here' && pass "medha-note: what happened goes to the log" || bad "medha-note: does not separate a note from a log line"
+# The verbs write their own log line; the two flows with no verb log through `medha log event`.
+for s in medha-run medha-init; do
+  has "$sk/$s/SKILL.md" 'medha log event' && pass "$s: logs with medha log event" || bad "$s: missing 'medha log event'"
+done
+for s in medha-add medha-run medha-done medha-init; do
   has "$sk/$s/SKILL.md" 'never fail or block' && pass "$s: logging never blocks" || bad "$s: missing 'never fail or block' logging rule"
 done
-for ev in 'created' ; do has "$sk/medha-add/SKILL.md" "$ev <slug>" && pass "medha-add: logs created" || bad "medha-add: missing created event"; done
+has "$sk/medha-add/SKILL.md" 'logs `created <owner>/<type>` itself' && pass "medha-add: logs created" || bad "medha-add: missing created event"
+has "$sk/medha-done/SKILL.md" 'logs `done` itself' && pass "medha-done: logs done itself" || bad "medha-done: missing the done log line"
 for ev in run-started run-finished blocked; do
   has "$sk/medha-run/SKILL.md" "$ev" && pass "medha-run: logs $ev" || bad "medha-run: missing $ev event"
 done
 has "$sk/medha-done/SKILL.md" 'reopened' && has "$sk/medha-done/SKILL.md" 'done <slug>' && pass "medha-done: logs done and reopened" || bad "medha-done: missing done/reopened events"
 has "$sk/medha-init/SKILL.md" 'init - ' && pass "medha-init: logs init" || bad "medha-init: missing init event"
 for s in medha-daily medha-status; do
-  has "$sk/$s/SKILL.md" 'medha-index.sh' && pass "$s: uses medha-index.sh" || bad "$s: missing medha-index.sh"
+  has "$sk/$s/SKILL.md" 'medha index' && pass "$s: uses medha index" || bad "$s: missing medha index"
   has "$sk/$s/SKILL.md" 'Never read `logs/`' && pass "$s: never reads logs" || bad "$s: missing 'Never read logs/' rule"
 done
 has "$sk/medha-status/SKILL.md" '/medha-archive' && has "$sk/medha-status/SKILL.md" 'archive_hint' && pass "medha-status: archive hint" || bad "medha-status: missing archive_hint"
 if grep -rqiE 'dashboard|dataview' "$sk" "$root/templates"; then bad "skills or templates still mention a dashboard"; else pass "no skill or template mentions a dashboard"; fi
+
+# Free text on a command line is one quoted argument, not raw interpolation.
+for s in medha-add medha-note medha-done medha-run medha-track; do
+  has "$sk/$s/SKILL.md" 'one shell argument' && pass "$s: quotes the text it puts on a command line" || bad "$s: missing the shell-quoting rule"
+done
 
 # Text safety: skills that write free text carry the backtick rule.
 for s in medha-add medha-run medha-done medha-init; do

@@ -18,7 +18,7 @@ times over:
 - a line in the receipt for every file the run wrote (`wrote <path>`), so a harvest can be reviewed
   the way any other write is.
 
-And one rule that the ledger enforces: `medha-lint` warns when a task's `**Trace:**` points into
+And one rule that the ledger enforces: `medha lint` warns when a task's `**Trace:**` points into
 `private/sessions/`. Citing a transcript as the trace of an outcome is citing the accused as the
 witness: the only receipt that counts is an exit code.
 

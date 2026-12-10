@@ -6,8 +6,6 @@ One task, from request to done. Format details are in [protocol.md](protocol.md)
   <img src="images/medha-flow.svg" alt="How a Medha task flows" width="900" />
 </p>
 
-Editable source: [diagrams/medha-flow.html](diagrams/medha-flow.html); its style profile is [diagrams/style-profile-medha.md](diagrams/style-profile-medha.md).
-
 
 ## 0. Track first, then work
 
@@ -44,10 +42,10 @@ or queue it and run later:
 
 ## 3. What `/medha-run` does
 
-1. Starts `medha-trace.sh` to snapshot the branch and base commit.
+1. Runs `medha trace start` to snapshot the branch and base commit.
 2. Writes the task to `project.md` as `in-progress` with a `**Run:**` block, before any work.
 3. Hands the request to ODD in the same session. ODD explores, writes `odd/tasks/<slug>.md` when the work is substantial and makes work-unit commits.
-4. Runs `medha-trace.sh finish` to collect the end time, commits, diff stat, pull request and the changed `odd/` documents from git/gh.
+4. Runs `medha trace finish` to collect the end time, commits, diff stat, pull request and the changed `odd/` documents from git/gh.
 5. Writes the `**Trace:**` block and sets `review`.
 
 If the session is interrupted, the task stays `in-progress`; `/medha-run task:<slug>` resumes it and keeps the original start and base. If ODD cannot continue, the task becomes `blocked` with a note.

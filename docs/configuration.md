@@ -20,8 +20,10 @@ delivery:
 | Field | Required | Meaning |
 |---|---|---|
 | `vault` | yes | Absolute path of the vault root. Projects live in `<vault>/medha/<slug>/project.md`. |
-| `vaults` | no | The extra vaults a call may name with `vault=<path>`. The configured `vault` is always allowed; anything not in this list is refused. One `- path` per line or an inline `[a, b]`. |
+| `vaults` | no | The extra vaults a call may name with `vault=<path>`. The configured `vault` is always allowed, and so is any folder inside an allowed vault; anything else is refused. One `- path` per line or an inline `[a, b]`. |
 | `delivery` | no | Free-text sentence that `/medha-run` passes verbatim to ODD, for example `single PR; I accept size:exception`. Empty means ODD defaults. |
+
+`MEDHA_VAULTS`, a `:`-separated list of paths, adds to that allow-list without a config edit: a `mktemp -d` vault for a test, or a second checkout that passes `--vault` its own. It never changes which vault is the default.
 
 ## Vault layout
 
@@ -31,37 +33,34 @@ delivery:
   logs/YYYY-MM.md     append-only events and archived tasks, created on first write
 ```
 
-Project frontmatter: `title`, `project` (slug), `status` (`active|paused|done|archived`), optional `repo` (`owner/name` from the git remote, used to match the current directory to a project), `tags`. Only `active` projects appear in `/medha-daily` and `/medha-status`. The task line, blocks and rules are specified in [protocol.md](protocol.md); validate with `scripts/medha-lint.sh <project.md>`.
+Project frontmatter: `title`, `project` (slug), `status` (`active|paused|done|archived`), optional `repo` (`owner/name` from the git remote, used to match the current directory to a project), `tags`. Only `active` projects appear in `/medha-daily` and `/medha-status`. The task line, blocks and rules are specified in [protocol.md](protocol.md); validate with `medha lint <project.md>`.
 
 ## Installed files
 
-`install.sh` places files under your home directory:
+`medha init --skills <DIR>` writes the nine skills into a directory that already exists:
 
 | Path | Content |
 |---|---|
-| `~/.claude/skills/medha-*/SKILL.md` | The nine skills (Claude Code). |
-| `~/.codex/skills/medha-*/SKILL.md` | The same skills, when installed with `--tool codex` or `all`. |
-| `~/.config/medha/scripts/` | `medha-lint.sh`, `medha-trace.sh`, `medha-migrate.sh`, `medha-log.sh`, `medha-index.sh`, `medha-lock.sh` (executable). |
-| `~/.config/medha/templates/Project.md` | Template used by `/medha-init`. Stale `Plan.md` and `Task.md` are moved to `retired-skills-<timestamp>/templates/` by the installer. |
-| `~/.config/medha/retired-skills-<date>/` | Only when needed: skills from older versions and backups of overwritten skills. |
+| `<DIR>/medha-*/SKILL.md` | `medha-add`, `medha-archive`, `medha-daily`, `medha-done`, `medha-init`, `medha-note`, `medha-run`, `medha-status` and `medha-track`. |
 
-Skills look for helper scripts in `~/.config/medha/scripts/` first, then in the `scripts/` folder of the Medha repository and skip the check (saying so) if neither exists.
+The files are compiled into the binary with `include_str!`, so the install needs neither a checkout
+nor a network. Point `<DIR>` at the folder your harness reads skills from: `~/.claude/skills`,
+`~/.codex/skills` or `${HERMES_HOME:-~/.hermes}/skills`. A directory that does not exist is a usage
+error (exit 2), and the verb prints every path it wrote. A second run rewrites the same nine files
+with the same bytes.
+
+Nothing in a skill names a file; if a verb is missing from the binary on the machine, the skill says
+which one and carries on.
+
+The skills call `medha` verbs, so nothing else is installed: no helper scripts and no templates. A
+plugin install carries `templates/Project.md` at the plugin root, which is where `/medha-init` reads
+it; the copy under `~/.config/medha/templates/` is not written by any installer.
 
 ## Model hints
 
-Each skill has a `model: low|medium` frontmatter hint. The installer rewrites it per tool: defaults `haiku`/`sonnet` for Claude, `gpt-4o-mini`/`gpt-4o` for Codex. Override at install time:
-
-```bash
-MEDHA_CLAUDE_LOW=haiku MEDHA_CLAUDE_MEDIUM=sonnet \
-MEDHA_CODEX_LOW=<model> MEDHA_CODEX_MEDIUM=<model> \
-  bash install.sh --source .
-```
-
-The Codex defaults are not verified against current Codex model names; set them to what your account offers. Whether a tool honors the hint is up to the tool.
-
-## Installer options
-
-`--tool claude|codex|all` (default `claude`), `--source <dir>` (install from a local checkout, no network), `--dry-run` (print actions, change nothing). The installer is idempotent: a second run changes nothing.
+Each skill carries a `model: low|medium` frontmatter hint, and `medha init --skills` writes the file
+as it is. Unset, each harness runs the skills on whichever model it already uses; whether it honors
+the hint is up to the harness.
 
 ## Checking the ledger
 
@@ -77,15 +76,15 @@ cannot be read or the plugin manifest is not valid JSON, `2` usage error.
 
 ## Uninstalling
 
+`medha init --skills` only writes, and no verb deletes outside the vault. Remove the nine
+`medha-*` folders from the skills directory you installed into:
+
 ```bash
-bash install.sh --uninstall --dry-run
-bash install.sh --uninstall
+rm -rf ~/.claude/skills/medha-*
 ```
 
-Removes the `medha-*` skills from `~/.claude/skills` and `~/.codex/skills` and the
-`medha-*.sh` scripts from `~/.config/medha/scripts`. It never touches the vault,
-`config.md` or the templates and it is safe to run twice.
+The vault, `config.md` and any plugin folder inside the vault stay.
 
 ## Migrating from the old format
 
-Old projects (plans, approvals, several files) can be converted with `scripts/medha-migrate.sh <project-dir> --dest <dir>` (dry run on a copy) and `--apply` once reviewed. Legacy files go to `archive-legacy/`. The mapping is in section 7 of [protocol.md](protocol.md). Take a backup first if the vault folder is git-ignored; the script refuses `--apply` there unless `--force-ignored` is given.
+Old projects (plans, approvals, several files) can be converted with `medha migrate <project-dir> --dest <dir>` (dry run on a copy) and `--apply` once reviewed. Legacy files go to `archive-legacy/`. The mapping is in section 7 of [protocol.md](protocol.md). Take a backup first if the vault folder is git-ignored; the verb refuses `--apply` there unless `--force-ignored` is given.

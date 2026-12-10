@@ -36,7 +36,7 @@ Merge only when the check is green. Do not push to `main` directly; the protecti
 Before tagging, read the ledger's report for the release:
 
 ```bash
-scripts/medha-audit.sh --repo . --since "14 days ago"
+medha audit --repo . --since "14 days ago"
 ```
 
 It is a report, not a gate: a commit is claimed when a task's `**Trace:**` names its sha, and
@@ -74,11 +74,11 @@ come back. If it looks wrong, the nightly is the build to fix — no version was
    seen the board on screen.
 
 2. **Bump the version.** The single source of truth is `plugin/manifest.json`; the gate compares it
-   with `manifest.json`, `hermes/plugin.yaml` and `versions.json`:
+   with `manifest.json`, `hermes/plugin.json`, the Claude Code and Codex manifests and `versions.json`:
 
    ```bash
-   for f in manifest.json plugin/manifest.json hermes/plugin.yaml; do
-     sed -i 's/"version": "[^"]*"/"version": "X.Y.Z"/; s/^version: .*/version: X.Y.Z/' "$f"
+   for f in manifest.json plugin/manifest.json hermes/plugin.json; do
+     sed -i 's/"version": "[^"]*"/"version": "X.Y.Z"/' "$f"
    done
    node -e 'const f="versions.json",d=require("./"+f);d["X.Y.Z"]="1.4.0";require("fs").writeFileSync(f,JSON.stringify(d,null,2)+"\n")'
    bash tests/run.sh | tail -1
@@ -125,12 +125,26 @@ come back. If it looks wrong, the nightly is the build to fix — no version was
 - The plugin version is bumped in the same release as the repository. Two numbers, one
   release — never a plugin version that no tag points at.
 
+## Why there is no automatic release
+
+Versions are cheap to cut and expensive to mean. Cutting one every day teaches people to
+ignore the number, and a version on a Tuesday with eight untagged commits behind it is a
+changelog nobody can audit. The rule: `main` accumulates, the nightly proves it and a release
+happens when someone decides the accumulated thing is a version.
+
+Each ring exists to catch what the previous one cannot. The vault runs the nightly because a bug
+is cheap to find there: you notice the board is wrong on Tuesday, not a stranger in a release.
+CI runs before the release so the thing you tag has already been built and tested by the same
+code, and when a suite fails in CI its log has to say why: `tests/run.sh` prints the whole output
+of a short suite and the head and tail of a long one, because `tail -20` once cut the four `FAIL`
+lines of `lock-test.sh` and left a count with nothing above it.
+
 ## What is not versioned
 
 - **The vault.** `project.md` notes, logs, `plans/`, archives and anything else under the
   user's `medha/` folder belong to that user, live outside this repository and are never
   packaged, tagged or shipped.
 - **Installed copies.** `~/.claude/skills/medha-*`, `~/.config/medha/` and the plugin folder
-  inside someone's vault are outputs of `install.sh`; a release does not carry them.
+  inside someone's vault are outputs of `medha init --skills`; a release does not carry them.
 - **Local agent scratch.** `odd/`, `reviews/`, `.atl/`, `.codegraph/` and `plans/` are
   git-ignored working notes. They are not release content and must not be added to one.

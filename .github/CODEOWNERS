@@ -1,6 +1,6 @@
 # Review routing, nothing else: GitHub asks the owner below to review a change to that
 # path. This file blocks no merge while `main` requires 0 approvals and code-owner
-# reviews are off. Who may write what: docs/delegation.md.
+# reviews are off.
 #
 # One owner, one pattern. A single owner for every path is the whole answer here; listing
 # each directory separately added 25 lines that all said the same thing and a test that

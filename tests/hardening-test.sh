@@ -9,7 +9,7 @@ trap 'rm -rf "$tmp"' EXIT
 
 export XDG_CONFIG_HOME="$tmp/config"
 export XDG_STATE_HOME="$tmp/state"
-export MEDHA_PLUGIN_DIR="$root/hermes"
+export MEDHA_PLUGIN_DIR="$root/src/medha"
 mkdir -p "$XDG_CONFIG_HOME/medha" "$tmp/vault/medha/atlas" "$tmp/outside/medha/x"
 cp "$root/tests/fixtures/plugin/project.md" "$tmp/vault/medha/atlas/project.md"
 cp "$root/tests/fixtures/plugin/project.md" "$tmp/outside/medha/x/project.md"

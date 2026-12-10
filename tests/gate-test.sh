@@ -3,6 +3,7 @@
 # itself is an error rather than a quiet morning.
 set -u
 root="$(cd "$(dirname "$0")/.." && pwd)"
+MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/scripts}"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 vault="$tmp/vault"
@@ -42,11 +43,11 @@ status: active
   1. exits 0 (`true`)
 EOF
 
-out="$(bash "$root/scripts/medha-review.sh" --review atlas no-receipt 2>&1)"; rc=$?
+out="$(bash "$MEDHA_SCRIPTS/medha-review.sh" --review atlas no-receipt 2>&1)"; rc=$?
 [ "$rc" = 6 ] && printf '%s' "$out" | grep -q "refusing to review" \
   && ok "a task with no receipt is refused (rc=6)" || bad "no receipt got through (rc=$rc): $out"
 
-out="$(bash "$root/scripts/medha-review.sh" --review atlas failed-receipt 2>&1)"; rc=$?
+out="$(bash "$MEDHA_SCRIPTS/medha-review.sh" --review atlas failed-receipt 2>&1)"; rc=$?
 [ "$rc" = 6 ] && ok "a failed receipt is refused" || bad "a failed receipt got through (rc=$rc): $out"
 
 # The receipt is read from the task's own block: a later block that mentions the slug in
@@ -71,19 +72,19 @@ status: active
   **Acceptance:**
   1. exits 0 (`true`)
 EOF
-out="$(bash "$root/scripts/medha-review.sh" --review rescue target 2>&1)"; rc=$?
+out="$(bash "$MEDHA_SCRIPTS/medha-review.sh" --review rescue target 2>&1)"; rc=$?
 new="$(awk '/slug::target/{print}' "$vault/medha/rescue/project.md")"
 [ "$rc" = 6 ] && printf '%s' "$new" | grep -q "status::in-progress" \
   && ok "a later block naming the slug does not donate its receipt" \
   || bad "a neighbour's receipt rescued the task (rc=$rc): $new"
 
-out="$(bash "$root/scripts/medha-review.sh" --review atlas passed-receipt 2>&1)"; rc=$?
+out="$(bash "$MEDHA_SCRIPTS/medha-review.sh" --review atlas passed-receipt 2>&1)"; rc=$?
 grep -q "slug::passed-receipt" -A0 "$vault/medha/atlas/project.md" >/dev/null 2>&1
 new="$(awk '/slug::passed-receipt/{print}' "$vault/medha/atlas/project.md")"
 [ "$rc" = 0 ] && printf '%s' "$new" | grep -q "status::review" \
   && ok "a passing receipt reaches review" || bad "a passing receipt did not move the task (rc=$rc): $new"
 
-out="$(bash "$root/scripts/medha-review.sh" --review atlas passed-receipt 2>&1)"; rc=$?
+out="$(bash "$MEDHA_SCRIPTS/medha-review.sh" --review atlas passed-receipt 2>&1)"; rc=$?
 [ "$rc" = 4 ] && ok "reviewing twice is refused" || bad "a second review was allowed (rc=$rc): $out"
 
 # Lint, case 1: a review with no outcome is a warning, for every task and not only the awaited.
@@ -103,7 +104,7 @@ status: active
   **Acceptance:**
   1. exits 0 (`true`)
 EOF
-out="$(bash "$root/scripts/medha-lint.sh" "$board" 2>&1)"; rc=$?
+out="$(bash "$MEDHA_SCRIPTS/medha-lint.sh" "$board" 2>&1)"; rc=$?
 printf '%s' "$out" | grep -q "lonely is in review" && bad "an unawaited review was reported: $out" \
   || ok "an unawaited review is not reported (it blocks nothing yet)"
 [ "$rc" = 0 ] && ok "a missing outcome is a warning, not an error" || bad "a missing outcome failed the lint ($rc)"
@@ -126,7 +127,7 @@ status: active
   **Acceptance:**
   1. exits 0 (`true`)
 EOF
-out="$(bash "$root/scripts/medha-lint.sh" "$board" 2>&1)"; rc=$?
+out="$(bash "$MEDHA_SCRIPTS/medha-lint.sh" "$board" 2>&1)"; rc=$?
 printf '%s' "$out" | grep -q "error: broken is in review with a failed outcome" \
   && [ "$rc" = 1 ] && ok "a review of failed work is an error" || bad "the contradiction passed (rc=$rc): $out"
 
@@ -151,7 +152,7 @@ status: active
   **Acceptance:**
   1. exits 0 (`true`)
 EOF
-out="$(bash "$root/scripts/medha-lint.sh" "$board" 2>&1)"; rc=$?
+out="$(bash "$MEDHA_SCRIPTS/medha-lint.sh" "$board" 2>&1)"; rc=$?
 [ "$rc" = 0 ] && ok "a retry that ends in a pass is not a failed outcome" \
   || bad "the last run did not decide the outcome (rc=$rc): $out"
 

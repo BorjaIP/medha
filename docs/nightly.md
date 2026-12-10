@@ -1,6 +1,6 @@
 # Nightly preflight
 
-`scripts/medha-preflight.sh` runs before any unattended round. It is fail-closed: a run that
+`medha preflight` runs before any unattended round. It is fail-closed: a run that
 starts on a dirty tree or a red baseline produces work nobody can attribute, so the first
 failed check stops it. `--json` prints `checks`, `warnings` and `verdict`.
 
@@ -14,7 +14,7 @@ The repository is `$MEDHA_REPO` or `repo:` in `config.md`. The project is the on
 | config readable | A missing `config.md` or one that defines no vault. |
 | lock free | Another writer holding the vault lock. Also no project (or several) for the repository. |
 | host matches | A project whose `host::` names another machine than `hostname -s` or `MEDHA_HOST`. |
-| KPI command | The first `kpi::` command of the project's `loop.md` exiting non-zero. |
+| KPI command | The `kpi:` command of the project's `loop.md`, exiting non-zero. |
 
 | Exit | Meaning |
 |---|---|

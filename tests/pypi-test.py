@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
 """The pip package must be the same ledger, not a second one.
 
-Three things are checked: the packaged module is byte-identical to the one the
-Hermes plugin loads (a drift here is how the two surfaces start disagreeing),
-the version matches the manifest, and a whole task round-trip works through the
-installed entry point in a throwaway vault.
+Two things are checked: the package version matches the manifests, and a whole task
+round-trip works through the installed entry point in a throwaway vault.
 """
 
 import json
@@ -26,11 +24,6 @@ def check(name: str, ok: bool, detail: str = "") -> None:
         failures.append(name)
         print(f"FAIL {name}{': ' + detail if detail else ''}")
 
-
-packaged = (SRC / "board.py").read_bytes()
-plugin = (ROOT / "hermes" / "board.py").read_bytes()
-check("the pip package ships the same board as the plugin", packaged == plugin,
-      "src/medha/board.py and hermes/board.py differ; copy one over the other")
 
 init = (SRC / "__init__.py").read_text()
 version = init.split('__version__ = "', 1)[-1].split('"', 1)[0]

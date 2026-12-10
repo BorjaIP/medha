@@ -1,0 +1,292 @@
+use std::fs;
+use std::path::PathBuf;
+
+use serde_json::Value;
+
+use crate::common::{Out, Scratch, TestResult, note, read, task};
+
+const RUNNING: &str = "owner::agent status::in-progress priority::high type::feature slug::wire-it";
+
+fn board(
+    scratch: &Scratch,
+    command: &str,
+    tasks: &str,
+) -> Result<PathBuf, Box<dyn std::error::Error>> {
+    let file = scratch.project("atlas", &note("atlas", "", tasks))?;
+    fs::write(
+        scratch.project_dir("atlas").join("verify.md"),
+        format!("written-by: me\ncommand: {command}\n"),
+    )?;
+    Ok(file)
+}
+
+fn verify(scratch: &Scratch, extra: &[&str]) -> Result<Out, Box<dyn std::error::Error>> {
+    let mut args = vec!["verify", "wire-it", "--project", "atlas"];
+    args.extend(extra);
+    scratch.run(&args)
+}
+
+fn running(blocks: &[&str]) -> String {
+    task(RUNNING, blocks)
+}
+
+#[test]
+fn a_pass_is_stamped_logged_and_summarised() -> TestResult {
+    let scratch = Scratch::new("verify-pass")?;
+    let file = board(&scratch, "echo hi", &running(&["**Title:** Wire it"]))?;
+    let out = verify(&scratch, &[])?;
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert!(
+        out.stdout.starts_with("wire-it: passed in 0s (rc=0, log .verify/wire-it.log, sha 98ea6e4f216f)\nwire-it: judged sha:none\n"),
+        "{}",
+        out.stdout
+    );
+    assert!(out.stderr.contains("stamping sha:none"), "{}", out.stderr);
+    assert!(
+        out.stderr
+            .contains("--- last lines of the acceptance command ---\nhi\n"),
+        "{}",
+        out.stderr
+    );
+    let text = read(&file)?;
+    assert!(
+        text.contains("  **Run:** verified 2026-12-09 10:00 · outcome passed · sha:none\n"),
+        "{text}"
+    );
+    assert_eq!(
+        read(
+            &scratch
+                .project_dir("atlas")
+                .join(".verify")
+                .join("wire-it.log")
+        )?,
+        "hi\n"
+    );
+    let tmp: Vec<_> = fs::read_dir(scratch.project_dir("atlas").join(".verify"))?.collect();
+    assert_eq!(tmp.len(), 1, "a scratch file was left behind: {tmp:?}");
+    Ok(())
+}
+
+#[test]
+fn a_failure_exits_5_and_still_prints_the_receipt() -> TestResult {
+    let scratch = Scratch::new("verify-fail")?;
+    let file = board(
+        &scratch,
+        "echo boom; echo bang >&2; exit 3",
+        &running(&[
+            "**Title:** Wire it",
+            "**Run:** started 2026-12-01 09:00 · outcome passed · sha:abc1234",
+        ]),
+    )?;
+    let out = verify(&scratch, &["--json"])?;
+    assert_eq!(out.code, 5, "{}", out.stderr);
+    let json: Value = serde_json::from_str(&out.stdout)?;
+    assert_eq!(
+        (json["outcome"].clone(), json["exit_code"].clone()),
+        ("failed".into(), 3.into())
+    );
+    assert_eq!(json["log_path"], ".verify/wire-it.log");
+    assert_eq!(
+        json["boundary_violations"].as_array().map(Vec::len),
+        Some(0)
+    );
+    assert!(out.stderr.contains("boom\nbang\n"), "{}", out.stderr);
+    let text = read(&file)?;
+    assert!(
+        text.contains("**Run:** started 2026-12-01 09:00 · outcome failed · sha:none\n"),
+        "{text}"
+    );
+    assert_eq!(text.matches("outcome").count(), 1);
+    Ok(())
+}
+
+#[test]
+fn dry_run_says_what_would_run_and_creates_nothing() -> TestResult {
+    let scratch = Scratch::new("verify-dry")?;
+    let file = board(&scratch, "make check", &running(&["**Title:** Wire it"]))?;
+    let before = fs::read(&file)?;
+    let out = verify(&scratch, &["--dry-run"])?;
+    assert_eq!(out.code, 0);
+    assert!(
+        out.stdout.starts_with("would run in ") && out.stdout.ends_with(":\n  make check\n"),
+        "{}",
+        out.stdout
+    );
+    let json: Value = serde_json::from_str(&verify(&scratch, &["--dry-run", "--json"])?.stdout)?;
+    assert_eq!(
+        (json["dry_run"].clone(), json["command"].clone()),
+        (true.into(), "make check".into())
+    );
+    assert_eq!(fs::read(&file)?, before);
+    assert!(!scratch.project_dir("atlas").join(".verify").exists());
+    Ok(())
+}
+
+#[test]
+fn a_command_that_outlives_the_cap_is_killed_and_fails() -> TestResult {
+    let scratch = Scratch::new("verify-timeout")?;
+    let file = board(&scratch, "sleep 30", &running(&["**Title:** Wire it"]))?;
+    let started = std::time::Instant::now();
+    let mut cmd = scratch.cmd(&["verify", "wire-it", "--project", "atlas"]);
+    let out = crate::common::collect(cmd.env("MEDHA_VERIFY_TIMEOUT", "1"))?;
+    assert!(
+        started.elapsed().as_secs() < 20,
+        "the command was not killed"
+    );
+    assert_eq!(out.code, 5, "{}", out.stderr);
+    assert!(read(&file)?.contains("outcome failed"));
+    Ok(())
+}
+
+#[test]
+fn refusals_have_their_own_exit_codes() -> TestResult {
+    let scratch = Scratch::new("verify-refusals")?;
+    let tasks = [
+        task(
+            "owner::agent status::backlog priority::low type::chore slug::later",
+            &["**Title:** Later"],
+        ),
+        task(
+            "owner::agent status::done priority::low type::chore slug::old",
+            &["**Title:** Old"],
+        ),
+        task(
+            "owner::agent priority::low type::chore slug::nostatus",
+            &["**Title:** No status"],
+        ),
+        task(
+            "owner::agent status::review priority::low type::chore slug::quoted",
+            &[
+                "**Title:** Quoted",
+                "**Trace:** [m1](pkm/private/sessions/hermes/m1.md) says it passed",
+            ],
+        ),
+    ]
+    .concat();
+    let file = board(&scratch, "true", &tasks)?;
+    let before = fs::read(&file)?;
+    for (slug, code, needle) in [
+        ("later", 6, "later is in backlog; start it first"),
+        ("old", 3, "old is already done; refusing to re-verify"),
+        ("nostatus", 4, "nostatus has no status:: field"),
+        ("quoted", 7, "testimony, not evidence"),
+        ("missing", 1, "task missing not found"),
+        ("Not_Kebab", 2, "kebab-case"),
+    ] {
+        let out = scratch.run(&["verify", slug, "--project", "atlas"])?;
+        assert_eq!(out.code, code, "{slug}: {}", out.stderr);
+        assert!(out.stderr.contains(needle), "{slug}: {}", out.stderr);
+    }
+    let positional =
+        scratch.run(&["verify", &file.display().to_string(), "later", "--", "true"])?;
+    assert_eq!(positional.code, 2);
+    assert_eq!(fs::read(&file)?, before);
+    assert!(!scratch.project_dir("atlas").join(".verify").exists());
+    Ok(())
+}
+
+#[test]
+fn an_agent_command_is_refused_and_a_persons_is_not() -> TestResult {
+    let scratch = Scratch::new("verify-author")?;
+    let file = board(&scratch, "echo ran", &running(&["**Title:** Wire it"]))?;
+    let verify_md = scratch.project_dir("atlas").join("verify.md");
+
+    fs::write(&verify_md, "written-by: agent\ncommand: echo ran\n")?;
+    let out = verify(&scratch, &["--json"])?;
+    assert_eq!(out.code, 18, "{}", out.stderr);
+    let json: Value = serde_json::from_str(&out.stderr)?;
+    assert_eq!(
+        (json["code"].clone(), json["error"].clone()),
+        (18.into(), "untrusted".into())
+    );
+    assert!(out.stderr.contains("written-by: agent"), "{}", out.stderr);
+    assert!(
+        out.stderr
+            .contains("A person writes the acceptance command"),
+        "{}",
+        out.stderr
+    );
+    assert!(!scratch.project_dir("atlas").join(".verify").exists());
+    let text = read(&file)?;
+    assert!(!text.contains("outcome"), "{text}");
+
+    fs::write(
+        &verify_md,
+        "written-by: agent\ntrusted: true\ncommand: echo ran\n",
+    )?;
+    assert_eq!(verify(&scratch, &[])?.code, 0);
+
+    fs::write(&verify_md, "command: echo ran\n")?;
+    let out = verify(&scratch, &[])?;
+    assert_eq!(out.code, 18, "{}", out.stderr);
+    assert!(out.stderr.contains("no 'written-by:'"), "{}", out.stderr);
+
+    fs::write(&verify_md, "written-by: me\ncommand: echo ran\n")?;
+    assert_eq!(verify(&scratch, &[])?.code, 0);
+    Ok(())
+}
+
+#[test]
+fn the_command_must_come_from_a_person() -> TestResult {
+    let scratch = Scratch::new("verify-command")?;
+    let file = board(&scratch, "true", &running(&["**Title:** Wire it"]))?;
+    let verify_md = scratch.project_dir("atlas").join("verify.md");
+    fs::write(&verify_md, "# command: bash tests/run.sh\n")?;
+    let out = verify(&scratch, &[])?;
+    assert_eq!(out.code, 2);
+    assert!(
+        out.stderr.contains("has no 'command:' line"),
+        "{}",
+        out.stderr
+    );
+    fs::remove_file(&verify_md)?;
+    let out = verify(&scratch, &[])?;
+    assert_eq!(out.code, 2);
+    assert!(
+        out.stderr
+            .contains("the acceptance command is written by a person"),
+        "{}",
+        out.stderr
+    );
+    fs::write(&verify_md, "written-by: me\ncommand: true\n")?;
+    fs::write(
+        &file,
+        note(
+            "atlas",
+            "repo: /nowhere/at/all\n",
+            &running(&["**Title:** x"]),
+        ),
+    )?;
+    let out = verify(&scratch, &[])?;
+    assert_eq!(out.code, 2);
+    assert!(
+        out.stderr
+            .contains("run directory does not exist: /nowhere/at/all"),
+        "{}",
+        out.stderr
+    );
+    Ok(())
+}
+
+#[test]
+fn a_crlf_bom_board_keeps_its_bytes() -> TestResult {
+    let scratch = Scratch::new("verify-crlf")?;
+    let text = format!(
+        "\u{feff}{}",
+        note("atlas", "", &running(&["**Title:** Wire it"])).replace('\n', "\r\n")
+    );
+    let file = scratch.project("atlas", &text)?;
+    fs::write(
+        scratch.project_dir("atlas").join("verify.md"),
+        "written-by: me\ncommand: true\n",
+    )?;
+    assert_eq!(verify(&scratch, &[])?.code, 0);
+    let after = fs::read_to_string(&file)?;
+    assert!(after.starts_with("\u{feff}---\r\n"), "{after:?}");
+    assert!(after.contains("  **Title:** Wire it\r\n  **Run:** verified 2026-12-09 10:00 · outcome passed · sha:none\r\n"), "{after:?}");
+    assert!(
+        !after.replace("\r\n", "").contains('\n'),
+        "a bare LF crept in: {after:?}"
+    );
+    Ok(())
+}

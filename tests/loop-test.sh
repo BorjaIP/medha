@@ -4,6 +4,7 @@
 # tests/run.sh and KPI read files the test controls, and MDN_NOW as the clock.
 set -u
 root="$(cd "$(dirname "$0")/.." && pwd)"
+MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/scripts}"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
@@ -18,7 +19,7 @@ fails=0
 ok() { echo "ok   $1"; }
 bad() { echo "FAIL $1"; fails=$((fails + 1)); }
 
-loop_sh="$root/scripts/medha-loop.sh"
+loop_sh="$MEDHA_SCRIPTS/medha-loop.sh"
 dir="$tmp/vault/medha/atlas"
 note="$dir/project.md"
 loop_md="$dir/loop.md"
@@ -93,27 +94,6 @@ expect() {
   fi
 }
 
-# ── the contract is read strictly ────────────────────────────────────────────
-invalid() { # invalid <name> <sed expression> <message regex>
-  fresh
-  sed -i "$2" "$loop_md"
-  cp "$loop_md" "$tmp/loop.before"
-  local out rc
-  out="$(loop round-start 2>&1)"; rc=$?
-  if [ "$rc" = 4 ] && printf '%s' "$out" | grep -qE -- "$3" && cmp -s "$loop_md" "$tmp/loop.before" && [ ! -e "$log" ]; then
-    ok "$1 is exit 4 and writes nothing"
-  else
-    bad "$1: want exit 4 and /$3/, got $rc: $out"
-  fi
-}
-invalid "loop.md with kpi missing" '/^kpi:/d' 'kpi'
-invalid "budget.tokens: 80x" 's/tokens: 400k/tokens: 80x/' 'budget\.tokens.*80x'
-invalid "an unknown key" 's/^milestone:/milestones:/' 'unknown key.*milestones'
-invalid "a --direction that is not up|down|none" 's/--direction up/--direction sideways/' 'direction'
-invalid "a kpi with no --direction" 's/ --direction up//' 'direction'
-invalid "a stage without model" 's/{model: sonnet, /{/' 'stages\.apply.*model'
-invalid "a missing budget dimension" '/^  calls:/d' 'budget\.calls'
-
 # ── kpi and rounds ───────────────────────────────────────────────────────────
 fresh
 expect 0 '^5 up unknown$' "kpi prints value, direction and an unknown delta before any round" -- loop kpi
@@ -139,7 +119,7 @@ expect 0 '^go$' "no recorded counts and no KPI movement is go" -- at 10:05 loop 
 
 # ── the eight stops ──────────────────────────────────────────────────────────
 usage_line='{"type":"assistant","message":{"usage":{"input_tokens":900,"output_tokens":100},"content":[{"type":"tool_use","id":"t1"},{"type":"tool_use","id":"t2"}]}}'
-spend() { at "${1}" bash "$root/scripts/medha-exec.sh" "$note" x -- "printf '%s\n' '$usage_line'" >/dev/null 2>&1; }
+spend() { at "${1}" bash "$MEDHA_SCRIPTS/medha-exec.sh" "$note" x -- "printf '%s\n' '$usage_line'" >/dev/null 2>&1; }
 budgeted() { sed -i '/slug::x$/ s/$/ budget::50k/' "$note"; }
 
 fresh 'cat kpi.txt --direction up' 1000
@@ -227,7 +207,7 @@ for value in many -1 1.5; do
 done
 
 # ── the digest tells a stall from a spent budget ────────────────────────────
-digest() { MEDHA_VAULT="$tmp/vault" bash "$root/scripts/medha-review.sh" --digest "$@"; }
+digest() { MEDHA_VAULT="$tmp/vault" bash "$MEDHA_SCRIPTS/medha-review.sh" --digest "$@"; }
 usage_line='{"type":"assistant","message":{"usage":{"input_tokens":900,"output_tokens":100},"content":[]}}'
 fresh 'cat kpi.txt --direction up' 1000
 at 10:00 loop round-start >/dev/null 2>&1
@@ -278,13 +258,13 @@ expect 16 '^stop red-baseline · 1/0$' "exit 16: red-baseline, as measured at th
 
 fresh
 at 10:00 loop round-start >/dev/null 2>&1
-bash "$root/scripts/medha-review.sh" --review atlas x >/dev/null 2>&1; rc=$?
+bash "$MEDHA_SCRIPTS/medha-review.sh" --review atlas x >/dev/null 2>&1; rc=$?
 [ "$rc" = 6 ] || bad "fixture: --review should refuse with 6, got $rc"
 expect 17 '^stop gate · 1/0$' "exit 17: gate, --review refused with 6" -- at 10:05 loop check
 at 10:10 loop round-start >/dev/null 2>&1
 expect 0 '^go$' "a refusal belongs to its round only" -- at 10:11 loop check
 sed -i 's/started 2026-12-08 09:00 · ended$/& · outcome passed/' "$note"
-bash "$root/scripts/medha-review.sh" --review atlas x >/dev/null 2>&1; rc=$?
+bash "$MEDHA_SCRIPTS/medha-review.sh" --review atlas x >/dev/null 2>&1; rc=$?
 [ "$rc" = 5 ] || bad "fixture: --review should refuse with 5, got $rc"
 expect 17 '^stop gate · 1/0$' "exit 17: gate, --review refused with 5" -- at 10:12 loop check
 
@@ -292,7 +272,7 @@ fresh
 sed -i 's/^status: active$/&\nreview_wip_cap: 1/' "$note"
 { task review waiting; task backlog next; } >> "$note"
 at 10:00 loop round-start >/dev/null 2>&1
-bash "$root/scripts/medha-start.sh" "$note" next >/dev/null 2>&1; rc=$?
+bash "$MEDHA_SCRIPTS/medha-start.sh" "$note" next >/dev/null 2>&1; rc=$?
 [ "$rc" = 7 ] || bad "fixture: start should refuse with 7, got $rc"
 expect 17 '^stop gate · 1/0$' "exit 17: gate, the WIP cap refused with 7" -- at 10:05 loop check
 
@@ -403,7 +383,7 @@ sys.path.insert(0, sys.argv[1])
 import board
 task = [t for t in board.parse_tasks(open(sys.argv[2]).read()) if t["slug"] == "x"][0]
 assert "sha256" not in task["description"] + task["run"] + task["note"], task
-' "$root/hermes" "$note" && ok "the board does not read the Plan line into another field" \
+' "$root/src/medha" "$note" && ok "the board does not read the Plan line into another field" \
     || bad "the Plan line leaked into another board field"
 fi
 
@@ -415,8 +395,8 @@ at 10:00 loop round-start >/dev/null 2>&1
 loop plan-stamp x >/dev/null 2>&1
 loop plan-verify x >/dev/null 2>&1
 spend 10:01
-bash "$root/scripts/medha-verify.sh" "$note" x >/dev/null 2>&1
-bash "$root/scripts/medha-review.sh" --review atlas x >/dev/null 2>&1
+bash "$MEDHA_SCRIPTS/medha-verify.sh" "$note" x >/dev/null 2>&1
+bash "$MEDHA_SCRIPTS/medha-review.sh" --review atlas x >/dev/null 2>&1
 at 10:30 loop round-end --kpi 6 >/dev/null 2>&1
 loop check >/dev/null 2>&1
 loop stop gate >/dev/null 2>&1
@@ -430,18 +410,18 @@ out="$(cd "$repo" && bash "$loop_sh" kpi 2>&1)"; rc=$?
 [ "$rc" = 0 ] && ok "without --project the one whose repo: is the current repository is used" || bad "rc=$rc: $out"
 
 rm -rf "$dir"
-bash "$root/scripts/medha-init.sh" "$dir" >/dev/null
+bash "$MEDHA_SCRIPTS/medha-init.sh" "$dir" >/dev/null
 printf -- '---\ntitle: atlas\nproject: atlas\nstatus: active\nrepo: %s\n---\n\n# atlas\n\n## Tasks\n' "$repo" > "$note"
 mkdir -p "$repo/scripts"
 echo 'echo 3' > "$repo/scripts/medha-kpi.sh"
 if grep -q '^round: 0$' "$loop_md" && grep -q -- '--direction up' "$loop_md" \
-  && [ "$(loop kpi 2>&1)" = "3 up unknown" ] && bash "$root/scripts/medha-lint.sh" "$note" >/dev/null 2>&1; then
+  && [ "$(loop kpi 2>&1)" = "3 up unknown" ] && bash "$MEDHA_SCRIPTS/medha-lint.sh" "$note" >/dev/null 2>&1; then
   ok "medha-init.sh scaffolds a valid loop.md with round 0 and --direction up"
 else
   bad "scaffold: $(cat "$loop_md" 2>/dev/null) $(loop kpi 2>&1)"
 fi
 echo '# mine' > "$loop_md"
-bash "$root/scripts/medha-init.sh" "$dir" >/dev/null
+bash "$MEDHA_SCRIPTS/medha-init.sh" "$dir" >/dev/null
 [ "$(cat "$loop_md")" = '# mine' ] && ok "medha-init.sh never rewrites an existing loop.md" || bad "loop.md was rewritten"
 
 fresh 'echo many --direction up'

@@ -1,0 +1,33 @@
+//! Integration tests of the second batch of verbs, one module per verb, all driving the
+//! real binary against a scratch vault.
+
+mod common;
+
+mod acceptance;
+mod add;
+mod archive;
+mod audit;
+mod block;
+mod budget;
+mod config;
+mod daily;
+mod done;
+mod exec;
+mod init;
+mod lint;
+mod list;
+mod log;
+mod r#loop;
+mod migrate;
+mod nightly;
+mod note;
+mod pr;
+mod preflight;
+mod queue;
+mod ready;
+mod review;
+mod round;
+mod skills;
+mod start;
+mod track;
+mod verify;

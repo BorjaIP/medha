@@ -21,7 +21,7 @@ const ICON_SVG =
 const STATUSES = ["review", "in-progress", "backlog", "blocked", "done"];
 const STATUS_LABEL = { review: "Review", "in-progress": "In progress", backlog: "Backlog", blocked: "Blocked", done: "Done" };
 const PRIORITY_RANK = { high: 0, medium: 1, low: 2 };
-const DEFAULTS = { root: "medha", userName: "", owner: "agent", tab: "review", project: "all" };
+const DEFAULTS = { root: "medha", userName: "", owner: "agent", tab: "review", project: "all", sortBy: "" };
 
 // ---------------------------------------------------------------- parsing
 
@@ -41,20 +41,20 @@ function parseRun(text) {
   const s = text.match(/started (\d{4}-\d\d-\d\d(?: \d\d:\d\d)?)/);
   const e = text.match(/ended (\d{4}-\d\d-\d\d(?: \d\d:\d\d)?)/);
   const b = text.match(/branch (\S+)/);
+  const a = text.match(/agent (\S+)/);
   if (s) run.started = s[1];
   if (e) run.ended = e[1];
   if (b) run.branch = b[1];
+  if (a) run.agent = a[1];
   return run;
 }
 
 function parseTrace(text) {
-  const trace = { commits: [], pr: null, engram: null };
+  const trace = { commits: [], pr: null };
   const c = text.match(/commits? ([0-9a-f, ]+?)(?: ·|$)/);
   if (c) trace.commits = c[1].split(/[,\s]+/).filter(Boolean);
   const pr = text.match(/PR #(\d+)/);
   if (pr) trace.pr = pr[1];
-  const en = text.match(/engram (\S+)/);
-  if (en) trace.engram = en[1];
   return trace;
 }
 
@@ -74,6 +74,10 @@ function parseProject(text, slug, path) {
     cur.acceptance = (cur.fields.acceptance || "").trim();
     cur.note = (cur.fields.note || "").trim();
     cur.run = parseRun(cur.fields.run || "");
+    // An open Run is the evidence of work; the status token is only the writer's claim.
+    const running = Boolean(cur.run.started) && !cur.run.ended;
+    if (running && (cur.status === "backlog" || !STATUSES.includes(cur.status))) cur.status = "in-progress";
+    else if (!STATUSES.includes(cur.status)) cur.status = "backlog";
     cur.trace = parseTrace(cur.fields.trace || "");
     delete cur.fields;
     project.tasks.push(cur);
@@ -111,14 +115,16 @@ function parseProject(text, slug, path) {
 
 function summarize(projects) {
   const byStatus = Object.fromEntries(STATUSES.map((s) => [s, 0]));
+  const agents = new Set();
   let open = 0;
   for (const p of projects) {
     for (const t of p.tasks) {
       byStatus[t.status] = (byStatus[t.status] || 0) + 1;
       if (t.status !== "done") open++;
+      if (t.status === "in-progress" && t.run.agent) agents.add(t.run.agent);
     }
   }
-  return { projects: projects.filter((p) => p.status === "active").length, open, byStatus };
+  return { projects: projects.filter((p) => p.status === "active").length, open, byStatus, agents: [...agents].sort() };
 }
 
 function filterTasks(tasks, f) {
@@ -131,11 +137,21 @@ function filterTasks(tasks, f) {
   );
 }
 
-function sortTasks(tasks, status) {
-  const stamp = (t) => t.run.ended || t.run.started || "";
+const SORTS = {
+  priority: (a, b) => (PRIORITY_RANK[a.priority] ?? 1) - (PRIORITY_RANK[b.priority] ?? 1) || a.line - b.line,
+  newest: (a, b) => b.line - a.line,
+  oldest: (a, b) => a.line - b.line,
+  activity: (a, b) => stampOf(b).localeCompare(stampOf(a)) || b.line - a.line,
+  title: (a, b) => a.title.localeCompare(b.title),
+};
+
+const stampOf = (t) => t.run.ended || t.run.started || "";
+
+function sortTasks(tasks, status, mode) {
+  if (mode && SORTS[mode]) return tasks.slice().sort(SORTS[mode]);
   return tasks.slice().sort((a, b) => {
-    if (status === "review" || status === "done") return stamp(b).localeCompare(stamp(a));
-    return (PRIORITY_RANK[a.priority] ?? 1) - (PRIORITY_RANK[b.priority] ?? 1) || a.line - b.line;
+    if (status === "review" || status === "done") return stampOf(b).localeCompare(stampOf(a));
+    return SORTS.priority(a, b);
   });
 }
 
@@ -151,6 +167,12 @@ function ago(s, now) {
   if (mins < 60) return mins + "m ago";
   if (mins < 1440) return Math.round(mins / 60) + "h ago";
   return Math.round(mins / 1440) + "d ago";
+}
+
+// A review task is waiting on its owner, so its age reads as a wait, not as history.
+function waiting(s, now) {
+  const age = ago(s, now);
+  return age ? "waiting " + age.replace(/ ago$/, "") : "";
 }
 
 // Splits free text into plain and inline-code parts. Medha wraps tag-like text in backticks,
@@ -598,8 +620,10 @@ class BoardView extends ItemView {
       c.createDiv({ cls: "medha-stat-sub " + (tone || ""), text: sub });
     };
     const b = stats.byStatus;
-    card("Active projects", stats.projects, this.projects.length - stats.projects + " paused", "", "folder-kanban");
-    card("Open tasks", stats.open, b["in-progress"] + " in progress", "", "circle-dashed");
+    const running = stats.agents.length ? " · " + stats.agents.join(", ") : "";
+    const activeProjects = this.projects.filter((p) => p.status === "active").length;
+    card("Active projects", activeProjects, this.projects.length - activeProjects + " paused", "", "folder-kanban");
+    card("Open tasks", stats.open, b["in-progress"] + " in progress" + running, "", "circle-dashed");
     card("In review", b.review, "waiting for you", b.review ? "is-warn" : "", "eye");
     card("Blocked", b.blocked, b.blocked ? "need attention" : "all clear", b.blocked ? "is-bad" : "is-good", "octagon-alert");
   }
@@ -617,8 +641,14 @@ class BoardView extends ItemView {
       b.createSpan({ cls: "medha-count", text: String(n) });
       b.onclick = () => this.set("tab", st);
     }
+    const sort = head.createEl("select", { cls: "medha-sort", attr: { "aria-label": "Sort tasks" } });
+    for (const [value, label] of [["", "Sort: default"], ["priority", "Priority"], ["newest", "Newest"], ["oldest", "Oldest"], ["activity", "Last activity"], ["title", "Title"]]) {
+      sort.createEl("option", { value, text: label });
+    }
+    sort.value = s.sortBy || "";
+    sort.onchange = () => this.set("sortBy", sort.value);
     const list = card.createDiv({ cls: "medha-list" });
-    const rows = sortTasks(tasks.filter((t) => t.status === s.tab), s.tab);
+    const rows = sortTasks(tasks.filter((t) => t.status === s.tab), s.tab, s.sortBy);
     if (!rows.length) list.createDiv({ cls: "medha-empty", text: "Nothing in " + STATUS_LABEL[s.tab].toLowerCase() + "." });
     for (const t of rows) this.taskRow(list, t, true);
   }
@@ -631,6 +661,7 @@ class BoardView extends ItemView {
     richText(line.createSpan({ cls: "medha-title" }), t.title);
     if (t.type) line.createSpan({ cls: "medha-chip", text: t.type });
     if (t.owner === "me") line.createSpan({ cls: "medha-chip is-me", text: "me" });
+    if (t.status === "in-progress" && t.run.agent) line.createSpan({ cls: "medha-chip is-agent", text: t.run.agent });
     const meta = line.createDiv({ cls: "medha-meta" });
     if (showProject) {
       const p = meta.createSpan({ cls: "medha-proj" });
@@ -640,7 +671,8 @@ class BoardView extends ItemView {
     const bars = meta.createSpan({ cls: "medha-prio", attr: { "aria-label": t.priority } });
     const lvl = { high: 3, medium: 2, low: 1 }[t.priority] || 2;
     for (let i = 1; i <= 3; i++) bars.createSpan({ cls: i <= lvl ? "on" : "" });
-    meta.createSpan({ cls: "medha-when", text: ago(t.run.ended || t.run.started, new Date()) || "—" });
+    const when = t.status === "review" ? waiting(t.run.ended || t.run.started, new Date()) : ago(t.run.ended || t.run.started, new Date());
+    meta.createSpan({ cls: "medha-when", text: when || "—" });
     line.onclick = () => {
       this.expanded.has(key) ? this.expanded.delete(key) : this.expanded.add(key);
       row.toggleClass("is-open", this.expanded.has(key));
@@ -739,7 +771,7 @@ class BoardView extends ItemView {
       const r = list.createDiv({ cls: "medha-side-row" });
       r.createSpan({ cls: "medha-dot", attr: { style: "background:hsl(" + hue(t.project) + " 60% 55%)" } });
       richText(r.createSpan({ cls: "medha-side-title" }), t.title);
-      r.createSpan({ cls: "medha-when", text: ago(t.run.ended, new Date()) });
+      r.createSpan({ cls: "medha-when", text: waiting(t.run.ended || t.run.started, new Date()) || "—" });
       r.onclick = async () => {
         const file = this.app.vault.getAbstractFileByPath(t.path);
         if (file) await this.app.workspace.getLeaf("tab").openFile(file, { eState: { line: t.line } });
@@ -921,4 +953,4 @@ class MedhaSettings extends PluginSettingTab {
 }
 
 module.exports = MedhaPlugin;
-Object.assign(module.exports, { default: MedhaPlugin, parseProject, summarize, filterTasks, sortTasks, ago, splitCode, slugify, uniqueSlug, safeText, buildTaskBlock, addTask, removeTask, runCommand, noteTitle, noteRows, describeError });
+Object.assign(module.exports, { default: MedhaPlugin, parseProject, summarize, filterTasks, sortTasks, ago, waiting, splitCode, slugify, uniqueSlug, safeText, buildTaskBlock, addTask, removeTask, runCommand, noteTitle, noteRows, describeError });

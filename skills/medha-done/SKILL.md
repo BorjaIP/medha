@@ -11,7 +11,7 @@ description: >
 ## Invocation
 
 ```
-/medha-done <slug> [project:<slug>] [note:"review comment"]
+/medha-done <slug> [project:<slug>] [note:"review comment"] [lesson:"one line worth keeping"]
 /medha-done <slug> [project:<slug>] reopen:"reason"
 ```
 
@@ -21,7 +21,7 @@ The format and the state machine are defined in `docs/protocol.md`. Primitives u
 
 - This is the human's decision. Run it only when the user asks for it; never close a task on your own initiative.
 - Never invent verification. Write only the comment the user gave. Do not claim that tests passed or that the work was checked.
-- Never modify `**Run:**` or `**Trace:**`, except that a reopen keeps them untouched.
+- Never modify `**Run:**` or `**Trace:**` by hand: a reopen leaves both untouched, and `medha done` appends the lesson link to Trace itself.
 - All text written to the vault is in English.
 
 ## Init guard
@@ -43,27 +43,32 @@ Cross-project commands (`/medha-daily`, `/medha-status`) only require the config
 
 ### Close (default)
 
-4. Validate the transition:
-   - `owner::agent`: the status must be `review`. Any other status: report it and stop (`backlog` and `in-progress` tasks are executed with `/medha-run`; `blocked` tasks go back to `backlog` by editing the note).
-   - `owner::me`: the status may be `review`, `backlog` or `in-progress`.
-   - Already `done`: report it and stop.
-5. For `owner::agent`, the task must have a `**Trace:**` block. If it is missing, refuse and tell the user the run is incomplete; suggest `/medha-run task:<slug>`.
-6. EDIT the checkbox `- [ ]` to `- [x]` and `status::<old>` to `status::done`.
-7. If the user gave a comment, INSERT `  **Note:** <comment>` as the last block of the task (after Trace). Otherwise add nothing.
+4. Run:
 
-   **Text safety.** Before writing any title, description, acceptance, note or reason into a vault note or log, wrap every tag-like placeholder such as `<branch-name>`, `<name>` or `</x>` in backticks, unless it is already inside backticks. Obsidian reads a bare `<word>` as an unclosed HTML tag and stops rendering everything below it. Plain text like `a < b` needs no change. `medha-log.sh` applies this rule to log text by itself; `medha-lint.sh` reports any that slipped through.
+```
+medha done <project.md> <slug> --lesson "<what you would want to know next time>" [--note "<the user's comment>"]
+```
+
+It validates the transition (an agent task must be in `review`; a person's may be `review`, `backlog` or `in-progress`; an already `done` task is reported, not an error), refuses an agent task with no `**Trace:**` (exit 5), writes the lesson to `notes/lessons.md`, flips the checkbox and `status::done`, appends the `**Note:**` when one is given, and logs `done` itself. Logging must never fail or block the close: a log line that does not land is a warning on stderr and the task is done.
+
+   - `--lesson` is required for `owner::agent` (exit 9): the one line worth keeping next time, never a restatement of the title, never blank. Optional for `owner::me`. When the person closes an agent task, take it from the run's `**Note:**` or the decision in its Trace; if the run left neither, ask once — never invent one.
+   - A `failed`, `budget-stop`, `aborted` or stale verdict is refused (exit 6). `--force` is the person's call, not the agent's.
+   - **Quoting.** Each `<placeholder>` is one shell argument: single-quote the value and close the quote as `'\''` when the text itself carries a single quote, so a `"`, a backtick or `$(...)` in the lesson or in the person's comment can neither break the command nor execute. Never build the line by concatenating unquoted text.
+   - **Text safety.** `medha done` wraps every tag-like placeholder such as `<branch-name>` in backticks itself and refuses text that names a credential; the rule still governs anything this skill writes into the note by hand.
 
 ### Reopen (`reopen:"reason"`)
 
-4. The task must be `owner::agent status::review`. Otherwise report its state and stop.
-5. EDIT `status::review` to `status::in-progress`; keep the checkbox `[ ]` and keep the `**Run:**` and `**Trace:**` blocks unchanged so a later `/medha-run task:<slug>` resumes with the original `started` and `base`.
-6. INSERT `  **Note:** Reopened: <reason>` as the last block of the task. The **Text safety** rule in the accept flow above applies to the reason too.
+4. Run:
+
+```
+medha done <project.md> <slug> --reopen "<reason>"
+```
+
+It requires `owner::agent status::review` (otherwise exit 4), keeps `[ ]`, `**Run:**` and `**Trace:**` untouched so a later `/medha-run task:<slug>` resumes with the original `started` and `base`, sets `status::in-progress`, appends `**Note:** Reopened: <reason>` and logs `reopened` itself. `--reopen` cannot be combined with `--note`, `--lesson`, `--trace`, `--run` or `--force`.
 
 ### Finish
 
-8. READ the note back and confirm the task line, checkbox and note. Run `scripts/medha-lint.sh <project.md>` (look in the plugin's `scripts/` first (`${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/scripts`, empty outside a plugin), then `~/.config/medha/scripts/`, then the repository's `scripts/`; if not found, say the check was skipped) and fix any diagnostic that points at this task.
-9. Log with `medha-log.sh event <vault>/medha/<project> done <slug>` when accepted, or `reopened <slug> "<reason>"` when sent back. Logging rule: look for `medha-log.sh` in `${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/scripts/` first (empty outside a plugin), then `~/.config/medha/scripts/`, then the repository's `scripts/`. If it is missing or fails, print a one-line warning and continue; logging must never fail or block the command.
-10. Reply in one or two lines: slug, new status and for a reopen the command to resume it: `/medha-run task:<slug>`.
+5. Reply in one or two lines: slug, new status and for a reopen the command to resume it: `/medha-run task:<slug>`. The verb prints `<slug>: done` or `<slug>: in-progress (reopened)`.
 
 ## Edge cases
 

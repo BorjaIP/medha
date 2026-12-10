@@ -4,7 +4,8 @@
 # lock, because each one looks correct on its own.
 set -u
 root="$(cd "$(dirname "$0")/.." && pwd)"
-lock="$root/scripts/medha-lock.sh"
+MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/scripts}"
+lock="$MEDHA_SCRIPTS/medha-lock.sh"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
@@ -40,8 +41,8 @@ export MEDHA_LOCK_DIR="$tmp/state/medha/locks"
 
 # Both sides must agree on the lock path, byte for byte.
 shell_path="$(bash "$lock" path "$project")"
-export MEDHA_PLUGIN_DIR="$root/hermes"
-py_path="$(MEDHA_PLUGIN_DIR="$root/hermes" python3 - "$vault" <<'PY'
+export MEDHA_PLUGIN_DIR="$root/src/medha"
+py_path="$(MEDHA_PLUGIN_DIR="$root/src/medha" python3 - "$vault" <<'PY'
 import os, sys
 sys.path.insert(0, os.environ["MEDHA_PLUGIN_DIR"])
 import board
@@ -54,7 +55,7 @@ PY
 bash "$lock" run "$project" -- sleep 2 &
 holder=$!
 wait_lock
-out="$(MEDHA_PLUGIN_DIR="$root/hermes" MEDHA_LOCK_TIMEOUT=1 python3 - "$vault" <<'PY' 2>&1
+out="$(MEDHA_PLUGIN_DIR="$root/src/medha" MEDHA_LOCK_TIMEOUT=1 python3 - "$vault" <<'PY' 2>&1
 import os, sys
 sys.path.insert(0, os.environ["MEDHA_PLUGIN_DIR"])
 import board
@@ -73,7 +74,7 @@ grep -q 'written through a held lock' "$project/project.md" && bad "nothing was 
 wait "$holder"
 
 # And the other way round: the plugin holds it, the shell script refuses.
-MEDHA_PLUGIN_DIR="$root/hermes" python3 - "$vault" <<'PY' &
+MEDHA_PLUGIN_DIR="$root/src/medha" python3 - "$vault" <<'PY' &
 import os, sys, time
 sys.path.insert(0, os.environ["MEDHA_PLUGIN_DIR"])
 import board

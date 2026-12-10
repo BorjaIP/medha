@@ -20,7 +20,7 @@ tags:
   **Acceptance:** 1. The share mounts on boot. 2. One full backup completes. 3. Pruning keeps 30 days.
   **Run:** started 2026-11-02 19:10 · ended 2026-11-02 20:02 · repo /home/user/projects/homelab · branch main · base 9a1f0b2
   **Baseline:** red · exit 1 · 9a1f0b2 · 2026-11-02 19:10 · `bash tests/run.sh`
-  **Trace:** [odd/tasks/provision-backup-share.md](\\wsl.localhost\Arch\home\user\projects\homelab\odd\tasks\provision-backup-share.md) · engram odd/provision-backup-share/tasks · commits 3e7d1a4 · diffstat 6 files changed, 214 insertions(+)
+  **Trace:** [notes/provision-backup-share.md](notes/provision-backup-share.md) · commits 3e7d1a4 · diffstat 6 files changed, 214 insertions(+)
 
 - [x] #task owner::me status::done priority::medium type::chore slug::label-the-patch-panel
   **Title:** Label the patch panel

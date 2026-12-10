@@ -4,7 +4,7 @@
 const assert = require("assert");
 const fs = require("fs");
 const path = require("path");
-const { parseProject, summarize, filterTasks, splitCode, slugify, uniqueSlug, safeText, buildTaskBlock, addTask, removeTask, runCommand, noteRows, noteTitle, describeError } = require("../plugin/main.js");
+const { parseProject, summarize, filterTasks, sortTasks, splitCode, slugify, uniqueSlug, safeText, buildTaskBlock, addTask, removeTask, runCommand, waiting, noteRows, noteTitle, describeError } = require("../plugin/main.js");
 const { execFileSync, spawnSync } = require("child_process");
 const os = require("os");
 
@@ -302,7 +302,70 @@ t("noteRows only keeps the project the prefix belongs to", () => {
   assert.strictEqual(rows[1].folder, "deep");
 });
 
-console.log("plugin tests passed (" + n + ")");
+// A status token that lags behind the Run block used to hide the task from every card and tab.
+t("an open run shows as in progress even when the token says backlog", () => {
+  const text = [
+    "---", "title: T", "project: t", "---", "",
+    "## Tasks", "",
+    "- [ ] #task owner::agent status::backlog priority::high type::chore slug::lagging",
+    "  **Title:** Lagging",
+    "  **Run:** started 2026-12-10 10:00 · agent claude-code",
+    "",
+    "- [ ] #task owner::agent status::done priority::high type::chore slug::closed",
+    "  **Title:** Closed",
+    "  **Run:** started 2026-12-10 09:00 · ended 2026-12-10 09:30",
+    "",
+    "- [ ] #task owner::agent status::wip priority::high type::chore slug::unknown",
+    "  **Title:** Unknown",
+    "",
+  ].join("\n");
+  const p = parseProject(text, "t", "medha/t/project.md");
+  const by = Object.fromEntries(p.tasks.map((x) => [x.slug, x.status]));
+  assert.strictEqual(by.lagging, "in-progress");
+  assert.strictEqual(by.closed, "done");
+  assert.strictEqual(by.unknown, "backlog", "a token outside STATUSES falls back instead of vanishing");
+  assert.strictEqual(summarize([p]).byStatus["in-progress"], 1);
+});
+
+// Review is the owner's queue, so the age of a review task has to read as time spent waiting.
+t("a review task says how long it has waited", () => {
+  const now = new Date(2026, 11, 10, 12, 0);
+  assert.strictEqual(waiting("2026-12-07 12:00", now), "waiting 3d");
+  assert.strictEqual(waiting("2026-12-10 10:00", now), "waiting 2h");
+  assert.strictEqual(waiting("", now), "");
+  const src = fs.readFileSync(path.join(__dirname, "..", "plugin", "main.js"), "utf8");
+  assert.match(src, /t\.status === "review" \? waiting\(/, "the Review tab row shows the wait");
+  assert.match(src, /r\.createSpan\(\{ cls: "medha-when", text: waiting\(/, "the review card shows the wait");
+});
+
+// "1 in progress" hides who is working; the stat card and the chip both have to name the agent.
+t("the in-progress card names the agent", () => {
+  const text = "## Tasks\n\n" +
+    "- [ ] #task owner::agent status::in-progress priority::high type::feature slug::a\n" +
+    "  **Title:** A\n" +
+    "  **Run:** started 2026-12-10 09:00 · agent claude-code\n\n" +
+    "- [ ] #task owner::agent status::in-progress priority::low type::chore slug::b\n" +
+    "  **Title:** B\n" +
+    "  **Run:** started 2026-12-10 10:00 · agent codex\n";
+  const p = parseProject(text, "t", "medha/t/project.md");
+  assert.deepStrictEqual(summarize([p]).agents, ["claude-code", "codex"]);
+  const js = fs.readFileSync(path.join(__dirname, "..", "plugin", "main.js"), "utf8");
+  assert.match(js, /" in progress" \+ running/, "the card names the agents beside the count");
+  const css = fs.readFileSync(path.join(__dirname, "..", "plugin", "styles.css"), "utf8");
+  assert.match(css, /\.medha-chip\.is-agent \{[^}]*background:/, "the agent chip is tinted, not grey");
+});
+
+// The card read "1 active, 4 paused" beside a table of five active rows: it counted the
+// selected project on one half and every project on the other.
+t("the active-projects card counts the projects the table lists", () => {
+  const js = fs.readFileSync(path.join(__dirname, "..", "plugin", "main.js"), "utf8");
+  assert.match(js, /const activeProjects = this\.projects\.filter\(\(p\) => p\.status === "active"\)\.length/,
+    "the card counts every project, not the filtered set");
+  assert.match(js, /card\("Active projects", activeProjects, this\.projects\.length - activeProjects \+ " paused"/,
+    "the active and paused halves come from the same list");
+  assert.doesNotMatch(js, /card\("Active projects", stats\.projects/,
+    "no half counts the scoped set beside the total");
+});
 
 t("the ribbon icon is the Medha mark, not the old globe", () => {
   const js = fs.readFileSync(path.join(__dirname, "../plugin/main.js"), "utf8");
@@ -314,3 +377,16 @@ t("the ribbon icon is the Medha mark, not the old globe", () => {
   const geo = (s) => ((s.match(/d="M[^"]+"/g) || []).join("").match(/\d+/g) || []).join(",");
   assert.ok(geo(svg).startsWith(geo(svgLine)), "the logo file uses the same geometry");
 });
+
+// The board has to be orderable: the line number is the creation order the vault keeps.
+t("sortTasks orders by priority, by creation and by last activity", () => {
+  const mk = (slug, priority, line, started) => ({ slug, priority, line, title: slug, run: { started, ended: "" } });
+  const tasks = [mk("old-low", "low", 10, "2026-12-01 09:00"), mk("new-high", "high", 40, ""), mk("mid-high", "high", 20, "2026-12-09 10:00")];
+  assert.deepStrictEqual(sortTasks(tasks, "backlog", "priority").map((x) => x.slug), ["mid-high", "new-high", "old-low"]);
+  assert.deepStrictEqual(sortTasks(tasks, "backlog", "newest").map((x) => x.slug), ["new-high", "mid-high", "old-low"]);
+  assert.deepStrictEqual(sortTasks(tasks, "backlog", "oldest").map((x) => x.slug), ["old-low", "mid-high", "new-high"]);
+  assert.deepStrictEqual(sortTasks(tasks, "backlog", "activity").map((x) => x.slug), ["mid-high", "old-low", "new-high"]);
+  assert.deepStrictEqual(sortTasks(tasks, "backlog").map((x) => x.slug), ["mid-high", "new-high", "old-low"]);
+});
+
+console.log("plugin tests passed (" + n + ")");

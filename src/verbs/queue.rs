@@ -1,0 +1,942 @@
+use std::ffi::OsString;
+use std::io::IsTerminal;
+use std::path::{Path, PathBuf};
+
+use chrono::{NaiveDate, NaiveDateTime, NaiveTime};
+
+use crate::cli::{Cli, QueueArgs};
+use crate::clock::{self, Clock};
+use crate::config;
+use crate::error::MedhaError;
+use crate::ledger::{BlockKind, Document};
+use crate::lock::{self, LockOptions};
+use crate::text_safety::safe_text;
+use crate::verbs::done::{
+    append_lessons, has_origin_main, hexes_of, normalize_words, on_main, sha_of, verdict_is_stale,
+};
+use crate::verbs::log::append_event_locked;
+use crate::verbs::{
+    VerbOutput, block_of, commit, dir_of, find_project_in_vault, frontmatter_value, git_output,
+    one_line, outcome_in, project_entries, read_snapshot, record_gate_refusal, resolve_repo_dir,
+    stamp,
+};
+
+mod weekly;
+
+const AGING_SECS: i64 = 172_800;
+const STALE_SECS: i64 = 604_800;
+const DIGEST_LIMIT: usize = 10;
+
+struct Ctx<'a> {
+    cli: &'a Cli,
+    vault: PathBuf,
+    env: &'a dyn Fn(&str) -> Option<OsString>,
+    clock: &'a dyn Clock,
+}
+
+struct Project {
+    name: String,
+    file: PathBuf,
+    doc: Document,
+    repo: Option<PathBuf>,
+}
+
+#[derive(Default)]
+struct Row {
+    slug: String,
+    outcome: Option<&'static str>,
+    sha: String,
+    trace: String,
+    has_trace: bool,
+    when: String,
+    diff: String,
+    stamp: String,
+    title: String,
+    baseline: String,
+}
+
+#[derive(Default)]
+struct Class {
+    name: Option<&'static str>,
+    stale: bool,
+    proof: String,
+}
+
+#[derive(Default)]
+struct Say {
+    out: String,
+    err: String,
+    worst: u8,
+    gate: Option<(PathBuf, String)>,
+}
+
+impl Say {
+    fn refuse(&mut self, code: u8, slug: &str, message: &str) {
+        self.err.push_str(&format!("medha: {message}\n"));
+        if let (5 | 6, Some((dir, now))) = (code, &self.gate)
+            && let Some(warning) = record_gate_refusal(dir, i32::from(code), slug, now)
+        {
+            self.err.push_str(&warning);
+        }
+        self.worst = self.worst.max(code);
+    }
+
+    fn finish(self) -> VerbOutput {
+        VerbOutput {
+            stdout: self.out,
+            stderr: self.err,
+            exit_code: self.worst,
+        }
+    }
+}
+
+fn silent(exit_code: u8) -> VerbOutput {
+    VerbOutput {
+        exit_code,
+        ..VerbOutput::default()
+    }
+}
+
+fn load(
+    vault: &Path,
+    only: Option<&str>,
+    env: &dyn Fn(&str) -> Option<OsString>,
+) -> Result<Vec<Project>, MedhaError> {
+    let mut projects = Vec::new();
+    for (name, file) in project_entries(vault)? {
+        if only.is_some_and(|only| only != name) {
+            continue;
+        }
+        let doc = Document::from_bytes(&read_snapshot(&file)?)?;
+        let repo = repo_of(&file, &doc, env);
+        projects.push(Project {
+            name,
+            file,
+            doc,
+            repo,
+        });
+    }
+    Ok(projects)
+}
+
+fn repo_of(file: &Path, doc: &Document, env: &dyn Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
+    frontmatter_value(doc, "repo").and_then(|raw| resolve_repo_dir(file, raw, env))
+}
+
+fn verified_stamp(run: &str) -> Option<String> {
+    run.match_indices("verified").find_map(|(at, word)| {
+        let rest = &run[at + word.len()..];
+        if !rest.starts_with([' ', '\t']) {
+            return None;
+        }
+        let mut tokens = rest.split_whitespace();
+        let date = tokens
+            .next()
+            .filter(|t| t.bytes().all(|b| b.is_ascii_digit() || b == b'-'))?;
+        let time: String = tokens
+            .next()?
+            .chars()
+            .take_while(|c| c.is_ascii_digit() || *c == ':')
+            .collect();
+        (!time.is_empty()).then(|| format!("{date} {time}"))
+    })
+}
+
+fn date_prefix(text: &str, need_time: bool) -> Option<String> {
+    let date = text
+        .get(..10)
+        .filter(|date| NaiveDate::parse_from_str(date, "%Y-%m-%d").is_ok())?;
+    let rest = &text[10..];
+    let after = rest.trim_start_matches([' ', '\t']);
+    let time = after
+        .get(..5)
+        .filter(|time| NaiveTime::parse_from_str(time, "%H:%M").is_ok());
+    match time {
+        Some(time) if after.len() < rest.len() => Some(format!("{date} {time}")),
+        _ if need_time => None,
+        _ => Some(date.to_owned()),
+    }
+}
+
+fn when_of(run: &str) -> Option<String> {
+    run.match_indices("ended")
+        .find_map(|(at, word)| {
+            let rest = &run[at + word.len()..];
+            let trimmed = rest.trim_start_matches([' ', '\t']);
+            (trimmed.len() < rest.len())
+                .then(|| date_prefix(trimmed, true))
+                .flatten()
+        })
+        .or_else(|| {
+            (0..run.len())
+                .filter(|at| run.is_char_boundary(*at))
+                .find_map(|at| date_prefix(&run[at..], false))
+        })
+}
+
+fn row_of(task: &crate::ledger::TaskBlock) -> Option<Row> {
+    let mut row = Row {
+        slug: task.slug()?.to_owned(),
+        title: block_of(task, &BlockKind::Title).to_owned(),
+        baseline: block_of(task, &BlockKind::Baseline).to_owned(),
+        ..Row::default()
+    };
+    for run in task.blocks_of(&BlockKind::Run) {
+        let run = run.value.as_str();
+        row.outcome = outcome_in(run).or(row.outcome);
+        if let Some(found) = verified_stamp(run) {
+            row.stamp = found;
+        }
+        if let Some(sha) = sha_of(run) {
+            row.sha = sha.to_owned();
+        }
+        if let Some(diff) = run
+            .split([' ', '\t'])
+            .find_map(|token| token.strip_prefix("diff:"))
+            .filter(|diff| !diff.is_empty())
+        {
+            row.diff = diff.to_owned();
+        }
+        if let Some(when) = when_of(run) {
+            row.when = when;
+        }
+    }
+    let trace = task.last_block(&BlockKind::Trace);
+    row.has_trace = trace.is_some();
+    row.trace = trace.map(|block| block.value.clone()).unwrap_or_default();
+    Some(row)
+}
+
+fn review_rows(doc: &Document) -> Vec<Row> {
+    doc.tasks()
+        .iter()
+        .filter(|task| task.status() == Some("review"))
+        .filter_map(row_of)
+        .collect()
+}
+
+/// The closed tasks of an agent: a task a person closed is their own record, not work
+/// the ledger has to place.
+fn done_rows(doc: &Document) -> Vec<Row> {
+    doc.tasks()
+        .iter()
+        .filter(|task| task.status() == Some("done"))
+        .filter(|task| task.field("owner").is_none_or(|field| field.value != "me"))
+        .filter_map(row_of)
+        .collect()
+}
+
+/// Where the check for a commit can run: the project's repository, if it is on this
+/// machine and it has an `origin/main` to compare against.
+#[derive(Clone, Copy)]
+enum Remote<'a> {
+    Main(&'a Path),
+    NoRepo,
+    NoMain,
+}
+
+#[derive(Clone, Copy)]
+enum Place {
+    Landed,
+    Pending,
+    Unknown,
+}
+
+impl Place {
+    fn word(self) -> &'static str {
+        match self {
+            Self::Landed => "landed",
+            Self::Pending => "pending",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+struct Closed {
+    project: String,
+    slug: String,
+    place: Place,
+    detail: String,
+}
+
+fn closed_of(project: &str, remote: Remote<'_>, row: Row) -> Closed {
+    let (place, detail) = match (row.sha.is_empty(), remote) {
+        (true, _) => (Place::Pending, "no sha".to_owned()),
+        (false, Remote::Main(repo)) if on_main(repo, &row.sha) => {
+            (Place::Landed, format!("sha {}", row.sha))
+        }
+        (false, Remote::Main(_)) => (Place::Pending, format!("sha {}", row.sha)),
+        (false, Remote::NoRepo) => (Place::Unknown, "no repo".to_owned()),
+        (false, Remote::NoMain) => (Place::Unknown, "no origin/main".to_owned()),
+    };
+    Closed {
+        project: project.to_owned(),
+        slug: row.slug,
+        place,
+        detail,
+    }
+}
+
+fn closed_section(out: &mut String, closed: &[Closed]) {
+    if closed.is_empty() {
+        return;
+    }
+    out.push_str("\nclosed\n");
+    for entry in closed {
+        out.push_str(&format!(
+            "  {} · {} · {} · {}\n",
+            entry.project,
+            entry.slug,
+            entry.place.word(),
+            entry.detail
+        ));
+    }
+}
+
+impl Row {
+    fn evidence(&self) -> String {
+        let mut evidence = match (self.trace.is_empty(), self.stamp.is_empty()) {
+            (false, false) => format!("{} · verified {}", self.trace, self.stamp),
+            (false, true) => self.trace.clone(),
+            (true, false) => format!("verified {}", self.stamp),
+            (true, true) => String::new(),
+        };
+        if !self.sha.is_empty() {
+            if !evidence.is_empty() {
+                evidence.push_str(" · ");
+            }
+            evidence.push_str(&format!("sha {}", self.sha));
+        }
+        if evidence.is_empty() {
+            "no evidence yet".to_owned()
+        } else {
+            evidence
+        }
+    }
+}
+
+fn cheap_path(path: &str) -> bool {
+    path.starts_with("docs/")
+        || path.ends_with(".md")
+        || path.starts_with("tests/")
+        || path.starts_with("CHANGELOG")
+}
+
+fn classify(repo: Option<&Path>, row: &Row) -> Class {
+    let mut class = Class::default();
+    let Some(repo) = repo else {
+        return class;
+    };
+    class.name = Some("inspect");
+    if matches!(row.outcome, Some("failed" | "budget-stop" | "aborted")) {
+        return class;
+    }
+    let proof = std::iter::once(row.sha.as_str())
+        .chain(hexes_of(&row.trace))
+        .filter(|commit| !commit.is_empty())
+        .find(|commit| on_main(repo, commit));
+    if let Some(proof) = proof {
+        class.name = Some("merged");
+        class.proof = proof.to_owned();
+        return class;
+    }
+    if row.outcome != Some("passed") {
+        return class;
+    }
+    if verdict_is_stale(repo, &row.sha, &row.trace) {
+        class.stale = true;
+        return class;
+    }
+    if row.sha.is_empty() {
+        return class;
+    }
+    if let Some(paths) = git_output(repo, &["diff", "--name-only", "origin/main...HEAD"])
+        && !paths.is_empty()
+        && paths.lines().all(cheap_path)
+    {
+        class.name = Some("reversible");
+    }
+    class
+}
+
+fn age_secs(now: NaiveDateTime, when: &str) -> Option<i64> {
+    let then = NaiveDateTime::parse_from_str(when, clock::FORMAT)
+        .ok()
+        .or_else(|| {
+            NaiveDate::parse_from_str(when, "%Y-%m-%d")
+                .ok()?
+                .and_hms_opt(0, 0, 0)
+        })?;
+    Some((now - then).num_seconds().max(0))
+}
+
+fn age_text(secs: Option<i64>) -> String {
+    secs.map_or_else(
+        || "unknown".to_owned(),
+        |secs| match secs / 3600 {
+            hours if hours >= 24 => format!("{}d", hours / 24),
+            hours => format!("{hours}h"),
+        },
+    )
+}
+
+fn color_wanted(ctx: &Ctx) -> bool {
+    !ctx.cli.no_color
+        && (ctx.env)("NO_COLOR").is_none_or(|value| value.is_empty())
+        && std::io::stdout().is_terminal()
+}
+
+struct Entry {
+    rank: u8,
+    order: u8,
+    project: String,
+    slug: String,
+    verdict: String,
+    class: Option<&'static str>,
+    tags: String,
+    evidence: String,
+}
+
+fn list(ctx: &Ctx, only: Option<&str>) -> Result<VerbOutput, MedhaError> {
+    let now = ctx.clock.now();
+    let mut entries = Vec::new();
+    let mut closed = Vec::new();
+    for project in load(&ctx.vault, only, ctx.env)? {
+        for row in review_rows(&project.doc) {
+            let class = classify(project.repo.as_deref(), &row);
+            let verdict = if class.stale {
+                "stale"
+            } else {
+                row.outcome.unwrap_or("")
+            };
+            let age = age_secs(now, &row.when);
+            let mut tags = String::new();
+            if age.is_some_and(|secs| secs > AGING_SECS) {
+                tags.push_str(" [aging]");
+                if age.is_some_and(|secs| secs > STALE_SECS) && verdict != "stale" {
+                    tags.push_str(" [stale]");
+                }
+            }
+            entries.push(Entry {
+                rank: match verdict {
+                    "failed" | "budget-stop" | "aborted" | "stale" => 0,
+                    "" => 1,
+                    _ => 2,
+                },
+                order: match class.name {
+                    Some("merged") => 0,
+                    Some("reversible") => 1,
+                    Some(_) => 2,
+                    None => 3,
+                },
+                project: project.name.clone(),
+                evidence: row.evidence(),
+                slug: row.slug,
+                verdict: verdict.to_owned(),
+                class: class.name,
+                tags,
+            });
+        }
+        let done = done_rows(&project.doc);
+        if !done.is_empty() {
+            let remote = match project.repo.as_deref() {
+                Some(repo) if has_origin_main(repo) => Remote::Main(repo),
+                Some(_) => Remote::NoMain,
+                None => Remote::NoRepo,
+            };
+            closed.extend(
+                done.into_iter()
+                    .map(|row| closed_of(&project.name, remote, row)),
+            );
+        }
+    }
+    let exit_code = if entries.is_empty() { 1 } else { 0 };
+    let mut out = String::new();
+    if entries.is_empty() {
+        out.push_str("nothing to review\n");
+    } else {
+        entries.sort_by(|a, b| {
+            (a.rank, a.order, &a.project, &a.slug).cmp(&(b.rank, b.order, &b.project, &b.slug))
+        });
+        let (green, red, yellow, off) = if color_wanted(ctx) {
+            ("\x1b[32m", "\x1b[31m", "\x1b[33m", "\x1b[0m")
+        } else {
+            ("", "", "", "")
+        };
+        for entry in &entries {
+            let label = match entry.verdict.as_str() {
+                "passed" => format!("{green}passed{off}"),
+                "stale" => format!("{red}[stale]{off}"),
+                "" => format!("{yellow}no verdict{off}"),
+                other => format!("{red}{other}{off}"),
+            };
+            let class = entry
+                .class
+                .map_or(String::new(), |class| format!("{class} · "));
+            out.push_str(&format!(
+                "{class}{:<10} {:<28} {label}{}\n           {}\n",
+                entry.project, entry.slug, entry.tags, entry.evidence
+            ));
+        }
+        out.push_str(&format!("\n{} waiting\n", entries.len()));
+    }
+    closed_section(&mut out, &closed);
+    Ok(VerbOutput {
+        stdout: out,
+        exit_code,
+        ..VerbOutput::default()
+    })
+}
+
+fn loop_stop(dir: &Path) -> Option<(String, String)> {
+    let rounds = std::fs::read_to_string(dir.join(".medha").join("loop-log.md")).ok()?;
+    let ledger = std::fs::read_to_string(dir.join("loop.md")).ok()?;
+    let started = rounds
+        .lines()
+        .filter(|line| line.starts_with("**Round:** "))
+        .filter_map(|line| {
+            line.trim_end_matches('\r')
+                .split(" · ")
+                .nth(1)?
+                .strip_prefix("started ")
+        })
+        .next_back()
+        .filter(|date| !date.is_empty())?;
+    let last = ledger
+        .lines()
+        .map(|line| line.trim_end_matches('\r'))
+        .rfind(|line| line.starts_with("**Stop:** "))?;
+    let mut fields = last.split(" · ");
+    let condition = fields.next()?.get(10..).filter(|c| !c.is_empty())?;
+    let date = fields.next().unwrap_or("");
+    let detail = fields.next().unwrap_or("");
+    (date >= started).then(|| (condition.to_owned(), detail.to_owned()))
+}
+
+struct DigestRow {
+    group: u8,
+    age: Option<i64>,
+    project: String,
+    slug: String,
+    text: String,
+}
+
+fn digest_row(project: &Project, row: &Row, now: NaiveDateTime) -> DigestRow {
+    let class = classify(project.repo.as_deref(), row);
+    let age = age_secs(now, &row.when);
+    let (group, label) = match row.outcome {
+        Some(outcome @ ("failed" | "budget-stop" | "aborted")) => (1, outcome.to_owned()),
+        _ if class.name == Some("merged") => (2, "merged".to_owned()),
+        _ if class.stale || age.is_some_and(|secs| secs > STALE_SECS) => (1, "[stale]".to_owned()),
+        _ => (
+            3,
+            class
+                .name
+                .or(row.outcome)
+                .unwrap_or("no verdict")
+                .to_owned(),
+        ),
+    };
+    let reference = [row.sha.as_str(), class.proof.as_str()]
+        .into_iter()
+        .chain(hexes_of(&row.trace).into_iter().take(1))
+        .find(|candidate| !candidate.is_empty())
+        .unwrap_or("");
+    let mut detail = if group == 3 && !row.diff.is_empty() {
+        format!("diff {}", row.diff)
+    } else if reference.is_empty() {
+        String::new()
+    } else {
+        format!("sha {reference}")
+    };
+    if let Some(reason) = row.baseline.strip_prefix("waived · ") {
+        let reason = reason.rsplit_once(" · ").map_or(reason, |(head, _)| head);
+        if !detail.is_empty() {
+            detail.push_str(" · ");
+        }
+        detail.push_str(&format!("waived: {reason}"));
+    }
+    let mut text = format!("{} · {label}", age_text(age));
+    if !detail.is_empty() {
+        text.push_str(&format!(" · {detail}"));
+    }
+    DigestRow {
+        group,
+        age,
+        project: project.name.clone(),
+        slug: row.slug.clone(),
+        text,
+    }
+}
+
+fn digest(ctx: &Ctx, only: Option<&str>) -> Result<VerbOutput, MedhaError> {
+    let now = ctx.clock.now();
+    let mut rows = Vec::new();
+    let mut counts: Vec<(usize, String)> = Vec::new();
+    let mut stops = Vec::new();
+    for project in load(&ctx.vault, only, ctx.env)? {
+        if let Some((condition, detail)) = loop_stop(&dir_of(&project.file)) {
+            let rank = match condition.as_str() {
+                "stall" => 1,
+                c if c.starts_with("budget-") => 2,
+                _ => 3,
+            };
+            stops.push((rank, project.name.clone(), condition, detail));
+        }
+        let waiting = review_rows(&project.doc);
+        if !waiting.is_empty() {
+            counts.push((waiting.len(), project.name.clone()));
+        }
+        rows.extend(waiting.iter().map(|row| digest_row(&project, row, now)));
+    }
+    if rows.is_empty() && stops.is_empty() {
+        return Ok(silent(1));
+    }
+    let mut out = String::new();
+    if !counts.is_empty() {
+        counts.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+        let line: Vec<String> = counts
+            .iter()
+            .map(|(n, name)| format!("{name}: {n}"))
+            .collect();
+        out.push_str(&format!("{}\n", line.join(" · ")));
+    }
+    rows.sort_by(|a, b| {
+        a.group
+            .cmp(&b.group)
+            .then_with(|| b.age.unwrap_or(-1).cmp(&a.age.unwrap_or(-1)))
+            .then_with(|| a.project.cmp(&b.project))
+            .then_with(|| a.slug.cmp(&b.slug))
+    });
+    let mut last = 0;
+    for row in rows.iter().take(DIGEST_LIMIT) {
+        if row.group != last {
+            out.push_str(match row.group {
+                1 => "1) failed/stale\n",
+                2 => "2) already on main\n",
+                _ => "3) needs eyes\n",
+            });
+            last = row.group;
+        }
+        out.push_str(&format!("   - {} · {}\n", row.slug, row.text));
+    }
+    if rows.len() > DIGEST_LIMIT {
+        out.push_str(&format!("+{} more\n", rows.len() - DIGEST_LIMIT));
+    }
+    stops.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
+    let mut last = 0;
+    for (rank, project, condition, detail) in &stops {
+        if *rank != last {
+            out.push_str(match rank {
+                1 => "stalled rounds\n",
+                2 => "rounds out of budget\n",
+                _ => "rounds stopped\n",
+            });
+            last = *rank;
+        }
+        let detail = if condition == "stall" {
+            format!("{detail} · 2 rounds without shrinking")
+        } else {
+            detail.clone()
+        };
+        out.push_str(&format!("   - {project} · stop {condition} · {detail}\n"));
+    }
+    Ok(VerbOutput::new(out, String::new()))
+}
+
+fn accept(
+    ctx: &Ctx,
+    project: &str,
+    force: bool,
+    only_merged: bool,
+    slugs: &[String],
+    lesson: &str,
+) -> Result<VerbOutput, MedhaError> {
+    let file = find_project_in_vault(&ctx.vault, project)?;
+    let dir = dir_of(&file);
+    let options = LockOptions::from_env(ctx.env, ctx.cli.wait.as_deref())?;
+    let _guard = lock::acquire_with(&dir, &options, ctx.env)?;
+    let before = read_snapshot(&file)?;
+    let mut doc = Document::from_bytes(&before)?;
+    let repo = repo_of(&file, &doc, ctx.env);
+    let now = stamp(ctx.clock);
+    let mut say = Say {
+        gate: Some((dir.clone(), now.clone())),
+        ..Say::default()
+    };
+    let mut closing: Vec<&str> = Vec::new();
+    let mut seen: Vec<&str> = Vec::new();
+    for slug in slugs.iter().map(String::as_str) {
+        if seen.contains(&slug) {
+            continue;
+        }
+        seen.push(slug);
+        let Some(task) = doc.find_task(slug)? else {
+            say.refuse(3, slug, &format!("{slug} not found in {project}"));
+            continue;
+        };
+        match task.status() {
+            Some("done") => {
+                say.out.push_str(&format!("{slug}: already done\n"));
+                continue;
+            }
+            Some("review") => {}
+            _ => {
+                say.refuse(4, slug, &format!("{slug} is not in review"));
+                continue;
+            }
+        }
+        let Some(row) = row_of(task) else {
+            continue;
+        };
+        if !row.has_trace {
+            say.refuse(
+                5,
+                slug,
+                &format!("{slug} has no **Trace:**, so there is nothing to close on"),
+            );
+            continue;
+        }
+        let class = classify(repo.as_deref(), &row);
+        if only_merged && class.name != Some("merged") {
+            say.refuse(
+                6,
+                slug,
+                &format!("refusing: {slug} cannot be proven an ancestor of origin/main"),
+            );
+            continue;
+        }
+        if !force {
+            if let Some(word @ ("failed" | "budget-stop" | "aborted")) = row.outcome {
+                say.refuse(
+                    6,
+                    slug,
+                    &format!(
+                        "refusing: the verdict does not match the head ({slug} is [{word}]; --force closes it anyway)"
+                    ),
+                );
+                continue;
+            }
+            if class.stale {
+                say.refuse(
+                    6,
+                    slug,
+                    &format!(
+                        "refusing: the verdict does not match the head ({slug} is [stale]: verified at {}; verify again, or --force)",
+                        row.sha
+                    ),
+                );
+                continue;
+            }
+        }
+        if !lesson.is_empty() && normalize_words(lesson) == normalize_words(&row.title) {
+            say.refuse(
+                9,
+                slug,
+                &format!(
+                    "the lesson restates the title of {slug}: say what you would want to know next time"
+                ),
+            );
+            continue;
+        }
+        closing.push(slug);
+    }
+    if !closing.is_empty() && normalize_words(lesson).is_empty() {
+        say.refuse(
+            9,
+            "",
+            "closing a task needs a lesson: --lesson \"<what you would want to know next time>\"",
+        );
+        closing.clear();
+    }
+    if closing.is_empty() {
+        return Ok(say.finish());
+    }
+
+    let day = ctx.clock.now().format("%Y-%m-%d");
+    let text = safe_text(lesson);
+    let entries: String = closing
+        .iter()
+        .map(|slug| format!("- {day} · `{slug}` · {text}\n"))
+        .collect();
+    append_lessons(&dir, &entries)?;
+    for slug in &closing {
+        doc.set_status(slug, "done")?;
+        let link = format!("[[notes/lessons#{slug}]]");
+        let current = block_of(doc.require_task(slug)?, &BlockKind::Trace).to_owned();
+        if !current.contains(&link) {
+            doc.upsert_block(
+                slug,
+                BlockKind::Trace,
+                &format!("{current} · lesson: {link}"),
+            )?;
+        }
+    }
+    commit(&file, doc.render_bytes(), Some(&before))?;
+    let month = now.get(..7).unwrap_or(&now);
+    for slug in &closing {
+        say.out.push_str(&format!("{slug}: done\n"));
+        if append_event_locked(&dir, month, &format!("- {now} · done · {slug}")).is_err() {
+            say.err.push_str(&format!(
+                "medha: warning: {slug} is done but was not logged\n"
+            ));
+        }
+    }
+    Ok(say.finish())
+}
+
+fn accept_merged(
+    ctx: &Ctx,
+    project: &str,
+    yes: bool,
+    lesson: &str,
+) -> Result<VerbOutput, MedhaError> {
+    let file = find_project_in_vault(&ctx.vault, project)?;
+    let doc = Document::from_bytes(&read_snapshot(&file)?)?;
+    let Some(repo) = repo_of(&file, &doc, ctx.env) else {
+        return Ok(VerbOutput {
+            stderr: format!(
+                "medha: the repository of {project} is not on this machine, so nothing can be proven merged\n"
+            ),
+            exit_code: 1,
+            ..VerbOutput::default()
+        });
+    };
+    let merged: Vec<(String, String)> = review_rows(&doc)
+        .into_iter()
+        .filter_map(|row| {
+            let class = classify(Some(&repo), &row);
+            (class.name == Some("merged")).then_some((row.slug, class.proof))
+        })
+        .collect();
+    if merged.is_empty() {
+        return Ok(VerbOutput {
+            stdout: format!("nothing in review in {project} is on origin/main\n"),
+            exit_code: 1,
+            ..VerbOutput::default()
+        });
+    }
+    if !yes {
+        let mut out = format!(
+            "{project}: {} task(s) in review are already on origin/main\n",
+            merged.len()
+        );
+        for (slug, proof) in &merged {
+            out.push_str(&format!("  {slug} · sha {proof}\n"));
+        }
+        out.push_str("nothing written; run again with --yes to close them\n");
+        return Ok(VerbOutput::new(out, String::new()));
+    }
+    let slugs: Vec<String> = merged.into_iter().map(|(slug, _)| slug).collect();
+    accept(ctx, project, false, true, &slugs, lesson)
+}
+
+fn back(ctx: &Ctx, project: &str, slug: &str, reason: &str) -> Result<VerbOutput, MedhaError> {
+    let file = find_project_in_vault(&ctx.vault, project)?;
+    let options = LockOptions::from_env(ctx.env, ctx.cli.wait.as_deref())?;
+    let _guard = lock::acquire_with(&dir_of(&file), &options, ctx.env)?;
+    let before = read_snapshot(&file)?;
+    let mut doc = Document::from_bytes(&before)?;
+    let task = doc
+        .find_task(slug)?
+        .filter(|task| task.status() == Some("review"))
+        .ok_or_else(|| MedhaError::Contract(format!("{slug} is not in review")))?;
+    let attempt = task.blocks_of(&BlockKind::Run).count().max(1);
+    let proposed = block_of(task, &BlockKind::Trace)
+        .split(" · ")
+        .next()
+        .filter(|first| !first.is_empty() && !first.contains('!'))
+        .unwrap_or("no trace yet");
+    let entry = safe_text(&format!("{attempt} · {proposed} · {reason}"));
+    let known = task
+        .blocks_of(&BlockKind::Rejected)
+        .any(|block| block.value == entry);
+    let run = task
+        .block(&BlockKind::Run)
+        .map(|block| format!("{} · back: {reason}", block.value));
+    doc.set_status(slug, "in-progress")?;
+    let mut human = format!("{slug}: back to in-progress ({reason})");
+    if known {
+        human.push_str(" · already in the rejected list");
+    } else {
+        doc.append_block(slug, BlockKind::Rejected, &entry)?;
+        if let Some(run) = run {
+            doc.upsert_block(slug, BlockKind::Run, &safe_text(&run))?;
+        }
+    }
+    commit(&file, doc.render_bytes(), Some(&before))?;
+    Ok(VerbOutput::new(format!("{human}\n"), String::new()))
+}
+
+fn usage(text: &str) -> MedhaError {
+    MedhaError::Usage(format!("usage: medha queue {text}"))
+}
+
+pub fn run(
+    cli: &Cli,
+    args: &QueueArgs,
+    clock: &dyn Clock,
+    env: &dyn Fn(&str) -> Option<OsString>,
+) -> Result<VerbOutput, MedhaError> {
+    let closing = args.accept || args.accept_merged;
+    if (args.force && !args.accept)
+        || ((args.yes || args.dry_run) && !args.accept_merged)
+        || (args.lesson.is_some() && !closing)
+    {
+        return Err(usage(
+            "[--accept [--force] | --accept-merged [--yes] [--dry-run]] [--lesson TEXT] ...",
+        ));
+    }
+    let vault = config::resolve_vault(cli.vault.as_deref(), env)?;
+    let ctx = Ctx {
+        cli,
+        vault,
+        env,
+        clock,
+    };
+    let lesson = args
+        .lesson
+        .as_deref()
+        .map(|text| one_line(text, true))
+        .unwrap_or_default();
+    let rest = args.args.as_slice();
+    let first = rest.first().map(String::as_str);
+    if args.accept {
+        match rest {
+            [project, slugs @ ..] if !slugs.is_empty() => {
+                accept(&ctx, project, args.force, false, slugs, &lesson)
+            }
+            _ => Err(usage(
+                "--accept <project> <slug>... --lesson TEXT [--force]",
+            )),
+        }
+    } else if args.accept_merged {
+        match rest {
+            [project] => accept_merged(&ctx, project, args.yes && !args.dry_run, &lesson),
+            _ => Err(usage("--accept-merged <project> [--yes] [--dry-run]")),
+        }
+    } else if args.back {
+        match rest {
+            [project, slug, reason] => {
+                let reason = one_line(reason, true);
+                if reason.is_empty() {
+                    return Err(usage(
+                        "--back <project> <slug> <reason>: the reason is blank",
+                    ));
+                }
+                back(&ctx, project, slug, &reason)
+            }
+            _ => Err(usage("--back <project> <slug> <reason>")),
+        }
+    } else if rest.len() > 1 {
+        Err(usage(
+            "[<project>] | --digest [<project>] | --weekly [<project>]",
+        ))
+    } else if args.digest {
+        digest(&ctx, first)
+    } else if args.weekly {
+        weekly::run(&ctx, first)
+    } else {
+        list(&ctx, first)
+    }
+}
