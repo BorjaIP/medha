@@ -8,9 +8,10 @@
 //! vaults: [/a, /b]          # or one `  - /path` per line: the other vaults a call may name
 //! ```
 //!
-//! A call may name only the default vault or a vault listed under `vaults:`; a
-//! verb that can be driven by a model must not be able to name an arbitrary
-//! folder and have `medha/*/project.md` written there.
+//! A call may name only the default vault, a vault listed under `vaults:`, one
+//! named in `MEDHA_VAULTS`, or a folder inside any of them; a verb that can be
+//! driven by a model must not be able to name an arbitrary folder and have
+//! `medha/*/project.md` written there.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -132,6 +133,16 @@ pub fn config_file(env: &dyn Fn(&str) -> Option<OsString>) -> Result<PathBuf, Me
     paths::config_path(env, cfg!(windows))
 }
 
+/// The paths `MEDHA_VAULTS` names, one per entry (`:`-separated, `;` on Windows).
+fn env_vaults(env: &dyn Fn(&str) -> Option<OsString>) -> Vec<PathBuf> {
+    let Some(value) = env(paths::ENV_VAULTS).filter(|value| !value.is_empty()) else {
+        return Vec::new();
+    };
+    std::env::split_paths(&value)
+        .map(|path| expand_path(&path.to_string_lossy(), env))
+        .collect()
+}
+
 /// The vault a verb works in: `explicit` (`--vault`) when the owner allowed it,
 /// else the configured default.
 ///
@@ -174,21 +185,22 @@ pub fn resolve_vault(
 
     let expanded = expand_path(&explicit.to_string_lossy(), env);
     let wanted = std::fs::canonicalize(&expanded)
-        .map_err(|_| MedhaError::Usage(format!("vault not found: {}", explicit.display())))?;
-    let mut permitted: Vec<PathBuf> = Vec::new();
+        .ok()
+        .filter(|path| path.is_dir())
+        .ok_or_else(|| MedhaError::Usage(format!("vault not found: {}", explicit.display())))?;
+    let mut candidates = env_vaults(env);
     if let Some(config) = &config {
-        permitted.extend(
-            config
-                .default
-                .iter()
-                .chain(config.extra.iter())
-                .filter_map(|path| std::fs::canonicalize(path).ok()),
-        );
+        candidates.extend(config.default.iter().chain(config.extra.iter()).cloned());
     }
-    if permitted.contains(&wanted) {
+    let mut permitted: Vec<PathBuf> = candidates
+        .iter()
+        .filter_map(|path| std::fs::canonicalize(path).ok())
+        .collect();
+    permitted.sort();
+    permitted.dedup();
+    if permitted.iter().any(|base| wanted.starts_with(base)) {
         return Ok(wanted);
     }
-    permitted.sort();
     let listed = if permitted.is_empty() {
         "none".to_string()
     } else {
@@ -200,7 +212,8 @@ pub fn resolve_vault(
     };
     Err(MedhaError::Usage(format!(
         "vault not allowed: {}. Medha writes only inside the vault named in {} and the paths \
-         listed under 'vaults:' there (allowed: {listed}). Add it to that list if you own the machine.",
+         listed under 'vaults:' there or in MEDHA_VAULTS (allowed: {listed}). Add it to that list \
+         if you own the machine.",
         wanted.display(),
         config_path.display()
     )))

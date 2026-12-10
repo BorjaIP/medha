@@ -71,13 +71,13 @@ If the folder exists without a `project.md`, warn and ask whether to continue (i
 
 ### 4. Create the project note
 
-Create `<vault>/medha/` if needed, then run `medha init <vault>/medha/<slug>`. It creates the project folder and its empty `notes/`, and, when they are missing, `verify.md` (the acceptance command, commented out) and `loop.md` (the loop contract); it never rewrites a file that exists. Then WRITE `<vault>/medha/<slug>/project.md` from `templates/Project.md` (plugin copy: `${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/templates/Project.md`; installed copy: `~/.config/medha/templates/Project.md`). Replace the Templater expressions with literal values:
+Create `<vault>/medha/` if needed, then run `medha init <vault>/medha/<slug>`. It creates the project folder and a `project.md` board whose title is the slug in title case (`my-app` -> `My App`), with `status: active`, the `tags` list, the `## Notes` and `## Tasks` sections and the `> TODO:` description, and prints its path as `project: <path>`; it also creates the empty `notes/` and, when they are missing, `verify.md` (the acceptance command, commented out) and `loop.md` (the loop contract); it never rewrites a file that exists. Then REPLACE the title, the `repo:` line and the description line of that `project.md` with the ones resolved here, taking the shape from `templates/Project.md` (plugin copy: `${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/templates/Project.md`; installed copy: `~/.config/medha/templates/Project.md`). Replace the Templater expressions with literal values:
 
 - `title`: the title; `project`: the slug; `status: active`.
 - `repo`: the path when known, otherwise remove the line.
 - The description line under the heading: the `description` argument if given, otherwise the line from "Description derivation" (formatted `> <line>`), otherwise the `> TODO: add a one-line description of this project.` placeholder.
 
-`<!-- binary: not yet -->` `medha init` writes neither `project.md`, nor the config file, nor the derived description: that write is this skill's.
+`medha init` writes `project.md`; the config file on first run and the derived description are this skill's.
 
 **Text safety.** Before writing any title, description, acceptance, note or reason into a vault note or log, wrap every tag-like placeholder such as `<branch-name>`, `<name>` or `</x>` in backticks, unless it is already inside backticks. Obsidian reads a bare `<word>` as an unclosed HTML tag and stops rendering everything below it. Plain text like `a < b` needs no change. `medha log event` applies this rule to log text by itself; `medha lint` reports any that slipped through. A derived description already has backticks and HTML stripped (see "Description derivation"); this rule covers a `description` argument given as is.
 

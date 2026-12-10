@@ -10,6 +10,7 @@ use crate::error::MedhaError;
 
 pub const ENV_CONFIG: &str = "MEDHA_CONFIG";
 pub const ENV_LOCK_DIR: &str = "MEDHA_LOCK_DIR";
+pub const ENV_VAULTS: &str = "MEDHA_VAULTS";
 
 /// Non-empty value of `name`, like `${NAME:-}` in the scripts.
 fn var(env: &dyn Fn(&str) -> Option<OsString>, name: &str) -> Option<PathBuf> {

@@ -36,7 +36,7 @@ Merge only when the check is green. Do not push to `main` directly; the protecti
 Before tagging, read the ledger's report for the release:
 
 ```bash
-scripts/medha-audit.sh --repo . --since "14 days ago"
+medha audit --repo . --since "14 days ago"
 ```
 
 It is a report, not a gate: a commit is claimed when a task's `**Trace:**` names its sha, and

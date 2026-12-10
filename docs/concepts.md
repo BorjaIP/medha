@@ -22,7 +22,7 @@ There are no gentle-ai workflow commands to learn. You describe the work; ODD ha
 
 ## Metadata comes from git
 
-Dates, branch, commits, diff stat, pull request and the changed `odd/tasks/*.md` files are collected by `scripts/medha-trace.sh` from `git` and `gh`. They are not taken from the model's own summary.
+Dates, branch, commits, diff stat, pull request and the changed `odd/tasks/*.md` files are collected by `medha trace` from `git` and `gh`. They are not taken from the model's own summary.
 
 ## Task states
 

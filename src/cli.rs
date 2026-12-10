@@ -57,6 +57,8 @@ pub enum Command {
     Done(DoneArgs),
     /// Move a task to review: finished by the work, not yet seen by a person.
     Review(ReviewArgs),
+    /// Mark a task blocked, with the reason in its Note.
+    Block(BlockArgs),
     /// Report commits that no task claims (read-only).
     Audit(AuditArgs),
     /// Collect git metadata for a task run (read-only).
@@ -97,7 +99,7 @@ pub enum Command {
     Preflight,
     /// Move the done tasks of a project to the month log.
     Archive(ArchiveArgs),
-    /// Create the folder layout of a project: notes/, verify.md and loop.md.
+    /// Create the folder layout of a project: project.md, notes/, verify.md and loop.md.
     Init(InitArgs),
     /// Copy the `nightly` prerelease of the plugin into a vault, or report what it has.
     Nightly(NightlyArgs),
@@ -218,11 +220,14 @@ pub struct QueueArgs {
     pub dry_run: bool,
 }
 
-/// `medha init <DIR>`.
+/// `medha init <DIR> [--project SLUG]`.
 #[derive(Debug, Args)]
 pub struct InitArgs {
     /// The project folder; created if missing, nothing in it is rewritten.
     pub dir: PathBuf,
+    /// The project slug (default: the folder name); must be kebab-case.
+    #[arg(long, value_name = "SLUG")]
+    pub project: Option<String>,
 }
 
 /// `medha nightly <install|check> <VAULT> [--repo OWNER/NAME]`.
@@ -576,6 +581,26 @@ pub struct ReviewArgs {
     pub trace: Option<String>,
 }
 
+/// `medha block <project.md> <slug> --reason <TEXT>` or `medha block <slug> --project <P>`.
+#[derive(Debug, Args)]
+pub struct BlockArgs {
+    /// `<project.md>` (then SLUG follows), or SLUG when --project is given.
+    #[arg(value_name = "PROJECT.MD|SLUG")]
+    pub first: Option<String>,
+    /// The task slug (positional form).
+    #[arg(value_name = "SLUG")]
+    pub second: Option<String>,
+    /// Project folder under `<vault>/medha/`.
+    #[arg(long, value_name = "SLUG")]
+    pub project: Option<String>,
+    /// Why the task cannot continue; merged into its **Note:**.
+    #[arg(long, value_name = "TEXT", allow_hyphen_values = true)]
+    pub reason: Option<String>,
+    /// Block a task that is already done.
+    #[arg(long)]
+    pub force: bool,
+}
+
 /// `medha audit [--repo PATH] [--since DATE] [--strict]`.
 #[derive(Debug, Args)]
 pub struct AuditArgs {
@@ -632,7 +657,7 @@ pub enum LogAction {
         #[arg(allow_hyphen_values = true)]
         slug: String,
         /// Free text, joined with spaces.
-        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        #[arg(value_name = "TEXT", num_args = 0..)]
         text: Vec<String>,
     },
     /// Move the block of a done task from project.md into the month log.
