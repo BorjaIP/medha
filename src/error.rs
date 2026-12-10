@@ -102,6 +102,8 @@ pub enum MedhaError {
     /// Exit 10..=17: a loop round stopped for the given reason.
     #[error("{message}")]
     LoopStop { reason: LoopStop, message: String },
+    #[error("{0}")]
+    Untrusted(String),
     /// Exit 130: interrupted by SIGINT.
     #[error("{0}")]
     Interrupted(String),
@@ -122,6 +124,7 @@ impl MedhaError {
             MedhaError::Budget(_) => exit::BUDGET,
             MedhaError::Lesson(_) => exit::LESSON,
             MedhaError::LoopStop { reason, .. } => reason.code(),
+            MedhaError::Untrusted(_) => exit::UNTRUSTED,
             MedhaError::Interrupted(_) => exit::INTERRUPTED,
         }
     }
@@ -140,6 +143,7 @@ impl MedhaError {
             MedhaError::Budget(_) => "budget",
             MedhaError::Lesson(_) => "lesson",
             MedhaError::LoopStop { reason, .. } => reason.as_str(),
+            MedhaError::Untrusted(_) => "untrusted",
             MedhaError::Interrupted(_) => "interrupted",
         }
     }

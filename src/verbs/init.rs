@@ -12,6 +12,7 @@ const PROJECT: &str = "---\ntitle: {title}\nproject: {name}\nstatus: active\ntag
 
 const VERIFY: &str = "# medha/{name}/verify.md
 # The acceptance command for this project. Uncomment and edit; the agent cannot pass one in.
+# written-by: me
 # command: bash tests/run.sh
 ";
 
