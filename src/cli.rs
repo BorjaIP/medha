@@ -97,6 +97,8 @@ pub enum Command {
     Note(NoteArgs),
     /// Refuse to start an unattended round on a broken environment.
     Preflight,
+    /// Close a round: merge branches into `round/<date>`, run e2e, stamp `loop.md`.
+    Round(RoundArgs),
     /// Move the done tasks of a project to the month log.
     Archive(ArchiveArgs),
     /// Create the folder layout of a project: project.md, notes/, verify.md and loop.md.
@@ -112,6 +114,23 @@ pub enum Command {
     Migrate(MigrateArgs),
     /// Open a pull request whose body is the repository template, filled in.
     Pr(PrArgs),
+}
+
+/// `medha round --project <SLUG> --e2e <COMMAND> [--branch <NAME>]... [--dry-run]`.
+#[derive(Debug, Args)]
+pub struct RoundArgs {
+    /// Project folder or `project:` slug.
+    #[arg(long, value_name = "SLUG")]
+    pub project: String,
+    /// The end-to-end command; run on the round branch.
+    #[arg(long, value_name = "COMMAND", allow_hyphen_values = true)]
+    pub e2e: String,
+    /// A branch merged into the round, in order; may be repeated.
+    #[arg(long, value_name = "BRANCH")]
+    pub branch: Vec<String>,
+    /// Print the plan and write nothing.
+    #[arg(long = "dry-run")]
+    pub dry_run: bool,
 }
 
 /// `medha loop <COMMAND> [SLUG]` with `--project`, `--kpi` and `--failing`.
