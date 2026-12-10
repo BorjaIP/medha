@@ -13,6 +13,7 @@ mod done;
 mod exec;
 mod lint;
 mod list;
+mod migrate;
 mod nightly;
 mod note;
 mod pr;
