@@ -25,7 +25,7 @@ land.transport: pr
 | `vaults` | no | The extra vaults a call may name with `vault=<path>`. The configured `vault` is always allowed, and so is any folder inside an allowed vault; anything else is refused. One `- path` per line or an inline `[a, b]`. |
 | `delivery` | no | Free-text sentence that `/medha-run` passes verbatim to ODD, for example `single PR; I accept size:exception`. Empty means ODD defaults. |
 | `land.threshold` | no | Integer 0-100, default `80`. The minimum `confidence` [protocol.md](protocol.md) computes for a task that `medha queue --land` may land. One number per vault: there is no per-task override. |
-| `land.transport` | no | `pr`, `push` or `none`, default `pr`. What runs after a task clears the threshold: `gh pr merge --squash --delete-branch`, `git push origin HEAD:main`, or nothing at all. |
+| `land.transport` | no | `pr`, `push` or `none`, default `pr`. What runs after a task clears the threshold: `gh pr merge --squash --delete-branch` (needs an authenticated `gh`), `git push origin HEAD:main` (needs a clean tree and a remote you may write to), or nothing at all. |
 
 Both `land.*` lines are read at indent 0. A threshold outside 0-100 or an unknown transport is
 a usage error, exit 2, on the `--land` call that reads it — never a silent fallback to the

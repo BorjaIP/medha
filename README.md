@@ -86,6 +86,23 @@ It writes the skills, the helper scripts and the templates. With the Obsidian bo
 `--obsidian /path/to/vault`; `--dry-run` shows what it would do. Without a clone,
 `uvx medha init my-app --vault ~/Documents/vault` writes the same ledger.
 
+## Requirements
+
+Two tools are needed for the ledger to work, and two are optional because only some choices
+need them.
+
+| Tool | Needed for | Without it |
+|---|---|---|
+| `git` | every receipt: the `sha:` is proved an ancestor of `origin/main` | no receipt can be proved, so nothing closes itself |
+| `bash` | the `command:` line of `verify.md` | `medha verify` cannot run the acceptance |
+| `gh`, authenticated | `medha pr` and `land.transport: pr` | use `land.transport: push` or `none`, and open the pull request yourself |
+| a reviewer that writes `.medha/review.json` | the confidence score reaching `land.threshold` | the review counts as absent and costs 25 points |
+
+Medha does not call any reviewer. The file is the contract (`docs/review-contract.md`), so
+PR Agent, Toro, CodeRabbit, a second model or you writing it by hand all count the same: whatever
+writes a `verdict` next to the work is the reviewer. The same holds for the test framework and
+for the flow a harness runs; Medha records what happened and never chooses either.
+
 ## Setup
 
 There is nothing to run by hand: paste this where your agent reads its rules and it knows

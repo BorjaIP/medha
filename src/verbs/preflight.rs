@@ -152,6 +152,19 @@ fn tree_clean(repo: &Path) -> Result<(), String> {
     }
 }
 
+/// Whether a forge is there to open or merge a pull request: a warning, never a failure.
+fn forge_warning() -> Option<&'static str> {
+    match Command::new("gh").args(["auth", "status"]).output() {
+        Err(_) => Some(
+            "no `gh` on PATH: `medha pr` and `land.transport: pr` are unavailable. Use `land.transport: push` or `none`, and have your reviewer write `.medha/review.json`.",
+        ),
+        Ok(out) if !out.status.success() => Some(
+            "`gh` is installed but not authenticated: run `gh auth login` for `medha pr` and `land.transport: pr`.",
+        ),
+        Ok(_) => None,
+    }
+}
+
 fn run_command(line: &str, repo: &Path, timeout: Duration) -> Result<(), String> {
     let mut command = shell(line);
     command.current_dir(repo);
@@ -371,6 +384,9 @@ pub fn run(
         }
     }
     report.pass("host matches");
+    if let Some(message) = forge_warning() {
+        report.warn(message);
+    }
 
     let loop_md = project.join("loop.md");
     if loop_md.exists() {
