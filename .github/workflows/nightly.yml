@@ -21,6 +21,12 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "20"
+      - name: Rust 1.90
+        run: |
+          rustup toolchain install 1.90.0 --profile minimal
+          rustup default 1.90.0
+      - name: Build the binary
+        run: cargo build --release
       - name: Suite
         run: bash tests/run.sh
       - name: Build notes

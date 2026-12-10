@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# The budget runner: a task declares its caps with `budget::`, scripts/medha-exec.sh enforces
+# The budget runner: a task declares its caps with `budget::`, medha exec enforces
 # them from outside the model, and a stop is `blocked`, never `review`. The harness here is a
 # shell script that sleeps or prints JSONL.
 set -u
 root="$(cd "$(dirname "$0")/.." && pwd)"
-MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/scripts}"
+MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/tests/shims}"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
@@ -186,41 +186,6 @@ out="$(run nope -- true 2>&1)"; rc=$?
 sed -i '/slug::x /s/status::in-progress/status::backlog/' "$note"
 out="$(run x -- true 2>&1)"; rc=$?
 [ "$rc" = 3 ] && ok "a task that is not in-progress exits 3" || bad "expected 3, got $rc: $out"
-
-# ── 6. the board refuses too ─────────────────────────────────────────────────
-board 'budget::80k,25m,1a,120c' '**Run:** started 2026-12-08 00:00 · ended · back: not yet'
-out="$(python3 - "$root" "$tmp/vault" <<'EOF' 2>&1
-import sys
-sys.dont_write_bytecode = True
-sys.path.insert(0, sys.argv[1] + "/src/medha")
-import board
-
-path = sys.argv[2] + "/medha/atlas/project.md"
-task = next(t for t in board.parse_tasks(open(path, encoding="utf-8").read()) if t["slug"] == "x")
-assert task["budget"] == {"tokens": 80000, "wall": 1500, "attempts": 1, "calls": 120}, task["budget"]
-before = open(path, "rb").read()
-try:
-    board.start_task("atlas", "x", vault=sys.argv[2])
-except board.MedhaError as error:
-    print(error)
-assert open(path, "rb").read() == before, "a refused start wrote the note"
-EOF
-)"; rc=$?
-[ "$rc" = 0 ] && [ "$out" = 'refused: attempt 2 of 1' ] \
-  && ok "board.start_task() raises with the same reason" || bad "rc=$rc out=$out"
-
-board 'budget::80k' '**Run:** started 2026-12-08 00:00 · ended' '**Trace:** commits abc1234' '**Budget:** opened 2026-12-08 00:00 · spent 2000000 tokens, 1 calls, 1s'
-out="$(python3 - "$root" "$note" <<'EOF' 2>&1
-import sys
-sys.dont_write_bytecode = True
-sys.path.insert(0, sys.argv[1] + "/src/medha")
-import board
-
-task = next(t for t in board.parse_tasks(open(sys.argv[2], encoding="utf-8").read()) if t["slug"] == "x")
-print(task["trace"])
-EOF
-)"
-[ "$out" = 'commits abc1234' ] && ok "the Budget line is not read as part of the Trace" || bad "trace: $out"
 
 # ── 7. the lock is free while the command runs ───────────────────────────────
 board 'budget::1.0m,2000s'

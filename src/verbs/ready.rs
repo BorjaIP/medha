@@ -1,6 +1,6 @@
 //! `medha ready`: the tasks an agent may start now (read-only).
 //!
-//! Replaces `ready` in `src/medha/cli.py` and `board.ready_tasks`: backlog, owned by
+//! Backlog, owned by
 //! the agent, every `blocked_by::` task settled and no `external:` blocker. Ordered by
 //! priority, then project, then position in the file. No lock, nothing written.
 

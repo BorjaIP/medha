@@ -3,7 +3,7 @@
 # a UTF-8 BOM and a missing final newline are all part of the file; a round trip that
 # "tidies" them rewrites a user's note behind their back.
 #
-# Runs only against the binary (MEDHA_BIN). The bash scripts are not under this contract.
+# Runs against MEDHA_BIN.
 # Usage: MEDHA_BIN=target/release/medha bash tests/byte-stability-test.sh
 set -u
 

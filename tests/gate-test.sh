@@ -3,7 +3,7 @@
 # itself is an error rather than a quiet morning.
 set -u
 root="$(cd "$(dirname "$0")/.." && pwd)"
-MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/scripts}"
+MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/tests/shims}"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 vault="$tmp/vault"

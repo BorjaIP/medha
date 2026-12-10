@@ -1,6 +1,6 @@
 //! `medha start`: a task says in-progress while it is worked on.
 //!
-//! Replaces `scripts/medha-start.sh` and `start` in `src/medha/cli.py`. The
+//! The
 //! task is moved to `status::in-progress`, gets a `**Run:**` line when it has
 //! none and, on a `backlog` -> `in-progress` transition, a `**Baseline:**` line
 //! recording what the acceptance command of `verify.md` said before the work.

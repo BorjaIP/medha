@@ -48,6 +48,14 @@ jobs:
           fi
           echo "version $tag confirmed"
 
+      - name: Rust 1.90
+        run: |
+          rustup toolchain install 1.90.0 --profile minimal
+          rustup default 1.90.0
+
+      - name: Build the binary
+        run: cargo build --release
+
       - name: Shell and plugin tests
         run: bash tests/run.sh
 

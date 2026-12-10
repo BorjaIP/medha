@@ -1,7 +1,7 @@
 //! `medha lint`: validate project notes against `docs/protocol.md` (read-only).
 //!
 //! A line scanner, not the CST: a lint must report every problem of a malformed file, so it
-//! walks the lines the way `scripts/medha-lint.sh` walks them with awk, and nothing is written.
+//! walks the lines one by one, and nothing is written.
 
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
@@ -538,7 +538,7 @@ impl Scan {
                     }
                 }
                 if status == "done" && !task.has_baseline {
-                    self.warn(at, "status done has no **Baseline:** (closed before the rule, or never started with medha-start.sh)");
+                    self.warn(at, "status done has no **Baseline:** (closed before the rule, or never started with medha start)");
                 }
                 if self.checkable
                     && status == "review"
@@ -700,7 +700,7 @@ fn scan_board(lines: &[&str], checkable: bool, wants_verify: bool) -> Vec<Findin
     }
     if wants_verify && scan.reviews > 0 {
         let reviews = scan.reviews;
-        scan.warn(0, format!("project has {reviews} task(s) in review and no verify.md beside project.md (the acceptance command a person writes; scripts/medha-verify.sh refuses to run without it)"));
+        scan.warn(0, format!("project has {reviews} task(s) in review and no verify.md beside project.md (the acceptance command a person writes; medha verify refuses to run without it)"));
     }
     scan.found
 }

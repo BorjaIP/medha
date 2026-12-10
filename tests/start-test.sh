@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Tests for scripts/medha-start.sh: a task says in-progress while it is worked on.
+# Tests for medha start: a task says in-progress while it is worked on.
 set -u
 root="$(cd "$(dirname "$0")/.." && pwd)"
-MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/scripts}"
+MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/tests/shims}"
 script="$MEDHA_SCRIPTS/medha-start.sh"
 lint="$MEDHA_SCRIPTS/medha-lint.sh"
 fixture="$root/tests/fixtures/plugin/project.md"

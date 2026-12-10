@@ -4,7 +4,7 @@
 # `outcome failed` and exits non-zero rather than letting the task look finished.
 set -u
 root="$(cd "$(dirname "$0")/.." && pwd)"
-MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/scripts}"
+MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/tests/shims}"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
@@ -285,14 +285,10 @@ out="$(bash "$MEDHA_SCRIPTS/medha-verify.sh" "$plain/project.md" no-repo 2>&1)";
 # commented out, and the runner refuses a file that names no command.
 fresh="$tmp/vault/medha/fresh"
 out="$(bash "$MEDHA_SCRIPTS/medha-init.sh" "$fresh" 2>&1)"; rc=$?
-author=""
-if [ "${MEDHA_IMPL:-legacy}" = "rust" ]; then
-  author="# written-by: me
-"
-fi
 expected="# medha/fresh/verify.md
 # The acceptance command for this project. Uncomment and edit; the agent cannot pass one in.
-${author}# command: bash tests/run.sh"
+# written-by: me
+# command: bash tests/run.sh"
 [ "$rc" = 0 ] && [ "$(cat "$fresh/verify.md" 2>/dev/null)" = "$expected" ] \
   && ok "init writes verify.md with the command commented out" \
   || bad "init did not write the template (rc=$rc): $(cat "$fresh/verify.md" 2>&1)"

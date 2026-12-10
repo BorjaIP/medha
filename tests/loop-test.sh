@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # The loop contract: loop.md, round bookkeeping, the plan gate and the eight stop conditions
-# of scripts/medha-loop.sh. Fixtures only: a temp vault, a temp repository whose
+# of medha loop. Fixtures only: a temp vault, a temp repository whose
 # tests/run.sh and KPI read files the test controls, and MDN_NOW as the clock.
 set -u
 root="$(cd "$(dirname "$0")/.." && pwd)"
-MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/scripts}"
+MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/tests/shims}"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
@@ -376,16 +376,6 @@ expect 6 '' "plan-verify with no stamp is exit 6" -- loop plan-verify x
 loop plan-stamp x >/dev/null
 loop plan-stamp x >/dev/null
 [ "$(grep -c '\*\*Plan:\*\*' "$note")" = 1 ] && ok "a new stamp replaces the old Plan line" || bad "Plan lines: $(grep Plan "$note")"
-if command -v python3 >/dev/null 2>&1; then
-  python3 -I -c '
-import sys
-sys.path.insert(0, sys.argv[1])
-import board
-task = [t for t in board.parse_tasks(open(sys.argv[2]).read()) if t["slug"] == "x"][0]
-assert "sha256" not in task["description"] + task["run"] + task["note"], task
-' "$root/src/medha" "$note" && ok "the board does not read the Plan line into another field" \
-    || bad "the Plan line leaked into another board field"
-fi
 
 # ── the loop never writes done ───────────────────────────────────────────────
 fresh
@@ -413,7 +403,7 @@ rm -rf "$dir"
 bash "$MEDHA_SCRIPTS/medha-init.sh" "$dir" >/dev/null
 printf -- '---\ntitle: atlas\nproject: atlas\nstatus: active\nrepo: %s\n---\n\n# atlas\n\n## Tasks\n' "$repo" > "$note"
 mkdir -p "$repo/scripts"
-echo 'echo 3' > "$repo/scripts/medha-kpi.sh"
+echo 'echo 3' > "$repo/scripts/kpi.sh"
 if grep -q '^round: 0$' "$loop_md" && grep -q -- '--direction up' "$loop_md" \
   && [ "$(loop kpi 2>&1)" = "3 up unknown" ] && bash "$MEDHA_SCRIPTS/medha-lint.sh" "$note" >/dev/null 2>&1; then
   ok "medha-init.sh scaffolds a valid loop.md with round 0 and --direction up"

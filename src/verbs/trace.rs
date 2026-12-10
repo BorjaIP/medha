@@ -1,7 +1,7 @@
 //! `medha trace start` and `medha trace finish`: deterministic git metadata
 //! for a task run.
 //!
-//! Replaces `scripts/medha-trace.sh`. Read-only: no lock, no file written.
+//! Read-only: no lock, no file written.
 //! Every `git` call passes `-C <repo>` and `GIT_TERMINAL_PROMPT=0`.
 
 use std::collections::HashSet;

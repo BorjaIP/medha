@@ -6,27 +6,12 @@ set -u
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-# One switch decides which implementation every test runs against. `legacy` (the default)
-# is today's bash scripts; `rust` is the `medha` binary reached through tests/shims/, which
-# forward each verb with the argument order the scripts took. The tests never know which.
-case "${MEDHA_IMPL:-legacy}" in
-  legacy)
-    MEDHA_SCRIPTS="$root/scripts"
-    ;;
-  rust)
-    if [ -z "${MEDHA_BIN:-}" ]; then
-      echo "MEDHA_IMPL=rust needs MEDHA_BIN set to the medha binary" >&2; exit 1
-    elif [ ! -f "$MEDHA_BIN" ] || [ ! -x "$MEDHA_BIN" ]; then
-      echo "MEDHA_IMPL=rust: MEDHA_BIN is missing or not executable: $MEDHA_BIN" >&2; exit 1
-    fi
-    MEDHA_SCRIPTS="$root/tests/shims"
-    export MEDHA_BIN
-    ;;
-  *)
-    echo "MEDHA_IMPL must be legacy or rust, got: ${MEDHA_IMPL}" >&2; exit 1
-    ;;
-esac
-export MEDHA_SCRIPTS
+# Every test drives the `medha` binary through tests/shims/, one forwarder per verb.
+export MEDHA_BIN="${MEDHA_BIN:-$root/target/release/medha}"
+if [ ! -f "$MEDHA_BIN" ] || [ ! -x "$MEDHA_BIN" ]; then
+  echo "no medha binary at $MEDHA_BIN: run cargo build --release" >&2; exit 1
+fi
+export MEDHA_SCRIPTS="$root/tests/shims"
 
 lint="$MEDHA_SCRIPTS/medha-lint.sh"
 fx="$root/tests/fixtures"
@@ -207,7 +192,6 @@ suite "log-test.sh" bash "$root/tests/log-test.sh"
 
 # Vault write lock tests.
 suite "vault-scope-test.sh" bash "$root/tests/vault-scope-test.sh"
-suite "lock-cross-test.sh" bash "$root/tests/lock-cross-test.sh"
 suite "start-test.sh" bash "$root/tests/start-test.sh"
 suite "lock-test.sh" bash "$root/tests/lock-test.sh"
 suite "verify-test.sh" bash "$root/tests/verify-test.sh"
@@ -241,27 +225,14 @@ suite "pr-template-test.sh" bash "$root/tests/pr-template-test.sh"
 # Obsidian plugin: pure parsing and filtering functions.
 suite "plugin-test.js" node "$root/tests/plugin-test.js"
 suite "vault-e2e.js" node "$root/tests/vault-e2e.js"
-# The pip package is the second surface of the same ledger: it must not drift.
-suite "pypi-test.py" python3 "$root/tests/pypi-test.py"
-suite "formats-test.py" python3 "$root/tests/formats-test.py"
-suite "harvest-test.py" python3 "$root/tests/harvest-test.py"
 suite "blind-spot-test.sh" bash "$root/tests/blind-spot-test.sh"
 suite "pins-test.sh" bash "$root/tests/pins-test.sh"
 # Every refusal is named in docs/guardrails.md and every row still points at one.
 suite "guardrail-map-test.sh" bash "$root/tests/guardrail-map-test.sh"
 suite "lesson-test.sh" bash "$root/tests/lesson-test.sh"
 
-# Byte stability only means something against the binary: it skips itself without
-# MEDHA_BIN, and a skip must not show up as a pass, so legacy mode does not list it.
-if [ "${MEDHA_IMPL:-legacy}" = "rust" ]; then
-  suite "byte-stability-test.sh" bash "$root/tests/byte-stability-test.sh"
-fi
-
+suite "byte-stability-test.sh" bash "$root/tests/byte-stability-test.sh"
 suite "preflight-test.sh" bash "$root/tests/preflight-test.sh"
-suite "layout-test.py" python3 "$root/tests/layout-test.py"
-suite "status-test.py" python3 "$root/tests/status-test.py"
-suite "brief-test.py" python3 "$root/tests/brief-test.py"
-suite "probe-test.py" python3 "$root/tests/probe-test.py"
 
 # The harness manifests are three JSON files nobody parses until a harness loads them, and a
 # harness that loads nothing says nothing.

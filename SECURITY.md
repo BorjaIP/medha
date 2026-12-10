@@ -19,7 +19,7 @@ thread will be opened from there.
 
 Medha runs on your machine and writes into your vault. These count:
 
-- `scripts/*.sh` — command injection, unsafe temp files, path handling that
+- `src/` — command injection, unsafe temp files, path handling that
   escapes the vault, writes outside the configured folders.
 - `plugin/` — code that reads or writes beyond the note it is showing, or that sends
   anything off the machine.

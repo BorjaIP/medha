@@ -1,7 +1,6 @@
 //! `medha status`: a read-only health report for the configured vault.
 //!
-//! Replaces `scripts/medha-status.sh` and `status` in `src/medha/cli.py`,
-//! with the folder rules of `board.status_report`: a folder is a project only
+//! A folder is a project only
 //! when it holds a `project.md`; a folder with `notes/` or `logs/` and no board
 //! is a lost project (a problem), anything else (`sessions/`) is not a project.
 //! No lock, nothing written.

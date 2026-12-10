@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Tests scripts/medha-pr.sh (the renderer) and scripts/check-pr-body.sh (the CI check)
+# Tests medha pr (the renderer) and .github/scripts/check-pr-body.sh (the CI check)
 # against throwaway input files. No network: `gh` is a shim that fails when it is called
 # where it must not be, and records its arguments where it must.
 # Usage: bash tests/pr-template-test.sh
 set -u
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/scripts}"
+MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/tests/shims}"
 pr="$MEDHA_SCRIPTS/medha-pr.sh"
-chk="$root/scripts/check-pr-body.sh"
+chk="$root/.github/scripts/check-pr-body.sh"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 fail=0
@@ -17,7 +17,7 @@ pass() { printf 'ok   %s\n' "$1"; }
 bad()  { printf 'FAIL %s\n' "$1"; fail=$((fail + 1)); }
 check() { if [ "$2" = 0 ]; then pass "$1"; else bad "$1"; fi; }
 
-printf 'scripts/medha-pr.sh renders the template and opens the pull request.\n' > "$tmp/what.md"
+printf 'medha pr renders the template and opens the pull request.\n' > "$tmp/what.md"
 printf 'gh pr create --body never loads the template.\n' > "$tmp/why.md"
 printf '$ bash tests/run.sh\nok   pr-template-test.sh passes\nall tests passed\n' > "$tmp/verified.txt"
 printf 'it works\n' > "$tmp/promise.txt"
@@ -53,7 +53,7 @@ done
 ! grep -q '<!--' "$tmp/body.md"; check "render: no HTML comment survives" "$?"
 ! grep -qF '# last lines of the actual output' "$tmp/body.md"
 check "render: the placeholder output is gone" "$?"
-grep -qxF 'scripts/medha-pr.sh renders the template and opens the pull request.' "$tmp/body.md" \
+grep -qxF 'medha pr renders the template and opens the pull request.' "$tmp/body.md" \
   && grep -qxF 'gh pr create --body never loads the template.' "$tmp/body.md" \
   && grep -qxF 'all tests passed' "$tmp/body.md"
 check "render: carries the three files" "$?"

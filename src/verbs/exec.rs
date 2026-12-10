@@ -1,6 +1,6 @@
 //! `medha exec`: run a command inside the budget its task declares.
 //!
-//! Replaces `scripts/medha-exec.sh`. The caps come from `budget::` on the task line and are
+//! The caps come from `budget::` on the task line and are
 //! enforced here, outside the model: a budget written in a prompt is a request. The wall cap
 //! is a deadline this process watches, the token and call caps are metered from the JSON the
 //! command prints, and the attempts cap is what the **Run:** and **Rejected:** lines say was

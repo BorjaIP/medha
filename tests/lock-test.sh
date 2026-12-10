@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Tests scripts/medha-lock.sh and the lock that medha-log.sh takes on writes.
+# Tests medha lock and the lock that medha-log.sh takes on writes.
 # Usage: bash tests/lock-test.sh
 set -u
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/scripts}"
+MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/tests/shims}"
 lock="$MEDHA_SCRIPTS/medha-lock.sh"
 log="$MEDHA_SCRIPTS/medha-log.sh"
 tmp="$(mktemp -d)"

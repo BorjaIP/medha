@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Tests scripts/medha-trace.sh against throwaway git repositories.
+# Tests medha trace against throwaway git repositories.
 # Usage: bash tests/trace-test.sh
 set -u
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/scripts}"
+MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/tests/shims}"
 trace="$MEDHA_SCRIPTS/medha-trace.sh"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT

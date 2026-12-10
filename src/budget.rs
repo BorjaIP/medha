@@ -1,4 +1,4 @@
-//! The grammar of `budget::` (`scripts/medha-budget.sh`, `board.py:parse_budget`).
+//! The grammar of `budget::`.
 //!
 //! A dimension is tokens (`80k`, `1.5m`, `80000`), wall (`90s`, `25m`, `2h`), attempts (`3a`)
 //! or calls (`120c`). `m` is minutes and millions: the decimal point decides, so `25m` is
@@ -67,7 +67,7 @@ fn classify(item: &str) -> Option<(Dim, f64)> {
 /// The `budget::` value of a task line: `None` when there is none.
 ///
 /// # Errors
-/// The reason the field cannot be read, as `medha-lint.sh` words it.
+/// The reason the field cannot be read, as `medha lint` words it.
 pub fn budget_of_line(line: &str) -> Result<Option<Budget>, String> {
     let mut declared = line
         .split([' ', '\t', '\r'])

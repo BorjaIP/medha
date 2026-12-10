@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The `vault` argument the model can pass must stay inside what the owner allowed.
-# A tool driven by an agent must not be able to name any folder on disk and have
+# A verb driven by an agent must not be able to name any folder on disk and have
 # medha/*/project.md notes written there; that is the whole point of the allowlist.
 set -u
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -9,7 +9,7 @@ trap 'rm -rf "$tmp"' EXIT
 
 export XDG_CONFIG_HOME="$tmp/config"
 export XDG_STATE_HOME="$tmp/state"
-export MEDHA_PLUGIN_DIR="$root/src/medha"
+medha="${MEDHA_BIN:-$root/target/release/medha}"
 
 vault_a="$tmp/vault-a"
 vault_b="$tmp/vault-b"
@@ -29,22 +29,9 @@ write_config() { printf '%s\n' "$@" > "$config"; }
 
 # A helper that runs one call and prints OK, or the error message.
 probe() { # probe <vault or empty> <call>
-  local vault="$1" call="$2"
-  python3 - "$vault" "$call" <<'PY'
-import os, sys
-sys.path.insert(0, os.environ["MEDHA_PLUGIN_DIR"])
-import board
-vault, call = sys.argv[1], sys.argv[2]
-try:
-    if call == "list":
-        print("OK", len(board.list_tasks(vault=vault or None)))
-    else:
-        board.add_task(project=os.environ["PROBE_PROJECT"], title="written through the argument",
-                       priority="low", type="chore", vault=vault or None)
-        print("OK wrote")
-except board.MedhaError as err:
-    print("ERR", err)
-PY
+  local out args=(list)
+  [ "$2" = list ] || args=(add "written through the argument" --project "$PROBE_PROJECT")
+  if out="$("$medha" "${args[@]}" ${1:+--vault "$1"} 2>&1)"; then echo "OK $out"; else echo "ERR $out"; fi
 }
 
 # ── Only the configured vault ────────────────────────────────────────────────
@@ -56,7 +43,7 @@ out="$(probe "$outside" list)";       case "$out" in ERR*vault\ not\ allowed*) o
 out="$(probe "$tmp/nope" list)";      case "$out" in ERR*vault\ not\ found*) ok "a missing path says it is missing" ;; *) bad "missing path: $out" ;; esac
 
 # A write must not land either, not just the read.
-PROBE_PROJECT=atlas
+PROBE_PROJECT=x
 export PROBE_PROJECT
 out="$(probe "$outside" write)";      case "$out" in ERR*vault\ not\ allowed*) ok "a write outside the vault is refused" ;; *) bad "write outside: $out" ;; esac
 grep -q 'written through the argument' "$outside/medha/x/project.md" && bad "the refused write touched the file" || ok "the refused write left the file alone"
