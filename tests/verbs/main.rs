@@ -3,9 +3,11 @@
 
 mod common;
 
+mod acceptance;
 mod add;
 mod archive;
 mod audit;
+mod budget;
 mod daily;
 mod done;
 mod lint;

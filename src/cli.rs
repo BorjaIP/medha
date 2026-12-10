@@ -87,6 +87,8 @@ pub enum Command {
     Track(TrackArgs),
     /// Run the acceptance command of verify.md and stamp the outcome on the task.
     Verify(VerifyArgs),
+    /// Run a command inside the `budget::` its task declares.
+    Exec(ExecArgs),
     /// Create or extend a durable note under the project.
     Note(NoteArgs),
     /// Refuse to start an unattended round on a broken environment.
@@ -221,6 +223,23 @@ pub struct VerifyArgs {
     /// Print what would run and stop.
     #[arg(long = "dry-run")]
     pub dry_run: bool,
+}
+
+/// `medha exec <project.md> <slug> -- <command...>` or `medha exec <slug> --project <P> -- <command...>`.
+#[derive(Debug, Args)]
+pub struct ExecArgs {
+    /// `<project.md>` (then SLUG follows), or SLUG when --project is given.
+    #[arg(value_name = "PROJECT.MD|SLUG")]
+    pub first: Option<String>,
+    /// The task slug (positional form).
+    #[arg(value_name = "SLUG")]
+    pub second: Option<String>,
+    /// Project folder under `<vault>/medha/`.
+    #[arg(long, value_name = "SLUG")]
+    pub project: Option<String>,
+    /// One shell line, or a program and its arguments.
+    #[arg(last = true, value_name = "COMMAND")]
+    pub command: Vec<String>,
 }
 
 /// `medha track [WHAT] [--project SLUG] [...]`; without WHAT it only reads the board.

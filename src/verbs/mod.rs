@@ -26,6 +26,7 @@ pub mod archive;
 pub mod audit;
 pub mod daily;
 pub mod done;
+pub mod exec;
 pub mod index;
 pub mod init;
 pub mod lint;
@@ -308,12 +309,21 @@ pub fn run_dir(project_dir: &Path, doc: &Document) -> PathBuf {
 /// Returns a warning when the line could not be appended.
 #[must_use]
 pub fn record_gate_refusal(project_dir: &Path, code: i32, slug: &str, now: &str) -> Option<String> {
+    record_loop(
+        project_dir,
+        &format!("**Gate:** exit {code} · {slug} · {now}"),
+    )
+}
+
+/// Append `line` to the loop log of a project that has a round; the warning when it cannot.
+#[must_use]
+pub fn record_loop(project_dir: &Path, line: &str) -> Option<String> {
     use std::io::Write;
     let log = project_dir.join(".medha").join("loop-log.md");
     if !log.is_file() {
         return None;
     }
-    let line = format!("**Gate:** exit {code} · {slug} · {now}\n");
+    let line = format!("{line}\n");
     let written = std::fs::OpenOptions::new()
         .append(true)
         .open(&log)
