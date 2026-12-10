@@ -200,6 +200,9 @@ pub struct QueueArgs {
     /// Send a task in review back to in-progress, with a reason.
     #[arg(long)]
     pub back: bool,
+    /// Land the tasks in review whose confidence is at or above land.threshold.
+    #[arg(long)]
+    pub land: bool,
     /// The queue in a few lines; silent and exit 1 when there is nothing.
     #[arg(long)]
     pub digest: bool,

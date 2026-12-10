@@ -472,6 +472,7 @@ a missing clone is not evidence of drift.
 | `medha queue --accept atlas wire-it --force --lesson "..."` | closes it even when the verdict is `[stale]` or failed |
 | `medha queue --accept-merged atlas` | prints the tasks already on `origin/main`; writes nothing |
 | `medha queue --accept-merged atlas --yes --lesson "..."` | closes those and only those (`--dry-run` wins over `--yes`) |
+| `medha queue --land atlas [slug...] --lesson "..."` | lands every named task (or every task in review) whose confidence is at or above `land.threshold`, then closes it through the same path as `--accept-merged` |
 | `medha queue --weekly [atlas]` | the lessons of the last seven days, then the older ones that are candidates for a rule |
 | `medha queue --back atlas wire-it "reason"` | returns it to `in-progress` and appends `· back: reason` to the `**Run:**` |
 
@@ -531,6 +532,31 @@ this machine (nothing is printed when it is not):
 The class is derived when the queue is read and is never written to the board. The order is
 still urgency first; inside the same urgency, `merged` comes before `reversible` and
 `reversible` before `inspect`.
+
+### Landing on confidence
+
+`medha queue --land <project> [<slug>...] --lesson TEXT` spends the number instead of a
+person. Every candidate is re-scored at act time with the checklist above, so the
+`confidence N` already in the receipt is a record and never an input. At or above
+`land.threshold` the task goes through `land.transport`; below it the call is refused with
+exit 6 and names every signal that cost the points.
+
+| `land.transport` | What runs, in the run directory | On failure |
+|---|---|---|
+| `pr` (default) | `gh pr merge --squash --delete-branch`, refused unless `gh pr view --json headRefOid` is the judged sha and no check is red | exit 6, nothing written |
+| `push` | `git push origin HEAD:main`, only when `HEAD` is the judged sha and no tracked change is uncommitted | exit 1, nothing written |
+| `none` | nothing: the score is printed and the task stays in review | - |
+
+After a successful transport the task closes through the same path as `--accept-merged`:
+`status::done`, the checkbox, the lesson in `notes/lessons.md` and one `done` line in
+`logs/`. It inherits that path's checks: a `**Trace:**` is required (exit 5) and a lesson
+that is blank or restates the title is refused (exit 9). A squash merge leaves no commit
+behind to be an ancestor of `main`, so the transport that reported success is its own proof;
+only `none` asks git again, and closes a task when `classify` says `merged`.
+
+The transport is the only part that touches a forge. The score, the review and the proof
+that a task closed stay in the vault, so `land.transport: none` is a complete workflow on a
+machine with no network.
 
 `--accept` is idempotent: a slug that is already `done` prints `already done`, exits 0 and
 adds no second line to `logs/`. With several slugs the valid ones are closed, each refusal is
