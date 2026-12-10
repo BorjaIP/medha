@@ -62,6 +62,8 @@ medha add "<title>" --project <project> --owner <owner> --type <type> --priority
   --description "<description>" [--acceptance "<acceptance>"] [--slug <slug>]
 ```
 
+**Quoting.** Each `<placeholder>` is one shell argument: single-quote the value and close the quote as `'\''` when the text itself carries a single quote, so a `"`, a backtick or `$(...)` in a title or a pasted description can neither break the command nor execute.
+
 It inserts the block at the end of `## Tasks` (adding the section when the note has none) through the codec, logs `created <owner>/<type>` itself and prints the slug. A log line that fails is a warning on stderr: logging must never fail or block the command. Exit 2 with `slug '<slug>' already exists in project '<project>'`: retry once with `--slug <slug>-2`, then `-3`.
 
 5. Run `medha lint <project.md>`. Fix any diagnostic that points at the new task.

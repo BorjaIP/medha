@@ -122,6 +122,11 @@ done
 has "$sk/medha-status/SKILL.md" '/medha-archive' && has "$sk/medha-status/SKILL.md" 'archive_hint' && pass "medha-status: archive hint" || bad "medha-status: missing archive_hint"
 if grep -rqiE 'dashboard|dataview' "$sk" "$root/templates"; then bad "skills or templates still mention a dashboard"; else pass "no skill or template mentions a dashboard"; fi
 
+# Free text on a command line is one quoted argument, not raw interpolation.
+for s in medha-add medha-note medha-done medha-run medha-track; do
+  has "$sk/$s/SKILL.md" 'one shell argument' && pass "$s: quotes the text it puts on a command line" || bad "$s: missing the shell-quoting rule"
+done
+
 # Text safety: skills that write free text carry the backtick rule.
 for s in medha-add medha-run medha-done medha-init; do
   has "$sk/$s/SKILL.md" 'Text safety' && has "$sk/$s/SKILL.md" 'backticks' \
