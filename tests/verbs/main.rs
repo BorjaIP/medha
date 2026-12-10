@@ -9,6 +9,7 @@ mod daily;
 mod done;
 mod lint;
 mod list;
+mod nightly;
 mod note;
 mod ready;
 mod review;

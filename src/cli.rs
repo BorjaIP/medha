@@ -91,6 +91,8 @@ pub enum Command {
     Archive(ArchiveArgs),
     /// Create the folder layout of a project: notes/, verify.md and loop.md.
     Init(InitArgs),
+    /// Copy the `nightly` prerelease of the plugin into a vault, or report what it has.
+    Nightly(NightlyArgs),
 }
 
 /// `medha init <DIR>`.
@@ -98,6 +100,20 @@ pub enum Command {
 pub struct InitArgs {
     /// The project folder; created if missing, nothing in it is rewritten.
     pub dir: PathBuf,
+}
+
+/// `medha nightly <install|check> <VAULT> [--repo OWNER/NAME]`.
+#[derive(Debug, Args)]
+pub struct NightlyArgs {
+    /// `install` (copy the release assets) or `check` (report the versions).
+    #[arg(value_name = "install|check")]
+    pub first: Option<String>,
+    /// The vault: a folder that holds `.obsidian/`.
+    #[arg(value_name = "VAULT")]
+    pub second: Option<String>,
+    /// The repository whose `nightly` release is read (default `BorjaIP/medha`).
+    #[arg(long, value_name = "OWNER/NAME")]
+    pub repo: Option<String>,
 }
 
 /// `medha archive <PROJECT> [SLUG...] [--dry-run]`.
