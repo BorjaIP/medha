@@ -2,8 +2,8 @@
 
 Medha is a plugin: nine skills and nothing running in the background. No server, no port, no
 process to supervise. The skills read and write the same `medha/<project>/project.md` the CLI and
-the Obsidian plugin use, and they find the scripts the same way they always have — the plugin's
-own `scripts/`, then `~/.config/medha/scripts/`, then the repository.
+the Obsidian plugin use, and every step they take is a verb of the `medha` binary on `PATH`; no
+skill names a file.
 
 ## Claude Code
 
