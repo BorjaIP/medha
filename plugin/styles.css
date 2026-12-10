@@ -130,3 +130,18 @@
 
 .medha-card-head .medha-tabs { margin-left: auto; }
 .medha-card-head .medha-sort { margin-left: 8px; font-size: var(--font-ui-smaller); }
+
+/* The task list scrolls itself: 146 rows in a tab should not push the rest of the board off
+   screen. The card head (tabs, sort) sits outside this element, so it never scrolls away. */
+.medha-list {
+  max-height: min(60vh, 720px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--background-modifier-border) transparent;
+}
+/* Engines that understand scrollbar-color ignore these; older ones use them. */
+.medha-list::-webkit-scrollbar { width: 8px; }
+.medha-list::-webkit-scrollbar-track { background: transparent; }
+.medha-list::-webkit-scrollbar-thumb { background: var(--background-modifier-border); border-radius: 8px; }
+.medha-list::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }

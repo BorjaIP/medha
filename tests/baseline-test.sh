@@ -38,7 +38,7 @@ status: active
 - [ ] #task owner::agent status::backlog priority::high type::feature slug::one
   **Title:** one
 EOF
-  [ -z "${2:-}" ] || printf '# written by a person\ncommand: %s\n' "$2" > "$dir/verify.md"
+  [ -z "${2:-}" ] || printf 'written-by: me\ncommand: %s\n' "$2" > "$dir/verify.md"
   note="$dir/project.md"
 }
 baselines() { grep -c '^  \*\*Baseline:\*\*' "$note"; }
@@ -64,7 +64,7 @@ start "$note" one >/dev/null 2>&1; rc=$?
 [ "$rc" = 0 ] && has_line '**Baseline:** skipped · no verify.md · 2026-12-08 11:20' \
   && ok "no verify.md writes skipped and exits 0" || bad "no verify.md (rc=$rc): $(shows)"
 board nocommand
-printf '# command: nothing yet\n' > "$tmp/vault/medha/nocommand/verify.md"
+printf 'written-by: me\n# command: nothing yet\n' > "$tmp/vault/medha/nocommand/verify.md"
 start "$note" one >/dev/null 2>&1; rc=$?
 [ "$rc" = 0 ] && has_line '**Baseline:** skipped · no command in verify.md · 2026-12-08 11:20' \
   && ok "a verify.md with no command is skipped too" || bad "no command (rc=$rc): $(shows)"
@@ -128,7 +128,7 @@ board twice false
 start "$note" one >/dev/null 2>&1
 start "$note" one >/dev/null 2>&1
 [ "$(baselines)" = 1 ] && ok "two starts leave one baseline" || bad "$(baselines) baselines: $(shows)"
-printf 'command: true\n' > "$tmp/vault/medha/twice/verify.md"
+printf 'written-by: me\ncommand: true\n' > "$tmp/vault/medha/twice/verify.md"
 sed -i.bak 's/status::in-progress/status::backlog/' "$note"
 start "$note" one >/dev/null 2>&1
 [ "$(baselines)" = 1 ] && grep -q '^  \*\*Baseline:\*\* green' "$note" \

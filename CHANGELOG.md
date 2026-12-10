@@ -11,6 +11,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the `medha` binary on `PATH`, and say what a skill does when the binary lacks one: it names the verb
   and carries on. The script lookup order (`~/.config/medha/scripts/`, then the repository) is gone
   from the documents, and a log entry is timestamped by `medha log` rather than by "the script".
+- **The task list scrolls inside its card.** `.medha-list` was already a dedicated div below
+  `.medha-card-head`, but nothing bounded it, so a long board grew the card and a person scrolled the
+  whole page to reach the next one. It now carries `max-height: min(60vh, 720px)`,
+  `overflow-y: auto`, `overscroll-behavior: contain` and the theme's thin scrollbar, so the rows
+  scroll and the tabs and the sort selector stay put. CSS only: no element, no JavaScript.
 - **The skills install without `install.sh`.** That script was the only thing that copied the nine
   `SKILL.md` files into `~/.claude`, `~/.codex` and `~/.hermes`, so installing the skills required a
   checkout and a shell script that could drift from the binary. `medha init --skills <DIR>` writes
