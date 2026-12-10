@@ -317,3 +317,37 @@ fn usage_and_unreadable_files() -> TestResult {
     );
     Ok(())
 }
+
+#[test]
+fn a_trace_into_a_transcript_file_is_named() -> TestResult {
+    let scratch = Scratch::new("lint-sessions")?;
+    let (code, out) = lint(
+        &scratch,
+        &task(
+            "owner::agent status::backlog priority::high type::chore slug::a",
+            &["**Title:** A", "**Trace:** sessions/2026-12-07.md"],
+        ),
+    )?;
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("traces to a session transcript"), "{out}");
+    Ok(())
+}
+
+#[test]
+fn a_malformed_outcome_word_is_not_a_receipt() -> TestResult {
+    let scratch = Scratch::new("lint-outcome-word")?;
+    let tasks = concat!(
+        "- [ ] #task owner::agent status::review priority::high type::chore slug::a\n",
+        "  **Title:** A\n",
+        "  **Trace:** commit abc1234\n",
+        "  **Baseline:** waived · x · 2026-12-08 11:20\n",
+        "  **Run:** outcome failed2\n\n",
+        "- [ ] #task owner::agent status::backlog priority::high type::chore slug::b blocked_by::a\n",
+        "  **Title:** B\n",
+    );
+    let (code, out) = lint(&scratch, tasks)?;
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("a is in review with no outcome"), "{out}");
+    assert!(!out.contains("failed outcome"), "{out}");
+    Ok(())
+}

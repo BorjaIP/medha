@@ -16,7 +16,7 @@ use crate::error::MedhaError;
 use crate::ledger::Document;
 use crate::text_safety::has_bare_tag;
 use crate::verbs::{
-    VerbOutput, dir_of, frontmatter_value, is_kebab_slug, json_pretty, project_entries,
+    VerbOutput, dir_of, frontmatter_value, is_kebab_slug, json_pretty, outcome_in, project_entries,
     resolve_repo_dir,
 };
 
@@ -285,15 +285,6 @@ fn one_of(value: &str, list: &[&str]) -> bool {
     list.contains(&value)
 }
 
-/// `outcome` followed by blanks and one of `words`.
-fn has_outcome(line: &str, words: &[&str]) -> bool {
-    line.match_indices("outcome").any(|(at, found)| {
-        let rest = &line[at + found.len()..];
-        let word = rest.trim_start_matches(WS);
-        word.len() < rest.len() && words.iter().any(|w| word.starts_with(w))
-    })
-}
-
 /// A **Trace:** line names something a person can check: a commit sha (7 to 40 hex digits),
 /// an issue or PR number, an https:// URL or a log under `.verify/`.
 fn verifiable(line: &str) -> bool {
@@ -323,14 +314,9 @@ fn verifiable(line: &str) -> bool {
             })
 }
 
+/// A **Trace:** that points into `sessions/` is quoted material, not evidence.
 fn cites_session(line: &str) -> bool {
-    line.match_indices("sessions/").any(|(at, found)| {
-        let rest = &line[at + found.len()..];
-        let name = rest.trim_start_matches(|c: char| {
-            c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '_' | '.' | '-')
-        });
-        name.len() < rest.len() && name.starts_with('/')
-    })
+    line.contains("sessions/")
 }
 
 /// A command in backticks decides an acceptance item; a noun phrase does not.
@@ -754,8 +740,8 @@ fn dependencies(lines: &[&str]) -> Vec<Finding> {
         } else if let Some(entry) = entries.last_mut()
             && block_value(line, "Run").is_some()
         {
-            entry.has_outcome |= has_outcome(line, &["passed", "failed", "budget-stop", "aborted"]);
-            entry.failed = has_outcome(line, &["failed"]);
+            entry.has_outcome |= outcome_in(line).is_some();
+            entry.failed = outcome_in(line) == Some("failed");
         }
     }
     let known: HashSet<&str> = entries
@@ -795,7 +781,7 @@ fn dependencies(lines: &[&str]) -> Vec<Finding> {
     let mut warned: Vec<Finding> = Vec::new();
     for entry in entries.iter().filter(|e| e.status == "review") {
         if !entry.has_outcome && awaited.contains(entry.slug.as_str()) {
-            warned.push((entry.line, format!("{} is in review with no outcome, so nothing blocked by it can start (scripts/medha-verify.sh)", entry.slug), Kind::Warning));
+            warned.push((entry.line, format!("{} is in review with no outcome, so nothing blocked by it can start (medha verify)", entry.slug), Kind::Warning));
         } else if entry.failed {
             found.push((entry.line, format!("{} is in review with a failed outcome; a review of known-broken work is a claim, not a verdict", entry.slug), Kind::Labelled));
         }
