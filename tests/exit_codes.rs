@@ -48,6 +48,7 @@ fn every_variant_maps_to_its_documented_code() {
         (MedhaError::ReviewCap(m()), 7, "review-cap"),
         (MedhaError::Budget(m()), 8, "budget"),
         (MedhaError::Lesson(m()), 9, "lesson"),
+        (MedhaError::Untrusted(m()), 18, "untrusted"),
         (MedhaError::Interrupted(m()), 130, "interrupted"),
     ];
     for (err, code, kind) in cases {
@@ -95,6 +96,9 @@ fn constants_match_the_table() {
         (exit::REVIEW_CAP, 7),
         (exit::BUDGET, 8),
         (exit::LESSON, 9),
+        (exit::LOOP_FIRST, 10),
+        (exit::LOOP_LAST, 17),
+        (exit::UNTRUSTED, 18),
         (exit::INTERRUPTED, 130),
     ];
     for (constant, documented) in table {

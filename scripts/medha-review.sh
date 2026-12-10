@@ -162,7 +162,7 @@ frontmatter_get() {
 }
 
 vault_root() {
-  [ -f "$CONFIG" ] || die "no $CONFIG: run install.sh or write 'vault: <path>' there"
+  [ -f "$CONFIG" ] || die "no $CONFIG: write 'vault: <path>' there"
   local v
   v="$(frontmatter_get "$CONFIG" vault)"
   [ -n "$v" ] || v="$(awk '/^vault[[:space:]]*:/ { sub(/^vault[[:space:]]*:[[:space:]]*/, ""); gsub(/^["'"'"']|["'"'"']$/, ""); print; exit }' "$CONFIG")"
