@@ -8,6 +8,7 @@ mod archive;
 mod audit;
 mod daily;
 mod done;
+mod exec;
 mod lint;
 mod list;
 mod nightly;
