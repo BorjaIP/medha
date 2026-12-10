@@ -144,15 +144,22 @@ pub struct WriteReport {
     pub swept_temps: usize,
 }
 
-/// Unlinks the temp file on every exit until the rename has succeeded.
+/// Owns the temp file's handle and unlinks the file on every exit until the
+/// rename has succeeded. The handle is closed first: Windows refuses to delete
+/// a file that is still open.
 struct TempGuard {
     path: PathBuf,
+    file: Option<File>,
     armed: bool,
 }
 
 impl TempGuard {
-    fn new(path: PathBuf) -> Self {
-        Self { path, armed: true }
+    fn new(path: PathBuf, file: File) -> Self {
+        Self {
+            path,
+            file: Some(file),
+            armed: true,
+        }
     }
 
     fn disarm(&mut self) {
@@ -162,6 +169,7 @@ impl TempGuard {
 
 impl Drop for TempGuard {
     fn drop(&mut self) {
+        self.file.take();
         if self.armed {
             let _ = fs::remove_file(&self.path);
         }
@@ -193,21 +201,23 @@ pub fn write_atomic_with_options(
     let (parent, target_existed, orig_meta) = validate_target(path)?;
 
     // Step 2: a sibling temp file, unlinked by the guard on any early exit.
-    let (mut file, tmp_path) = create_temp(path, parent)?;
-    let mut guard = TempGuard::new(tmp_path.clone());
+    let (file, tmp_path) = create_temp(path, parent)?;
+    let mut guard = TempGuard::new(tmp_path.clone(), file);
 
-    // Step 3: full buffer, flushed and fsynced.
-    write_payload(&mut file, &tmp_path, path, bytes)?;
+    if let Some(file) = guard.file.as_mut() {
+        // Step 3: full buffer, flushed and fsynced.
+        write_payload(file, &tmp_path, path, bytes)?;
 
-    // Step 4: mode and owner, then close the handle before the rename.
-    #[cfg(unix)]
-    if let Some(meta) = orig_meta.as_ref() {
-        platform::preserve_mode_and_ownership(&file, meta)
-            .map_err(|err| classify_io_error(path, WriteStage::PreserveMetadata, err))?;
+        // Step 4: mode and owner.
+        #[cfg(unix)]
+        if let Some(meta) = orig_meta.as_ref() {
+            platform::preserve_mode_and_ownership(file, meta)
+                .map_err(|err| classify_io_error(path, WriteStage::PreserveMetadata, err))?;
+        }
     }
     #[cfg(not(unix))]
     let _ = &orig_meta;
-    drop(file);
+    guard.file = None;
 
     // Step 5: has someone else replaced the target since the caller read it?
     failpoint!(BeforeExpectedCheck {
@@ -221,7 +231,8 @@ pub fn write_atomic_with_options(
         tmp_path: &tmp_path,
         target: path
     })?;
-    platform::replace_file(&tmp_path, path)?;
+    let create_only = options.expected == ExpectedTarget::MustNotExist;
+    platform::replace_file(&tmp_path, path, create_only)?;
     guard.disarm();
 
     // Step 7: the new bytes are live; make the directory entry durable.
@@ -434,6 +445,14 @@ fn write_payload(
     file.sync_all().map_err(at(WriteStage::SyncFile))
 }
 
+/// A create-only write found a file at `path`.
+fn target_created(path: &Path) -> AtomicWriteError {
+    AtomicWriteError::TargetModified {
+        path: path.to_path_buf(),
+        detail: "target file was created before rename".to_owned(),
+    }
+}
+
 /// Step 5.
 fn check_expected(path: &Path, expected: ExpectedTarget<'_>) -> Result<(), AtomicWriteError> {
     let modified = |detail: &str| AtomicWriteError::TargetModified {
@@ -444,7 +463,7 @@ fn check_expected(path: &Path, expected: ExpectedTarget<'_>) -> Result<(), Atomi
     match expected {
         ExpectedTarget::Any => Ok(()),
         ExpectedTarget::MustNotExist => match path.try_exists() {
-            Ok(true) => Err(modified("target file was created before rename")),
+            Ok(true) => Err(target_created(path)),
             Ok(false) => Ok(()),
             Err(err) => Err(classify_io_error(path, stage, err)),
         },
@@ -456,5 +475,97 @@ fn check_expected(path: &Path, expected: ExpectedTarget<'_>) -> Result<(), Atomi
             }
             Err(err) => Err(classify_io_error(path, stage, err)),
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::failpoint::{self, FailpointAction, FailpointSite};
+    use super::*;
+
+    struct TestDir(PathBuf);
+
+    impl TestDir {
+        fn new(label: &str) -> io::Result<Self> {
+            let n = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+            let dir = std::env::temp_dir()
+                .join(format!("medha-atomic-{}-{n}-{label}", std::process::id()));
+            fs::create_dir_all(&dir)?;
+            Ok(Self(dir))
+        }
+    }
+
+    impl Drop for TestDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn entries(dir: &Path) -> io::Result<Vec<String>> {
+        let mut names = Vec::new();
+        for entry in fs::read_dir(dir)? {
+            names.push(entry?.file_name().to_string_lossy().into_owned());
+        }
+        Ok(names)
+    }
+
+    #[test]
+    fn an_error_after_the_payload_write_leaves_no_temp_file() -> io::Result<()> {
+        let dir = TestDir::new("guard")?;
+        let target = dir.0.join("project.md");
+        fs::write(&target, b"original")?;
+        let _hook = failpoint::install(|site| match site {
+            FailpointSite::BeforeExpectedCheck { .. } => {
+                FailpointAction::FailIo(io::Error::other("injected"))
+            }
+            _ => FailpointAction::Continue,
+        });
+
+        assert!(write_atomic(&target, b"replacement").is_err());
+
+        assert_eq!(fs::read(&target)?, b"original");
+        assert_eq!(entries(&dir.0)?, ["project.md"]);
+        Ok(())
+    }
+
+    #[test]
+    fn a_create_only_write_does_not_overwrite_a_file_that_landed_in_between() -> io::Result<()> {
+        let dir = TestDir::new("create-only-race")?;
+        let target = dir.0.join("note.md");
+        let landed = target.clone();
+        let _hook = failpoint::install(move |site| {
+            if matches!(site, FailpointSite::BeforeRename { .. }) {
+                let _ = fs::write(&landed, b"external");
+            }
+            FailpointAction::Continue
+        });
+
+        let err = write_atomic_with_options(&target, b"mine", &WriteOptions::must_not_exist())
+            .err()
+            .ok_or_else(|| io::Error::other("the write overwrote the external file"))?;
+
+        assert!(
+            matches!(err, AtomicWriteError::TargetModified { .. }),
+            "{err:?}"
+        );
+        assert_eq!(fs::read(&target)?, b"external");
+        assert_eq!(entries(&dir.0)?, ["note.md"]);
+        Ok(())
+    }
+
+    #[test]
+    fn a_create_only_write_lands_and_an_overwrite_still_replaces() -> io::Result<()> {
+        let dir = TestDir::new("create-only")?;
+        let target = dir.0.join("note.md");
+
+        write_atomic_with_options(&target, b"first", &WriteOptions::must_not_exist())
+            .map_err(io::Error::other)?;
+        assert_eq!(fs::read(&target)?, b"first");
+        assert_eq!(entries(&dir.0)?, ["note.md"]);
+
+        write_atomic(&target, b"second").map_err(io::Error::other)?;
+        assert_eq!(fs::read(&target)?, b"second");
+        assert_eq!(entries(&dir.0)?, ["note.md"]);
+        Ok(())
     }
 }

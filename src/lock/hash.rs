@@ -167,8 +167,9 @@ fn invalid(path: &Path, reason: impl Into<String>) -> LockError {
 /// The vault that owns `path`, canonical.
 ///
 /// A project sits at `<vault>/medha/<project>`, so the last two components
-/// decide: `<vault>/medha/atlas` and `<vault>/medha/atlas/project.md` both
-/// resolve to `<vault>`, while a checkout at `.../work/medha` stays itself.
+/// decide: `<vault>/medha/atlas`, `<vault>/medha/atlas/project.md` and a file
+/// one level down such as `<vault>/medha/atlas/logs/2026-12.md` all resolve to
+/// `<vault>`, while a checkout at `.../work/medha` stays itself.
 ///
 /// # Errors
 /// [`LockError::InvalidPath`] when `path` is missing or is not a directory
@@ -186,9 +187,16 @@ pub fn resolve_vault_root(path: &Path) -> Result<PathBuf, LockError> {
     if !dir.is_dir() {
         return Err(invalid(path, "neither a directory nor a file in one"));
     }
-    let owner = dir
+    let is_medha = |path: Option<&Path>| {
+        path.is_some_and(|path| path.file_name() == Some(OsStr::new("medha")))
+    };
+    // `<vault>/medha/<project>/logs` and `/notes` belong to the project above them.
+    let project = dir
         .parent()
-        .filter(|parent| parent.file_name() == Some(OsStr::new("medha")));
+        .filter(|up| is_medha(up.parent()) && up.join("project.md").is_file())
+        .map(Path::to_path_buf);
+    let dir = project.unwrap_or(dir);
+    let owner = dir.parent().filter(|parent| is_medha(Some(parent)));
     Ok(match owner {
         Some(medha_dir) => medha_dir
             .parent()
@@ -324,6 +332,34 @@ mod tests {
         assert_eq!(normalize_windows(r"\\?\E:\Documents\PKM"), a);
         assert_eq!(normalize_windows(r"C:\"), "c:/");
         assert_eq!(normalize_windows(r"\\server\share\x"), "//server/share/x");
+    }
+
+    #[test]
+    fn a_project_file_hashes_to_the_vault_of_its_project() -> std::io::Result<()> {
+        let base = std::env::temp_dir().join(format!("medha-hash-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let project = base.join("vault/medha/atlas");
+        let src = base.join("work/medha/src/lib");
+        for dir in [project.join("logs"), project.join("notes"), src.clone()] {
+            std::fs::create_dir_all(dir)?;
+        }
+        for file in [
+            project.join("project.md"),
+            project.join("logs/2026-12.md"),
+            project.join("notes/topic.md"),
+            src.join("mod.rs"),
+        ] {
+            std::fs::write(file, b"")?;
+        }
+        let root = |path: &Path| resolve_vault_root(path).map_err(std::io::Error::other);
+
+        let vault = root(&base.join("vault"))?;
+        assert_eq!(root(&project)?, vault);
+        assert_eq!(root(&project.join("logs/2026-12.md"))?, vault);
+        assert_eq!(root(&project.join("notes/topic.md"))?, vault);
+        assert_eq!(root(&src)?, std::fs::canonicalize(&src)?);
+        assert_eq!(root(&src.join("mod.rs"))?, std::fs::canonicalize(&src)?);
+        std::fs::remove_dir_all(&base)
     }
 
     #[test]
