@@ -4,7 +4,7 @@
 const assert = require("assert");
 const fs = require("fs");
 const path = require("path");
-const { parseProject, summarize, filterTasks, splitCode, slugify, uniqueSlug, safeText, buildTaskBlock, addTask, removeTask, runCommand, noteRows, noteTitle, describeError } = require("../plugin/main.js");
+const { parseProject, summarize, filterTasks, splitCode, slugify, uniqueSlug, safeText, buildTaskBlock, addTask, removeTask, runCommand, waiting, noteRows, noteTitle, describeError } = require("../plugin/main.js");
 const { execFileSync, spawnSync } = require("child_process");
 const os = require("os");
 
@@ -325,6 +325,34 @@ t("an open run shows as in progress even when the token says backlog", () => {
   assert.strictEqual(by.closed, "done");
   assert.strictEqual(by.unknown, "backlog", "a token outside STATUSES falls back instead of vanishing");
   assert.strictEqual(summarize([p]).byStatus["in-progress"], 1);
+});
+
+// Review is the owner's queue, so the age of a review task has to read as time spent waiting.
+t("a review task says how long it has waited", () => {
+  const now = new Date(2026, 11, 10, 12, 0);
+  assert.strictEqual(waiting("2026-12-07 12:00", now), "waiting 3d");
+  assert.strictEqual(waiting("2026-12-10 10:00", now), "waiting 2h");
+  assert.strictEqual(waiting("", now), "");
+  const src = fs.readFileSync(path.join(__dirname, "..", "plugin", "main.js"), "utf8");
+  assert.match(src, /t\.status === "review" \? waiting\(/, "the Review tab row shows the wait");
+  assert.match(src, /r\.createSpan\(\{ cls: "medha-when", text: waiting\(/, "the review card shows the wait");
+});
+
+// "1 in progress" hides who is working; the stat card and the chip both have to name the agent.
+t("the in-progress card names the agent", () => {
+  const text = "## Tasks\n\n" +
+    "- [ ] #task owner::agent status::in-progress priority::high type::feature slug::a\n" +
+    "  **Title:** A\n" +
+    "  **Run:** started 2026-12-10 09:00 · agent claude-code\n\n" +
+    "- [ ] #task owner::agent status::in-progress priority::low type::chore slug::b\n" +
+    "  **Title:** B\n" +
+    "  **Run:** started 2026-12-10 10:00 · agent codex\n";
+  const p = parseProject(text, "t", "medha/t/project.md");
+  assert.deepStrictEqual(summarize([p]).agents, ["claude-code", "codex"]);
+  const js = fs.readFileSync(path.join(__dirname, "..", "plugin", "main.js"), "utf8");
+  assert.match(js, /" in progress" \+ running/, "the card names the agents beside the count");
+  const css = fs.readFileSync(path.join(__dirname, "..", "plugin", "styles.css"), "utf8");
+  assert.match(css, /\.medha-chip\.is-agent \{[^}]*background:/, "the agent chip is tinted, not grey");
 });
 
 console.log("plugin tests passed (" + n + ")");
