@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **A task in review offers the command that closes it.** The board's Command field printed
+  `/medha-run task:<slug> project:<project>` for `backlog` and `in-progress` tasks and nothing for
+  the rest, so the one moment a person copies something out of a card — a run waiting on their
+  verdict — had no command at all. `runCommand` now answers `/medha-done <slug> project:<project>`
+  for `review`, keeping the slug positional because `/medha-done` takes no `task:` prefix, and
+  `blocked` and `done` still print nothing.
 - **One declaration and one validator per contract.** The loop's KPI is declared once, in the
   frontmatter of `loop.md` (`kpi: "<command> --direction <up|down|none>"`), and the only line a verb
   reads in the body is `- blind:: <sentence>`. `src/loop_contract.rs` owns both reads, the word count

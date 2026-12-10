@@ -322,7 +322,8 @@ function addTask(text, input) {
 
 // Copiable command that starts or resumes a task through the skill.
 function runCommand(t) {
-  return t.status === "backlog" || t.status === "in-progress" ? "/medha-run task:" + t.slug + " project:" + t.project : "";
+  if (t.status === "backlog" || t.status === "in-progress") return "/medha-run task:" + t.slug + " project:" + t.project;
+  return t.status === "review" ? "/medha-done " + t.slug + " project:" + t.project : "";
 }
 
 // Removes a task block from a project note. Only the user's own tasks that are not running can go.
