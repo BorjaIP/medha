@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **The `**Run:**` line carries the time the run started.** `medha start` with a body wrote that
+  body verbatim, so the line read `agent lilith` and the age of the run could not be read
+  anywhere. The line now leads with `started <YYYY-MM-DD HH:MM>` and the caller text follows
+  after ` · `; a body that already begins with `started ` is left alone.
 - **The tasks card can be ordered by priority, age or last activity.** The tab row gains a select
   — default, priority, newest, oldest, last activity, title — and the choice is kept in the view's
   settings beside the tab. No new field and no index: the line number is the creation order the
