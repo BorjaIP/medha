@@ -332,13 +332,20 @@ pub fn run(
         env,
     )?;
     let (file, slug, project_dir) = (&target.file, &target.slug, &target.project_dir);
-    let run_body = args
+    let body = args
         .run
         .as_deref()
         .or(args.third.as_deref())
         .map(|body| safe_text(&one_line(body, false)))
         .filter(|body| !body.is_empty())
-        .unwrap_or_else(|| format!("started {now}"));
+        .unwrap_or_default();
+    let run_body = if body.starts_with("started ") {
+        body
+    } else if body.is_empty() {
+        format!("started {now}")
+    } else {
+        format!("started {now} · {body}")
+    };
 
     let options = LockOptions::from_env(env, cli.wait.as_deref())?;
     let guard = lock::acquire_with(project_dir, &options, env)?;

@@ -11,5 +11,6 @@ mod lint;
 mod list;
 mod note;
 mod ready;
+mod start;
 mod track;
 mod verify;
