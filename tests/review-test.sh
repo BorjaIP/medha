@@ -493,7 +493,7 @@ after="$(grep -cF 'Rejected' "$atlas")"
   || bad "a repeated back added a line ($before -> $after)"
 
 # A resumed attempt prints what was refused before it starts.
-out="$(bash "$MEDHA_SCRIPTS/medha-start.sh" "$atlas" comes-back 2>&1)"
+out="$(bash "$MEDHA_SCRIPTS/medha-start.sh" "$atlas" comes-back --resume 2>&1)"
 printf '%s' "$out" | grep -q "rejected before: 1 · commit abc1234 (PR #1)" \
   && ok "the resumed attempt reads the rejected list" \
   || bad "start did not print the rejected list: $out"

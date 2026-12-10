@@ -956,7 +956,7 @@ check_baseline() {
   if [ -z "$baseline" ]; then
     echo "checks-fail-first: $slug has no baseline" >&2
     echo "  medha-start.sh writes it before the work; for one already under way:" >&2
-    echo "  scripts/medha-start.sh $file $slug --no-baseline \"<reason>\"" >&2
+    echo "  scripts/medha-start.sh $file $slug --resume --no-baseline \"<reason>\"" >&2
     medha_loop_refused "$(dirname "$file")" 5 "$slug"
     exit 5
   fi
