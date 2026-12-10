@@ -139,7 +139,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (an unknown or missing key is exit 4), counts rounds in `.medha/loop-log.md`, stamps and verifies
   a task's `## Proposal` (`**Plan:**`, exit 6) and `check` stops on the nine named conditions:
   `budget-tokens` 10, `budget-wall` 11, `budget-calls` 12, `budget-attempts` 13, `stall` 14,
-  `regression` 15, `red-baseline` 16, `gate` 17, `goal` 18. It never writes `done`; `medha init`
+  `regression` 15, `red-baseline` 16, `gate` 17, `goal` 19. It never writes `done`; `medha init`
   scaffolds the file and no run names `medha-loop.sh`.
 - **`medha acceptance` prints the two halves a receipt has to agree on.** It reports the command
   `verify.md` declares, where it runs and the `**Baseline:**` the task recorded before the work, and
