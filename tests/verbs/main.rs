@@ -12,6 +12,7 @@ mod config;
 mod daily;
 mod done;
 mod exec;
+mod init;
 mod lint;
 mod list;
 mod log;

@@ -97,7 +97,7 @@ pub enum Command {
     Preflight,
     /// Move the done tasks of a project to the month log.
     Archive(ArchiveArgs),
-    /// Create the folder layout of a project: notes/, verify.md and loop.md.
+    /// Create the folder layout of a project: project.md, notes/, verify.md and loop.md.
     Init(InitArgs),
     /// Copy the `nightly` prerelease of the plugin into a vault, or report what it has.
     Nightly(NightlyArgs),
@@ -218,11 +218,14 @@ pub struct QueueArgs {
     pub dry_run: bool,
 }
 
-/// `medha init <DIR>`.
+/// `medha init <DIR> [--project SLUG]`.
 #[derive(Debug, Args)]
 pub struct InitArgs {
     /// The project folder; created if missing, nothing in it is rewritten.
     pub dir: PathBuf,
+    /// The project slug (default: the folder name); must be kebab-case.
+    #[arg(long, value_name = "SLUG")]
+    pub project: Option<String>,
 }
 
 /// `medha nightly <install|check> <VAULT> [--repo OWNER/NAME]`.
