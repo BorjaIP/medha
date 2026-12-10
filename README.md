@@ -118,6 +118,7 @@ Everything else is a file away and your agent can read it for you.
 | | |
 |---|---|
 | [concepts](docs/concepts.md) | what a task is and what the ledger is not |
+| [comparison](docs/comparison.md) | how it sits next to Backlog.md, Task Master and Beads |
 | [protocol](docs/protocol.md) | the exact Markdown format, fields and rules |
 | [workflow](docs/workflow.md) | the loop from request to archive |
 | [skills](docs/skills.md) | every skill and what it does |
