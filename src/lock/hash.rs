@@ -1,7 +1,8 @@
 //! Vault root resolution, path normalisation and the lock file names.
 //!
-//! The lock is named after a SHA-256 of the canonical vault path, written
-//! here in plain `std` (FIPS 180-4) so the crate needs no hashing dependency.
+//! The lock is named after the POSIX `cksum` of the canonical vault path, like the
+//! shell and the plugin name it. SHA-256 (FIPS 180-4, plain `std`) is here for
+//! `verify`'s log digest.
 
 use std::ffi::{OsStr, OsString};
 use std::fmt::Write as _;
@@ -240,62 +241,53 @@ fn hash_input(root: &Path) -> Vec<u8> {
     bytes
 }
 
-/// `<hash>` for a canonical vault root.
-pub(crate) fn vault_hash(root: &Path) -> String {
-    sha256_hex_32(&hash_input(root))
+/// POSIX `cksum`: the CRC the shell and the plugin put in the lock's name.
+fn cksum(data: &[u8]) -> u32 {
+    let mut crc = 0_u32;
+    let mut feed = |byte: u8| {
+        crc ^= u32::from(byte) << 24;
+        for _ in 0..8 {
+            crc = if crc & 0x8000_0000 != 0 {
+                (crc << 1) ^ 0x04C1_1DB7
+            } else {
+                crc << 1
+            };
+        }
+    };
+    data.iter().for_each(|&byte| feed(byte));
+    let mut length = data.len();
+    while length != 0 {
+        feed(length.to_le_bytes()[0]);
+        length >>= 8;
+    }
+    !crc
 }
 
-/// The lock directory: the explicit one, else `MEDHA_LOCK_DIR` or the state directory.
+/// The lock directory: `MEDHA_LOCK_DIR`, else the state directory.
 pub(crate) fn resolve_lock_dir(
-    explicit: Option<&Path>,
     env: &dyn Fn(&str) -> Option<OsString>,
 ) -> Result<PathBuf, LockError> {
-    match explicit {
-        Some(dir) => Ok(dir.to_path_buf()),
-        None => paths::lock_dir(env, cfg!(windows)).map_err(|err| LockError::LockDirUnresolvable {
-            reason: err.to_string(),
-        }),
-    }
+    paths::lock_dir(env, cfg!(windows)).map_err(|err| LockError::LockDirUnresolvable {
+        reason: err.to_string(),
+    })
 }
 
-/// `<lock_dir>/<hash>.lock` for an already resolved vault root.
+/// `<lock_dir>/<cksum>.lock` for an already resolved vault root.
 pub(crate) fn lock_file_for(root: &Path, lock_dir: &Path) -> PathBuf {
-    lock_dir.join(format!("{}.lock", vault_hash(root)))
+    lock_dir.join(format!("{}.lock", cksum(&hash_input(root))))
 }
 
-/// The lock file for the vault that owns `vault_or_project`. Creates nothing.
+/// The lock directory of the vault that owns `vault_or_project`. Creates nothing.
 ///
 /// # Errors
 /// [`LockError::InvalidPath`] when the path does not resolve,
 /// [`LockError::LockDirUnresolvable`] when no state directory can be found.
 pub fn lock_path(
     vault_or_project: &Path,
-    lock_dir: Option<&Path>,
     env: &dyn Fn(&str) -> Option<OsString>,
 ) -> Result<PathBuf, LockError> {
     let root = resolve_vault_root(vault_or_project)?;
-    let dir = resolve_lock_dir(lock_dir, env)?;
-    Ok(lock_file_for(&root, &dir))
-}
-
-/// `<hash>.holder.json`, next to the lock file.
-#[must_use]
-pub fn holder_path(lock_path: &Path) -> PathBuf {
-    sibling(lock_path, |stem| format!("{stem}.holder.json"))
-}
-
-/// `<hash>.lock.excl`, the fallback sentinel, next to the lock file.
-#[must_use]
-pub fn excl_path(lock_path: &Path) -> PathBuf {
-    sibling(lock_path, |stem| format!("{stem}.lock.excl"))
-}
-
-fn sibling(lock_path: &Path, name: impl FnOnce(&str) -> String) -> PathBuf {
-    let stem = lock_path
-        .file_stem()
-        .map(|stem| stem.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    lock_path.with_file_name(name(&stem))
+    Ok(lock_file_for(&root, &resolve_lock_dir(env)?))
 }
 
 #[cfg(test)]
@@ -363,9 +355,9 @@ mod tests {
     }
 
     #[test]
-    fn sibling_names() {
-        let lock = Path::new("/state/abc.lock");
-        assert_eq!(holder_path(lock), Path::new("/state/abc.holder.json"));
-        assert_eq!(excl_path(lock), Path::new("/state/abc.lock.excl"));
+    fn cksum_matches_posix() {
+        // `printf 123456789 | cksum` and `printf '' | cksum`.
+        assert_eq!(cksum(b"123456789"), 930_766_865);
+        assert_eq!(cksum(b""), 4_294_967_295);
     }
 }

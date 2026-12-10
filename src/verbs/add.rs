@@ -106,8 +106,8 @@ pub fn run(
     let vault = config::resolve_vault(cli.vault.as_deref(), env)?;
     let file = find_project_in_vault(&vault, &args.project)?;
     let project_dir = dir_of(&file);
-    let options = LockOptions::from_env(env, cli.wait.as_deref(), "medha add")?;
-    let _guard = lock::acquire_with(&project_dir, &options, clock, env)?;
+    let options = LockOptions::from_env(env, cli.wait.as_deref())?;
+    let _guard = lock::acquire_with(&project_dir, &options, env)?;
 
     let before = read_snapshot(&file)?;
     let mut doc = Document::from_bytes(&before)?;

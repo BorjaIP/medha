@@ -199,8 +199,8 @@ fn event_action(
         ));
     }
 
-    let options = LockOptions::from_env(env, cli.wait.as_deref(), "medha log event")?;
-    let _guard = lock::acquire_with(dir, &options, clock, env)?;
+    let options = LockOptions::from_env(env, cli.wait.as_deref())?;
+    let _guard = lock::acquire_with(dir, &options, env)?;
     append_event_locked(dir, month, &line)?;
 
     let stdout = if cli.json {
@@ -281,8 +281,8 @@ fn archive_action(
     let now = stamp(clock);
     let month = month_of(&now);
 
-    let options = LockOptions::from_env(env, cli.wait.as_deref(), "medha log archive")?;
-    let _guard = lock::acquire_with(dir, &options, clock, env)?;
+    let options = LockOptions::from_env(env, cli.wait.as_deref())?;
+    let _guard = lock::acquire_with(dir, &options, env)?;
 
     let log_file = dir.join("logs").join(format!("{month}.md"));
     let (log_before, mut log_doc) = load_log(&log_file, month)?;

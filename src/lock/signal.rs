@@ -41,8 +41,3 @@ pub fn install_signal_handler() -> Result<(), LockError> {
 pub fn is_interrupted() -> bool {
     INTERRUPTED.load(Ordering::SeqCst)
 }
-
-/// The process-wide flag or the caller's own.
-pub(crate) fn interrupted(local: Option<&AtomicBool>) -> bool {
-    is_interrupted() || local.is_some_and(|flag| flag.load(Ordering::SeqCst))
-}

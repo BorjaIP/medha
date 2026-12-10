@@ -319,8 +319,8 @@ pub fn run(
         None => format!(" · {sha_token}"),
     };
 
-    let options = LockOptions::from_env(env, cli.wait.as_deref(), "medha verify")?;
-    let _guard = lock::acquire_with(project_dir, &options, clock, env)?;
+    let options = LockOptions::from_env(env, cli.wait.as_deref())?;
+    let _guard = lock::acquire_with(project_dir, &options, env)?;
     let log_path = verify_dir.join(format!("{slug}.log"));
     write_atomic(&log_path, &log_bytes)?;
     let before = read_snapshot(file)?;

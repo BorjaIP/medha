@@ -90,15 +90,14 @@ pub fn run(cli: &Cli, env: &dyn Fn(&str) -> Option<OsString>) -> Result<RunOutco
         Some(Command::Lock {
             action: LockAction::Path { dir },
         }) => {
-            let path = lock::lock_path(dir, None, env)?;
+            let path = lock::lock_path(dir, env)?;
             Ok(RunOutcome::Output(format!("{}\n", path.display())))
         }
         Some(Command::Lock {
             action: LockAction::Run { dir, command },
         }) => {
-            let shown = format!("medha lock run {}", command.join(" "));
-            let options = lock::LockOptions::from_env(env, cli.wait.as_deref(), &shown)?;
-            let code = lock::run_under_lock(dir, command, &options, clock.as_ref(), env)?;
+            let options = lock::LockOptions::from_env(env, cli.wait.as_deref())?;
+            let code = lock::run_under_lock(dir, command, &options, env)?;
             Ok(RunOutcome::Exit(code))
         }
         Some(Command::Start(args)) => {
