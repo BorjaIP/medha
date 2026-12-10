@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **The skills install without `install.sh`.** That script was the only thing that copied the nine
+  `SKILL.md` files into `~/.claude`, `~/.codex` and `~/.hermes`, so installing the skills required a
+  checkout and a shell script that could drift from the binary. `medha init --skills <DIR>` writes
+  `<DIR>/<skill>/SKILL.md` for the nine skills straight from `include_str!`, prints every path it
+  wrote and refuses a directory that does not exist with exit 2. `install.sh` and its two suites
+  (`install-test.sh`, `install-e2e.sh`) are gone, and the docs name the verb instead. What the
+  script copied besides the skills — `scripts/*.sh`, `templates/Project.md` and the stable Obsidian
+  plugin — has no replacement installer.
 - **The Hermes plugin is nine skills and a manifest, with no Python in the way.** `hermes/` carried a
   second implementation of the ledger — seven MCP-ish tools in `__init__.py` and `board.py` — and a
   `plugin.yaml` that had to be kept in step with them. It now ships `hermes/plugin.json` (the nine
