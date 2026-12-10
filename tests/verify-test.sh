@@ -41,7 +41,7 @@ run() { bash "$MEDHA_SCRIPTS/medha-verify.sh" "$note" "$@"; }
 out="$(run wire-it 2>&1)"; rc=$?
 [ "$rc" = 2 ] && ok "without verify.md nothing runs" || bad "expected 2 without verify.md, got $rc: $out"
 
-printf 'command: true\n' > "$verify"
+printf 'written-by: me\ncommand: true\n' > "$verify"
 out="$(run later 2>&1)"; rc=$?
 [ "$rc" = 6 ] && ok "a backlog task is not verified" || bad "expected 6 for backlog, got $rc: $out"
 
@@ -62,7 +62,7 @@ grep -q "\*\*Run:\*\* verified .* · outcome passed" "$note" \
 [ -s "$tmp/vault/medha/atlas/.verify/wire-it.log" ] || : # true prints nothing; the file exists
 [ -f "$tmp/vault/medha/atlas/.verify/wire-it.log" ] && ok "the output is kept next to the project" || bad "no .verify log"
 
-printf 'command: echo boom && false\n' > "$verify"
+printf 'written-by: me\ncommand: echo boom && false\n' > "$verify"
 out="$(run wire-it 2>&1)"; rc=$?
 if [ "$rc" = 5 ] && grep -q "outcome failed" "$note"; then
   ok "a failing command stamps outcome failed and exits 5"
@@ -77,7 +77,7 @@ out="$(bash "$MEDHA_SCRIPTS/medha-verify.sh" "$note" wire-it -- true 2>&1)"; rc=
 [ "$rc" = 2 ] && ok "an extra argument is refused" || bad "expected 2 for an extra argument, got $rc: $out"
 
 # Writing the ledger from two verifications at once must not interleave.
-printf 'command: sleep 1 && true\n' > "$verify"
+printf 'written-by: me\ncommand: sleep 1 && true\n' > "$verify"
 ( bash "$MEDHA_SCRIPTS/medha-verify.sh" "$note" wire-it >/dev/null 2>&1 ) &
 ( bash "$MEDHA_SCRIPTS/medha-verify.sh" "$note" wire-it >/dev/null 2>&1 ) &
 wait
@@ -103,7 +103,7 @@ status: active
 - [ ] #task owner::agent status::backlog priority::high type::feature slug::child blocked_by::base
   **Title:** child
 EOF
-printf 'command: true\n' > "$graph/verify.md"
+printf 'written-by: me\ncommand: true\n' > "$graph/verify.md"
 out="$(bash "$MEDHA_SCRIPTS/medha-lint.sh" "$graph/project.md" 2>&1)"
 case "$out" in
   *"review with no outcome"*) ok "lint says a review without a verdict cannot unblock its children" ;;
@@ -147,7 +147,7 @@ repo: $repo
 - [ ] #task owner::agent status::in-progress priority::high type::feature slug::outside touch::src/**
   **Title:** outside
 EOF
-printf 'command: true\n' > "$bound/verify.md"
+printf 'written-by: me\ncommand: true\n' > "$bound/verify.md"
 
 printf 'x = 2\n' > "$repo/src/app.py"
 out="$(bash "$MEDHA_SCRIPTS/medha-verify.sh" "$bound/project.md" inside 2>&1)"; rc=$?
@@ -174,7 +174,7 @@ cat >> "$note" <<EOF
   **Title:** from a transcript
   **Trace:** [2026-12-07-m1](pkm/private/sessions/hermes/2026-12-07-m1.md) · says it passed
 EOF
-printf 'command: true\n' > "$verify"
+printf 'written-by: me\ncommand: true\n' > "$verify"
 out="$(run from-a-transcript 2>&1)"; rc=$?
 [ "$rc" = 7 ] && printf '%s' "$out" | grep -q "testimony, not evidence" \
   && ok "a trace into sessions/ is refused (rc=7)" || bad "a transcript trace was verified (rc=$rc): $out"
@@ -209,7 +209,7 @@ repo: $work
   **Title:** judged
   **Run:** started 2026-12-07 09:00 · repo acme/work
 EOF
-printf 'command: true\n' > "$stamp/verify.md"
+printf 'written-by: me\ncommand: true\n' > "$stamp/verify.md"
 run_line() { grep 'Run:' "$1"; }
 
 head_sha="$(git -C "$work" rev-parse --short HEAD)"
@@ -263,7 +263,7 @@ status: active
 - [ ] #task owner::agent status::in-progress priority::high type::chore slug::no-repo
   **Title:** no repo
 EOF
-printf 'command: true\n' > "$plain/verify.md"
+printf 'written-by: me\ncommand: true\n' > "$plain/verify.md"
 out="$(bash "$MEDHA_SCRIPTS/medha-verify.sh" "$plain/project.md" no-repo 2>&1)"; rc=$?
 if [ "$rc" = 0 ] && run_line "$plain/project.md" | grep -q "outcome passed · sha:none\$" \
   && ! grep -q 'diff:' "$plain/project.md"; then
@@ -275,7 +275,7 @@ case "$out" in
   *"sha:none"*) ok "the missing repository is said on stderr" ;;
   *) bad "nothing explains sha:none: $out" ;;
 esac
-printf 'command: false\n' > "$plain/verify.md"
+printf 'written-by: me\ncommand: false\n' > "$plain/verify.md"
 out="$(bash "$MEDHA_SCRIPTS/medha-verify.sh" "$plain/project.md" no-repo 2>&1)"; rc=$?
 [ "$rc" = 5 ] && run_line "$plain/project.md" | grep -q "outcome failed · sha:none\$" \
   && ok "outside a git repository a failure still exits 5" \
@@ -285,9 +285,14 @@ out="$(bash "$MEDHA_SCRIPTS/medha-verify.sh" "$plain/project.md" no-repo 2>&1)";
 # commented out, and the runner refuses a file that names no command.
 fresh="$tmp/vault/medha/fresh"
 out="$(bash "$MEDHA_SCRIPTS/medha-init.sh" "$fresh" 2>&1)"; rc=$?
+author=""
+if [ "${MEDHA_IMPL:-legacy}" = "rust" ]; then
+  author="# written-by: me
+"
+fi
 expected="# medha/fresh/verify.md
 # The acceptance command for this project. Uncomment and edit; the agent cannot pass one in.
-# command: bash tests/run.sh"
+${author}# command: bash tests/run.sh"
 [ "$rc" = 0 ] && [ "$(cat "$fresh/verify.md" 2>/dev/null)" = "$expected" ] \
   && ok "init writes verify.md with the command commented out" \
   || bad "init did not write the template (rc=$rc): $(cat "$fresh/verify.md" 2>&1)"
@@ -306,9 +311,10 @@ EOF
 out="$(bash "$MEDHA_SCRIPTS/medha-verify.sh" "$fresh/project.md" first 2>&1)"; rc=$?
 [ "$rc" = 2 ] && ! grep -q 'outcome' "$fresh/project.md" \
   && ok "the commented template verifies nothing" || bad "the template ran something (rc=$rc): $out"
-printf 'command: make check\n' > "$fresh/verify.md"
+printf 'written-by: me\ncommand: make check\n' > "$fresh/verify.md"
 bash "$MEDHA_SCRIPTS/medha-init.sh" "$fresh" >/dev/null 2>&1
-[ "$(cat "$fresh/verify.md")" = "command: make check" ] \
+[ "$(cat "$fresh/verify.md")" = "written-by: me
+command: make check" ] \
   && ok "init never rewrites a verify.md a person wrote" || bad "init overwrote verify.md"
 
 # Lint says, without failing, when review has nothing to stand on: no verify.md for
