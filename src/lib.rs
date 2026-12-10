@@ -132,6 +132,9 @@ pub fn run(cli: &Cli, env: &dyn Fn(&str) -> Option<OsString>) -> Result<RunOutco
             verbs::note::run(cli, args, clock.as_ref(), env).map(Into::into)
         }
         Some(Command::Init(args)) => verbs::init::run(args).map(Into::into),
+        Some(Command::Queue(args)) => {
+            verbs::queue::run(cli, args, clock.as_ref(), env).map(Into::into)
+        }
         Some(Command::Track(args)) => {
             verbs::track::run(cli, args, clock.as_ref(), env).map(Into::into)
         }

@@ -10,6 +10,7 @@ mod done;
 mod lint;
 mod list;
 mod note;
+mod queue;
 mod ready;
 mod review;
 mod start;
