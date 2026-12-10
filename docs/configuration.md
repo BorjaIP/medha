@@ -27,7 +27,7 @@ land.transport: pr
 | `harnesses` | no | The order `medha harness` reports, most preferred first, one line, comma-separated. Defaults to `claude-code, hermes, codex`; `medha harness set <names>` rewrites this one line and nothing else. |
 | `delivery` | no | Free-text sentence that `/medha-run` passes verbatim to ODD, for example `single PR; I accept size:exception`. Empty means ODD defaults. |
 | `land.threshold` | no | Integer 0-100, default `80`. The minimum `confidence` [protocol.md](protocol.md) computes for a task that `medha queue --land` may land. One number per vault: there is no per-task override. |
-| `land.transport` | no | `pr`, `push` or `none`, default `pr`. What runs after a task clears the threshold: `gh pr merge --squash --delete-branch`, `git push origin HEAD:main`, or nothing at all. |
+| `land.transport` | no | `pr`, `push` or `none`, default `pr`. What runs after a task clears the threshold: `gh pr merge --squash --delete-branch` (needs an authenticated `gh`), `git push origin HEAD:main` (needs a clean tree and a remote you may write to), or nothing at all. |
 
 Both `land.*` lines are read at indent 0. A threshold outside 0-100 or an unknown transport is
 a usage error, exit 2, on the `--land` call that reads it — never a silent fallback to the
