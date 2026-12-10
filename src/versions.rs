@@ -69,7 +69,8 @@ mod tests {
             Some("1.2.3")
         );
         assert_eq!(
-            declared_version("pyproject.toml", "name = \"medha\"\nversion = \"1.2.3\"\n").as_deref(),
+            declared_version("pyproject.toml", "name = \"medha\"\nversion = \"1.2.3\"\n")
+                .as_deref(),
             Some("1.2.3")
         );
         assert_eq!(
@@ -81,7 +82,10 @@ mod tests {
 
     #[test]
     fn this_repository_declares_one_version() {
-        assert_eq!(drifted(root(), env!("CARGO_PKG_VERSION")), Vec::<String>::new());
+        assert_eq!(
+            drifted(root(), env!("CARGO_PKG_VERSION")),
+            Vec::<String>::new()
+        );
     }
 
     /// A different `Cargo.toml` version names every file that still says the old one,
@@ -91,6 +95,10 @@ mod tests {
         let drift = drifted(root(), "0.0.1");
         assert_eq!(drift.len(), DECLARED.len() + 1);
         assert!(drift.iter().any(|line| line.starts_with("manifest.json: ")));
-        assert!(drift.iter().any(|line| line.starts_with("pyproject.toml: ")));
+        assert!(
+            drift
+                .iter()
+                .any(|line| line.starts_with("pyproject.toml: "))
+        );
     }
 }

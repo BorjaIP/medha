@@ -18,6 +18,9 @@ fn main() -> ExitCode {
     for line in &drift {
         eprintln!("drift: {line}");
     }
-    eprintln!("{} file(s) disagree with Cargo.toml ({expected})", drift.len());
+    eprintln!(
+        "{} file(s) disagree with Cargo.toml ({expected})",
+        drift.len()
+    );
     ExitCode::FAILURE
 }
