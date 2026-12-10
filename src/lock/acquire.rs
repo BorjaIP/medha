@@ -1,132 +1,74 @@
 //! Taking, holding and releasing the vault lock.
 //!
-//! One exclusive lock per vault, kept in a machine-local state directory:
+//! The same lock `scripts/medha-lock.sh` and the plugin take: the directory
+//! `<lock dir>/<cksum>.lock`, created with `mkdir` (atomic, and it fails when the
+//! name exists on every local filesystem). `pid`, `started` and an `owner` token
+//! go inside. A lock whose pid is gone and which has sat for the grace period is
+//! stale and is moved aside; a running pid is never stale, however old.
 //!
-//! * `<hash>.lock` is locked with the OS (`File::try_lock`: `flock` on Unix,
-//!   `LockFileEx` on Windows). The kernel drops it when the process dies, so
-//!   there is no stale lock to detect and no grace window. The file is created
-//!   once and **never unlinked**: unlinking an `flock` file on release lets one
-//!   process lock the old inode while another creates and locks a new one.
-//! * `<hash>.holder.json` says who holds it (see `holder`).
-//! * `<hash>.lock.excl` is the fallback for filesystems that reject advisory
-//!   locks: a sentinel published whole with `hard_link` (see `reclaim`),
-//!   reclaimed only from a holder that is provably dead on this machine,
-//!   never because it looks old.
-//!
-//! Inside one process a table keyed by lock path adds re-entrancy for the
-//! owning thread and a condition variable for the others; a child started by
+//! Inside one process a table keyed by lock path adds re-entrancy for the owning
+//! thread and a condition variable for the others; a child started by
 //! `medha lock run` is let through by a verified `MEDHA_LOCK_HELD` /
-//! `MEDHA_LOCK_TOKEN` pair.
+//! `MEDHA_LOCK_PID` pair.
 
 use std::collections::HashMap;
-use std::ffi::{OsStr, OsString};
-use std::fs::{self, File, OpenOptions, TryLockError};
-use std::io::{self, ErrorKind};
-use std::path::{Component, Path, PathBuf};
+use std::ffi::OsString;
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus};
-use std::sync::atomic::AtomicBool;
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Condvar, Mutex, MutexGuard, OnceLock};
 use std::thread::{self, ThreadId};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use super::error::LockError;
-use super::hash::{excl_path, holder_path, lock_file_for, resolve_lock_dir, resolve_vault_root};
-use super::holder::{
-    HolderInfo, current_holder, describe_holder, local_boot_id, local_hostname, read_holder,
-    read_holder_file, write_holder,
-};
-use super::reclaim::{
-    Assessment, Published, Reclaim, assess_sentinel, publish_sentinel, reclaim_dead,
-};
-use super::signal::interrupted;
-use super::stale::{StaleVerdict, assess_stale};
-use crate::clock::{self, Clock, SystemClock};
+use super::hash::{lock_file_for, resolve_lock_dir, resolve_vault_root};
+use super::signal::is_interrupted;
+use super::stale::{Seen, inspect};
 
 pub const DEFAULT_TIMEOUT_SECS: u64 = 10;
 pub const ENV_LOCK_TIMEOUT: &str = "MEDHA_LOCK_TIMEOUT";
-pub const ENV_LOCK_BACKEND: &str = "MEDHA_LOCK_BACKEND";
 pub const ENV_LOCK_DEBUG: &str = "MEDHA_LOCK_DEBUG";
-pub const ENV_LOCK_ALLOW_SYNCED: &str = "MEDHA_LOCK_ALLOW_SYNCED";
+pub const ENV_LOCK_GRACE: &str = "MEDHA_LOCK_GRACE_SECONDS";
 pub const ENV_LOCK_HELD: &str = "MEDHA_LOCK_HELD";
-pub const ENV_LOCK_TOKEN: &str = "MEDHA_LOCK_TOKEN";
+pub const ENV_LOCK_PID: &str = "MEDHA_LOCK_PID";
 
-/// Longest nap between attempts, and so the longest an interrupt waits to be seen.
-const MAX_NAP: Duration = Duration::from_millis(50);
-/// How often `run_under_lock` looks at its child and at the interrupt flag.
-const CHILD_POLL: Duration = Duration::from_millis(20);
-/// Longest `cmd` kept in the holder record.
-const MAX_CMD_CHARS: usize = 200;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum LockBackend {
-    /// Advisory file lock, falling back to `Excl` when the filesystem refuses it.
-    #[default]
-    Auto,
-    /// Advisory file lock only; refusal is an error.
-    Advisory,
-    /// `O_CREAT | O_EXCL` sentinel only.
-    Excl,
-}
+/// Seconds an ownerless or dead-owner lock is given before it is called stale: the
+/// window between a writer's `mkdir` and its `pid` file must not look abandoned.
+const DEFAULT_GRACE_SECS: u64 = 2;
+/// Pause between attempts, and so the longest an interrupt waits to be seen.
+const NAP: Duration = Duration::from_millis(20);
 
 #[derive(Debug, Clone)]
 pub struct LockOptions {
     pub timeout: Duration,
-    /// Overrides `MEDHA_LOCK_DIR` and the state directory.
-    pub lock_dir: Option<PathBuf>,
-    pub backend: LockBackend,
-    /// What to show as the holder's command in a timeout message.
-    pub cmd: String,
-    /// `MEDHA_LOCK_ALLOW_SYNCED=1`: warn instead of refusing a Syncthing folder.
-    pub allow_synced: bool,
+    pub grace_secs: u64,
     /// `MEDHA_LOCK_DEBUG=1`: print acquire and release lines.
     pub debug: bool,
-    /// An extra interrupt flag, checked alongside the process-wide one.
-    pub interrupt: Option<Arc<AtomicBool>>,
 }
 
 impl LockOptions {
     /// Options from the environment and an optional `--wait` value.
     ///
     /// # Errors
-    /// [`LockError::InvalidTimeout`] or [`LockError::InvalidBackend`].
+    /// [`LockError::InvalidTimeout`] when the timeout is not whole seconds.
     pub fn from_env(
         env: &dyn Fn(&str) -> Option<OsString>,
         wait: Option<&str>,
-        cmd: &str,
     ) -> Result<Self, LockError> {
-        let flag = |name: &str| env(name).is_some_and(|value| value == OsStr::new("1"));
+        let grace = env(ENV_LOCK_GRACE).and_then(|value| parse_seconds(&value.to_string_lossy()));
         Ok(Self {
             timeout: resolve_timeout(wait, env)?,
-            lock_dir: None,
-            backend: resolve_backend(env)?,
-            cmd: cmd.chars().take(MAX_CMD_CHARS).collect(),
-            allow_synced: flag(ENV_LOCK_ALLOW_SYNCED),
-            debug: flag(ENV_LOCK_DEBUG),
-            interrupt: None,
+            grace_secs: grace.unwrap_or(DEFAULT_GRACE_SECS),
+            debug: env(ENV_LOCK_DEBUG).is_some_and(|value| value == "1"),
         })
     }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum LockStatus {
-    Free {
-        lock_path: PathBuf,
-        last_holder: Option<HolderInfo>,
-    },
-    Held {
-        lock_path: PathBuf,
-        holder: Option<HolderInfo>,
-        verdict: StaleVerdict,
-    },
 }
 
 /// An active per-vault exclusive lock. Not `Clone`: dropping it is the release.
 #[derive(Debug)]
 pub struct VaultLockGuard {
     lock_path: PathBuf,
-    vault_root: PathBuf,
-    backend: LockBackend,
-    holder: HolderInfo,
     /// Inherited from a parent `medha lock run`; dropping releases nothing.
     borrowed: bool,
     debug: bool,
@@ -137,60 +79,35 @@ impl VaultLockGuard {
     pub fn lock_path(&self) -> &Path {
         &self.lock_path
     }
-
-    #[must_use]
-    pub fn vault_root(&self) -> &Path {
-        &self.vault_root
-    }
-
-    /// The backend in use: `Advisory` or `Excl`, never `Auto`.
-    #[must_use]
-    pub fn backend(&self) -> LockBackend {
-        self.backend
-    }
-
-    #[must_use]
-    pub fn holder(&self) -> &HolderInfo {
-        &self.holder
-    }
-
-    #[must_use]
-    pub fn is_borrowed(&self) -> bool {
-        self.borrowed
-    }
 }
 
 impl Drop for VaultLockGuard {
-    /// Never panics and never unlinks `<hash>.lock`.
+    /// Never panics. Removes the directory only while it still carries our token.
     fn drop(&mut self) {
         if self.borrowed {
             return;
         }
         let (entries, changed) = table();
-        let released = {
+        let token = {
             let mut entries = lock_entries(entries);
             match entries.get_mut(&self.lock_path) {
-                Some(entry) => {
-                    entry.depth = entry.depth.saturating_sub(1);
-                    if entry.depth > 0 {
-                        return;
-                    }
+                Some(entry) if entry.depth > 1 => {
+                    entry.depth -= 1;
+                    return;
                 }
+                Some(_) => entries.remove(&self.lock_path).map(|entry| entry.token),
                 None => return,
             }
-            entries.remove(&self.lock_path)
         };
-        if let Some(entry) = released {
-            match entry.resource {
-                HeldResource::Advisory(file) => {
-                    let _ = file.unlock();
-                    drop(file);
-                }
-                HeldResource::Excl { excl_path, token } => {
-                    if read_holder_file(&excl_path).is_some_and(|found| found.token == token) {
-                        let _ = fs::remove_file(&excl_path);
-                    }
-                }
+        if let Some(token) = token
+            && fs::read_to_string(self.lock_path.join("owner"))
+                .is_ok_and(|text| text.trim() == token)
+        {
+            // Move aside first: removing in place leaves a window where the name is
+            // still taken by a directory that is half empty.
+            let aside = sibling(&self.lock_path, "released");
+            if fs::rename(&self.lock_path, &aside).is_ok() {
+                let _ = fs::remove_dir_all(aside);
             }
         }
         changed.notify_all();
@@ -202,25 +119,10 @@ impl Drop for VaultLockGuard {
 
 // --- the in-process table ----------------------------------------------------
 
-enum HeldResource {
-    Advisory(File),
-    Excl { excl_path: PathBuf, token: String },
-}
-
 struct HeldEntry {
     owner: ThreadId,
     depth: usize,
-    resource: HeldResource,
-    holder: HolderInfo,
-}
-
-impl HeldEntry {
-    fn backend(&self) -> LockBackend {
-        match self.resource {
-            HeldResource::Advisory(_) => LockBackend::Advisory,
-            HeldResource::Excl { .. } => LockBackend::Excl,
-        }
-    }
+    token: String,
 }
 
 type Entries = Mutex<HashMap<PathBuf, HeldEntry>>;
@@ -237,11 +139,10 @@ fn lock_entries(entries: &Entries) -> MutexGuard<'_, HashMap<PathBuf, HeldEntry>
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-/// Sleep up to `nap`, or until another thread of this process releases a lock.
-fn nap(nap: Duration) {
+/// Sleep up to [`NAP`], or until another thread of this process releases a lock.
+fn nap() {
     let (entries, changed) = table();
-    let held = lock_entries(entries);
-    let _waited = changed.wait_timeout(held, nap);
+    let _waited = changed.wait_timeout(lock_entries(entries), NAP);
 }
 
 // --- configuration -----------------------------------------------------------
@@ -264,211 +165,93 @@ pub fn resolve_timeout(
     flag: Option<&str>,
     env: &dyn Fn(&str) -> Option<OsString>,
 ) -> Result<Duration, LockError> {
-    if let Some(text) = flag {
-        return parse_seconds(text).map(Duration::from_secs).ok_or_else(|| {
-            LockError::InvalidTimeout {
-                origin: "--wait",
-                value: text.to_owned(),
-            }
-        });
-    }
-    match env(ENV_LOCK_TIMEOUT).filter(|value| !value.is_empty()) {
-        None => Ok(Duration::from_secs(DEFAULT_TIMEOUT_SECS)),
-        Some(value) => match value.into_string() {
-            Ok(text) => {
-                parse_seconds(&text)
-                    .map(Duration::from_secs)
-                    .ok_or(LockError::InvalidTimeout {
-                        origin: ENV_LOCK_TIMEOUT,
-                        value: text,
-                    })
-            }
-            Err(raw) => Err(LockError::InvalidTimeout {
-                origin: ENV_LOCK_TIMEOUT,
-                value: raw.to_string_lossy().into_owned(),
-            }),
+    let (origin, text) = match flag {
+        Some(text) => ("--wait", text.to_owned()),
+        None => match env(ENV_LOCK_TIMEOUT).filter(|value| !value.is_empty()) {
+            None => return Ok(Duration::from_secs(DEFAULT_TIMEOUT_SECS)),
+            Some(value) => (ENV_LOCK_TIMEOUT, value.to_string_lossy().into_owned()),
         },
-    }
-}
-
-/// `MEDHA_LOCK_BACKEND`: `auto` (default), `advisory` or `excl`.
-///
-/// # Errors
-/// [`LockError::InvalidBackend`] for any other value.
-pub fn resolve_backend(env: &dyn Fn(&str) -> Option<OsString>) -> Result<LockBackend, LockError> {
-    let Some(value) = env(ENV_LOCK_BACKEND).filter(|value| !value.is_empty()) else {
-        return Ok(LockBackend::Auto);
     };
-    match value.to_str() {
-        Some("auto") => Ok(LockBackend::Auto),
-        Some("advisory") => Ok(LockBackend::Advisory),
-        Some("excl") => Ok(LockBackend::Excl),
-        _ => Err(LockError::InvalidBackend {
-            value: value.to_string_lossy().into_owned(),
-        }),
-    }
+    parse_seconds(&text)
+        .map(Duration::from_secs)
+        .ok_or(LockError::InvalidTimeout {
+            origin,
+            value: text,
+        })
 }
 
 // --- public entry points -----------------------------------------------------
 
-/// Take the lock of the vault that owns `vault`, with the environment's settings.
-///
-/// # Errors
-/// Any [`LockError`].
-pub fn acquire(vault: &Path) -> Result<VaultLockGuard, LockError> {
-    let env = |name: &str| std::env::var_os(name);
-    let options = LockOptions::from_env(&env, None, "medha")?;
-    acquire_with(vault, &options, &SystemClock, &env)
-}
-
-/// Take the vault lock, waiting up to `options.timeout`.
+/// Take the lock of the vault that owns `vault`, waiting up to `options.timeout`.
 ///
 /// # Errors
 /// [`LockError::Timeout`] when it stays contended, [`LockError::Interrupted`]
-/// on a signal, and the configuration and I/O variants otherwise.
+/// on a signal, and the path and I/O variants otherwise.
 pub fn acquire_with(
     vault: &Path,
     options: &LockOptions,
-    clock: &dyn Clock,
     env: &dyn Fn(&str) -> Option<OsString>,
 ) -> Result<VaultLockGuard, LockError> {
     let root = resolve_vault_root(vault)?;
-    let lock_dir = resolve_lock_dir(options.lock_dir.as_deref(), env)?;
+    let lock_dir = resolve_lock_dir(env)?;
     let lock_path = lock_file_for(&root, &lock_dir);
-
-    if let Some(guard) = inherited_guard(&root, &lock_path, options, env) {
-        return Ok(guard);
-    }
-
-    let flag = options.interrupt.as_deref();
-    let started = Instant::now();
-    let deadline = deadline_after(started, options.timeout);
-    let holder = current_holder(
-        &options.cmd,
-        clock.now().format(clock::FORMAT).to_string(),
-        &root,
-    );
-    let mut backend = match options.backend {
-        LockBackend::Excl => LockBackend::Excl,
-        LockBackend::Auto | LockBackend::Advisory => LockBackend::Advisory,
+    let guard = |borrowed| VaultLockGuard {
+        lock_path: lock_path.clone(),
+        borrowed,
+        debug: options.debug,
     };
-    let mut file: Option<File> = None;
-    let mut prepared = false;
-    let mut attempt = 0_usize;
 
+    if inherited(&lock_path, env) {
+        return Ok(guard(true));
+    }
+    fs::create_dir_all(&lock_dir).map_err(|err| LockError::LockDirUnwritable {
+        lock_dir: lock_dir.clone(),
+        reason: err.to_string(),
+    })?;
+
+    let deadline = deadline_after(Instant::now(), options.timeout);
+    let token = new_token();
     loop {
-        if interrupted(flag) {
+        if is_interrupted() {
             return Err(interrupt_error());
         }
-        if let Some(guard) = claim_slot(&lock_path, &root, options, deadline)? {
-            return Ok(guard);
+        if claim_slot(&lock_path, options, deadline)? {
+            return Ok(guard(false));
         }
-        if !prepared {
-            prepare_lock_dir(&lock_dir, &root, options)?;
-            let opened = open_lock_file(&lock_path, &lock_dir)?;
-            // The sentinel backend only needs the lock file to exist.
-            file = (backend == LockBackend::Advisory).then_some(opened);
-            prepared = true;
+        match fs::create_dir(&lock_path) {
+            Ok(()) => {
+                if write_owner(&lock_path, &token) {
+                    register(&lock_path, token);
+                    if options.debug {
+                        eprintln!("medha: acquired {}", lock_path.display());
+                    }
+                    return Ok(guard(false));
+                }
+            }
+            Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {
+                if let Some(seen) = inspect(&lock_path, options.grace_secs)
+                    && reclaim(&lock_path, &seen)
+                {
+                    continue;
+                }
+            }
+            Err(err) => {
+                return Err(LockError::LockDirUnwritable {
+                    lock_dir,
+                    reason: err.to_string(),
+                });
+            }
         }
-
-        let outcome = match (backend, file.as_ref()) {
-            (LockBackend::Advisory, Some(open)) => {
-                try_advisory(open, &lock_path, &lock_dir, options, &holder)?
-            }
-            _ => try_excl(&lock_path, &lock_dir, &holder)?,
-        };
-        match outcome {
-            Attempt::Acquired => {
-                let resource = match (backend, file.take()) {
-                    (LockBackend::Advisory, Some(open)) => HeldResource::Advisory(open),
-                    _ => HeldResource::Excl {
-                        excl_path: excl_path(&lock_path),
-                        token: holder.token.clone(),
-                    },
-                };
-                return Ok(register(&lock_path, &root, resource, holder, options));
-            }
-            Attempt::Retry => continue,
-            Attempt::FallBack => {
-                backend = LockBackend::Excl;
-                file = None;
-                continue;
-            }
-            Attempt::Contended => {}
-        }
-
         if Instant::now() >= deadline {
-            return Err(timeout_error(&lock_path, options, None));
+            return Err(timeout_error(&lock_path, options));
         }
-        nap(next_nap(attempt, started).min(deadline.saturating_duration_since(Instant::now())));
-        attempt += 1;
-    }
-}
-
-/// Who holds the lock of `vault`, without taking it.
-///
-/// Opens the lock file read-only and probes it, so a free lock is reported
-/// free and a held one carries the sidecar's record and a stale verdict.
-///
-/// # Errors
-/// Path and configuration errors; a probe that fails is reported as free.
-pub fn inspect(
-    vault: &Path,
-    lock_dir: Option<&Path>,
-    env: &dyn Fn(&str) -> Option<OsString>,
-) -> Result<LockStatus, LockError> {
-    let root = resolve_vault_root(vault)?;
-    let dir = resolve_lock_dir(lock_dir, env)?;
-    let lock_path = lock_file_for(&root, &dir);
-    let local_host = local_hostname();
-    let local_boot = local_boot_id();
-
-    let excl = excl_path(&lock_path);
-    if excl.exists() {
-        let Assessment {
-            holder, verdict, ..
-        } = assess_sentinel(&excl);
-        return Ok(LockStatus::Held {
-            lock_path,
-            holder,
-            verdict,
-        });
-    }
-
-    let free = |lock_path: PathBuf| LockStatus::Free {
-        last_holder: read_holder_file(&holder_path(&lock_path)),
-        lock_path,
-    };
-    let Ok(file) = OpenOptions::new().read(true).open(&lock_path) else {
-        return Ok(free(lock_path));
-    };
-    match file.try_lock() {
-        Err(TryLockError::WouldBlock) => {
-            let holder = read_holder(&lock_path);
-            let sentinel = holder_path(&lock_path);
-            let verdict = assess_stale(
-                holder.as_ref(),
-                &sentinel,
-                &local_host,
-                local_boot.as_deref(),
-            );
-            Ok(LockStatus::Held {
-                lock_path,
-                holder,
-                verdict,
-            })
-        }
-        Ok(()) => {
-            let _ = file.unlock();
-            Ok(free(lock_path))
-        }
-        Err(TryLockError::Error(_)) => Ok(free(lock_path)),
+        nap();
     }
 }
 
 /// Run `command` while holding the vault lock of `dir`; the child inherits
-/// stdio and `MEDHA_LOCK_HELD` / `MEDHA_LOCK_TOKEN`, so a `medha` it calls
-/// does not wait on its own parent. Returns the child's exit code.
+/// stdio and `MEDHA_LOCK_HELD` / `MEDHA_LOCK_PID`, so a `medha` it calls does
+/// not wait on its own parent. Returns the child's exit code.
 ///
 /// # Errors
 /// Lock errors, [`LockError::Io`] when the child cannot start, and
@@ -477,25 +260,23 @@ pub fn run_under_lock(
     dir: &Path,
     command: &[String],
     options: &LockOptions,
-    clock: &dyn Clock,
     env: &dyn Fn(&str) -> Option<OsString>,
 ) -> Result<u8, LockError> {
     let (program, args) = command.split_first().ok_or_else(|| LockError::Io {
         path: dir.to_path_buf(),
         reason: "no command given".to_owned(),
     })?;
-    let guard = acquire_with(dir, options, clock, env)?;
+    let guard = acquire_with(dir, options, env)?;
     let mut child = Command::new(program)
         .args(args)
         .env(ENV_LOCK_HELD, guard.lock_path())
-        .env(ENV_LOCK_TOKEN, &guard.holder().token)
+        .env(ENV_LOCK_PID, std::process::id().to_string())
         .spawn()
         .map_err(|err| LockError::Io {
             path: PathBuf::from(program),
             reason: format!("cannot run the command: {err}"),
         })?;
 
-    let flag = options.interrupt.as_deref();
     loop {
         match child.try_wait() {
             Ok(Some(status)) => return exit_byte(status),
@@ -506,14 +287,12 @@ pub fn run_under_lock(
                 return Err(LockError::io(program, &err));
             }
         }
-        if interrupted(flag) {
+        if is_interrupted() {
             let _ = child.kill();
             let _ = child.wait();
-            return Err(LockError::Interrupted {
-                context: "running the command under the vault lock".to_owned(),
-            });
+            return Err(interrupt_error());
         }
-        thread::sleep(CHILD_POLL);
+        thread::sleep(NAP);
     }
 }
 
@@ -525,9 +304,7 @@ fn exit_byte(status: ExitStatus) -> Result<u8, LockError> {
         use std::os::unix::process::ExitStatusExt;
         if let Some(signal) = status.signal() {
             if signal == 2 {
-                return Err(LockError::Interrupted {
-                    context: "running the command under the vault lock".to_owned(),
-                });
+                return Err(interrupt_error());
             }
             return Ok(u8::try_from(128 + signal).unwrap_or(255));
         }
@@ -539,18 +316,9 @@ fn exit_byte(status: ExitStatus) -> Result<u8, LockError> {
 
 // --- helpers of the acquire loop ---------------------------------------------
 
-enum Attempt {
-    Acquired,
-    Contended,
-    /// A stale sentinel was reclaimed: try again at once.
-    Retry,
-    /// The filesystem refuses advisory locks: switch to the sentinel.
-    FallBack,
-}
-
 fn interrupt_error() -> LockError {
     LockError::Interrupted {
-        context: "waiting for the vault lock".to_owned(),
+        context: "waiting for or holding the vault lock".to_owned(),
     }
 }
 
@@ -562,427 +330,138 @@ fn deadline_after(started: Instant, timeout: Duration) -> Instant {
         .unwrap_or_else(|| started + TEN_YEARS)
 }
 
-/// 5, 10, 20, 40, then 50 ms, each with up to 20% of deterministic jitter, and
-/// never more than [`MAX_NAP`] so an interrupt is seen promptly.
-fn next_nap(attempt: usize, since: Instant) -> Duration {
-    const BASE_MS: [u64; 5] = [5, 10, 20, 40, 50];
-    let base_ms = BASE_MS[attempt.min(BASE_MS.len() - 1)];
-    let mut x = (u64::from(std::process::id()) << 32)
-        ^ (attempt as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
-        ^ u64::from(since.elapsed().subsec_nanos());
-    x ^= x >> 30;
-    x = x.wrapping_mul(0xBF58_476D_1CE4_E5B9);
-    x ^= x >> 27;
-    let factor_pct = 80 + (x % 41);
-    Duration::from_millis((base_ms * factor_pct / 100).max(1)).min(MAX_NAP)
+fn epoch_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |age| age.as_secs())
 }
 
-/// Settle the in-process question before touching the OS: a re-entrant call
-/// from the owning thread returns a guard at once, a call from another thread
-/// waits for the owner to release. `None` means no thread of this process holds it.
-fn claim_slot(
-    lock_path: &Path,
-    root: &Path,
-    options: &LockOptions,
-    deadline: Instant,
-) -> Result<Option<VaultLockGuard>, LockError> {
-    enum Seen {
-        Free,
-        Mine(HolderInfo, LockBackend),
-        Theirs(HolderInfo),
+/// `<lock>.<what>.<pid>.<n>`: a name no other process or call of ours picks.
+fn sibling(lock: &Path, what: &str) -> PathBuf {
+    let mut name = lock.as_os_str().to_owned();
+    name.push(format!(".{what}.{}", new_token()));
+    PathBuf::from(name)
+}
+
+fn new_token() -> String {
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |age| age.subsec_nanos());
+    format!(
+        "{}.{nanos}.{}",
+        std::process::id(),
+        SEQ.fetch_add(1, Ordering::Relaxed)
+    )
+}
+
+/// Fill the fresh directory and check nobody reclaimed it meanwhile. A failure
+/// removes the directory so the name is free again.
+fn write_owner(lock: &Path, token: &str) -> bool {
+    let written = fs::write(lock.join("pid"), format!("{}\n", std::process::id()))
+        .and_then(|()| fs::write(lock.join("started"), format!("{}\n", epoch_secs())))
+        .and_then(|()| fs::write(lock.join("owner"), format!("{token}\n")));
+    let ours = written.is_ok()
+        && fs::read_to_string(lock.join("owner")).is_ok_and(|text| text.trim() == token);
+    if written.is_err() {
+        let _ = fs::remove_dir_all(lock);
     }
-    let (entries, changed) = table();
-    let me = thread::current().id();
-    let flag = options.interrupt.as_deref();
-    let mut held = lock_entries(entries);
-    loop {
-        let seen = match held.get_mut(lock_path) {
-            None => Seen::Free,
-            Some(entry) if entry.owner == me => {
-                entry.depth += 1;
-                Seen::Mine(entry.holder.clone(), entry.backend())
-            }
-            Some(entry) => Seen::Theirs(entry.holder.clone()),
-        };
-        match seen {
-            Seen::Free => return Ok(None),
-            Seen::Mine(holder, backend) => {
-                return Ok(Some(VaultLockGuard {
-                    lock_path: lock_path.to_path_buf(),
-                    vault_root: root.to_path_buf(),
-                    backend,
-                    holder,
-                    borrowed: false,
-                    debug: options.debug,
-                }));
-            }
-            Seen::Theirs(holder) => {
-                if interrupted(flag) {
-                    return Err(interrupt_error());
-                }
-                let remaining = deadline.saturating_duration_since(Instant::now());
-                if remaining.is_zero() {
-                    drop(held);
-                    return Err(timeout_error(lock_path, options, Some(holder)));
-                }
-                held = changed
-                    .wait_timeout(held, remaining.min(MAX_NAP))
-                    .unwrap_or_else(|poisoned| poisoned.into_inner())
-                    .0;
-            }
+    ours
+}
+
+/// Move a stale lock aside and delete it, but only the one that was inspected:
+/// a live writer may have replaced it between the inspection and the move.
+fn reclaim(lock: &Path, seen: &Seen) -> bool {
+    let aside = sibling(lock, "stale");
+    if fs::rename(lock, &aside).is_err() {
+        return false;
+    }
+    if Seen::stamp(&aside) != seen.stamp {
+        // Not what was inspected: put it back unless the name was taken again.
+        if !lock.exists() {
+            let _ = fs::rename(&aside, lock);
         }
+        return false;
     }
+    let _ = fs::remove_dir_all(&aside);
+    let pid = seen
+        .pid
+        .map_or_else(|| "unknown".to_owned(), |pid| pid.to_string());
+    eprintln!(
+        "medha: reclaimed stale lock {} (pid {pid} is gone, age {}s)",
+        lock.display(),
+        seen.age_secs
+    );
+    true
 }
 
-fn register(
-    lock_path: &Path,
-    root: &Path,
-    resource: HeldResource,
-    holder: HolderInfo,
-    options: &LockOptions,
-) -> VaultLockGuard {
-    let backend = match resource {
-        HeldResource::Advisory(_) => LockBackend::Advisory,
-        HeldResource::Excl { .. } => LockBackend::Excl,
-    };
+fn register(lock: &Path, token: String) {
     let (entries, _) = table();
     lock_entries(entries).insert(
-        lock_path.to_path_buf(),
+        lock.to_path_buf(),
         HeldEntry {
             owner: thread::current().id(),
             depth: 1,
-            resource,
-            holder: holder.clone(),
+            token,
         },
     );
-    if options.debug {
-        eprintln!("medha: acquired {}", lock_path.display());
-    }
-    VaultLockGuard {
-        lock_path: lock_path.to_path_buf(),
-        vault_root: root.to_path_buf(),
-        backend,
-        holder,
-        borrowed: false,
-        debug: options.debug,
+}
+
+/// Settle the in-process question before touching the disk: a re-entrant call
+/// from the owning thread succeeds at once, a call from another thread waits for
+/// the owner to release. `false` means no thread of this process holds it.
+fn claim_slot(lock: &Path, options: &LockOptions, deadline: Instant) -> Result<bool, LockError> {
+    let (entries, changed) = table();
+    let me = thread::current().id();
+    let mut held = lock_entries(entries);
+    loop {
+        match held.get_mut(lock) {
+            None => return Ok(false),
+            Some(entry) if entry.owner == me => {
+                entry.depth += 1;
+                return Ok(true);
+            }
+            Some(_) => {}
+        }
+        if is_interrupted() {
+            return Err(interrupt_error());
+        }
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            drop(held);
+            return Err(timeout_error(lock, options));
+        }
+        held = changed
+            .wait_timeout(held, remaining.min(NAP))
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .0;
     }
 }
 
-fn timeout_error(
-    lock_path: &Path,
-    options: &LockOptions,
-    in_process: Option<HolderInfo>,
-) -> LockError {
-    let holder = in_process.or_else(|| read_holder(lock_path));
+fn holder_pid(lock: &Path) -> String {
+    fs::read_to_string(lock.join("pid"))
+        .map(|text| text.trim().to_owned())
+        .ok()
+        .filter(|pid| !pid.is_empty())
+        .unwrap_or_else(|| "unknown".to_owned())
+}
+
+fn timeout_error(lock: &Path, options: &LockOptions) -> LockError {
     LockError::Timeout {
-        path: lock_path.to_path_buf(),
+        path: lock.to_path_buf(),
         timeout_secs: options.timeout.as_secs(),
-        holder_summary: describe_holder(lock_path, holder.as_ref()),
+        holder: holder_pid(lock),
     }
 }
 
-/// One non-blocking try on the OS lock.
-fn try_advisory(
-    file: &File,
-    lock_path: &Path,
-    lock_dir: &Path,
-    options: &LockOptions,
-    holder: &HolderInfo,
-) -> Result<Attempt, LockError> {
-    match file.try_lock() {
-        Ok(()) => {
-            if let Err(err) = write_holder(lock_path, holder) {
-                let _ = file.unlock();
-                return Err(LockError::io(holder_path(lock_path), &err));
-            }
-            Ok(Attempt::Acquired)
-        }
-        Err(TryLockError::WouldBlock) => Ok(Attempt::Contended),
-        Err(TryLockError::Error(err)) if is_lock_unsupported(&err) => {
-            if options.backend == LockBackend::Advisory {
-                return Err(LockError::AdvisoryUnsupported {
-                    path: lock_path.to_path_buf(),
-                    reason: err.to_string(),
-                });
-            }
-            eprintln!(
-                "medha: warning: advisory file locks unsupported on {} ({err}); falling back to atomic excl lock",
-                lock_dir.display()
-            );
-            Ok(Attempt::FallBack)
-        }
-        Err(TryLockError::Error(err)) => Err(LockError::io(lock_path, &err)),
-    }
-}
-
-/// One try on the exclusive-create sentinel: publish our record if the name is
-/// free, else reclaim the sentinel when its holder is provably dead.
-fn try_excl(lock_path: &Path, lock_dir: &Path, holder: &HolderInfo) -> Result<Attempt, LockError> {
-    let excl = excl_path(lock_path);
-    match publish_sentinel(&excl, holder) {
-        Ok(Published::Yes) => Ok(Attempt::Acquired),
-        Ok(Published::Taken) => Ok(match reclaim_dead(&excl) {
-            Reclaim::Taken => Attempt::Retry,
-            Reclaim::Backoff => Attempt::Contended,
-        }),
-        Err(err) => Err(open_error(&excl, lock_dir, &err)),
-    }
-}
-
-/// Whether an error from `File::try_lock` means "this filesystem has no locks".
-fn is_lock_unsupported(err: &io::Error) -> bool {
-    if err.kind() == ErrorKind::Unsupported {
-        return true;
-    }
-    // ENOLCK, ENOSYS, EOPNOTSUPP.
-    #[cfg(any(target_os = "linux", target_os = "android"))]
-    const UNSUPPORTED: [i32; 3] = [37, 38, 95];
-    #[cfg(all(unix, not(any(target_os = "linux", target_os = "android"))))]
-    const UNSUPPORTED: [i32; 3] = [77, 78, 45];
-    #[cfg(unix)]
-    return err
-        .raw_os_error()
-        .is_some_and(|code| UNSUPPORTED.contains(&code));
-    #[cfg(not(unix))]
-    false
-}
-
-fn open_error(path: &Path, lock_dir: &Path, err: &io::Error) -> LockError {
-    match err.kind() {
-        ErrorKind::PermissionDenied
-        | ErrorKind::ReadOnlyFilesystem
-        | ErrorKind::IsADirectory
-        | ErrorKind::NotADirectory => LockError::LockDirUnwritable {
-            lock_dir: lock_dir.to_path_buf(),
-            reason: err.to_string(),
-        },
-        _ => LockError::io(path, err),
-    }
-}
-
-fn open_lock_file(lock_path: &Path, lock_dir: &Path) -> Result<File, LockError> {
-    OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .open(lock_path)
-        .map_err(|err| open_error(lock_path, lock_dir, &err))
-}
-
-// --- a child of `medha lock run` ----------------------------------------------
-
-/// A guard for a process started under a parent's `medha lock run`, but only
-/// when the parent's claim is still true: the token on disk matches and the lock
-/// is verifiably held. A stale pair inherited from a dead parent fails here.
-fn inherited_guard(
-    root: &Path,
-    lock_path: &Path,
-    options: &LockOptions,
-    env: &dyn Fn(&str) -> Option<OsString>,
-) -> Option<VaultLockGuard> {
-    let held = env(ENV_LOCK_HELD)?;
-    let token = env(ENV_LOCK_TOKEN)?.into_string().ok()?;
-    if token.is_empty() || Path::new(&held) != lock_path {
-        return None;
-    }
-    let (holder, backend) = verified_holder(lock_path, &token)?;
-    Some(VaultLockGuard {
-        lock_path: lock_path.to_path_buf(),
-        vault_root: root.to_path_buf(),
-        backend,
-        holder,
-        borrowed: true,
-        debug: options.debug,
-    })
-}
-
-fn verified_holder(lock_path: &Path, token: &str) -> Option<(HolderInfo, LockBackend)> {
-    let excl = excl_path(lock_path);
-    if let Some(found) = read_holder_file(&excl).filter(|found| found.token == token) {
-        let verdict = assess_stale(
-            Some(&found),
-            &excl,
-            &local_hostname(),
-            local_boot_id().as_deref(),
-        );
-        if !matches!(verdict, StaleVerdict::ProvablyDead { .. }) {
-            return Some((found, LockBackend::Excl));
-        }
-    }
-    let found = read_holder_file(&holder_path(lock_path)).filter(|found| found.token == token)?;
-    let file = OpenOptions::new()
-        .read(true)
-        .write(true)
-        .open(lock_path)
-        .ok()?;
-    match file.try_lock() {
-        Err(TryLockError::WouldBlock) => Some((found, LockBackend::Advisory)),
-        Ok(()) => {
-            // Free after all: the parent is gone and the pair is stale.
-            let _ = file.unlock();
-            None
-        }
-        Err(TryLockError::Error(_)) => None,
-    }
-}
-
-// --- the lock directory --------------------------------------------------------
-
-fn prepare_lock_dir(lock_dir: &Path, root: &Path, options: &LockOptions) -> Result<(), LockError> {
-    let resolved = normalize_target_dir(lock_dir);
-    refuse_synced(&resolved, lock_dir, root, options.allow_synced)?;
-    fs::create_dir_all(lock_dir).map_err(|err| LockError::LockDirUnwritable {
-        lock_dir: lock_dir.to_path_buf(),
-        reason: err.to_string(),
-    })
-}
-
-/// `dir` made absolute, with its deepest existing ancestor canonicalised (so
-/// symlinks cannot hide a vault or a synced folder) and the rest appended.
-fn normalize_target_dir(dir: &Path) -> PathBuf {
-    let absolute = if dir.is_absolute() {
-        dir.to_path_buf()
-    } else {
-        std::env::current_dir().map_or_else(|_| dir.to_path_buf(), |cwd| cwd.join(dir))
+/// A process started under a parent's `medha lock run` (or the shell's): only
+/// when the parent's claim is still true, so a pair inherited from a dead
+/// parent cannot turn into a write without a lock.
+fn inherited(lock: &Path, env: &dyn Fn(&str) -> Option<OsString>) -> bool {
+    let Some(pid) = env(ENV_LOCK_PID).and_then(|pid| pid.into_string().ok()) else {
+        return false;
     };
-    let mut base = absolute.clone();
-    let mut tail: Vec<OsString> = Vec::new();
-    let mut resolved = loop {
-        if let Ok(canonical) = fs::canonicalize(&base) {
-            break canonical;
-        }
-        match base.components().next_back() {
-            Some(last @ (Component::Normal(_) | Component::ParentDir)) => {
-                tail.push(last.as_os_str().to_owned());
-                base.pop();
-            }
-            _ => break absolute,
-        }
-    };
-    for part in tail.iter().rev() {
-        if part == OsStr::new("..") {
-            resolved.pop();
-        } else {
-            resolved.push(part);
-        }
-    }
-    resolved
-}
-
-const CLOUD_EXACT: [&str; 4] = ["dropbox", "onedrive", "google drive", "icloud drive"];
-
-fn refuse_synced(
-    resolved: &Path,
-    lock_dir: &Path,
-    root: &Path,
-    allow_synced: bool,
-) -> Result<(), LockError> {
-    let refuse = |reason: String| LockError::LockDirInSyncedFolder {
-        lock_dir: lock_dir.to_path_buf(),
-        reason,
-    };
-    // Rule A: never inside the vault, which Syncthing replicates.
-    if resolved.starts_with(root) {
-        return Err(refuse(format!("inside vault {}", root.display())));
-    }
-    // Rule B: a Syncthing folder marker on the way up.
-    let marker = |ancestor: &Path, name: &str| ancestor.join(name).symlink_metadata().is_ok();
-    if let Some(ancestor) = resolved.ancestors().find(|path| marker(path, ".stfolder")) {
-        if !allow_synced {
-            return Err(refuse(format!(
-                "inside Syncthing folder ({}/.stfolder)",
-                ancestor.display()
-            )));
-        }
-        eprintln!(
-            "medha: warning: lock directory {} is inside a Syncthing folder ({}/.stfolder); proceeding because {ENV_LOCK_ALLOW_SYNCED}=1",
-            lock_dir.display(),
-            ancestor.display()
-        );
-    }
-    // Rule C: a cloud-sync folder by its name; worth a warning, not a refusal.
-    let by_name = resolved.components().any(|part| {
-        let name = part.as_os_str().to_string_lossy().to_lowercase();
-        CLOUD_EXACT.contains(&name.as_str()) || name.starts_with("onedrive - ")
-    });
-    if by_name || resolved.ancestors().any(|path| marker(path, ".dropbox")) {
-        eprintln!(
-            "medha: warning: lock directory {} appears to be inside a cloud-synced folder; keep MEDHA_LOCK_DIR machine-local",
-            lock_dir.display()
-        );
-    }
-    Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn no_env(_: &str) -> Option<OsString> {
-        None
-    }
-
-    #[test]
-    fn timeout_precedence_and_validation() {
-        assert_eq!(
-            resolve_timeout(None, &no_env).ok(),
-            Some(Duration::from_secs(10))
-        );
-        let bad = |name: &str| (name == ENV_LOCK_TIMEOUT).then(|| OsString::from("lots"));
-        assert!(matches!(
-            resolve_timeout(None, &bad),
-            Err(LockError::InvalidTimeout { .. })
-        ));
-        // A valid flag wins and the bad variable is never read.
-        assert_eq!(resolve_timeout(Some("0"), &bad).ok(), Some(Duration::ZERO));
-        for text in ["", "-1", "+1", " 1", "1 ", "nope", "1.5"] {
-            assert!(
-                resolve_timeout(Some(text), &no_env).is_err(),
-                "{text:?} must be rejected"
-            );
-        }
-        let empty = |name: &str| (name == ENV_LOCK_TIMEOUT).then(OsString::new);
-        assert_eq!(
-            resolve_timeout(None, &empty).ok(),
-            Some(Duration::from_secs(10))
-        );
-    }
-
-    #[test]
-    fn backend_values() {
-        let with = |value: &'static str| {
-            move |name: &str| (name == ENV_LOCK_BACKEND).then(|| OsString::from(value))
-        };
-        assert_eq!(resolve_backend(&no_env).ok(), Some(LockBackend::Auto));
-        assert_eq!(resolve_backend(&with("excl")).ok(), Some(LockBackend::Excl));
-        assert_eq!(
-            resolve_backend(&with("advisory")).ok(),
-            Some(LockBackend::Advisory)
-        );
-        assert!(resolve_backend(&with("bogus")).is_err());
-    }
-
-    #[test]
-    fn unsupported_errors_are_recognised() {
-        assert!(is_lock_unsupported(&io::Error::from(
-            ErrorKind::Unsupported
-        )));
-        assert!(!is_lock_unsupported(&io::Error::from(
-            ErrorKind::PermissionDenied
-        )));
-        #[cfg(target_os = "linux")]
-        for code in [37, 38, 95] {
-            assert!(is_lock_unsupported(&io::Error::from_raw_os_error(code)));
-        }
-    }
-
-    #[test]
-    fn naps_stay_within_the_schedule() {
-        let since = Instant::now();
-        for attempt in 0..12 {
-            let nap = next_nap(attempt, since);
-            assert!(nap >= Duration::from_millis(1) && nap <= MAX_NAP);
-        }
-    }
+    env(ENV_LOCK_HELD).is_some_and(|held| Path::new(&held) == lock)
+        && !pid.is_empty()
+        && holder_pid(lock) == pid
 }

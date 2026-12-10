@@ -91,10 +91,9 @@ fn log_events(
     slug: &str,
     events: &[(&str, Option<&str>)],
     options: &LockOptions,
-    clock: &dyn Clock,
     env: &dyn Fn(&str) -> Option<OsString>,
 ) -> bool {
-    let Ok(_guard) = lock::acquire_with(project_dir, options, clock, env) else {
+    let Ok(_guard) = lock::acquire_with(project_dir, options, env) else {
         return false;
     };
     let month = now.get(..7).unwrap_or(now);
@@ -184,9 +183,9 @@ fn track(
     let waiver = required_reason(args.no_baseline.as_ref(), "--no-baseline", true)?;
     let project_dir = dir_of(file);
     let now = stamp(clock);
-    let options = LockOptions::from_env(env, cli.wait.as_deref(), "medha track")?;
+    let options = LockOptions::from_env(env, cli.wait.as_deref())?;
 
-    let guard = lock::acquire_with(&project_dir, &options, clock, env)?;
+    let guard = lock::acquire_with(&project_dir, &options, env)?;
     let before = read_snapshot(file)?;
     let mut doc = Document::from_bytes(&before)?;
 
@@ -269,14 +268,13 @@ fn track(
             },
             &mut doc,
             guard,
-            clock,
             env,
         )?;
         stderr = began.stderr;
         "in-progress".to_owned()
     };
     if !events.is_empty()
-        && !log_events(&project_dir, &now, &slug, &events, &options, clock, env)
+        && !log_events(&project_dir, &now, &slug, &events, &options, env)
         && !cli.json
     {
         stderr.push_str(&format!(

@@ -105,9 +105,9 @@ pub fn run(
     let month = month_of(&now);
     let log_file = dir.join("logs").join(format!("{month}.md"));
 
-    let options = LockOptions::from_env(env, cli.wait.as_deref(), "medha archive")?;
+    let options = LockOptions::from_env(env, cli.wait.as_deref())?;
     let _guard = (!args.dry_run)
-        .then(|| lock::acquire_with(&dir, &options, clock, env))
+        .then(|| lock::acquire_with(&dir, &options, env))
         .transpose()?;
 
     let before = read_snapshot(&file)?;

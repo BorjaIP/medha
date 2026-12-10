@@ -249,8 +249,8 @@ pub fn run(
         [args.first.as_deref(), args.second.as_deref()],
         env,
     )?;
-    let options = LockOptions::from_env(env, cli.wait.as_deref(), "medha done")?;
-    let _guard = lock::acquire_with(&target.project_dir, &options, clock, env)?;
+    let options = LockOptions::from_env(env, cli.wait.as_deref())?;
+    let _guard = lock::acquire_with(&target.project_dir, &options, env)?;
     match reopen {
         Some(reason) => reopen_task(cli, &target, &reason, clock),
         None => close_task(cli, args, &target, clock, env),

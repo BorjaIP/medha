@@ -1,16 +1,9 @@
-//! Is a recorded holder gone? Only ever asked about the `.lock.excl` fallback
-//! and for diagnostics: with the kernel lock the OS is the sole authority.
-//!
-//! Age never authorises breaking a lock. `mtime` only decorates messages.
+//! Is the holder of a lock directory gone? Only a dead (or absent) owner that has
+//! sat for the grace period is stale; a running pid never is, however old.
 
+use std::fs;
 use std::path::Path;
-use std::time::SystemTime;
-
-use super::holder::HolderInfo;
-
-/// A freshly created, still empty `.lock.excl` is a writer mid-acquire; it is
-/// reported as such rather than as a lock of unknown age.
-pub const HALF_WRITTEN_GRACE_SECS: u64 = 2;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProcessLiveness {
@@ -19,29 +12,52 @@ pub enum ProcessLiveness {
     Unknown,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum StaleVerdict {
-    /// The holder is running here.
-    Live,
-    /// The holder is gone on this machine; the only verdict that allows a reclaim.
-    ProvablyDead { reason: String },
-    /// The holder is on another machine; local checks say nothing about it.
-    RemoteHost { hostname: String },
-    /// Not enough to tell. Never reclaimed.
-    Indeterminate {
-        reason: String,
-        age_secs: Option<u64>,
-    },
+/// A stale lock as it was inspected.
+pub struct Seen {
+    pub pid: Option<u32>,
+    pub age_secs: u64,
+    /// What identifies this lock: a fresh one that replaced it differs.
+    pub stamp: (String, Option<SystemTime>),
 }
 
-/// Seconds since `path` was last modified; a last-resort diagnostic.
+impl Seen {
+    pub fn stamp(dir: &Path) -> (String, Option<SystemTime>) {
+        let pid = fs::read_to_string(dir.join("pid")).unwrap_or_default();
+        let mtime = fs::metadata(dir).and_then(|meta| meta.modified()).ok();
+        (pid.trim().to_owned(), mtime)
+    }
+}
+
+fn digits(text: &str) -> Option<u64> {
+    let text = text.trim();
+    (!text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit()))
+        .then(|| text.parse().ok())?
+}
+
+/// `Some` when the lock at `lock` is stale: no running owner and at least
+/// `grace_secs` old. The age is `started`, else the directory's mtime, so a writer
+/// between its `mkdir` and its `pid` file is not mistaken for a dead one.
 #[must_use]
-pub fn mtime_age_secs(path: &Path) -> Option<u64> {
-    let modified = std::fs::metadata(path).ok()?.modified().ok()?;
-    SystemTime::now()
-        .duration_since(modified)
+pub fn inspect(lock: &Path, grace_secs: u64) -> Option<Seen> {
+    let stamp = Seen::stamp(lock);
+    let pid = digits(&stamp.0).and_then(|pid| u32::try_from(pid).ok());
+    let started = fs::read_to_string(lock.join("started"))
         .ok()
-        .map(|age| age.as_secs())
+        .and_then(|text| digits(&text))
+        .or_else(|| {
+            let mtime = stamp.1?.duration_since(UNIX_EPOCH).ok()?;
+            Some(mtime.as_secs())
+        })?;
+    if pid.is_some_and(|pid| check_pid_liveness(pid) != ProcessLiveness::Dead) {
+        return None;
+    }
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs();
+    let age_secs = now.saturating_sub(started);
+    (age_secs >= grace_secs).then_some(Seen {
+        pid,
+        age_secs,
+        stamp,
+    })
 }
 
 /// Whether process `pid` exists on this machine.
@@ -106,112 +122,17 @@ fn liveness_impl(_pid: u32) -> ProcessLiveness {
     ProcessLiveness::Unknown
 }
 
-/// Judge `holder`, the record found at `sentinel_path`, from this machine.
-///
-/// Rules, in order: no record is indeterminate; another host is never judged;
-/// a different boot id means the host rebooted; then the pid decides. A live
-/// pid is `Live` however old the record is.
-#[must_use]
-pub fn assess_stale(
-    holder: Option<&HolderInfo>,
-    sentinel_path: &Path,
-    local_host: &str,
-    local_boot: Option<&str>,
-) -> StaleVerdict {
-    let age_secs = mtime_age_secs(sentinel_path);
-    let Some(holder) = holder else {
-        let reason = match age_secs {
-            Some(age) if age < HALF_WRITTEN_GRACE_SECS => {
-                "no holder record yet (a writer is mid-acquire)".to_owned()
-            }
-            _ => "no readable holder record".to_owned(),
-        };
-        return StaleVerdict::Indeterminate { reason, age_secs };
-    };
-    if holder.hostname != local_host {
-        return StaleVerdict::RemoteHost {
-            hostname: holder.hostname.clone(),
-        };
-    }
-    if let (Some(recorded), Some(current)) = (holder.boot_id.as_deref(), local_boot)
-        && recorded != current
-    {
-        return StaleVerdict::ProvablyDead {
-            reason: "boot_id mismatch (host rebooted)".to_owned(),
-        };
-    }
-    match check_pid_liveness(holder.pid) {
-        ProcessLiveness::Dead => StaleVerdict::ProvablyDead {
-            reason: format!("pid {} is gone", holder.pid),
-        },
-        ProcessLiveness::Alive => StaleVerdict::Live,
-        ProcessLiveness::Unknown => StaleVerdict::Indeterminate {
-            reason: "cannot verify pid liveness on this platform".to_owned(),
-            age_secs,
-        },
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn holder(pid: u32, host: &str, boot: Option<&str>) -> HolderInfo {
-        HolderInfo {
-            pid,
-            hostname: host.to_owned(),
-            boot_id: boot.map(str::to_owned),
-            cmd: "x".to_owned(),
-            started_at: "2020-01-01 00:00".to_owned(),
-            started_epoch: 1_577_836_800,
-            vault: "/v".to_owned(),
-            token: "t".to_owned(),
-        }
-    }
-
     #[test]
-    fn no_record_is_indeterminate() {
-        let verdict = assess_stale(None, Path::new("/nonexistent/x.excl"), "h", None);
-        assert!(matches!(verdict, StaleVerdict::Indeterminate { .. }));
-    }
-
-    #[test]
-    fn another_host_is_never_judged() {
-        let verdict = assess_stale(
-            Some(&holder(1, "elsewhere", None)),
-            Path::new("/nonexistent"),
-            "h",
-            None,
-        );
-        assert_eq!(
-            verdict,
-            StaleVerdict::RemoteHost {
-                hostname: "elsewhere".to_owned()
-            }
-        );
-    }
-
-    #[test]
-    fn a_different_boot_is_dead_and_pid_zero_is_dead() {
-        let verdict = assess_stale(
-            Some(&holder(std::process::id(), "h", Some("old"))),
-            Path::new("/nonexistent"),
-            "h",
-            Some("new"),
-        );
-        assert!(matches!(verdict, StaleVerdict::ProvablyDead { .. }));
+    fn pid_zero_is_dead_and_this_process_is_alive() {
         assert_eq!(check_pid_liveness(0), ProcessLiveness::Dead);
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn this_process_is_alive_whatever_its_age() {
-        let verdict = assess_stale(
-            Some(&holder(std::process::id(), "h", None)),
-            Path::new("/nonexistent"),
-            "h",
-            None,
+        #[cfg(unix)]
+        assert_eq!(
+            check_pid_liveness(std::process::id()),
+            ProcessLiveness::Alive
         );
-        assert_eq!(verdict, StaleVerdict::Live);
     }
 }

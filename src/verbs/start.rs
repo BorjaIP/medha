@@ -167,7 +167,6 @@ pub(crate) fn begin(
     req: &Begin,
     doc: &mut Document,
     guard: VaultLockGuard,
-    clock: &dyn Clock,
     env: &dyn Fn(&str) -> Option<OsString>,
 ) -> Result<Began, MedhaError> {
     let Begin {
@@ -289,7 +288,7 @@ pub(crate) fn begin(
         let written = if waiver.is_some() {
             write_baseline(file, slug, &baseline)
         } else {
-            lock::acquire_with(project_dir, options, clock, env)
+            lock::acquire_with(project_dir, options, env)
                 .map_err(MedhaError::from)
                 .and_then(|_again| write_baseline(file, slug, &baseline))
         };
@@ -341,8 +340,8 @@ pub fn run(
         .filter(|body| !body.is_empty())
         .unwrap_or_else(|| format!("started {now}"));
 
-    let options = LockOptions::from_env(env, cli.wait.as_deref(), "medha start")?;
-    let guard = lock::acquire_with(project_dir, &options, clock, env)?;
+    let options = LockOptions::from_env(env, cli.wait.as_deref())?;
+    let guard = lock::acquire_with(project_dir, &options, env)?;
     let before = read_snapshot(file)?;
     let mut doc = Document::from_bytes(&before)?;
     let began = begin(
@@ -360,7 +359,6 @@ pub fn run(
         },
         &mut doc,
         guard,
-        clock,
         env,
     )?;
 
