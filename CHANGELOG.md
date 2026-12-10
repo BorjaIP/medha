@@ -17,6 +17,15 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   verdict — had no command at all. `runCommand` now answers `/medha-done <slug> project:<project>`
   for `review`, keeping the slug positional because `/medha-done` takes no `task:` prefix, and
   `blocked` and `done` still print nothing.
+- **`medha nightly guard` is the launch check an overnight run was missing.** A night died because
+  the executor peer was suspended while every check that read a file passed. The guard opens a TCP
+  connection to the peer (`--peer`, else `MEDHA_PEER`, else `192.168.1.105:9990`, three seconds per
+  address) and exits 1 with the OS reason when nothing answers; `--until HH:MM` prints the window,
+  counted forward across midnight, and refuses with exit 6 under 30 minutes; `--retry SECONDS`
+  waits for first contact instead of dying on an early launch. It creates nothing before it passes,
+  so there is no half-made state for a retry. `docs/overnight.md` is the runbook: the three
+  commands, the guard's failure modes, what the morning report must contain, and that the first
+  night is fired by the owner.
 - **One declaration and one validator per contract.** The loop's KPI is declared once, in the
   frontmatter of `loop.md` (`kpi: "<command> --direction <up|down|none>"`), and the only line a verb
   reads in the body is `- blind:: <sentence>`. `src/loop_contract.rs` owns both reads, the word count

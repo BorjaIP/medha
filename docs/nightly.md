@@ -28,3 +28,6 @@ Each failure and each full pass adds a timestamped line to `$MEDHA_PREFLIGHT_LOG
 A missing `host::` is a warning and not a failure. Projects written before the field existed
 do not have it, so turning its absence into an error would make every old project unrunnable.
 A warning goes to stderr and never changes the exit code.
+
+Where preflight sits in a night, and what the guard after it checks, is in
+[overnight.md](overnight.md).
