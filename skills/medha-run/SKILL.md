@@ -29,12 +29,10 @@ Cross-project commands (`/medha-daily`, `/medha-status`) only require the config
 
 ## Scripts
 
-The ledger verbs are `medha trace`, `medha start`, `medha lint` and `medha log event`. Two
-scripts remain, `medha-exec.sh` (the budget runner) and `medha-loop.sh` (a `loop.md` batch), in
-`${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}/scripts` (a plugin install), else `~/.config/medha/scripts/`,
-else the repository's `scripts/`. If `medha-exec.sh` or `medha-loop.sh` is missing, say which one
-and carry on. Logging is `medha log event <vault>/medha/<project> <event> …`: if it fails, print
-one line and continue — it must never fail or block the run.
+Every verb is a subcommand of `medha`; nothing in this skill names a file. If a verb is missing
+from the binary on this machine, say which one and carry on. Logging is
+`medha log event <vault>/medha/<project> <event> …`: if it fails, print one line and continue — it
+must never fail or block the run.
 
 ## The only three things Medha asks
 
@@ -95,7 +93,7 @@ The table is what each harness offers, not what it must do: Medha ships no flow 
    Acceptance as the brief, plus "Use `<slug>` as the feature name" and the config's `delivery:`
    sentence verbatim when present. Do not push or open a pull request unless the user or the flow's
    delivery strategy says so. With `budget::`, start it through
-   `medha-exec.sh <note> <slug> -- <command>`, where `<command>` prints JSON lines with usage
+   `medha exec <slug> --project <project> -- <command>`, where `<command>` prints JSON lines with usage
    (`claude -p "" --output-format stream-json --verbose`) — a command that prints none gives the
    caps nothing to count and the budget is silently unenforced. Exit 8 is a budget stop — report
    the `**Budget:**` line, do not rerun it, do not edit `budget::`, do not move the task to `review`.
@@ -116,7 +114,7 @@ The table is what each harness offers, not what it must do: Medha ships no flow 
 **Splitting a batch.** One worker per task and no two workers share a file — check it from each
 task's description and `git log --name-only`, and serialise when in doubt. A task that edits
 `project.md` is never parallel with another. Several tasks under a `loop.md` contract are
-`medha-loop.sh`, whose exit status is the decision.
+`medha loop check`, whose exit status is the decision.
 
 ### 6. Write the durable note
 
