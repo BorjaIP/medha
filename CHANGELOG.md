@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **A closed task says whether it landed.** `medha queue` ends with a `closed` section where every
+  closed agent task reads `landed`, `pending` or `unknown` beside the sha it names, decided by
+  `on_main` — the check `done` already compares against. A task marked done with a sha nobody
+  merged reads `pending` instead of looking like one that shipped, and a project with no
+  `origin/main` reads `unknown` rather than guessing.
 - **The Hermes plugin is nine skills and a manifest, with no Python in the way.** `hermes/` carried a
   second implementation of the ledger — seven MCP-ish tools in `__init__.py` and `board.py` — and a
   `plugin.yaml` that had to be kept in step with them. It now ships `hermes/plugin.json` (the nine
