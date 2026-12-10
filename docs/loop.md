@@ -10,6 +10,28 @@ The **frontmatter** is the contract of a round (`kpi:`, `budget:`, `stages:`), r
 `medha init` scaffolds it. The `kpi::` lines below live in the **body**, which that
 verb never parses: they are what lint, the weekly review and preflight read.
 
+## A loop can be declared for a goal
+
+`stop:` is one shell line in the frontmatter. `medha loop check` runs it at every check and stops
+with `18 goal` when it exits 0, so a loop ends because the work it was declared for is done, not
+because a clock ran out or a budget did.
+
+```yaml
+stop: bash tests/goal.sh          # exits 0 when the objective is met
+```
+
+Three declarations worth writing down, all of them the same line:
+
+| You want | The line |
+|---|---|
+| **this task**, until its acceptance passes | `stop: bash tests/run.sh` |
+| **these five tasks**, then stop | `stop: test "$(grep -c '^- \[x\] #task.*slug::\(a\|b\|c\|d\|e\)' medha/atlas/project.md)" -ge 5` |
+| **the whole backlog**, until it is empty | `stop: test "$(grep -c '^- \[ \] #task.*owner::agent' medha/atlas/project.md)" -eq 0` |
+
+Medha does not loop on its own: the line is a condition, and whatever runs the rounds (a person, a
+harness's own loop, `/goal`) decides how the work inside a round happens. What Medha adds is that
+the condition is written down, checked every round, and named in the receipt when it fires.
+
 ## A KPI carries three fields, not one
 
 ```

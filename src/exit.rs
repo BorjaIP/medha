@@ -29,7 +29,7 @@ pub const LESSON: i32 = 9;
 /// First loop stop reason (`budget-tokens`).
 pub const LOOP_FIRST: i32 = 10;
 /// Last loop stop reason (`gate`).
-pub const LOOP_LAST: i32 = 17;
+pub const LOOP_LAST: i32 = 18;
 /// Interrupted by SIGINT (128 + 2).
 pub const INTERRUPTED: i32 = 130;
 

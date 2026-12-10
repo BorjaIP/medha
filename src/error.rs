@@ -17,11 +17,12 @@ pub enum LoopStop {
     Regression,
     RedBaseline,
     Gate,
+    Goal,
 }
 
 impl LoopStop {
     /// Every stop reason, in exit-code order.
-    pub const ALL: [LoopStop; 8] = [
+    pub const ALL: [LoopStop; 9] = [
         LoopStop::BudgetTokens,
         LoopStop::BudgetWall,
         LoopStop::BudgetCalls,
@@ -30,6 +31,7 @@ impl LoopStop {
         LoopStop::Regression,
         LoopStop::RedBaseline,
         LoopStop::Gate,
+        LoopStop::Goal,
     ];
 
     #[must_use]
@@ -44,6 +46,7 @@ impl LoopStop {
                 LoopStop::Regression => 5,
                 LoopStop::RedBaseline => 6,
                 LoopStop::Gate => 7,
+                LoopStop::Goal => 8,
             }
     }
 
@@ -58,6 +61,7 @@ impl LoopStop {
             LoopStop::Regression => "regression",
             LoopStop::RedBaseline => "red-baseline",
             LoopStop::Gate => "gate",
+            LoopStop::Goal => "goal",
         }
     }
 }
