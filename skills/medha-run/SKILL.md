@@ -100,10 +100,11 @@ The table is what each harness offers, not what it must do: Medha ships no flow 
    caps nothing to count and the budget is silently unenforced. Exit 8 is a budget stop — report
    the `**Budget:**` line, do not rerun it, do not edit `budget::`, do not move the task to `review`.
 5. **Close the metadata.** `medha trace finish <repo> <base> <snapshot> --slug <slug> --pr`,
-   with `--pr` only when the branch has a remote and a pull request. Then fill `ended` and the
-   branch it reports, insert `**Trace:**` — the document that carries the decision, the `PR <n>`, a
-   bare `commits` when the run made none, and `diffstat` when there is no document — and set `status::review` keeping the `[ ]`.
-   `<!-- binary: not yet -->` no verb writes `**Trace:**` or `status::review`: the close is still an edit of the note.
+   with `--pr` only when the branch has a remote and a pull request. Then
+   `medha review <slug> --trace "<the document, the PR <n>, the commits or the diffstat>"`: it
+   records the evidence and moves the task to review, keeping the `[ ]`. The trace merges — an
+   existing `**Trace:**` is extended, never replaced, and the same text twice is not appended
+   twice. `ended` and the branch are the only fields the note still gets by hand.
    If the run stopped on an unresolved
    question: `status::blocked`, a one-line `**Note:**` with the reason, and the matching
    `blocked <slug> "<reason>"` log line, so a run that died halfway is visible next to the ones
