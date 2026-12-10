@@ -99,6 +99,37 @@ pub enum Command {
     Nightly(NightlyArgs),
     /// The queue of tasks waiting on a person: read it, close from it, send back.
     Queue(QueueArgs),
+    /// Open a pull request whose body is the repository template, filled in.
+    Pr(PrArgs),
+}
+
+/// `medha pr --title T --what-file F --why-file F --verified-file F [...]`.
+#[derive(Debug, Args)]
+pub struct PrArgs {
+    /// A Conventional Commit subject: feat|fix|docs|test|refactor|chore.
+    #[arg(long, value_name = "SUBJECT", allow_hyphen_values = true)]
+    pub title: String,
+    /// Replaces the comment under "What changed".
+    #[arg(long = "what-file", value_name = "FILE")]
+    pub what_file: PathBuf,
+    /// Replaces the comment under "Why".
+    #[arg(long = "why-file", value_name = "FILE")]
+    pub why_file: PathBuf,
+    /// Replaces the comment and the console block under "How it was verified".
+    #[arg(long = "verified-file", value_name = "FILE")]
+    pub verified_file: PathBuf,
+    /// Appends `Closes #N` to the Why section.
+    #[arg(long, value_name = "N")]
+    pub closes: Option<String>,
+    /// The branch the pull request targets.
+    #[arg(long, value_name = "BRANCH", default_value = "main")]
+    pub base: String,
+    /// Open it as a draft.
+    #[arg(long)]
+    pub draft: bool,
+    /// Print the rendered body and exit; no `gh`, no network.
+    #[arg(long = "dry-run")]
+    pub dry_run: bool,
 }
 
 /// `medha queue [PROJECT]`, or one mode flag with its arguments.
