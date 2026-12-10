@@ -21,7 +21,7 @@ out="$(bash "$script" "$tmp/project.md" reminders "started 2026-12-01 09:00 · r
 [ "$rc" = 0 ]; check "start exits 0 on a backlog task" "$?"
 grep -q '^\- \[ \] #task .*status::in-progress .*slug::reminders$' "$tmp/project.md"
 check "the task is now in-progress" "$?"
-grep -q '^  \*\*Run:\*\* started 2026-12-01 09:00 · repo owner/name$' "$tmp/project.md"
+grep -qE '^  \*\*Run:\*\* started 2026-12-01 09:00 · repo owner/name( · harness:[a-z-]+)?$' "$tmp/project.md"
 check "the Run line carries the stamp and the repo" "$?"
 
 # Nothing is duplicated, and nothing else moves.
