@@ -457,6 +457,22 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   lock". Sixty seconds by default, overridable.
 - **`stall` counts failures instead of comparing slugs.** `round-end` records the failing count (`--failing <n>`, else the suite log), exit **14** fires when it is not below the count two rounds ago (above 0), and `medha-review.sh --digest` lists stopped rounds, stalls apart from spent budgets.
 
+
+- **The reviewer's size cap was doing nothing, and it was in the wrong file.** PR-Agent classifies
+  `pr_reviewer.max_changed_lines` as host-only and drops it from a repository settings file
+  (`is_repo_host_only_key`), so the 2500 in `.pr_agent.toml` never applied and the cap stayed at the
+  built-in 100: every pull request over 100 changed lines failed a deterministic check, which floors
+  the verdict at `needs_review`. It is now `PR_REVIEWER__MAX_CHANGED_LINES: "2500"` in the workflow
+  step, the file says why the key is absent, and `tests/docs-truth-test.sh` fails if it comes back
+  there or leaves the workflow.
+- **A `needs_review` verdict blocks the merge; only `skipped` and `success` pass.** `PR Agent -
+  Review` publishes `neutral` for `needs_review`, and branch protection does not accept `neutral` —
+  #177 sat `blocked` with all six required contexts reported and five of them green until a person
+  looked. `docs/guardrails.md` said the opposite and now says what happens.
+- **The reviewer now waits for the head's other checks**, because its `_ci_check` fails when it
+  cannot be evaluated: reviewing a pending head capped the verdict at `needs_review` no matter what
+  the diff looked like, so `no_concerns_found` was unreachable and the required check could never be
+  satisfied by a clean pull request.
 ## [0.6.3] - 2026-12-07
 
 ### Added

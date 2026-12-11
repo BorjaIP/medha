@@ -49,18 +49,32 @@ landing on each other. `docs/ci.md` says what each of the six runs and what its 
 
 ## 3. Make sure the reviewer actually runs
 
-A required check that does not run counts as passing. GitHub treats `skipped` as satisfied and
-PR-Agent skips the review above `max_changed_lines` in `.pr_agent.toml`. A cap below the size of an
-ordinary pull request in the repository turns the gate into decoration.
+A required check that does not run counts as passing. The verdict has three values and they conclude
+differently: `no_concerns_found` publishes `success`, `needs_review` publishes `neutral`, and
+`changes_required` publishes `failure`. Branch protection accepts a required check that is `success`
+or `skipped`, and this repository learned the hard way that it does **not** accept `neutral`: a pull
+request whose only non-green check is a `neutral` reviewer verdict sits in `blocked` with everything
+else green (it did, on #177). So `needs_review` blocks too, and `gh pr checks` prints `skipping` for
+it — read the review comment's "Merge recommendation" row to tell a `neutral` apart from a real
+skip, and remember that an admin can merge past it while auto-merge cannot.
+
+Because the verdict is only `no_concerns_found` when CI on the reviewed head has finished, the
+`pr-agent` job waits for the other checks before it invokes the reviewer. Without that wait every
+review runs against a pending head and the best it can say is `needs_review`.
+
+One setting turns that into a trap. A pull request over the size cap fails a deterministic check
+("Changed lines within cap"), which floors the verdict at `needs_review`: `no_concerns_found` becomes
+unreachable, and the check can never be green. The cap is **host-only** — PR-Agent drops
+`max_changed_lines` from a repository settings file, so writing it in `.pr_agent.toml` does nothing
+and the value falls back to the built-in 100 — so it lives in the workflow as
+`PR_REVIEWER__MAX_CHANGED_LINES` (2500), which is the trusted layer. `tests/docs-truth-test.sh`
+fails if the repository file grows the key back or the workflow loses it.
 
 Check it on a real pull request:
 
 ```sh
-gh pr checks <n>          # the reviewer must say pass or fail, never skipping
+gh pr checks <n>          # and read the review comment for the verdict behind the line
 ```
-
-If it says `skipping`, raise `max_changed_lines` past the biggest change the repository produces. The
-value here is 2500.
 
 ## 4. The lifecycle, in commands
 
