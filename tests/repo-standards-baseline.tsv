@@ -10,7 +10,6 @@ src/ledger/parser.rs	649	0
 src/ledger/splice.rs	629	0
 src/lock/acquire.rs	456	0
 src/lock/hash.rs	365	0
-src/score.rs	474	0
 src/secrets.rs	579	0
 src/verbs/done.rs	670	0
 src/verbs/exec.rs	502	0
