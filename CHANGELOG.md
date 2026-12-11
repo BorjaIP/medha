@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **A file may not grow past the cap, and a file without comments may not gain one.**
+  `tests/repo-standards-test.py` runs inside `suite`: 300 lines per code file, zero comment lines
+  in a file that carried none, and `tests/repo-standards-baseline.tsv` pins what was already over
+  either line, so the check can only move down and a `--write` that accepts growth is a diff
+  somebody has to read. The `lint` job adds `cargo fmt --all --check` and
+  `cargo clippy --all-targets --all-features -- -D warnings`, which nothing ran before, although
+  `Cargo.toml` already denied `unwrap_used`, `expect_used` and `panic`.
 - **A `Trace` proves itself, by sha or by PR number.** A `**Trace:**` line, or the `**Run:**` row,
   may cite `PR #N`, and `medha queue` resolves it with `gh pr view <N> --json state,mergeCommit`:
   every pull request here is squash-merged, so the branch's own commit is never an ancestor of
