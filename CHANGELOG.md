@@ -9,7 +9,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **A review task keeps its worktree while its pull request is open, even beside a done task.** A path
   named by both a `done` and a `review` task now runs the `gh` check instead of letting the done task
   erase it, and the three outcomes that decide a review tree — no open pull request, one open, a
-  detached `HEAD` — are covered through a `gh` shim on the isolated `PATH`.
+  detached `HEAD` — are covered through a `gh` shim on the isolated `PATH`. A main checkout a run line
+  names stays skipped even when an open task also names it, so the ordinary flow — one finished and one
+  active task that both ran in the main checkout — exits 0 instead of refusing it.
 - **Up to five questions before the first write.** A task carrying `**Before you start:**` is not
   claimed until `medha start --ask "<question>" --answer "<answer>"` has written at least one
   `**Question:**` line and every one has an answer. An unanswered question is still recorded and the

@@ -2,9 +2,9 @@
 //!
 //! A task names its tree in a `**Worktree:**` block or in the `checkout:` of a `**Run:**` line;
 //! `project.md` and the `archived.md` beside it are read alike. A path is removed only when it is
-//! a registered linked worktree, `git status --porcelain` succeeds and prints nothing, no open task
-//! names it, and — when any review task named it, even beside a done one — its branch has no open
-//! pull request left on `gh`.
+//! a registered linked worktree, `git status --porcelain` succeeds and prints nothing, no open
+//! task names it as one, and — when any review task named it, even beside a done one — its branch
+//! has no open pull request left on `gh`.
 
 use std::collections::{BTreeMap, HashSet};
 use std::ffi::OsString;
@@ -202,7 +202,7 @@ pub fn run(
         }
         let outcome = if !path.is_absolute() {
             Err("not an absolute path".to_owned())
-        } else if open.contains(raw) {
+        } else if open.contains(raw) && common_dir(path).is_some() {
             Err("an open task still names it".to_owned())
         } else {
             eligible(path, tree)

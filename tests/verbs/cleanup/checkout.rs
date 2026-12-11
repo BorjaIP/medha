@@ -116,14 +116,19 @@ fn cleanup(scratch: &Scratch, bin: &Path, args: &[&str]) -> Result<Out, Box<dyn 
     collect(scratch.cmd(&full).env("PATH", bin))
 }
 
-#[test]
-fn a_review_checkout_is_kept_when_gh_is_not_available() -> TestResult {
-    let scratch = Scratch::new("cleanup-run-nogh")?;
-    let repo = repository(&scratch)?;
+fn review_tree(scratch: &Scratch, gh: Option<&str>) -> Result<(PathBuf, PathBuf), Box<dyn Error>> {
+    let repo = repository(scratch)?;
     let tree = scratch.root.join("tree");
     worktree(&repo, &tree)?;
     git(&tree, &["switch", "-q", "-c", "feat/one"])?;
-    let bin = isolated(&scratch, None)?;
+    let bin = isolated(scratch, gh)?;
+    Ok((tree, bin))
+}
+
+#[test]
+fn a_review_checkout_is_kept_when_gh_is_not_available() -> TestResult {
+    let scratch = Scratch::new("cleanup-run-nogh")?;
+    let (tree, bin) = review_tree(&scratch, None)?;
     scratch.project("atlas", &note("atlas", "", &ran_in(&tree, "review")))?;
 
     let out = cleanup(&scratch, &bin, &[])?;
@@ -142,11 +147,7 @@ fn a_review_checkout_is_kept_when_gh_is_not_available() -> TestResult {
 #[test]
 fn a_review_checkout_with_no_open_pull_request_is_removed() -> TestResult {
     let scratch = Scratch::new("cleanup-run-nopr")?;
-    let repo = repository(&scratch)?;
-    let tree = scratch.root.join("tree");
-    worktree(&repo, &tree)?;
-    git(&tree, &["switch", "-q", "-c", "feat/one"])?;
-    let bin = isolated(&scratch, Some("0"))?;
+    let (tree, bin) = review_tree(&scratch, Some("0"))?;
     scratch.project("atlas", &note("atlas", "", &ran_in(&tree, "review")))?;
 
     let dry = cleanup(&scratch, &bin, &["--dry-run"])?;
@@ -171,11 +172,7 @@ fn a_review_checkout_with_no_open_pull_request_is_removed() -> TestResult {
 #[test]
 fn a_review_checkout_with_an_open_pull_request_is_refused() -> TestResult {
     let scratch = Scratch::new("cleanup-run-openpr")?;
-    let repo = repository(&scratch)?;
-    let tree = scratch.root.join("tree");
-    worktree(&repo, &tree)?;
-    git(&tree, &["switch", "-q", "-c", "feat/one"])?;
-    let bin = isolated(&scratch, Some("1"))?;
+    let (tree, bin) = review_tree(&scratch, Some("1"))?;
     scratch.project("atlas", &note("atlas", "", &ran_in(&tree, "review")))?;
 
     let out = cleanup(&scratch, &bin, &[])?;
@@ -197,9 +194,8 @@ fn a_review_checkout_with_an_open_pull_request_is_refused() -> TestResult {
 #[test]
 fn a_review_checkout_on_a_detached_head_is_refused() -> TestResult {
     let scratch = Scratch::new("cleanup-run-detached")?;
-    let repo = repository(&scratch)?;
     let tree = scratch.root.join("tree");
-    worktree(&repo, &tree)?;
+    worktree(&repository(&scratch)?, &tree)?;
     let bin = isolated(&scratch, Some("0"))?;
     scratch.project("atlas", &note("atlas", "", &ran_in(&tree, "review")))?;
 
@@ -216,10 +212,7 @@ fn a_review_checkout_on_a_detached_head_is_refused() -> TestResult {
 #[test]
 fn a_checkout_a_done_and_a_review_task_share_still_runs_the_pull_request_check() -> TestResult {
     let scratch = Scratch::new("cleanup-run-done-review")?;
-    let repo = repository(&scratch)?;
-    let tree = scratch.root.join("tree");
-    worktree(&repo, &tree)?;
-    git(&tree, &["switch", "-q", "-c", "feat/one"])?;
+    let (tree, bin) = review_tree(&scratch, Some("1"))?;
     let tasks = format!(
         "{}{}",
         ran_in(&tree, "done"),
@@ -227,7 +220,6 @@ fn a_checkout_a_done_and_a_review_task_share_still_runs_the_pull_request_check()
     );
     scratch.project("atlas", &note("atlas", "", &tasks))?;
 
-    let bin = isolated(&scratch, Some("1"))?;
     let refused = cleanup(&scratch, &bin, &[])?;
     assert_eq!(refused.code, 1, "{}{}", refused.stdout, refused.stderr);
     assert_eq!(
@@ -237,7 +229,6 @@ fn a_checkout_a_done_and_a_review_task_share_still_runs_the_pull_request_check()
             tree.display()
         )
     );
-    assert!(refused.stdout.contains("feat/one"), "{}", refused.stdout);
     assert!(
         tree.exists(),
         "a done task erased a review task's pull request check"
@@ -259,6 +250,24 @@ fn the_main_checkout_a_run_names_is_left_alone() -> TestResult {
     let scratch = Scratch::new("cleanup-run-main")?;
     let repo = repository(&scratch)?;
     scratch.project("atlas", &note("atlas", "", &ran_in(&repo, "done")))?;
+
+    let out = scratch.run(&["cleanup", "--project", "atlas"])?;
+    assert_eq!(out.code, 0, "{}{}", out.stdout, out.stderr);
+    assert_eq!(out.stdout, "");
+    assert!(repo.join("a.txt").exists(), "the main checkout was touched");
+    Ok(())
+}
+
+#[test]
+fn the_main_checkout_an_open_task_also_names_is_left_alone() -> TestResult {
+    let scratch = Scratch::new("cleanup-run-main-open")?;
+    let repo = repository(&scratch)?;
+    let tasks = format!(
+        "{}{}",
+        ran_in(&repo, "done"),
+        ran_in(&repo, "in-progress").replace("slug::one", "slug::two")
+    );
+    scratch.project("atlas", &note("atlas", "", &tasks))?;
 
     let out = scratch.run(&["cleanup", "--project", "atlas"])?;
     assert_eq!(out.code, 0, "{}{}", out.stdout, out.stderr);
