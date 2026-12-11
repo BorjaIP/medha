@@ -49,14 +49,16 @@ landing on each other. `docs/ci.md` says what each of the six runs and what its 
 
 ## 3. Make sure the reviewer actually runs
 
-A required check that does not run counts as passing. The verdict has three values and they conclude
-differently: `no_concerns_found` publishes `success`, `needs_review` publishes `neutral`, and
-`changes_required` publishes `failure`. Branch protection accepts a required check that is `success`
-or `skipped`, and this repository learned the hard way that it does **not** accept `neutral`: a pull
-request whose only non-green check is a `neutral` reviewer verdict sits in `blocked` with everything
-else green (it did, on #177). So `needs_review` blocks too, and `gh pr checks` prints `skipping` for
-it — read the review comment's "Merge recommendation" row to tell a `neutral` apart from a real
-skip, and remember that an admin can merge past it while auto-merge cannot.
+A required check that does not run counts as passing, and the three verdicts conclude differently:
+`no_concerns_found` publishes `success`, `needs_review` publishes `neutral`, `changes_required`
+publishes `failure`. Branch protection counts `success`, `skipped` and `neutral` as satisfied, so a
+reviewer asking for eyes does not block a merge — only `changes_required` does. `gh pr checks` prints
+`skipping` for the `neutral` one, which is why the review comment is the place to read the verdict.
+
+What does block with everything green is a required context that has not reported yet: #177 showed
+`blocked` for a while with five green and the verdict `neutral` because the `pr_agent` job itself was
+still running, and it merged unattended the moment that job finished. A `neutral` check and a missing
+one look alike in `gh pr checks`; the difference is whether the upgrade row says `pass` or `pending`.
 
 Because the verdict is only `no_concerns_found` when CI on the reviewed head has finished, the
 `pr-agent` job waits for the other checks before it invokes the reviewer. Without that wait every
