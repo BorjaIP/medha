@@ -61,11 +61,13 @@ belongs to.
 
 Two conclusions matter, because they are where a required check becomes decoration:
 
-- **`skipped` passes, `neutral` does not.** `PR Agent - Review` publishes `success` for
-  `no_concerns_found`, `neutral` for `needs_review` and `failure` for `changes_required`, and
-  branch protection accepts only the first and `skipped` — so a `needs_review` verdict blocks the
-  merge just like `changes_required`, and only an admin can go past it. `gh pr checks` prints
+- **`skipped` and `neutral` count as passing; only `failure` blocks.** `PR Agent - Review` publishes
+  `success` for `no_concerns_found`, `neutral` for `needs_review` and `failure` for
+  `changes_required`, so a reviewer asking for eyes does not hold the merge. `gh pr checks` prints
   `skipping` for the `neutral` one, which is why the review comment is the place to read the verdict.
+- **A required context that has not reported yet does block**, and it looks like a neutral verdict in
+  `gh pr checks`: #177 sat `blocked` with five green until the `pr_agent` job finished, then merged
+  unattended.
 - **The verdict cannot be clean while CI is running.** Its deterministic checks fail when they cannot
   be evaluated, and "CI on reviewed head" is one of them, so the `pr-agent` job waits for the other
   checks on the head before it reviews. The size cap is `PR_REVIEWER__MAX_CHANGED_LINES` in
