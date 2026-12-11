@@ -323,6 +323,45 @@ fn accept_merged_prints_a_plan_and_closes_only_what_main_holds() -> TestResult {
 }
 
 #[test]
+fn accept_merged_closes_an_in_progress_task_only_when_main_holds_its_commit() -> TestResult {
+    let scratch = Scratch::new("queue-merged-in-progress")?;
+    let (repo, base, head) = repo_on_a_branch(&scratch)?;
+    let file = board(
+        &scratch,
+        &format!("repo: {}\n", repo.display()),
+        &[
+            task(
+                "owner::agent status::in-progress priority::low type::chore slug::claimed",
+                &[&format!("**Trace:** commit {base}")],
+            ),
+            task(
+                "owner::agent status::in-progress priority::low type::chore slug::busy",
+                &[&format!("**Trace:** commit {head}")],
+            ),
+        ]
+        .concat(),
+    )?;
+    let out = scratch.run(&[
+        "queue",
+        "--accept-merged",
+        "atlas",
+        "--yes",
+        "--lesson",
+        LESSON,
+    ])?;
+    assert_eq!(
+        (out.code, out.stdout.as_str()),
+        (0, "claimed: done\n"),
+        "{}",
+        out.stderr
+    );
+    let after = read(&file)?;
+    assert!(after.contains("status::done priority::low type::chore slug::claimed"));
+    assert!(after.contains("status::in-progress priority::low type::chore slug::busy"));
+    Ok(())
+}
+
+#[test]
 fn back_records_the_dead_end_once_and_names_a_task_not_in_review() -> TestResult {
     let scratch = Scratch::new("queue-back")?;
     let file = board(
