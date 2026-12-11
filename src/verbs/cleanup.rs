@@ -37,11 +37,17 @@ fn is_work_tree(path: &Path) -> bool {
     git_output(path, &["rev-parse", "--is-inside-work-tree"]).as_deref() == Some("true")
 }
 
+/// A directory git has touched: every worktree carries a `.git` file at its root.
+fn looks_like_worktree(path: &Path) -> bool {
+    path.join(".git").symlink_metadata().is_ok()
+}
+
 /// What removing `path` would do: the repository to prune, or why it is left alone.
 fn classify(path: &Path) -> Result<Option<PathBuf>, String> {
     match common_dir(path) {
         Some(common) => Ok(Some(common)),
         None if is_work_tree(path) => Err("not a linked worktree".to_owned()),
+        None if !looks_like_worktree(path) => Err("no .git: not a worktree".to_owned()),
         None => Ok(None),
     }
 }

@@ -121,25 +121,44 @@ fn a_dry_run_prints_the_same_lines_and_removes_nothing() -> TestResult {
 }
 
 #[test]
-fn a_plain_directory_is_removed_and_a_task_still_open_is_left_alone() -> TestResult {
-    let scratch = Scratch::new("cleanup-plain")?;
-    let plain = scratch.root.join("plain");
-    fs::create_dir_all(&plain)?;
-    fs::write(plain.join("note.txt"), "x\n")?;
+fn a_leftover_worktree_whose_repository_is_gone_is_removed() -> TestResult {
+    let scratch = Scratch::new("cleanup-leftover")?;
+    let repo = repository(&scratch)?;
+    let tree = scratch.root.join("tree");
+    worktree(&repo, &tree)?;
+    fs::remove_dir_all(&repo)?;
     let open = scratch.root.join("open");
     fs::create_dir_all(&open)?;
     let tasks = format!(
         "{}{}",
-        board(&plain, "done"),
+        board(&tree, "done"),
         board(&open, "backlog").replace("slug::one", "slug::two")
     );
     scratch.project("atlas", &note("atlas", "", &tasks))?;
 
     let out = scratch.run(&["cleanup", "--project", "atlas"])?;
     assert_eq!(out.code, 0, "{}{}", out.stdout, out.stderr);
-    assert_eq!(out.stdout, format!("removed {}\n", plain.display()));
-    assert!(!plain.exists());
+    assert_eq!(out.stdout, format!("removed {}\n", tree.display()));
+    assert!(!tree.exists());
     assert!(open.exists(), "a backlog task's directory was removed");
+    Ok(())
+}
+
+#[test]
+fn a_directory_that_is_no_worktree_is_refused() -> TestResult {
+    let scratch = Scratch::new("cleanup-nogit")?;
+    let plain = scratch.root.join("plain");
+    fs::create_dir_all(&plain)?;
+    fs::write(plain.join("note.txt"), "x\n")?;
+    scratch.project("atlas", &note("atlas", "", &board(&plain, "done")))?;
+
+    let out = scratch.run(&["cleanup", "--project", "atlas"])?;
+    assert_eq!(out.code, 1, "{}{}", out.stdout, out.stderr);
+    assert_eq!(
+        out.stdout,
+        format!("refused {}: no .git: not a worktree\n", plain.display())
+    );
+    assert!(plain.exists(), "a directory with no .git was removed");
     Ok(())
 }
 
