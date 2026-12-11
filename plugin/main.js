@@ -177,27 +177,19 @@ function waiting(s, now) {
   return age ? "waiting " + age.replace(/ ago$/, "") : "";
 }
 
-// Gives each task the facts `medha status --check` cached, unless the ledger is newer than them.
-function attachFacts(project, cache, mtime) {
-  const checked = new Date(cache?.generated);
-  const tasks = cache?.projects?.[project.slug]?.tasks;
-  if (!tasks || !(mtime <= checked)) return;
-  for (const t of project.tasks) if (tasks[t.slug]) t.facts = Object.assign({}, tasks[t.slug], { checked });
-}
+// The plugin's own threshold, not the binary's `--stale-after`: the board reads no cache.
+const STALE_HOURS = 8;
 
-// What a row says from those facts; no facts, no text.
+// What a row says from its own ledger lines: the open Run's age and the Trace's PR.
 function factText(t, now) {
-  const f = t.facts;
   const out = { claim: "", stale: "", pr: "" };
-  if (!f) return out;
-  // The Run is still the cached one, so its age keeps growing after the check.
-  if (typeof f.claim_hours === "number") out.claim = "claimed " + Math.floor(f.claim_hours + (now - f.checked) / 3600000) + "h";
-  if (f.stale) out.stale = "stale";
-  if (t.status === "review" && f.pr) {
-    const state = f.pr.state === "OPEN" && f.pr.draft ? "draft" : String(f.pr.state).toLowerCase();
-    const failing = f.pr.failing ? f.pr.failing + " failing check" + (f.pr.failing === 1 ? "" : "s") : "";
-    out.pr = ["#" + f.pr.number + " " + state, failing, "checked " + ago(f.checked, now)].filter(Boolean).join(" · ");
-  } else if (t.status === "review" && f.reason) out.pr = f.reason;
+  const started = t.status === "in-progress" && !t.run.ended && / \d\d:\d\d$/.test(t.run.started || "") ? toDate(t.run.started) : null;
+  if (started) {
+    const hours = Math.max(0, (now - started) / 3600000);
+    out.claim = "claimed " + hours.toFixed(1) + "h";
+    if (hours > STALE_HOURS) out.stale = "stale";
+  }
+  if (t.trace.pr) out.pr = "#" + t.trace.pr;
   return out;
 }
 
@@ -429,15 +421,6 @@ class MedhaPlugin extends Plugin {
     return vault.read(file);
   }
 
-  // Obsidian does not index dotfiles, so this one is read through the adapter, not as a TFile.
-  async readFacts(root) {
-    try {
-      return JSON.parse(await this.app.vault.adapter.read(root + "/.board.json"));
-    } catch (err) {
-      return null;
-    }
-  }
-
   async loadProjects() {
     const root = this.settings.root.replace(/\/+$/, "");
     // Walk the board folder, not the vault. getMarkdownFiles() returns every file in the
@@ -447,7 +430,6 @@ class MedhaPlugin extends Plugin {
     const files = this.walk(root);
     const notes = files.filter((f) => /\/notes\/.+\.md$/.test(f.path));
     const projectFiles = files.filter((f) => new RegExp("^" + root.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "/[^/]+/project\\.md$").test(f.path));
-    const cache = await this.readFacts(root);
     const projects = [];
     const failed = [];
     for (const file of projectFiles) {
@@ -462,7 +444,6 @@ class MedhaPlugin extends Plugin {
         failed.push(filePath + ": " + describeError(err));
         continue;
       }
-      attachFacts(project, cache, file.stat && file.stat.mtime);
       // Section 9 of the protocol: one note per subject under the project's notes/.
       project.notes = noteRows(notes, root + "/" + slug + "/notes");
       projects.push(project);
