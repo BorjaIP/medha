@@ -206,7 +206,7 @@ pub struct TaskBlock {
     pub line_range: Range<usize>,
     /// Bytes of `line_range`, the final line's EOL included.
     pub span: Span,
-    /// 0-based index of the single blank line right after the block, if any.
+    /// 0-based index of the blank line right after the block, if any.
     pub trailing_blank_line: Option<usize>,
     pub checkbox: CheckboxState,
     /// The exact 3 bytes `[ ]`, `[x]` or `[X]`.
@@ -263,6 +263,13 @@ pub struct OrphanedBlock {
     pub raw_name: String,
     /// The line's content (EOL excluded).
     pub span: Span,
+}
+
+impl OrphanedBlock {
+    #[must_use]
+    pub fn detail(&self) -> String {
+        format!("indented **{}:** sits outside any task", self.raw_name)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

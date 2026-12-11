@@ -16,7 +16,7 @@ const STATUSES: [&str; 5] = ["backlog", "in-progress", "review", "done", "blocke
 
 /// `started <YYYY-MM-DD HH:MM>`: the 16 characters after `started `, when they
 /// are a real stamp.
-fn started_stamp(run: &str) -> Option<(String, NaiveDateTime)> {
+pub(crate) fn started_stamp(run: &str) -> Option<(String, NaiveDateTime)> {
     let rest = run.strip_prefix("started")?;
     if !rest.starts_with([' ', '\t']) {
         return None;

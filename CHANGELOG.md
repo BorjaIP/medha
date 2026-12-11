@@ -21,6 +21,19 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (default `claude-code, hermes, codex`), with "installed" read from `PATH`. `medha harness set
   <names>` rewrites that one line and keeps every other byte of the file, and an unknown name
   exits 4 with the names the table knows.
+- **A field below a blank line is still its task's.** A blank line used to close the task, so the
+  `**Trace:**` under it vanished from the model and the board said `no PR in trace` of a row whose PR
+  was open. A field with no task above it is now an error of `medha lint` instead of being dropped.
+- **The board shows a stale claim and a PR it can prove.** A row with an open Run says `claimed 26h`,
+  with a `stale` badge once nobody has closed it in time, and a review row says
+  `#147 draft · 1 failing check · checked 3m ago`. The facts come from `medha status --check`; with no
+  cache, or one older than the project note, the row shows nothing extra.
+- **`medha status --check` writes the facts the board cannot read.** It regenerates
+  `medha/.board.json`: the hours each open Run has been claimed (`stale` past 12, or
+  `--stale-after HOURS`) and, for a task in review whose Trace names `#N`, the PR's state, draft flag
+  and failing checks, from one `gh pr list` per project. A missing or failing `gh` is recorded as a
+  reason, never fatal. A plain `medha status` still writes nothing. A child process whose output
+  passes 64 KB no longer hangs until its timeout.
 - **A done task moves aside instead of leaving the board.** `medha archive` copied the block into
   `logs/YYYY-MM.md` and deleted the task, so the board kept no sign that it had ever been done. The
   block now lands verbatim in the project's `archived.md` under `## <slug>`, `project.md` keeps a

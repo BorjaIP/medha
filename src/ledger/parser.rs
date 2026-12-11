@@ -258,6 +258,8 @@ struct TaskBuilder {
     stray_tokens: Vec<Span>,
     blocks: Vec<FieldBlock>,
     leading_indented_lines: Vec<usize>,
+    /// One past the last line that belongs to the task.
+    end: usize,
 }
 
 struct Scan<'a> {
@@ -287,7 +289,7 @@ impl Scan<'_> {
                 continue;
             }
             if let Some((byte, len)) = fence_open(content) {
-                self.finish_task(i, None);
+                self.finish_task();
                 self.fence = Some(Fence {
                     byte,
                     len,
@@ -296,25 +298,21 @@ impl Scan<'_> {
                 continue;
             }
             if let Some(heading) = content.strip_prefix("## ") {
-                self.finish_task(i, None);
+                self.finish_task();
                 self.open_section(i, heading.trim());
                 continue;
             }
             if let Some(builder) = self.parse_task_header(i) {
-                self.finish_task(i, None);
+                self.finish_task();
                 self.task = Some(builder);
                 continue;
             }
             if self.task.is_some() {
-                if is_blank(content) {
-                    self.finish_task(i, Some(i));
-                    continue;
-                }
-                if is_indented(content) {
+                if is_blank(content) || is_indented(content) {
                     self.task_line(i, content);
                     continue;
                 }
-                self.finish_task(i, None);
+                self.finish_task();
             }
             if is_blank(content) {
                 continue;
@@ -337,7 +335,7 @@ impl Scan<'_> {
         }
 
         let n = lines.len();
-        self.finish_task(n, None);
+        self.finish_task();
         if let Some(open) = self.fence.take() {
             self.spans.unterminated_fence = Some(open.open_line + 1);
             self.spans.fenced_lines.push(open.open_line..n);
@@ -467,11 +465,13 @@ impl Scan<'_> {
             stray_tokens,
             blocks: Vec::new(),
             leading_indented_lines: Vec::new(),
+            end: line_idx + 1,
         })
     }
 
-    /// An indented, non-blank line inside the open task: a new `**Field:**`
-    /// block or a continuation of the previous one.
+    /// A blank or indented line under the open task: a new `**Field:**` block, or a
+    /// continuation of the line right above. A field belongs to the task across blank
+    /// lines; loose prose after one does not.
     fn task_line(&mut self, i: usize, content: &str) {
         let line = &self.lines[i];
         let raw = self.raw;
@@ -498,8 +498,13 @@ impl Scan<'_> {
                 full_span: line.full,
                 value: value_span.slice(raw).trim().to_string(),
             });
+            task.end = i + 1;
             return;
         }
+        if is_blank(content) || task.end != i {
+            return;
+        }
+        task.end = i + 1;
         let text = content.trim();
         match task.blocks.last_mut() {
             Some(block) => {
@@ -514,19 +519,24 @@ impl Scan<'_> {
         }
     }
 
-    /// Close the open task (if any) at `end_exclusive`.
-    fn finish_task(&mut self, end_exclusive: usize, trailing_blank: Option<usize>) {
+    /// Close the open task, if any.
+    fn finish_task(&mut self) {
         let Some(builder) = self.task.take() else {
             return;
         };
+        let end = builder.end;
+        let blank_after = self
+            .lines
+            .get(end)
+            .is_some_and(|line| is_blank(line.content.slice(self.raw)));
         let task = TaskBlock {
             header_line: builder.header_line,
-            line_range: builder.header_line..end_exclusive,
+            line_range: builder.header_line..end,
             span: Span::new(
                 self.lines[builder.header_line].full.start,
-                self.lines[end_exclusive - 1].full.end,
+                self.lines[end - 1].full.end,
             ),
-            trailing_blank_line: trailing_blank,
+            trailing_blank_line: blank_after.then_some(end),
             checkbox: builder.checkbox,
             checkbox_span: builder.checkbox_span,
             inline_fields: builder.inline_fields,
@@ -609,10 +619,7 @@ pub fn validate_project(doc: &Document) -> Result<(), CodecError> {
     if let Some(orphan) = spans.orphaned_blocks.first() {
         return Err(CodecError::UnterminatedBlock {
             line: orphan.line_no,
-            detail: format!(
-                "indented **{}:** sits outside any task (a blank line split it from its task?)",
-                orphan.raw_name
-            ),
+            detail: orphan.detail(),
         });
     }
     let mut first_seen: HashMap<&str, usize> = HashMap::new();

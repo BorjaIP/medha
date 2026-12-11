@@ -107,6 +107,8 @@ Parsing rule: extract tokens with `/\b(\w+)::(\S+)/g` from the checkbox line.
 
 Blocks are indented by two spaces and follow the task line. Order: Title, Description, Acceptance, Run, Worktree, Trace. `**Worktree:**` is written by `medha start --worktree <path>` after `**Run:**`, `**Baseline:**` by `medha start` after it, and `**Budget:**` by the runner at the end of the block, as is `**Plan:**` by [the loop](#the-loop).
 
+A blank line does not close a task: a `**Field:**` below it is still that task's, until the next unindented line. One with no task above it is an error of `medha lint`.
+
 ```
   **Title:** <imperative string>
   **Description:** <free text>

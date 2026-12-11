@@ -4,6 +4,8 @@ use std::path::PathBuf;
 
 use clap::{ArgGroup, Args, Parser, Subcommand};
 
+use crate::verbs::status::STALE_AFTER_HOURS;
+
 #[derive(Debug, Parser)]
 #[command(name = "medha", version, about = "Medha task ledger")]
 pub struct Cli {
@@ -71,8 +73,8 @@ pub enum Command {
         #[command(subcommand)]
         action: LogAction,
     },
-    /// Health report for the configured vault (read-only).
-    Status,
+    /// Health report for the configured vault (read-only without --check).
+    Status(StatusArgs),
     /// Deterministic digest of one project.md (read-only).
     Index(IndexArgs),
     /// List the tasks of one project or of the vault (read-only).
@@ -528,6 +530,22 @@ pub struct DailyArgs {
         value_parser = clap::value_parser!(u32).range(1..)
     )]
     pub done_hint: u32,
+}
+
+/// `medha status [--check [--stale-after HOURS]]`.
+#[derive(Debug, Args)]
+pub struct StatusArgs {
+    /// Also write `<vault>/medha/.board.json`: stale claims and the state of each PR in review.
+    #[arg(long)]
+    pub check: bool,
+    /// An open Run older than this many hours is stale.
+    #[arg(
+        long = "stale-after",
+        value_name = "HOURS",
+        default_value_t = STALE_AFTER_HOURS,
+        requires = "check"
+    )]
+    pub stale_after: u32,
 }
 
 /// `medha list [--project P] [--status S] [--waiting-on me] [--repo OWNER/NAME]`.

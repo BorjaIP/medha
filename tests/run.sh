@@ -200,6 +200,7 @@ suite "baseline-test.sh" bash "$root/tests/baseline-test.sh"
 suite "review-test.sh" bash "$root/tests/review-test.sh"
 suite "audit-test.sh" bash "$root/tests/audit-test.sh"
 suite "nightly-test.sh" bash "$root/tests/nightly-test.sh"
+suite "status-check-test.sh" bash "$root/tests/status-check-test.sh"
 
 # Migration converter tests.
 suite "migrate-test.sh" bash "$root/tests/migrate-test.sh"

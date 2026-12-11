@@ -240,6 +240,10 @@ fn lint_file(path: &Path, clock: &dyn Clock, env: &dyn Fn(&str) -> Option<OsStri
         wants_verify,
         clock.now(),
     )));
+    let orphans = doc.span_table().orphaned_blocks.iter();
+    diags.extend(own(orphans
+        .map(|orphan| (orphan.line_no, orphan.detail(), Kind::Error))
+        .collect()));
     diags.extend(own(dependencies(&lines)));
     let loop_md = dir.join("loop.md");
     if let Ok(text) = std::fs::read_to_string(&loop_md) {
