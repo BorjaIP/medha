@@ -1,4 +1,5 @@
-//! `medha done`: close a task in review, or send it back with `--reopen`.
+//! `medha done`: close a task in review, send it back with `--reopen`, or
+//! release its claim with `--release`.
 //!
 //! It edits the note under the vault lock, with the guardrails of `docs/guardrails.md` (trace, verdict, lesson), and
 //! writes `notes/lessons.md` before `project.md` so a task never points at a
@@ -234,27 +235,13 @@ pub fn run(
     clock: &dyn Clock,
     env: &dyn Fn(&str) -> Option<OsString>,
 ) -> Result<VerbOutput, MedhaError> {
-    let reopen = match &args.reopen {
-        Some(reason) => {
-            if args.trace.is_some()
-                || args.run.is_some()
-                || args.note.is_some()
-                || args.lesson.is_some()
-                || args.force
-            {
-                return Err(MedhaError::Usage(
-                    "--reopen cannot be combined with --trace, --run, --note, --lesson or --force"
-                        .to_owned(),
-                ));
-            }
-            let reason = one_line(reason, true);
-            if reason.is_empty() {
-                return Err(MedhaError::Usage("--reopen needs a reason".to_owned()));
-            }
-            Some(reason)
-        }
-        None => None,
-    };
+    let reopen = reason_flag(args.reopen.as_deref(), "--reopen", args)?;
+    let release = reason_flag(args.release.as_deref(), "--release", args)?;
+    if reopen.is_some() && release.is_some() {
+        return Err(MedhaError::Usage(
+            "--reopen cannot be combined with --release".to_owned(),
+        ));
+    }
     let target = resolve_target(
         cli.vault.as_deref(),
         args.project.as_deref(),
@@ -263,10 +250,36 @@ pub fn run(
     )?;
     let options = LockOptions::from_env(env, cli.wait.as_deref())?;
     let _guard = lock::acquire_with(&target.project_dir, &options, env)?;
-    match reopen {
-        Some(reason) => reopen_task(cli, &target, &reason, clock),
-        None => close_task(cli, args, &target, clock, env),
+    match (reopen, release) {
+        (Some(reason), _) => reopen_task(cli, &target, &reason, clock),
+        (None, Some(reason)) => release_task(cli, &target, &reason, clock),
+        (None, None) => close_task(cli, args, &target, clock, env),
     }
+}
+
+fn reason_flag(
+    raw: Option<&str>,
+    flag: &str,
+    args: &DoneArgs,
+) -> Result<Option<String>, MedhaError> {
+    let Some(raw) = raw else {
+        return Ok(None);
+    };
+    if args.trace.is_some()
+        || args.run.is_some()
+        || args.note.is_some()
+        || args.lesson.is_some()
+        || args.force
+    {
+        return Err(MedhaError::Usage(format!(
+            "{flag} cannot be combined with --trace, --run, --note, --lesson or --force"
+        )));
+    }
+    let reason = one_line(raw, true);
+    if reason.is_empty() {
+        return Err(MedhaError::Usage(format!("{flag} needs a reason")));
+    }
+    Ok(Some(reason))
 }
 
 pub(crate) fn append_lessons(project_dir: &Path, entries: &str) -> Result<(), MedhaError> {
@@ -564,6 +577,44 @@ fn reopen_task(
         log_written,
         stderr,
     ))
+}
+
+fn release_task(
+    cli: &Cli,
+    target: &Target,
+    reason: &str,
+    clock: &dyn Clock,
+) -> Result<VerbOutput, MedhaError> {
+    let (file, slug, project_dir) = (&target.file, &target.slug, &target.project_dir);
+    let now = stamp(clock);
+    let before = read_snapshot(file)?;
+    let mut doc = Document::from_bytes(&before)?;
+    let seen = snapshot(&doc, slug)?;
+    let project = project_name(&doc, project_dir);
+    if seen.status != "in-progress" {
+        return Err(MedhaError::Contract(format!(
+            "{slug} cannot be released: it is {}, not in-progress (a task in review goes back with --reopen)",
+            seen.status
+        )));
+    }
+
+    let note = format!("released · {} · {now}", safe_text(reason));
+    doc.set_status(slug, "backlog")?;
+    doc.append_block(slug, BlockKind::Note, &note)?;
+    commit(file, doc.render_bytes(), Some(&before))?;
+
+    Ok(Report {
+        cli,
+        target,
+        project,
+        status: "backlog",
+        human: format!("{slug}: backlog (released)"),
+        changed: true,
+        lesson_recorded: false,
+        log_written: false,
+        stderr: String::new(),
+    }
+    .finish())
 }
 
 #[cfg(test)]

@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **A claim can be released without closing the task.** `medha done --release "<reason>"` moves a task in
+  `status::in-progress` back to `status::backlog` and leaves a `**Note:** released · <reason> · <date>`,
+  so a run that died no longer holds its task forever; the `**Run:**` line is left alone and the next
+  `medha start` overwrites it. Any other status exits 4: from `review` the way back is `--reopen`.
 - **A run can say where it worked, and `medha cleanup` reaps it.** `medha start --worktree <path>`
   writes a `**Worktree:**` line under the run; a relative path or one with a newline is
   refused with exit 2, and without the flag nothing changes. `medha cleanup [--project <slug>] [--dry-run]` walks the done
