@@ -53,3 +53,28 @@ case into the open, where the weekly review can act on it instead of trusting th
   is a report nobody can run on a laptop they do not trust.
 - `medha preflight` — runs the KPI command before an unattended round, because there the command's
   exit code decides whether the round starts at all.
+## The board loop: the harness iterates, Medha answers
+
+Medha does not drive an agent, and it does not decide how a harness loops *inside* a task. It
+answers the two questions a loop needs, and nothing else: **what may start now** (`ready`) and
+**whether the loop should still be going** (`loop check`, `stop:`). Everything between those two is
+the harness's business.
+
+```bash
+while slug=$(medha ready --project p --json | jq -r '.[0].slug'); do
+  medha start --project p "$slug" --no-baseline "round $round"
+  # the harness does the task its own way: a prompt, a skill, /goal, subagents.
+  medha verify --project p --slug "$slug"
+  medha queue p --land
+done
+```
+
+`integrations/night/run.sh` is that loop written down for an unattended night: a preflight that
+proves each driver can do what the loop will ask without spending a token, `queue --accept-merged`
+first so a pull request somebody else merged is absorbed instead of lingering in review, one worktree
+per task, one receipt per task carrying both exit codes, a pull request only after the loop re-runs
+both suites itself, and a stop when the board empties, a cap is reached, `MAX_FAILS` tasks in a row
+come out red, or `<out>/stop` exists. It never merges.
+
+A task may produce another task, or a bug worth its own line. The loop does not need to know: it
+reads the board again on every round, so whatever the agent added is simply the next one.
