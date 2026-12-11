@@ -1,8 +1,4 @@
 #!/bin/sh
-# Installs the medha binary from a GitHub release, no Rust needed.
-#   sh install.sh [--dry-run]
-# MEDHA_RELEASE_BASE overrides the release URL (a directory holding SHA256SUMS and the
-# archive; file:// works). MEDHA_INSTALL_DIR overrides the destination (default ~/.local/bin).
 set -eu
 
 base="${MEDHA_RELEASE_BASE:-https://github.com/BorjaIP/medha/releases/latest/download}"
@@ -29,7 +25,11 @@ fi
 
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-curl -fsSL "$base/SHA256SUMS" -o "$tmp/SHA256SUMS"
+url="$(curl -fsL -w '%{url_effective}' "$base/SHA256SUMS" -o "$tmp/SHA256SUMS")" || {
+  # latest/download redirects to download/<tag>/, so the URL curl ended on names the tag.
+  tag="${url%/SHA256SUMS}"; tag="${tag%/download}"; tag="${tag##*/}"
+  echo "release ${tag:-latest} has no SHA256SUMS, so medha was not installed; see https://github.com/BorjaIP/medha/releases" >&2; exit 1
+}
 curl -fsSL "$base/$asset" -o "$tmp/$asset"
 
 want="$(awk -v a="$asset" '$2 == a || $2 == "*" a { print $1 }' "$tmp/SHA256SUMS")"

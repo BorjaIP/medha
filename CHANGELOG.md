@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **No checksums, no install.** When a release has no `SHA256SUMS` yet (the plugin release published
+  after the CLI one), `install.sh` stops with one sentence naming the tag it resolved and pointing at
+  the releases page, instead of a bare `curl: (22)`. It already refused to install; now it says why.
+  `tests/install-bin-test.sh` covers a release directory holding the archive and no checksums.
 - **Every job a pull request runs is on one page, and the page is checked.** `docs/ci.md` maps each
   workflow to its trigger, its jobs, what each one refuses, how long it took on #175 and how to run
   the same thing locally, then lists the six required contexts and the settings no file in this

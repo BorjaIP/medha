@@ -43,7 +43,6 @@ tests/gate-test.sh	160	11
 tests/guardrail-map-test.sh	242	19
 tests/hidden-acceptance-test.sh	25	1
 tests/index-test.sh	145	13
-tests/install-bin-test.sh	51	2
 tests/lesson-test.sh	107	7
 tests/lint-acceptance-test.sh	48	4
 tests/lock-test.sh	166	26
