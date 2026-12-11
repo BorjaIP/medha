@@ -43,6 +43,10 @@ repo: acme/demo
   **Title:** Merged
   **Trace:** #13 docs
 
+- [ ] #task owner::agent status::review priority::high type::feature slug::split-trace
+  **Title:** A blank line above the Trace
+
+  **Trace:** #12 feat/split
 - [ ] #task owner::agent status::review priority::high type::feature slug::lost-pr
   **Title:** Lost PR
   **Trace:** PR #99
@@ -99,6 +103,8 @@ expect "a review carries its PR, counting only the latest run of a check" demo i
   '{"claim_hours": null, "pr": {"draft": true, "failing": 1, "number": 12, "state": "OPEN"}, "stale": false}'
 expect "a merged PR says so" demo merged-review \
   '{"claim_hours": null, "pr": {"draft": false, "failing": 0, "number": 13, "state": "MERGED"}, "stale": false}'
+expect "a Trace after a blank line is still the task's" demo split-trace \
+  '{"claim_hours": null, "pr": {"draft": true, "failing": 1, "number": 12, "state": "OPEN"}, "stale": false}'
 expect "a PR gh does not list has a reason" demo lost-pr '{"claim_hours": null, "pr": null, "reason": "PR #99 not found", "stale": false}'
 expect "a review without a PR has a reason" demo no-pr '{"claim_hours": null, "pr": null, "reason": "no PR in trace", "stale": false}'
 expect "a done task claims nothing" demo closed null

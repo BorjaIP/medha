@@ -441,7 +441,7 @@ fn error_missing_status_maps_to_exit_4() -> TestResult {
 fn error_unterminated_blocks_map_to_exit_4() -> TestResult {
     let frontmatter = "---\nproject: p\nstatus: active\n";
     let fence = "---\nproject: p\nstatus: active\n---\n\n```\nunclosed\n";
-    let orphan = "---\nproject: p\nstatus: active\n---\n\n## Tasks\n\n- [ ] #task owner::agent status::backlog priority::low type::chore slug::a\n  **Title:** A\n\n  **Run:** started 2026-10-10 09:00\n";
+    let orphan = "  **Run:** started 2026-10-10 09:00\n";
 
     for input in [frontmatter, fence, orphan] {
         let doc = Document::parse(input)?;
@@ -460,11 +460,45 @@ fn error_unterminated_blocks_map_to_exit_4() -> TestResult {
                 assert_eq!(err, CodecError::UnterminatedFence { open_line: 6 });
             }
             _ => assert!(
-                matches!(err, CodecError::UnterminatedBlock { line: 11, .. }),
+                matches!(err, CodecError::UnterminatedBlock { line: 1, .. }),
                 "{err:?}"
             ),
         }
     }
+    Ok(())
+}
+
+#[test]
+fn a_field_after_a_blank_line_stays_with_its_task() -> TestResult {
+    let a = concat!(
+        "- [x] #task owner::agent status::done priority::low type::chore slug::a\n",
+        "  **Title:** A\n\n  loose prose\n\n  **Trace:** #147 x\n    wrapped\n",
+    );
+    let b = "- [ ] #task owner::agent status::backlog priority::low type::chore slug::b\n  **Title:** B\n";
+    let input = format!("{HEAD}## Tasks\n\n{a}\n{b}");
+    let mut doc = Document::parse(input)?;
+    assert_eq!(doc.validate_project(), Ok(()));
+    let task = doc.require_task("a")?;
+    let values: Vec<_> = task.blocks.iter().map(|b| b.value.as_str()).collect();
+    assert_eq!(values, ["A", "#147 x wrapped"]);
+
+    assert!(doc.upsert_block("a", BlockKind::Title, "A2")?);
+    assert_eq!(doc.remove_task("a")?, a.replace("** A\n", "** A2\n"));
+    assert_eq!(doc.render(), format!("{HEAD}## Tasks\n\n{b}"));
+    Ok(())
+}
+
+#[test]
+fn a_blank_line_takes_no_prose_or_section_into_the_task() -> TestResult {
+    let task = "- [ ] #task owner::agent status::backlog priority::low type::chore slug::a\n  **Title:** A\n";
+    let input = format!("{HEAD}## Tasks\n\n{task}\n  loose prose\n\n## Notes\n\n  **Run:** x\n");
+    let mut doc = Document::parse(input)?;
+    assert!(matches!(
+        doc.validate_project(),
+        Err(CodecError::UnterminatedBlock { .. })
+    ));
+    assert_eq!(doc.require_task("a")?.blocks.len(), 1);
+    assert_eq!(doc.remove_task("a")?, task);
     Ok(())
 }
 

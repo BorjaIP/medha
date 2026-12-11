@@ -22,6 +22,17 @@ fn a_clean_board_is_silent() -> TestResult {
 }
 
 #[test]
+fn a_field_with_no_task_above_it_is_reported() -> TestResult {
+    let scratch = Scratch::new("lint-orphan")?;
+    let file = scratch.project("atlas", "  **Trace:** #147\n")?;
+    let out = scratch.run(&["lint", &file.display().to_string()])?;
+    assert_eq!(out.code, 1);
+    let want = ":1: error: indented **Trace:** sits outside any task\n";
+    assert!(out.stdout.contains(want), "{}", out.stdout);
+    Ok(())
+}
+
+#[test]
 fn every_error_names_its_line_and_fails() -> TestResult {
     let scratch = Scratch::new("lint-errors")?;
     let cases = [
