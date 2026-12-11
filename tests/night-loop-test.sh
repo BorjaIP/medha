@@ -101,7 +101,7 @@ grep -q 'pr create' "$tmp/gh-called" \
 
 # A red suite must stop the pull request and keep the branch.
 printf '#!/usr/bin/env bash\necho "not ok 1 boom"; exit 1\n' > "$tmp/repo/tests/run.sh"
-git -C "$tmp/repo" commit -qam "break the suite"
+git -C "$tmp/repo" -c user.name=t -c user.email=t@t commit -qam "break the suite"
 git -C "$tmp/repo" push -q origin main
 printf 'third-task\n' > "$tmp/queue.txt"
 : > "$tmp/gh-called"
