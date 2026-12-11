@@ -1,9 +1,8 @@
 //! `medha cleanup`: the worktree a done or review task recorded is removed once it holds no work.
 //!
 //! `project.md` and the `archived.md` beside it are read alike, so a task archived before the
-//! reaping does not keep its directory out of sight. A dirty worktree is never touched: `git
-//! status --porcelain` says whether the run left anything behind, and anything it cannot read
-//! counts as nothing to keep.
+//! reaping does not keep its directory out of sight. A worktree is removed only when `git status
+//! --porcelain` succeeds and prints nothing: one with changes, or one git cannot read, is kept.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -34,25 +33,12 @@ fn common_dir(worktree: &Path) -> Option<PathBuf> {
     dir.is_dir().then_some(dir)
 }
 
-/// A directory that is itself a repository, which is not a worktree anybody recorded.
-fn is_work_tree(path: &Path) -> bool {
-    git_output(path, &["rev-parse", "--is-inside-work-tree"]).as_deref() == Some("true")
-}
-
-/// A linked worktree carries a `.git` file; a `.git` directory is a checkout git cannot read.
-fn looks_like_worktree(path: &Path) -> bool {
-    path.join(".git")
-        .symlink_metadata()
-        .is_ok_and(|meta| meta.is_file())
-}
-
-/// What removing `path` would do: the repository to prune, or why it is left alone.
-fn classify(path: &Path) -> Result<Option<PathBuf>, String> {
-    match common_dir(path) {
-        Some(common) => Ok(Some(common)),
-        None if is_work_tree(path) => Err("not a linked worktree".to_owned()),
-        None if !looks_like_worktree(path) => Err("no .git file: not a worktree".to_owned()),
-        None => Ok(None),
+/// The repository of a linked worktree that holds no work, or why `path` is kept.
+fn reapable(path: &Path) -> Result<PathBuf, String> {
+    match git_output(path, &["status", "--porcelain"]) {
+        None => Err("git status failed".to_owned()),
+        Some(changes) if !changes.is_empty() => Err("uncommitted changes".to_owned()),
+        Some(_) => common_dir(path).ok_or_else(|| "not a linked worktree".to_owned()),
     }
 }
 
@@ -77,16 +63,6 @@ fn git_remove(common: &Path, path: &Path) -> Result<(), String> {
     })
 }
 
-/// Remove one path, returning the repository whose registration to prune.
-fn remove(path: &Path, common: Option<PathBuf>) -> Result<Option<PathBuf>, String> {
-    match common {
-        Some(common) => git_remove(&common, path).map(|()| Some(common)),
-        None => std::fs::remove_dir_all(path)
-            .map(|()| None)
-            .map_err(|err| format!("cannot remove: {err}")),
-    }
-}
-
 /// # Errors
 /// The [`MedhaError`] of whichever contract the call broke: an unlisted vault, a project
 /// that is not kebab-case, or a project note that cannot be read.
@@ -104,19 +80,21 @@ pub fn run(
             .collect(),
     };
 
+    // Every note is read before the first removal, so an error cannot drop the report of one.
+    let mut docs = Vec::new();
+    for file in &files {
+        docs.push(Document::from_bytes(&read_snapshot(file)?)?);
+        let archived = dir_of(file).join("archived.md");
+        if archived.is_file() {
+            docs.push(Document::from_bytes(&read_snapshot(&archived)?)?);
+        }
+    }
+
     let mut lines = String::new();
     let mut refused = 0;
     let mut prunes: Vec<PathBuf> = Vec::new();
-    for file in &files {
-        let archived = dir_of(file).join("archived.md");
-        let mut snapshots = vec![read_snapshot(file)?];
-        if archived.is_file() {
-            snapshots.push(read_snapshot(&archived)?);
-        }
-        for snapshot in snapshots {
-            let doc = Document::from_bytes(&snapshot)?;
-            reap(&doc, args.dry_run, &mut lines, &mut refused, &mut prunes);
-        }
+    for doc in &docs {
+        reap(doc, args.dry_run, &mut lines, &mut refused, &mut prunes);
     }
 
     prunes.sort();
@@ -151,35 +129,17 @@ fn reap(
             continue;
         }
         let path = Path::new(path);
-        if git_output(path, &["status", "--porcelain"]).is_some_and(|dirty| !dirty.is_empty()) {
-            *refused += 1;
-            lines.push_str(&format!(
-                "refused {}: uncommitted changes\n",
-                path.display()
-            ));
-            continue;
-        }
-        let common = match classify(path) {
-            Ok(common) => common,
-            Err(why) => {
-                *refused += 1;
-                lines.push_str(&format!("refused {}: {why}\n", path.display()));
-                continue;
-            }
-        };
-        if dry_run {
-            lines.push_str(&format!("removed {}\n", path.display()));
-            continue;
-        }
-        match remove(path, common) {
-            Ok(common) => {
-                prunes.extend(common);
+        let outcome = reapable(path).and_then(|common| {
+            if !dry_run {
+                git_remove(&common, path)?;
+                prunes.push(common);
                 lines.push_str(&format!("removed {}\n", path.display()));
             }
-            Err(why) => {
-                *refused += 1;
-                lines.push_str(&format!("refused {}: {why}\n", path.display()));
-            }
+            Ok(())
+        });
+        if let Err(why) = outcome {
+            *refused += 1;
+            lines.push_str(&format!("refused {}: {why}\n", path.display()));
         }
     }
 }

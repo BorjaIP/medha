@@ -106,7 +106,7 @@ fn a_dirty_worktree_is_refused_and_kept() -> TestResult {
 }
 
 #[test]
-fn a_dry_run_prints_the_same_lines_and_removes_nothing() -> TestResult {
+fn a_dry_run_reports_no_removal_and_removes_nothing() -> TestResult {
     let scratch = Scratch::new("cleanup-dry")?;
     let repo = repository(&scratch)?;
     let tree = scratch.root.join("tree");
@@ -115,32 +115,81 @@ fn a_dry_run_prints_the_same_lines_and_removes_nothing() -> TestResult {
 
     let out = scratch.run(&["cleanup", "--project", "atlas", "--dry-run"])?;
     assert_eq!(out.code, 0, "{}{}", out.stdout, out.stderr);
-    assert_eq!(out.stdout, format!("removed {}\n", tree.display()));
+    assert_eq!(out.stdout, "");
     assert!(tree.exists(), "the dry run removed the worktree");
     Ok(())
 }
 
 #[test]
-fn a_leftover_worktree_whose_repository_is_gone_is_removed() -> TestResult {
-    let scratch = Scratch::new("cleanup-leftover")?;
+fn each_removal_is_reported_on_its_own_line() -> TestResult {
+    let scratch = Scratch::new("cleanup-report")?;
     let repo = repository(&scratch)?;
-    let tree = scratch.root.join("tree");
-    worktree(&repo, &tree)?;
-    fs::remove_dir_all(&repo)?;
-    let open = scratch.root.join("open");
-    fs::create_dir_all(&open)?;
+    let (one, two) = (scratch.root.join("one"), scratch.root.join("two"));
+    worktree(&repo, &one)?;
+    worktree(&repo, &two)?;
     let tasks = format!(
         "{}{}",
-        board(&tree, "done"),
-        board(&open, "backlog").replace("slug::one", "slug::two")
+        board(&one, "done"),
+        board(&two, "review").replace("slug::one", "slug::two")
     );
     scratch.project("atlas", &note("atlas", "", &tasks))?;
 
     let out = scratch.run(&["cleanup", "--project", "atlas"])?;
     assert_eq!(out.code, 0, "{}{}", out.stdout, out.stderr);
-    assert_eq!(out.stdout, format!("removed {}\n", tree.display()));
-    assert!(!tree.exists());
-    assert!(open.exists(), "a backlog task's directory was removed");
+    assert_eq!(
+        out.stdout,
+        format!("removed {}\nremoved {}\n", one.display(), two.display())
+    );
+    Ok(())
+}
+
+#[test]
+fn a_note_that_cannot_be_read_stops_the_run_before_any_removal() -> TestResult {
+    let scratch = Scratch::new("cleanup-unreadable")?;
+    let repo = repository(&scratch)?;
+    let tree = scratch.root.join("tree");
+    worktree(&repo, &tree)?;
+    scratch.project("atlas", &note("atlas", "", &board(&tree, "done")))?;
+    scratch.project("zeta", "torn\0note")?;
+
+    let out = scratch.run(&["cleanup"])?;
+    assert_ne!(out.code, 0, "{}{}", out.stdout, out.stderr);
+    assert!(tree.exists(), "a worktree was removed and not reported");
+    Ok(())
+}
+
+#[test]
+fn a_worktree_git_cannot_read_is_refused_and_kept() -> TestResult {
+    let scratch = Scratch::new("cleanup-leftover")?;
+    let repo = repository(&scratch)?;
+    let tree = scratch.root.join("tree");
+    worktree(&repo, &tree)?;
+    fs::remove_dir_all(&repo)?;
+    fs::write(tree.join("left.txt"), "wip\n")?;
+    scratch.project("atlas", &note("atlas", "", &board(&tree, "done")))?;
+
+    let out = scratch.run(&["cleanup", "--project", "atlas"])?;
+    assert_eq!(out.code, 1, "{}{}", out.stdout, out.stderr);
+    assert_eq!(
+        out.stdout,
+        format!("refused {}: git status failed\n", tree.display())
+    );
+    assert_eq!(fs::read_to_string(tree.join("left.txt"))?, "wip\n");
+    Ok(())
+}
+
+#[test]
+fn the_clean_worktree_of_an_open_task_is_left_alone() -> TestResult {
+    let scratch = Scratch::new("cleanup-open")?;
+    let repo = repository(&scratch)?;
+    let tree = scratch.root.join("tree");
+    worktree(&repo, &tree)?;
+    scratch.project("atlas", &note("atlas", "", &board(&tree, "backlog")))?;
+
+    let out = scratch.run(&["cleanup", "--project", "atlas"])?;
+    assert_eq!(out.code, 0, "{}{}", out.stdout, out.stderr);
+    assert_eq!(out.stdout, "");
+    assert!(tree.exists(), "a backlog task's worktree was removed");
     Ok(())
 }
 
@@ -156,10 +205,7 @@ fn a_directory_that_is_no_worktree_is_refused() -> TestResult {
     assert_eq!(out.code, 1, "{}{}", out.stdout, out.stderr);
     assert_eq!(
         out.stdout,
-        format!(
-            "refused {}: no .git file: not a worktree\n",
-            plain.display()
-        )
+        format!("refused {}: git status failed\n", plain.display())
     );
     assert!(plain.exists(), "a directory with no .git was removed");
     Ok(())
@@ -192,7 +238,7 @@ fn a_checkout_git_cannot_read_is_refused_and_kept() -> TestResult {
     assert_eq!(out.code, 1, "{}{}", out.stdout, out.stderr);
     assert_eq!(
         out.stdout,
-        format!("refused {}: no .git file: not a worktree\n", repo.display())
+        format!("refused {}: git status failed\n", repo.display())
     );
     assert_eq!(fs::read_to_string(repo.join("a.txt"))?, "a\n");
     assert!(repo.join(".git").is_dir(), "the repository was removed");

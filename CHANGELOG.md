@@ -9,20 +9,20 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **A run can say where it worked, and `medha cleanup` reaps it.** `medha start --worktree <path>`
   writes a `**Worktree:**` line under the run; a relative path or one with a newline is
   refused with exit 2, and without the flag nothing changes. `medha cleanup [--project <slug>] [--dry-run]` walks the done
-  and review tasks of the vault, refuses any worktree whose `git status --porcelain` is not empty,
-  removes the clean ones (`git worktree remove --force` for a registered worktree, a plain
-  directory removal for a worktree whose repository is gone, and never a checkout or a
-  directory with no `.git` file at its root) and prunes the registration once
-  at the end; one `removed <path>` or `refused <path>: <why>` line per path, exit 1 when something
-  was refused. `medha cleanup` reads `archived.md` beside `project.md`, so a task archived before
-  the reaping still gives its worktree back. `medha lint` also warns `stale since <ts> with no
+  and review tasks of the vault, refuses any worktree whose `git status --porcelain` fails or is not empty,
+  removes the clean linked ones with `git worktree remove --force`, never a checkout, and prunes
+  the registration once at the end; one `removed <path>` or `refused <path>: <why>` line per path,
+  exit 1 when something was refused, and `--dry-run` prints only the refusals. Every note is read
+  before the first removal, so an unreadable one stops the run with nothing removed. `medha cleanup`
+  reads `archived.md` beside `project.md`, so a task archived before the reaping still gives its
+  worktree back. `medha lint` also warns `stale since <ts> with no
   outcome` for a run that started more than `STALE_AFTER_HOURS` ago (12, the threshold `medha
   status --check` uses) and never ended.
 - **The harness order is one config line.** `medha harness` prints `name<TAB>order<TAB>installed`
   for `claude-code`, `hermes` and `codex`, in the order the `harnesses:` line of `config.md` sets
   (default `claude-code, hermes, codex`), with "installed" read from `PATH`. `medha harness set
-  <names>` rewrites that one line and keeps every other byte of the file, and an unknown name
-  exits 4 with the names the table knows.
+  <names>` rewrites that one line, drops a duplicate of it and keeps every other byte of the file, and an
+  unknown name exits 4 with the names the table knows.
 - **A field below a blank line is still its task's.** A blank line used to close the task, so the
   `**Trace:**` under it vanished from the model and the board said `no PR in trace` of a row whose PR
   was open. A field with no task above it is now an error of `medha lint` instead of being dropped.

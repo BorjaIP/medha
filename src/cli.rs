@@ -263,7 +263,7 @@ pub struct CleanupArgs {
     /// Only this project (folder or `project:` slug).
     #[arg(long, value_name = "SLUG")]
     pub project: Option<String>,
-    /// Print the same lines and remove nothing.
+    /// Remove nothing and print only what would be refused.
     #[arg(long = "dry-run")]
     pub dry_run: bool,
 }

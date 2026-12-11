@@ -75,6 +75,25 @@ fn set_rewrites_only_the_harnesses_line() -> TestResult {
 }
 
 #[test]
+fn set_leaves_one_harnesses_line_and_it_is_the_one_read_back() -> TestResult {
+    for extra in [
+        "harnesses: hermes\ndelivery:\nharnesses: claude-code\n",
+        "harnesses: hermes#1\n",
+    ] {
+        let scratch = Scratch::new("harness-duplicate")?;
+        let file = config(&scratch, &with_vault(&scratch, extra))?;
+        let out = scratch.run(&["harness", "set", "codex"])?;
+        assert_eq!(out.code, 0, "{}", out.stderr);
+        let after = fs::read_to_string(&file)?;
+        assert_eq!(after.matches("harnesses:").count(), 1, "{after}");
+        let mut cmd = scratch.cmd(&["harness"]);
+        cmd.env("PATH", scratch.root.join("nobody-here"));
+        assert_eq!(collect(&mut cmd)?.stdout, "codex\t1\tfalse\n", "{after}");
+    }
+    Ok(())
+}
+
+#[test]
 fn an_unknown_name_is_refused_with_the_known_names() -> TestResult {
     let scratch = Scratch::new("harness-unknown")?;
     let out = scratch.run(&["harness", "set", "claude-code, robot"])?;

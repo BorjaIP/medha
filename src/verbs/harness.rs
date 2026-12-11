@@ -1,6 +1,6 @@
 //! `medha harness`: the order to try the agent harnesses in, and the config line that sets it.
 //!
-//! The order is one `harnesses:` line of `config.md`. `set` rewrites that line and touches
+//! The order is one `harnesses:` line of `config.md`. `set` leaves exactly one and touches
 //! nothing else: a hand-written config keeps every other byte, comments included.
 
 use std::ffi::OsString;
@@ -50,28 +50,32 @@ fn preference(env: &dyn Fn(&str) -> Option<OsString>) -> Result<Vec<String>, Med
     })
 }
 
-/// The text with the one `harnesses:` line replaced, or the line added; every other byte kept.
+/// The text with its first `harnesses:` line replaced and any later one dropped, or the line added.
 fn rewrite(text: &str, value: &str) -> String {
-    let mut offset = 0;
+    let mut out = String::with_capacity(text.len() + value.len());
+    let mut written = false;
     for line in text.split_inclusive('\n') {
         let body = line.trim_end_matches(['\r', '\n']);
-        if let Some(rest) = body.strip_prefix("harnesses:") {
-            let comment = rest.find('#').map_or("", |at| &rest[at..]);
-            let head = &rest[..rest.len() - comment.len()];
-            let gap = &head[head.trim_end().len()..];
-            let mut out = String::with_capacity(text.len() + value.len());
-            out.push_str(&text[..offset]);
-            out.push_str(&format!("harnesses: {value}{gap}{comment}"));
-            out.push_str(&text[offset + body.len()..]);
-            return out;
+        let Some(rest) = body.strip_prefix("harnesses:") else {
+            out.push_str(line);
+            continue;
+        };
+        if written {
+            continue;
         }
-        offset += line.len();
+        let comment = rest.find(" #").map_or("", |at| &rest[at + 1..]);
+        let head = &rest[..rest.len() - comment.len()];
+        let gap = &head[head.trim_end().len()..];
+        out.push_str(&format!("harnesses: {value}{gap}{comment}"));
+        out.push_str(&line[body.len()..]);
+        written = true;
     }
-    let mut out = text.to_owned();
-    if !out.is_empty() && !out.ends_with('\n') {
-        out.push('\n');
+    if !written {
+        if !out.is_empty() && !out.ends_with('\n') {
+            out.push('\n');
+        }
+        out.push_str(&format!("harnesses: {value}\n"));
     }
-    out.push_str(&format!("harnesses: {value}\n"));
     out
 }
 
