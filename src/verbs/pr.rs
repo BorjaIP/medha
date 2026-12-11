@@ -382,5 +382,40 @@ pub fn run(args: &PrArgs) -> Result<VerbOutput, MedhaError> {
             why.to_owned()
         }));
     }
-    Ok(VerbOutput::new(stdout, stderr))
+    if args.draft || args.no_auto {
+        return Ok(VerbOutput::new(stdout, stderr));
+    }
+    let url = stdout.trim();
+    let number = url
+        .rsplit('/')
+        .next()
+        .filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
+    // The pull request is open either way: a merge that cannot be armed is one line, not a failure.
+    let armed = number.map(|number| {
+        Command::new("gh")
+            .args([
+                "pr",
+                "merge",
+                number,
+                "--auto",
+                "--squash",
+                "--delete-branch",
+            ])
+            .stdin(Stdio::null())
+            .output()
+    });
+    let note = match armed {
+        None => "auto-merge not armed: gh printed no pull request number".to_owned(),
+        Some(Ok(out)) if out.status.success() => "auto-merge armed".to_owned(),
+        Some(Ok(out)) => {
+            let said = String::from_utf8_lossy(&out.stderr);
+            let line = said
+                .lines()
+                .find(|l| !l.trim().is_empty())
+                .unwrap_or("gh pr merge failed");
+            format!("auto-merge not armed: {}", line.trim())
+        }
+        Some(Err(err)) => format!("auto-merge not armed: cannot run gh: {err}"),
+    };
+    Ok(VerbOutput::new(format!("{url} · {note}\n"), stderr))
 }

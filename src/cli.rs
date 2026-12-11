@@ -205,6 +205,9 @@ pub struct PrArgs {
     /// Open it as a draft.
     #[arg(long)]
     pub draft: bool,
+    /// Leave the merge to a person instead of arming auto-merge.
+    #[arg(long = "no-auto")]
+    pub no_auto: bool,
     /// Print the rendered body and exit; no `gh`, no network.
     #[arg(long = "dry-run")]
     pub dry_run: bool,
