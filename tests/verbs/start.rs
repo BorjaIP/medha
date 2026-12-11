@@ -1,8 +1,30 @@
 use std::fs;
+use std::path::Path;
+use std::process::Command;
 
-use crate::common::{Scratch, TestResult, note, read, task};
+use crate::common::{Scratch, TestResult, collect, note, read, task};
 
 const WIRED: &str = "owner::agent status::backlog priority::high type::feature slug::wire-it";
+
+/// A repository with one empty commit, so `git rev-parse` answers in it.
+fn repository(dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    fs::create_dir_all(dir)?;
+    for args in [
+        &["init", "-q"][..],
+        &["commit", "-qm", "base", "--allow-empty"][..],
+    ] {
+        let out = collect(
+            Command::new("git")
+                .args(["-c", "user.name=t", "-c", "user.email=t@t"])
+                .args(["-c", "commit.gpgsign=false"])
+                .args(args)
+                .current_dir(dir)
+                .env("GIT_CONFIG_GLOBAL", "/dev/null"),
+        )?;
+        assert_eq!(out.code, 0, "git {args:?}: {}", out.stderr);
+    }
+    Ok(())
+}
 
 /// The `**Run:**` line of the only task, without its indentation.
 fn run_line(text: &str) -> &str {
@@ -151,5 +173,51 @@ fn an_untrusted_command_is_not_run_for_the_baseline() -> TestResult {
         "{}",
         read(&file)?
     );
+    Ok(())
+}
+
+#[test]
+fn a_run_in_the_projects_repo_records_that_checkout() -> TestResult {
+    let scratch = Scratch::new("start-checkout-own")?;
+    let repo = scratch.root.join("repo");
+    repository(&repo)?;
+    let repo = fs::canonicalize(&repo)?;
+    let tasks = task(WIRED, &["**Title:** Wire it"]);
+    let file = scratch.project(
+        "atlas",
+        &note("atlas", &format!("repo: {}\n", repo.display()), &tasks),
+    )?;
+    let mut cmd = scratch.cmd(&["start", "wire-it", "--project", "atlas"]);
+    cmd.current_dir(&repo);
+    let out = collect(&mut cmd)?;
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let text = read(&file)?;
+    let line = run_line(&text);
+    assert!(
+        line.ends_with(&format!(" · checkout:{}", repo.display())),
+        "{line}"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_run_in_another_repository_records_no_checkout() -> TestResult {
+    let scratch = Scratch::new("start-checkout-foreign")?;
+    let repo = scratch.root.join("repo");
+    repository(&repo)?;
+    let elsewhere = scratch.root.join("elsewhere");
+    repository(&elsewhere)?;
+    let tasks = task(WIRED, &["**Title:** Wire it"]);
+    let file = scratch.project(
+        "atlas",
+        &note("atlas", &format!("repo: {}\n", repo.display()), &tasks),
+    )?;
+    let mut cmd = scratch.cmd(&["start", "wire-it", "--project", "atlas"]);
+    cmd.current_dir(&elsewhere);
+    let out = collect(&mut cmd)?;
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let text = read(&file)?;
+    let line = run_line(&text);
+    assert!(!line.contains("checkout:"), "{line}");
     Ok(())
 }

@@ -402,11 +402,13 @@ has configured cannot look verified.
 
 ### The checkout: which tree the run happened in
 
-`checkout:<path>` is the git toplevel of the directory the runner stood in at `medha start`. A task
-started in a worktree is judged there and not in the project's `repo:`, because a walk in the wrong
-tree blesses the wrong code: the same acceptance command can pass in one checkout and fail in the
-other. `medha verify` prefers this path when it still exists and falls back to `repo:` when it does
-not.
+`checkout:<path>` is the git toplevel of the directory the runner stood in at `medha start`, written
+only when that directory is the project's own `repo:` or a worktree of it. A task started in a
+worktree is judged there and not in the project's `repo:`, because a walk in the wrong tree blesses
+the wrong code: the same acceptance command can pass in one checkout and fail in the other. A run
+started in a repository the project never named carries no `checkout:` at all, since that tree says
+nothing about the task. `medha verify` prefers this path when it still exists and falls back to
+`repo:` when it does not.
 
 ### The harness: who ran it
 
