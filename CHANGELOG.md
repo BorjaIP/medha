@@ -12,6 +12,18 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   start refuses with exit 3 and the count, before the status or the `**Run:**` line change; asking it
   again with an answer rewrites the line. `medha review` prints the Acceptance and each answer. A task
   without the block starts exactly as before.
+- **One closed task becomes trials, and the trials are compared.** `medha bench clone <slug>
+  --configs a,b --runs N --tag <tag>` copies a done task into backlog tasks tagged `bench::<tag>`,
+  `variant::<config>` and `base::<sha>`, keeping its Title, Description and Acceptance byte for byte,
+  so `start`, `verify`, `done` and `lint` keep working on a trial untouched; a source that is not
+  done, has no acceptance, no `**Run:**` receipt or no `base` sha is refused with exit 4.
+  `medha bench report [--tag <tag>]` groups the trials by the harness their `**Run:**` line names
+  and prints one row per variant: median hours, share passed, median confidence, median diff size and
+  how many needed more than one pull request, plus the spread and the tasks skipped for having no
+  receipt. `lint` now reads the `harness <type>:<model>` spec `start --harness` writes and rejects a
+  type outside the closed list, which `harness::unknown_in` answers for both forms. `docs/bench.md`
+  states the definition, the pinned base, the report and the three limits: it is a correlation, `n`
+  is small, and the model is the confounder.
 - **The config file says what the binary reads.** `docs/configuration.md` lists the seven keys
   `src/config/` parses, and a unit test fails when the table and the parser disagree or a `land.*`
   default drifts. `repo:` (read by `medha preflight`, through a second frontmatter parser that needed

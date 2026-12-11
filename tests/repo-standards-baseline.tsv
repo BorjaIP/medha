@@ -3,7 +3,7 @@ install.sh	48	4
 integrations/night/run.sh	259	27
 plugin/main.js	984	47
 src/atomic/mod.rs	559	0
-src/cli.rs	821	0
+src/cli.rs	826	0
 src/ledger/model.rs	323	0
 src/ledger/parser.rs	649	0
 src/ledger/splice.rs	629	0
@@ -16,7 +16,7 @@ src/verbs/lint.rs	785	0
 src/verbs/log.rs	366	0
 src/verbs/loop.rs	1533	0
 src/verbs/migrate.rs	574	0
-src/verbs/mod.rs	927	0
+src/verbs/mod.rs	928	0
 src/verbs/nightly.rs	341	0
 src/verbs/pr.rs	420	0
 src/verbs/preflight.rs	397	0

@@ -709,16 +709,14 @@ fn scan_board(
                 current.run_ended = text
                     .split(|c: char| !c.is_ascii_alphanumeric())
                     .any(|word| word == "ended");
-                if let Some(named) = text
-                    .split([' ', '\t', '·'])
-                    .find_map(|token| token.strip_prefix("harness:"))
-                    && !crate::harness::known(named.trim())
+                if let Some(named) = crate::harness::type_in(text)
+                    && !crate::harness::known(named)
                 {
                     scan.err(
                         number,
                         format!(
                             "unknown harness \"{}\" (one of: {})",
-                            named.trim(),
+                            named,
                             crate::harness::NAMES.join(" ")
                         ),
                     );
