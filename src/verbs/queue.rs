@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::ffi::OsString;
 use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
@@ -53,6 +54,7 @@ struct Row {
     sha: String,
     trace: String,
     has_trace: bool,
+    prs: Vec<u64>,
     when: String,
     diff: String,
     stamp: String,
@@ -65,6 +67,9 @@ struct Class {
     name: Option<&'static str>,
     stale: bool,
     proof: String,
+    tried: String,
+    cited: String,
+    refuted: bool,
 }
 
 #[derive(Default)]
@@ -189,6 +194,9 @@ fn row_of(task: &crate::ledger::TaskBlock) -> Option<Row> {
     for run in task.blocks_of(&BlockKind::Run) {
         let run = run.value.as_str();
         row.outcome = outcome_in(run).or(row.outcome);
+        for number in prs_of(run) {
+            push_pr(&mut row.prs, number);
+        }
         if let Some(found) = verified_stamp(run) {
             row.stamp = found;
         }
@@ -209,6 +217,9 @@ fn row_of(task: &crate::ledger::TaskBlock) -> Option<Row> {
     let trace = task.last_block(&BlockKind::Trace);
     row.has_trace = trace.is_some();
     row.trace = trace.map(|block| block.value.clone()).unwrap_or_default();
+    for number in prs_of(&row.trace) {
+        push_pr(&mut row.prs, number);
+    }
     Some(row)
 }
 
@@ -246,6 +257,182 @@ fn done_rows(doc: &Document) -> Vec<Row> {
         .collect()
 }
 
+/// The pull requests a Run or a Trace line cites: `PR #12`, `PR#12`, or `(#12)`.
+fn prs_of(text: &str) -> Vec<u64> {
+    let mut prs = Vec::new();
+    let bytes = text.as_bytes();
+    let mut at = 0;
+    while at < bytes.len() {
+        if bytes[at] != b'#' {
+            at += 1;
+            continue;
+        }
+        let mut end = at + 1;
+        while end < bytes.len() && bytes[end].is_ascii_digit() {
+            end += 1;
+        }
+        if end == at + 1 {
+            at += 1;
+            continue;
+        }
+        let before = text[..at].trim_end().to_ascii_lowercase();
+        if (before.ends_with("pr") || before.ends_with('('))
+            && let Ok(number) = text[at + 1..end].parse::<u64>()
+        {
+            push_pr(&mut prs, number);
+        }
+        at = end;
+    }
+    prs
+}
+
+fn push_pr(prs: &mut Vec<u64>, number: u64) {
+    if !prs.contains(&number) {
+        prs.push(number);
+    }
+}
+
+/// What `gh pr view` answered about a number, once per run.
+#[derive(Clone)]
+enum PrState {
+    /// Merged, with the squash commit when the forge reported one.
+    Merged(Option<String>),
+    /// The forge answered with a state that is not `MERGED`.
+    Open(String),
+    /// The call itself failed: nothing was learned about the pull request.
+    Unasked(String),
+}
+
+#[derive(Default)]
+struct Prs {
+    seen: HashMap<(PathBuf, u64), PrState>,
+}
+
+fn pr_state(repo: &Path, number: u64, cache: &mut Prs) -> PrState {
+    let key = (repo.to_path_buf(), number);
+    if let Some(state) = cache.seen.get(&key) {
+        return state.clone();
+    }
+    let state = gh_pr(repo, number);
+    cache.seen.insert(key, state.clone());
+    state
+}
+
+/// `gh pr view <N> --json state,mergeCommit`, run inside the project's repository.
+fn gh_pr(repo: &Path, number: u64) -> PrState {
+    let out = Command::new("gh")
+        .args([
+            "pr",
+            "view",
+            &number.to_string(),
+            "--json",
+            "state,mergeCommit",
+        ])
+        .current_dir(repo)
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .stdin(Stdio::null())
+        .output();
+    let out = match out {
+        Ok(out) => out,
+        Err(err) => return PrState::Unasked(format!("cannot run gh: {err}")),
+    };
+    if !out.status.success() {
+        let why = one_line(&String::from_utf8_lossy(&out.stderr), true);
+        return PrState::Unasked(if why.is_empty() {
+            format!("gh pr view {number} failed")
+        } else {
+            why
+        });
+    }
+    let Ok(view) = serde_json::from_slice::<Value>(&out.stdout) else {
+        return PrState::Unasked(format!("gh pr view {number} answered nothing usable"));
+    };
+    let state = view.get("state").and_then(Value::as_str).unwrap_or("");
+    if state != "MERGED" {
+        return PrState::Open(if state.is_empty() {
+            "no state".to_owned()
+        } else {
+            state.to_owned()
+        });
+    }
+    let commit = view
+        .get("mergeCommit")
+        .and_then(|commit| commit.get("oid"))
+        .and_then(Value::as_str)
+        .filter(|oid| !oid.is_empty())
+        .map(str::to_owned);
+    PrState::Merged(commit)
+}
+
+/// What the row's own evidence proves: a sha on `origin/main`, or a merged pull request.
+#[derive(Default)]
+struct Evidence {
+    /// `sha <hex>` or `PR #<n>` when something proved it landed.
+    proof: String,
+    /// Every candidate that did not, worded for a refusal.
+    tried: String,
+    /// The candidates as the row cites them, worded for a refusal.
+    cited: String,
+    /// A cited sha is no object in this repository: the citation cannot be placed at all.
+    unknown_sha: bool,
+    /// A cited pull request could not be asked, so nothing was learned about it.
+    unasked_pr: bool,
+}
+
+fn evidence(repo: &Path, row: &Row, prs: &mut Prs) -> Evidence {
+    let mut out = Evidence::default();
+    let mut shas: Vec<&str> = Vec::new();
+    if !row.sha.is_empty() {
+        shas.push(&row.sha);
+    }
+    for hex in hexes_of(&row.trace) {
+        if !shas.contains(&hex) {
+            shas.push(hex);
+        }
+    }
+    let mut cited: Vec<String> = shas.iter().map(|sha| format!("sha {sha}")).collect();
+    cited.extend(row.prs.iter().map(|number| format!("PR #{number}")));
+    out.cited = cited.join(" and ");
+    let mut tried: Vec<String> = Vec::new();
+    for sha in &shas {
+        if out.proof.is_empty() && on_main(repo, sha) {
+            out.proof = format!("sha {sha}");
+        } else if out.proof.is_empty() {
+            if at_hand(repo, sha) {
+                tried.push(format!("sha {sha}: not an ancestor of origin/main"));
+            } else {
+                out.unknown_sha = true;
+                tried.push(format!("sha {sha}: not in this repository"));
+            }
+        }
+    }
+    for number in &row.prs {
+        if !out.proof.is_empty() {
+            break;
+        }
+        match pr_state(repo, *number, prs) {
+            PrState::Merged(commit) => match commit {
+                Some(oid) if at_hand(repo, &oid) && !on_main(repo, &oid) => tried.push(format!(
+                    "PR #{number}: MERGED, but {oid} is not an ancestor of origin/main"
+                )),
+                _ => out.proof = format!("PR #{number}"),
+            },
+            PrState::Open(why) => tried.push(format!("PR #{number}: {why}")),
+            PrState::Unasked(why) => {
+                out.unasked_pr = true;
+                tried.push(format!("PR #{number}: {why}"));
+            }
+        }
+    }
+    out.tried = tried.join(" · ");
+    out
+}
+
+/// True when the commit object is here, so asking whether it is an ancestor means something.
+fn at_hand(repo: &Path, commit: &str) -> bool {
+    git_output(repo, &["cat-file", "-e", &format!("{commit}^{{commit}}")]).is_some()
+}
+
 /// Where the check for a commit can run: the project's repository, if it is on this
 /// machine and it has an `origin/main` to compare against.
 #[derive(Clone, Copy)]
@@ -279,15 +466,25 @@ struct Closed {
     detail: String,
 }
 
-fn closed_of(project: &str, remote: Remote<'_>, row: Row) -> Closed {
-    let (place, detail) = match (row.sha.is_empty(), remote) {
-        (true, _) => (Place::Pending, "no sha".to_owned()),
-        (false, Remote::Main(repo)) if on_main(repo, &row.sha) => {
-            (Place::Landed, format!("sha {}", row.sha))
+fn closed_of(project: &str, remote: Remote<'_>, row: Row, prs: &mut Prs) -> Closed {
+    let (place, detail) = match remote {
+        _ if row.sha.is_empty() && row.prs.is_empty() && hexes_of(&row.trace).is_empty() => {
+            (Place::Pending, "no sha".to_owned())
         }
-        (false, Remote::Main(_)) => (Place::Pending, format!("sha {}", row.sha)),
-        (false, Remote::NoRepo) => (Place::Unknown, "no repo".to_owned()),
-        (false, Remote::NoMain) => (Place::Unknown, "no origin/main".to_owned()),
+        Remote::NoRepo => (Place::Unknown, "no repo".to_owned()),
+        Remote::NoMain => (Place::Unknown, "no origin/main".to_owned()),
+        Remote::Main(repo) => {
+            let proof = evidence(repo, &row, prs);
+            if !proof.proof.is_empty() {
+                (Place::Landed, proof.proof)
+            } else if !row.sha.is_empty() {
+                (Place::Pending, format!("sha {}", row.sha))
+            } else if !proof.tried.is_empty() {
+                (Place::Pending, proof.tried)
+            } else {
+                (Place::Pending, "no sha".to_owned())
+            }
+        }
     };
     Closed {
         project: project.to_owned(),
@@ -342,22 +539,22 @@ fn cheap_path(path: &str) -> bool {
         || path.starts_with("CHANGELOG")
 }
 
-fn classify(repo: Option<&Path>, row: &Row) -> Class {
+fn classify(repo: Option<&Path>, row: &Row, prs: &mut Prs) -> Class {
     let mut class = Class::default();
     let Some(repo) = repo else {
         return class;
     };
     class.name = Some("inspect");
+    let proof = evidence(repo, row, prs);
+    class.cited = proof.cited;
+    class.tried = proof.tried;
+    class.proof = proof.proof;
+    class.refuted = proof.unknown_sha || proof.unasked_pr;
     if matches!(row.outcome, Some("failed" | "budget-stop" | "aborted")) {
         return class;
     }
-    let proof = std::iter::once(row.sha.as_str())
-        .chain(hexes_of(&row.trace))
-        .filter(|commit| !commit.is_empty())
-        .find(|commit| on_main(repo, commit));
-    if let Some(proof) = proof {
+    if !class.proof.is_empty() {
         class.name = Some("merged");
-        class.proof = proof.to_owned();
         return class;
     }
     if row.outcome != Some("passed") {
@@ -421,9 +618,10 @@ fn list(ctx: &Ctx, only: Option<&str>) -> Result<VerbOutput, MedhaError> {
     let now = ctx.clock.now();
     let mut entries = Vec::new();
     let mut closed = Vec::new();
+    let mut prs = Prs::default();
     for project in load(&ctx.vault, only, ctx.env)? {
         for row in review_rows(&project.doc) {
-            let class = classify(project.repo.as_deref(), &row);
+            let class = classify(project.repo.as_deref(), &row, &mut prs);
             let verdict = if class.stale {
                 "stale"
             } else {
@@ -466,7 +664,7 @@ fn list(ctx: &Ctx, only: Option<&str>) -> Result<VerbOutput, MedhaError> {
             };
             closed.extend(
                 done.into_iter()
-                    .map(|row| closed_of(&project.name, remote, row)),
+                    .map(|row| closed_of(&project.name, remote, row, &mut prs)),
             );
         }
     }
@@ -541,8 +739,8 @@ struct DigestRow {
     text: String,
 }
 
-fn digest_row(project: &Project, row: &Row, now: NaiveDateTime) -> DigestRow {
-    let class = classify(project.repo.as_deref(), row);
+fn digest_row(project: &Project, row: &Row, now: NaiveDateTime, prs: &mut Prs) -> DigestRow {
+    let class = classify(project.repo.as_deref(), row, prs);
     let age = age_secs(now, &row.when);
     let (group, label) = match row.outcome {
         Some(outcome @ ("failed" | "budget-stop" | "aborted")) => (1, outcome.to_owned()),
@@ -557,17 +755,20 @@ fn digest_row(project: &Project, row: &Row, now: NaiveDateTime) -> DigestRow {
                 .to_owned(),
         ),
     };
-    let reference = [row.sha.as_str(), class.proof.as_str()]
-        .into_iter()
-        .chain(hexes_of(&row.trace).into_iter().take(1))
-        .find(|candidate| !candidate.is_empty())
-        .unwrap_or("");
+    let reference = if !class.proof.is_empty() {
+        class.proof.clone()
+    } else if !row.sha.is_empty() {
+        format!("sha {}", row.sha)
+    } else {
+        hexes_of(&row.trace)
+            .first()
+            .map(|hex| format!("sha {hex}"))
+            .unwrap_or_default()
+    };
     let mut detail = if group == 3 && !row.diff.is_empty() {
         format!("diff {}", row.diff)
-    } else if reference.is_empty() {
-        String::new()
     } else {
-        format!("sha {reference}")
+        reference
     };
     if let Some(reason) = row.baseline.strip_prefix("waived · ") {
         let reason = reason.rsplit_once(" · ").map_or(reason, |(head, _)| head);
@@ -594,6 +795,7 @@ fn digest(ctx: &Ctx, only: Option<&str>) -> Result<VerbOutput, MedhaError> {
     let mut rows = Vec::new();
     let mut counts: Vec<(usize, String)> = Vec::new();
     let mut stops = Vec::new();
+    let mut prs = Prs::default();
     for project in load(&ctx.vault, only, ctx.env)? {
         if let Some((condition, detail)) = loop_stop(&dir_of(&project.file)) {
             let rank = match condition.as_str() {
@@ -607,7 +809,11 @@ fn digest(ctx: &Ctx, only: Option<&str>) -> Result<VerbOutput, MedhaError> {
         if !waiting.is_empty() {
             counts.push((waiting.len(), project.name.clone()));
         }
-        rows.extend(waiting.iter().map(|row| digest_row(&project, row, now)));
+        rows.extend(
+            waiting
+                .iter()
+                .map(|row| digest_row(&project, row, now, &mut prs)),
+        );
     }
     if rows.is_empty() && stops.is_empty() {
         return Ok(silent(1));
@@ -686,6 +892,7 @@ fn accept(
     };
     let mut closing: Vec<&str> = Vec::new();
     let mut seen: Vec<&str> = Vec::new();
+    let mut prs = Prs::default();
     for slug in slugs.iter().map(String::as_str) {
         if seen.contains(&slug) {
             continue;
@@ -718,13 +925,14 @@ fn accept(
             );
             continue;
         }
-        let class = classify(repo.as_deref(), &row);
+        let class = classify(repo.as_deref(), &row, &mut prs);
         if only_merged && class.name != Some("merged") {
-            say.refuse(
-                6,
-                slug,
-                &format!("refusing: {slug} cannot be proven an ancestor of origin/main"),
-            );
+            let why = if class.tried.is_empty() {
+                "cannot be proven an ancestor of origin/main".to_owned()
+            } else {
+                class.tried.clone()
+            };
+            say.refuse(6, slug, &format!("refusing: {slug} did not land: {why}"));
             continue;
         }
         if !force {
@@ -806,6 +1014,16 @@ fn accept(
     Ok(say.finish())
 }
 
+/// `git fetch -q origin`, once, before any verdict about what `origin/main` holds. A
+/// repository with no `origin` remote has no remote refs to be stale.
+fn fetch_origin(repo: &Path) -> Result<String, String> {
+    if git_output(repo, &["remote", "get-url", "origin"]).is_none() {
+        return Ok("origin names no remote, so nothing was fetched".to_owned());
+    }
+    git_here(repo, &["fetch", "-q", "origin"])?;
+    Ok("after git fetch -q origin".to_owned())
+}
+
 fn accept_merged(
     ctx: &Ctx,
     project: &str,
@@ -823,19 +1041,45 @@ fn accept_merged(
             ..VerbOutput::default()
         });
     };
-    let merged: Vec<(String, String)> = open_rows(&doc)
-        .into_iter()
-        .filter_map(|row| {
-            let class = classify(Some(&repo), &row);
-            (class.name == Some("merged")).then_some((row.slug, class.proof))
-        })
-        .collect();
+    let fetched = match fetch_origin(&repo) {
+        Ok(note) => note,
+        Err(why) => {
+            return Ok(VerbOutput {
+                stderr: format!(
+                    "medha: cannot fetch origin of {}: {why}; a verdict on stale refs is worse than none\n",
+                    repo.display()
+                ),
+                exit_code: 3,
+                ..VerbOutput::default()
+            });
+        }
+    };
+    let mut prs = Prs::default();
+    let mut say = Say::default();
+    let mut merged: Vec<(String, String)> = Vec::new();
+    for row in open_rows(&doc) {
+        let class = classify(Some(&repo), &row, &mut prs);
+        if class.name == Some("merged") {
+            merged.push((row.slug, class.proof));
+        } else if class.proof.is_empty() && class.refuted {
+            say.refuse(
+                9,
+                &row.slug,
+                &format!(
+                    "refusing: {} cites {}, and nothing proves it landed: {} · {fetched}",
+                    row.slug, class.cited, class.tried
+                ),
+            );
+        }
+    }
     if merged.is_empty() {
-        return Ok(VerbOutput {
-            stdout: format!("nothing open in {project} is on origin/main\n"),
-            exit_code: 1,
-            ..VerbOutput::default()
-        });
+        say.out
+            .push_str(&format!("nothing open in {project} is on origin/main\n"));
+        let mut out = say.finish();
+        if out.exit_code == 0 {
+            out.exit_code = 1;
+        }
+        return Ok(out);
     }
     if !yes {
         let mut out = format!(
@@ -843,13 +1087,18 @@ fn accept_merged(
             merged.len()
         );
         for (slug, proof) in &merged {
-            out.push_str(&format!("  {slug} · sha {proof}\n"));
+            out.push_str(&format!("  {slug} · {proof}\n"));
         }
         out.push_str("nothing written; run again with --yes to close them\n");
-        return Ok(VerbOutput::new(out, String::new()));
+        say.out = out;
+        return Ok(say.finish());
     }
     let slugs: Vec<String> = merged.into_iter().map(|(slug, _)| slug).collect();
-    accept(ctx, project, false, true, &slugs, lesson)
+    let closed = accept(ctx, project, false, true, &slugs, lesson)?;
+    say.out.push_str(&closed.stdout);
+    say.err.push_str(&closed.stderr);
+    say.worst = say.worst.max(closed.exit_code);
+    Ok(say.finish())
 }
 
 /// `git -C <dir> <args>`: stdout when it succeeds, its stderr when it does not.
@@ -1112,11 +1361,16 @@ fn push_main(dir: &Path, row: &Row) -> Result<(), (u8, String)> {
 }
 
 /// The tasks in review that git alone already proves on `origin/main`.
-fn already_on_main(doc: &Document, repo: Option<&Path>, slugs: &[String]) -> Vec<String> {
+fn already_on_main(
+    doc: &Document,
+    repo: Option<&Path>,
+    slugs: &[String],
+    prs: &mut Prs,
+) -> Vec<String> {
     review_rows(doc)
         .into_iter()
         .filter(|row| slugs.is_empty() || slugs.contains(&row.slug))
-        .filter(|row| classify(repo, row).name == Some("merged"))
+        .filter(|row| classify(repo, row, prs).name == Some("merged"))
         .map(|row| row.slug)
         .collect()
 }
@@ -1236,7 +1490,10 @@ fn land(
     // A squash merge leaves no commit behind to be an ancestor of main, so a transport
     // that reported success is its own proof; only the `none` transport asks git again.
     let (closing, only_merged) = if landed.is_empty() {
-        (already_on_main(&doc, repo.as_deref(), slugs), true)
+        (
+            already_on_main(&doc, repo.as_deref(), slugs, &mut Prs::default()),
+            true,
+        )
     } else {
         (landed, false)
     };

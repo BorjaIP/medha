@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **A `Trace` proves itself, by sha or by PR number.** A `**Trace:**` line, or the `**Run:**` row,
+  may cite `PR #N`, and `medha queue` resolves it with `gh pr view <N> --json state,mergeCommit`:
+  every pull request here is squash-merged, so the branch's own commit is never an ancestor of
+  `origin/main` and the number is the proof that survives the squash. `--accept-merged` closes a
+  task whose PR is `MERGED` — its squash commit is an ancestor, or the commit is not in this clone at
+  all — and the `closed` section of the queue reads `landed · PR #12` for a done task the same way.
+  A row whose evidence disproves itself — a sha this clone has never seen, or a `gh` call that fails —
+  is refused with exit 9, naming the sha, the PR and the fetch, instead of being closed on trust;
+  work that is merely unmerged stays pending, as before. Before it classifies anything,
+  `--accept-merged` runs `git fetch -q origin` once and exits 3 naming the repository when the fetch
+  fails, because a verdict on stale refs is worse than no verdict.
 - **A claim can be released without closing the task.** `medha done --release "<reason>"` moves a task in
   `status::in-progress` back to `status::backlog`, leaves a `**Note:** Released: <reason>`, logs a
   `released` event and leaves the `**Run:**` line alone, so a run that died no longer holds its task
