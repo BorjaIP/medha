@@ -14,7 +14,7 @@ readme: true
 platforms: [linux, macos]
 known_issues:
   - "The receipt is free text: medha_done refuses an empty trace but does not check that the commit or the link it names exists. Medha 0.5.6 records evidence; it does not verify it."
-  - "One default vault: the plugin works on the vault named in ~/.config/medha/config.md (or MEDHA_VAULT). Another vault is reachable only if it is listed under vaults: in that file, because guessing which vault you meant is worse than asking."
+  - "One default vault: the plugin works on the vault named in ~/.config/medha/config.md. Another vault is reachable only if it is listed under vaults: in that file, because guessing which vault you meant is worse than asking."
 capabilities:
   provides_tools: [medha_list, medha_ready, medha_add, medha_start, medha_done, medha_status]
   provides_hooks: []

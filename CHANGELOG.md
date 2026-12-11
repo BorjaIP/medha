@@ -15,6 +15,13 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   finding derived from its text. The agent answers each one in that file with `- [x] fixed by <sha>`
   or `- [x] refused: <one line>`; `medha done` exits **20**, naming the id and the text, while a
   finding is undecided or its answer is malformed.
+- **The config file says what the binary reads.** `docs/configuration.md` lists the seven keys
+  `src/config/` parses, and a unit test fails when the table and the parser disagree or a `land.*`
+  default drifts. `repo:` (read by `medha preflight`, through a second frontmatter parser that needed
+  the `---` fences) is now parsed with the rest and documented; `delivery:`, read by no code, is gone
+  from the docs and the skills. The skills lose their `model: low|medium` hints, which named effort
+  levels rather than models. The project `repo:` is documented as the absolute path the protocol and
+  the skills match on.
 - **No checksums, no install.** When a release has no `SHA256SUMS` yet (the plugin release published
   after the CLI one), `install.sh` stops with one sentence naming the tag it resolved and pointing at
   the releases page, instead of a bare `curl: (22)`. It already refused to install; now it says why.
