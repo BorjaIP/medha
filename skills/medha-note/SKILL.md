@@ -1,6 +1,5 @@
 ---
 name: medha-note
-model: low
 description: >
   Medha note skill: creates or completes one durable note under
   `<vault>/medha/<project>/notes/<topic>.md` from what the session established and links it

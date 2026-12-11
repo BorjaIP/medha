@@ -1,6 +1,5 @@
 ---
 name: medha-init
-model: low
 description: >
   Medha project initializer. On first run, detects missing config and asks the user for
   their Obsidian vault path, writing it to ~/.config/medha/config.md. Then creates a
@@ -44,15 +43,12 @@ If it is missing (first-run setup):
 ````markdown
 ---
 vault: <absolute-path>
-delivery:
 ---
 
 # Medha Configuration
 
 > `vault`: absolute path of the Obsidian vault root. Projects live in `<vault>/medha/<slug>/project.md`.
-> `delivery` (optional): a free-text sentence passed verbatim to the harness workflow by
-> `/medha-run`, for example `single PR; I accept size:exception`. Leave it empty to let the
-> harness use its own default.
+> Every other key is in `docs/configuration.md`.
 ````
 
 ### 2. Validate arguments

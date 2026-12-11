@@ -1,6 +1,5 @@
 ---
 name: medha-run
-model: medium
 description: >
   Runs one task or a batch and records it: in-progress before the first write, Run and Trace
   from git and gh when the work ends. Medha records how the work happened, it never decides it.
@@ -90,9 +89,8 @@ The table is what each harness offers, not what it must do: Medha ships no flow 
    start — record it and carry on. Exit 7 is the review queue at its cap: stop and show the queue,
    because `--override-wip` is the person's to ask for.
 4. **Do the work** with whatever flow the harness has, and hand it the Title, Description and
-   Acceptance as the brief, plus "Use `<slug>` as the feature name" and the config's `delivery:`
-   sentence verbatim when present. Do not push or open a pull request unless the user or the flow's
-   delivery strategy says so. With `budget::`, start it through
+   Acceptance as the brief, plus "Use `<slug>` as the feature name". Do not push or open a pull
+   request unless the user or the flow's delivery strategy says so. With `budget::`, start it through
    `medha exec <slug> --project <project> -- <command>`, where `<command>` prints JSON lines with usage
    (`claude -p "" --output-format stream-json --verbose`) — a command that prints none gives the
    caps nothing to count and the budget is silently unenforced. Exit 8 is a budget stop — report
