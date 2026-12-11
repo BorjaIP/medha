@@ -1,0 +1,94 @@
+name: release-cli
+
+# The binary is released from a `v<version>` tag; the Obsidian plugin is released from the bare
+# version tag by release.yml, which Obsidian needs. The installers download from releases/latest.
+# Three archives and SHA256SUMS, built on the hosted runners with no cross toolchain.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: |
+          cargo build --release --bin medha
+          tar -czf medha-x86_64-unknown-linux-gnu.tar.gz -C target/release medha
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: medha-linux
+          path: medha-x86_64-unknown-linux-gnu.tar.gz
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # One binary for Intel and Apple silicon: lipo merges the two slices.
+      - run: |
+          rustup target add x86_64-apple-darwin aarch64-apple-darwin
+          cargo build --release --bin medha --target x86_64-apple-darwin
+          cargo build --release --bin medha --target aarch64-apple-darwin
+          lipo -create -output medha \
+            target/x86_64-apple-darwin/release/medha \
+            target/aarch64-apple-darwin/release/medha
+          tar -czf medha-universal-apple-darwin.tar.gz medha
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: medha-macos
+          path: medha-universal-apple-darwin.tar.gz
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: |
+          cargo build --release --bin medha --target x86_64-pc-windows-msvc
+          Compress-Archive -Path target/x86_64-pc-windows-msvc/release/medha.exe `
+            -DestinationPath medha-x86_64-pc-windows-msvc.zip
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: medha-windows
+          path: medha-x86_64-pc-windows-msvc.zip
+
+  publish:
+    needs: [linux, macos, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: The tag is the version every manifest declares
+        run: |
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "tag $GITHUB_REF_NAME does not name Cargo.toml version $version"
+            exit 1
+          fi
+          cargo xtask check-versions
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: SHA256SUMS
+        run: |
+          cd dist
+          sha256sum medha-x86_64-unknown-linux-gnu.tar.gz medha-universal-apple-darwin.tar.gz \
+            medha-x86_64-pc-windows-msvc.zip > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            dist/medha-x86_64-unknown-linux-gnu.tar.gz \
+            dist/medha-universal-apple-darwin.tar.gz \
+            dist/medha-x86_64-pc-windows-msvc.zip \
+            dist/SHA256SUMS \
+            --title "Medha ${GITHUB_REF_NAME#v}" --generate-notes --verify-tag

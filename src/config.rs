@@ -250,7 +250,7 @@ mod tests {
     use super::*;
 
     fn env(name: &str) -> Option<OsString> {
-        (name == "HOME").then(|| OsString::from("/home/u"))
+        (name == home_var()).then(|| OsString::from("/home/u"))
     }
 
     #[test]
