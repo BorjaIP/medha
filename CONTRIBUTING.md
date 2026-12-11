@@ -26,6 +26,9 @@ medha pr --title "feat(x): what moved" \
   --what-file /tmp/what.md --why-file /tmp/why.md --verified-file /tmp/verified.txt
 ```
 
+It then arms auto-merge (`gh pr merge --auto --squash --delete-branch`), so the required checks decide
+the merge. `--draft` and `--no-auto` leave it unarmed.
+
 `.github/scripts/check-pr-body.sh` runs in CI on every PR: a body without the four headings or with
 the checklist unticked fails the `pr-template` workflow.
 

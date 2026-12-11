@@ -38,7 +38,7 @@ fn world(tag: &str) -> Result<World, Box<dyn Error>> {
     fs::write(
         &shim,
         format!(
-            "#!/usr/bin/env bash\nroot={}\necho called >> \"$root/gh-called\"\nprintf '%s\\n' \"$@\" > \"$root/gh-args\"\nwhile [ $# -gt 0 ]; do\n  if [ \"$1\" = --body-file ]; then cp \"$2\" \"$root/gh-body\"; printf '%s' \"$2\" > \"$root/gh-body-path\"; fi\n  shift\ndone\n[ -e \"$root/gh-fail\" ] && {{ echo 'gh: not authenticated' >&2; exit 1; }}\necho https://github.com/acme/demo/pull/7\n",
+            "#!/usr/bin/env bash\nroot={}\necho called >> \"$root/gh-called\"\nif [ \"$2\" = merge ]; then echo \"$*\" >> \"$root/gh-merge\"; [ -e \"$root/gh-merge-fail\" ] && {{ printf '\\nX auto-merge is not allowed\\nmore\\n' >&2; exit 1; }}; exit 0; fi\nprintf '%s\\n' \"$@\" > \"$root/gh-args\"\nwhile [ $# -gt 0 ]; do\n  if [ \"$1\" = --body-file ]; then cp \"$2\" \"$root/gh-body\"; printf '%s' \"$2\" > \"$root/gh-body-path\"; fi\n  shift\ndone\n[ -e \"$root/gh-fail\" ] && {{ echo 'gh: not authenticated' >&2; exit 1; }}\necho https://github.com/acme/demo/pull/7\n",
             scratch.root.display()
         ),
     )?;
@@ -260,6 +260,43 @@ fn create_hands_the_rendered_body_to_gh_and_removes_the_file() -> TestResult {
     assert!(path.starts_with(&world.tmp.display().to_string()));
     assert!(!Path::new(&path).exists());
     assert_eq!(fs::read_dir(&world.tmp)?.count(), 0);
+    Ok(())
+}
+
+#[test]
+fn a_finished_pull_request_arms_auto_merge_and_a_draft_does_not() -> TestResult {
+    let world = world("pr-auto")?;
+    let dir = repo(&world, "topic/pr")?;
+    let merges = world.scratch.root.join("gh-merge");
+
+    let out = world.pr(&[], Some(&dir))?;
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert_eq!(
+        out.stdout,
+        "https://github.com/acme/demo/pull/7 · auto-merge armed\n"
+    );
+    assert_eq!(
+        read(&merges)?,
+        "pr merge 7 --auto --squash --delete-branch\n"
+    );
+
+    fs::remove_file(&merges)?;
+    for flag in ["--draft", "--no-auto"] {
+        let out = world.pr(&[flag], Some(&dir))?;
+        assert_eq!(
+            out.stdout, "https://github.com/acme/demo/pull/7\n",
+            "{flag}"
+        );
+    }
+    assert!(!merges.exists());
+
+    fs::write(world.scratch.root.join("gh-merge-fail"), "")?;
+    let out = world.pr(&[], Some(&dir))?;
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert_eq!(
+        out.stdout,
+        "https://github.com/acme/demo/pull/7 · auto-merge not armed: X auto-merge is not allowed\n"
+    );
     Ok(())
 }
 

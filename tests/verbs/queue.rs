@@ -404,6 +404,41 @@ fn a_merged_pull_request_proves_a_task_whose_squashed_sha_is_no_ancestor() -> Te
 
 #[cfg(unix)]
 #[test]
+fn a_merge_the_trace_proves_closes_with_the_trace_as_its_lesson() -> TestResult {
+    let scratch = Scratch::new("queue-merged-no-lesson")?;
+    let (repo, _, head) = repo_on_a_branch(&scratch)?;
+    let trace = format!("commit {head} (PR #7)");
+    let file = board(
+        &scratch,
+        &format!("repo: {}\n", repo.display()),
+        &review("proven", &[&format!("**Trace:** {trace}")]),
+    )?;
+    let gh = fake_gh_answers(
+        &scratch.root.join("gh-merged"),
+        &[(
+            7,
+            r#"{"state":"MERGED","mergeCommit":{"oid":"0123456789abcdef0123456789abcdef01234567"}}"#,
+        )],
+    )?;
+
+    let out = run_with_path(
+        &scratch,
+        &gh,
+        &["queue", "--accept-merged", "atlas", "--yes"],
+    )?;
+    assert_eq!(out.code, 0, "{}\n{}", out.stdout, out.stderr);
+    assert!(out.stdout.contains("proven: done"), "{}", out.stdout);
+    assert!(read(&file)?.contains("status::done"));
+    let lessons = read(&file.with_file_name("notes").join("lessons.md"))?;
+    assert!(
+        lessons.contains(&format!("`proven` · {trace}\n")),
+        "{lessons}"
+    );
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
 fn an_open_pull_request_and_a_loose_sha_are_refused_with_exit_9() -> TestResult {
     let scratch = Scratch::new("queue-pr-open")?;
     let (repo, base, head) = repo_on_a_branch(&scratch)?;
