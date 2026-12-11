@@ -10,6 +10,7 @@ use crate::ledger::{BlockKind, Document};
 use crate::lock::{self, LockOptions};
 use crate::text_safety::safe_text;
 use crate::verbs::done::{normalize_words, sha_of, verdict_is_stale};
+use crate::verbs::start::questions;
 use crate::verbs::{
     VerbOutput, block_of, commit, frontmatter_value, json_pretty, one_line, outcome_in,
     project_name, read_snapshot, record_gate_refusal, resolve_repo_dir, resolve_target, stamp,
@@ -108,6 +109,8 @@ pub fn run(
         .map(|block| block.value.clone());
     let baseline = block_of(task, &BlockKind::Baseline).to_owned();
     let seen_trace = block_of(task, &BlockKind::Trace).to_owned();
+    let acceptance = block_of(task, &BlockKind::Acceptance).to_owned();
+    let asked = questions::asked(task);
     let project = project_name(&doc, project_dir);
     let repo = frontmatter_value(&doc, "repo").and_then(|raw| resolve_repo_dir(file, raw, env));
 
@@ -181,15 +184,29 @@ pub fn run(
     commit(file, doc.render_bytes(), Some(&before))?;
 
     let stdout = if cli.json {
+        let asked: Vec<_> = asked
+            .iter()
+            .map(|(question, answer)| json!({"answer": answer, "question": question}))
+            .collect();
         json_pretty(&json!({
+            "acceptance": acceptance,
             "changed": true,
             "path": file.display().to_string(),
             "project": project,
+            "questions": asked,
             "slug": slug,
             "status": "review",
         }))
     } else {
-        format!("{slug}: review\n")
+        let mut out = format!("{slug}: review\n");
+        if !asked.is_empty() {
+            out.push_str(&format!("acceptance: {acceptance}\n"));
+        }
+        for (question, answer) in &asked {
+            let answer = answer.as_deref().unwrap_or("unanswered");
+            out.push_str(&format!("asked: {question}\n  answered: {answer}\n"));
+        }
+        out
     };
     Ok(VerbOutput::new(stdout, String::new()))
 }

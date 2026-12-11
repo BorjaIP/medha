@@ -79,7 +79,12 @@ The table is what each harness offers, not what it must do: Medha ships no flow 
    title taken from the person's request can neither break the command nor execute.
    An `in-progress` task with a `**Run:**` block is a **resume**: keep `started` and `base`, and
    log `run-started <slug> resumed`.
-3. **Record before executing.** On a resume, skip this step except its log item. Otherwise
+3. **Ask before executing.** A task with `**Before you start:**` gets up to five questions to the
+   person before anything else: who the output is for, what must not change, what was tried and
+   rejected. Pass each with its answer as `--ask '<question>' --answer '<answer>'` on the
+   `medha start` below. Exit 3 with a count of open questions means one has no answer: stop and
+   wait for the person, never answer it yourself.
+   **Record before executing.** On a resume, skip this step except its log item. Otherwise
    run `medha trace start <repo>` and keep its output — it is the snapshot `finish`
    needs. Note a dirty tree in a `**Note:**` line; never stash, reset or clean.
    Then `medha start <project.md> <slug> --run "started <started> · ended · repo <repo> ·
