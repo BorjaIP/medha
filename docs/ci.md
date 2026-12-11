@@ -61,10 +61,12 @@ belongs to.
 
 Two conclusions matter, because they are where a required check becomes decoration:
 
-- **`skipped` and `neutral` count as passing.** `PR Agent - Review` concludes `skipped` above
-  `max_changed_lines` in `.pr_agent.toml` (2500 here), and a skipped required check is satisfied.
-  A cap below the size of an ordinary pull request turns the reviewer off without turning anything
-  red.
+- **`skipped` and `neutral` count as passing.** `PR Agent - Review` publishes `success` for
+  `no_concerns_found`, `neutral` for `needs_review` and `failure` only for `changes_required`, and
+  `gh pr checks` prints `skipping` for the `neutral` one. A pull request over the reviewer's size
+  cap fails a deterministic check, which floors the verdict at `needs_review` — so the cap has to be
+  `PR_REVIEWER__MAX_CHANGED_LINES` in `pr-agent.yml` (2500), because the key is host-only and a
+  repository file cannot set it.
 - **A required check that never runs is satisfied.** That is why the workflow files are pinned by sha
   and why `tests/pins-test.sh` exists.
 
@@ -141,7 +143,7 @@ that is the only step no file can do for you.
 |---|---|---|
 | required contexts, `strict` | branch protection | the `gh api` in section 2 |
 | `allow_auto_merge`, `delete_branch_on_merge` | repository settings | `gh api repos/BorjaIP/medha -q '{auto: .allow_auto_merge, del: .delete_branch_on_merge}'` |
-| `max_changed_lines` for the reviewer | `.pr_agent.toml` (a file, but nothing lints it) | read the file |
+| `PR_REVIEWER__MAX_CHANGED_LINES` | the `pr-agent.yml` step env; host-only, so `.pr_agent.toml` cannot set it | `grep MAX_CHANGED_LINES .github/workflows/pr-agent.yml` |
 | `OPENROUTER_API_KEY` | repository secret | `gh secret list` |
 | which branches exist to delete | none | `gh pr view <n> --json headRefName` |
 

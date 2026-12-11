@@ -49,18 +49,26 @@ landing on each other. `docs/ci.md` says what each of the six runs and what its 
 
 ## 3. Make sure the reviewer actually runs
 
-A required check that does not run counts as passing. GitHub treats `skipped` as satisfied and
-PR-Agent skips the review above `max_changed_lines` in `.pr_agent.toml`. A cap below the size of an
-ordinary pull request in the repository turns the gate into decoration.
+A required check that does not run counts as passing, and so does one that concludes `neutral`. The
+verdict has three values: `no_concerns_found` publishes `success`, `needs_review` publishes
+`neutral`, `changes_required` publishes `failure`. So only `changes_required` blocks, and `gh pr
+checks` prints `skipping` for a `neutral` one — a `skipping` line usually means the reviewer looked
+and asked for eyes, not that it stayed home. The review comment's "Merge recommendation" row is the
+place to read which it was.
+
+One setting turns that into a trap. A pull request over the size cap fails a deterministic check
+("Changed lines within cap"), which floors the verdict at `needs_review`: `no_concerns_found` becomes
+unreachable, and the check can never be green. The cap is **host-only** — PR-Agent drops
+`max_changed_lines` from a repository settings file, so writing it in `.pr_agent.toml` does nothing
+and the value falls back to the built-in 100 — so it lives in the workflow as
+`PR_REVIEWER__MAX_CHANGED_LINES` (2500), which is the trusted layer. `tests/docs-truth-test.sh`
+fails if the repository file grows the key back or the workflow loses it.
 
 Check it on a real pull request:
 
 ```sh
-gh pr checks <n>          # the reviewer must say pass or fail, never skipping
+gh pr checks <n>          # and read the review comment for the verdict behind the line
 ```
-
-If it says `skipping`, raise `max_changed_lines` past the biggest change the repository produces. The
-value here is 2500.
 
 ## 4. The lifecycle, in commands
 

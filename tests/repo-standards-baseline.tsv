@@ -37,7 +37,7 @@ tests/budget-test.sh	212	15
 tests/byte-stability-test.sh	51	9
 tests/codec.rs	721	0
 tests/dependencies-test.sh	59	3
-tests/docs-truth-test.sh	90	2
+tests/docs-truth-test.sh	96	2
 tests/exit_codes.rs	377	8
 tests/gate-test.sh	160	11
 tests/guardrail-map-test.sh	242	19

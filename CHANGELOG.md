@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **The reviewer's size cap was doing nothing, and it was in the wrong file.** PR-Agent classifies
+  `pr_reviewer.max_changed_lines` as host-only and drops it from a repository settings file
+  (`is_repo_host_only_key`), so the 2500 in `.pr_agent.toml` never applied and the cap stayed at the
+  built-in 100. Every pull request over 100 changed lines then failed a deterministic check, which
+  floors the verdict at `needs_review`: `no_concerns_found` was unreachable and the check could
+  never be green. It is now `PR_REVIEWER__MAX_CHANGED_LINES: "2500"` in the workflow step, the file
+  says why the key is absent, and `tests/docs-truth-test.sh` fails if it comes back there or leaves
+  the workflow. `docs/github.md` and `docs/ci.md` also now say what `skipping` means — `gh pr checks`
+  prints it for a `neutral` conclusion, so it is the reviewer asking for eyes, not standing down.
 - **Every job a pull request runs is on one page, and the page is checked.** `docs/ci.md` maps each
   workflow to its trigger, its jobs, what each one refuses, how long it took on #175 and how to run
   the same thing locally, then lists the six required contexts and the settings no file in this

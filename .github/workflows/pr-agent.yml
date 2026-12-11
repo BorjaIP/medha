@@ -50,3 +50,10 @@ jobs:
           PR_REVIEWER__PUBLISH_MERGE_RECOMMENDATION_STATUS: "true"
           PR_REVIEWER__NUM_MAX_FINDINGS: "5"
           PR_REVIEWER__INLINE_KEY_ISSUES: "false"
+          # `pr_reviewer.max_changed_lines` is host-only: PR-Agent drops it from a
+          # repository file (`is_repo_host_only_key`), so the value in .pr_agent.toml was
+          # ignored and the cap stayed at the built-in 100. Any pull request over 100
+          # changed lines then has a failed deterministic check, which floors the verdict
+          # at `needs_review` and makes `no_concerns_found` unreachable. The host layer is
+          # the only one that can raise it, and this is it.
+          PR_REVIEWER__MAX_CHANGED_LINES: "2500"
