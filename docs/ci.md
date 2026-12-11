@@ -92,6 +92,35 @@ Windows runs a subset on purpose: the verbs suite feeds POSIX shell lines (`trap
 to the binary and compares byte-exact output, so that harness stays on Linux and macOS until it is
 ported.
 
+### Reading the reviewer's comment
+
+The reviewer writes one comment per pull request and edits it in place (`persistent_comment`), so the
+newest copy is always the whole story; the line `Review updated until commit <sha>` says which head it
+judged. Read it top-down:
+
+1. **`Merge recommendation`** — `No concerns`, `Needs review` or `Changes required`. That word is the
+   verdict, and it is what the required check publishes: `no_concerns_found` → `success`,
+   `needs_review` → `neutral`, `changes_required` → `failure`. `gh pr checks` prints `skipping` for
+   the `neutral` one, so a `skipping` line is not a review that stood down.
+2. **`Merge recommendation checks`** — the deterministic half, one line each, `✅` or `⚠️`:
+   `CI on reviewed head` (the head's other checks finished and passed), `Head is current with its
+   base`, `Human authors`, `No sensitive paths or risky changes` (workflow files, `.pr_agent.toml`,
+   secrets — a change there makes `needs_review` the best possible verdict, on purpose), and
+   `Changed lines within cap` (2500). A `⚠️` here is why the verdict is not `No concerns`, and the
+   sentence after the name says what to do about it.
+3. **The findings** — `path:line` with a one-line fix each, under the guide table. `changes_required`
+   with findings is the normal loop: answer them in the branch, and the next push re-reviews.
+
+Read the newest copy from a terminal:
+
+```sh
+gh pr view <n> --json comments \
+  --jq '[.comments[] | select(.body | test("Merge recommendation checks"))] | last | .body'
+```
+
+A `pr_agent` job that fails instead of publishing a verdict is a different failure: the log names it,
+and the one seen here is a review response truncated by the model's output budget, not a finding.
+
 ## 4. What the last real run cost
 
 Pull request #175, seven commits, three of them documentation, one new workflow job:

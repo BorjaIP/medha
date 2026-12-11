@@ -21,6 +21,13 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   cannot be evaluated: reviewing a pending head capped the verdict at `needs_review` no matter what
   the diff looked like, so `no_concerns_found` was unreachable and the required check could never be
   satisfied by a clean pull request.
+- **The config file says what the binary reads.** `docs/configuration.md` lists the seven keys
+  `src/config/` parses, and a unit test fails when the table and the parser disagree or a `land.*`
+  default drifts. `repo:` (read by `medha preflight`, through a second frontmatter parser that needed
+  the `---` fences) is now parsed with the rest and documented; `delivery:`, read by no code, is gone
+  from the docs and the skills. The skills lose their `model: low|medium` hints, which named effort
+  levels rather than models. The project `repo:` is documented as the absolute path the protocol and
+  the skills match on.
 - **No checksums, no install.** When a release has no `SHA256SUMS` yet (the plugin release published
   after the CLI one), `install.sh` stops with one sentence naming the tag it resolved and pointing at
   the releases page, instead of a bare `curl: (22)`. It already refused to install; now it says why.
@@ -31,6 +38,16 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   repository holds. A job in `.github/workflows/` that the page does not name fails `suite`:
   `tests/docs-truth-test.sh` now reads both. `lint` joins the required contexts on `main`, so clippy
   and rustfmt block a merge instead of only reporting.
+- **A run stops on turns, and on the turn that loads too much.** Two new fields on the task
+  line: `turns::12` caps the model turns, counted from the harness stream one assistant message
+  per turn and deduped by `message.id`, and `maxturn::120k` caps the tokens a single turn loads
+  (`input_tokens` plus the cached prefix), so the turn is measured instead of the total. A turn
+  past `turns::` stops the run with `stop turns · 13/12 · range 1-12`; a turn over `maxturn::`
+  stops it with `stop turn-size · 2400/1000 · loaded by Read /repo/src/lib.rs`, naming the tool
+  of the peak turn and dropping the suffix when that turn has none. Both are exit 8, both leave the task
+  **blocked**, never `review`, and an unreadable cap is exit 4 with nothing launched. `medha lint`
+  reports a `turns::` or `maxturn::` it cannot read. No new dependency: the caps come from the
+  JSON the crate already parses.
 - **A file may not grow past the cap, and a file without comments may not gain one.**
   `cargo xtask check-repo` walks every `.rs`, `.js`, `.py` and `.sh` in the tree and runs inside
   `suite`: 300 lines per code file, zero comment lines in a file that carried none, and
