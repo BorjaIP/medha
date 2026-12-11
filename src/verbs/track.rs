@@ -260,6 +260,7 @@ fn track(
                 slug: &slug,
                 before: &before,
                 run_body: &run_body,
+                worktree: None,
                 override_reason: override_reason.as_deref(),
                 waiver: waiver.as_deref(),
                 quiet: cli.json,

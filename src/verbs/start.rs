@@ -145,6 +145,7 @@ pub(crate) struct Begin<'a> {
     pub slug: &'a str,
     pub before: &'a [u8],
     pub run_body: &'a str,
+    pub worktree: Option<&'a str>,
     pub override_reason: Option<&'a str>,
     pub waiver: Option<&'a str>,
     pub quiet: bool,
@@ -179,6 +180,7 @@ pub(crate) fn begin(
         slug,
         before,
         run_body,
+        worktree,
         override_reason,
         waiver,
         quiet,
@@ -269,6 +271,9 @@ pub(crate) fn begin(
         doc.append_block(slug, BlockKind::Run, run_body)?;
         changed = true;
     }
+    if let Some(path) = worktree {
+        changed |= doc.upsert_block(slug, BlockKind::Worktree, path)?;
+    }
     if changed {
         commit(file, doc.render_bytes(), Some(before))?;
     }
@@ -345,6 +350,14 @@ pub fn run(
     let now = stamp(clock);
     let override_reason = required_reason(args.override_wip.as_ref(), "--override-wip", false)?;
     let waiver = required_reason(args.no_baseline.as_ref(), "--no-baseline", true)?;
+    let worktree = args.worktree.as_deref().map(str::trim);
+    if let Some(path) = worktree
+        && (!Path::new(path).is_absolute() || path.contains(['\n', '\r']))
+    {
+        return Err(MedhaError::Usage(
+            "--worktree needs an absolute path on one line".to_owned(),
+        ));
+    }
     if args.project.is_some() && args.third.is_some() {
         return Err(MedhaError::Usage(
             "with --project, the run body is --run, not a third argument".to_owned(),
@@ -388,6 +401,7 @@ pub fn run(
             slug,
             before: &before,
             run_body: &run_body,
+            worktree,
             override_reason: override_reason.as_deref(),
             waiver: waiver.as_deref(),
             quiet: cli.json,

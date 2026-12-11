@@ -379,3 +379,46 @@ fn a_malformed_outcome_word_is_not_a_receipt() -> TestResult {
     assert!(!out.contains("failed outcome"), "{out}");
     Ok(())
 }
+
+#[test]
+fn a_worktree_line_is_not_a_warning() -> TestResult {
+    let scratch = Scratch::new("lint-worktree")?;
+    let tasks = task(
+        "owner::me status::in-progress priority::high type::chore slug::one",
+        &[
+            "**Title:** One",
+            "**Run:** started 2026-12-09 09:00",
+            "**Worktree:** /home/u/trees/one",
+        ],
+    );
+    let (code, out) = lint(&scratch, &tasks)?;
+    assert_eq!((code, out.as_str()), (0, ""), "{out}");
+    Ok(())
+}
+
+#[test]
+fn a_run_nobody_closed_is_stale_at_twelve_hours() -> TestResult {
+    let scratch = Scratch::new("lint-stale-run")?;
+    let stale = task(
+        "owner::me status::in-progress priority::high type::chore slug::old",
+        &["**Title:** Old", "**Run:** started 2026-12-08 21:00"],
+    );
+    let (code, out) = lint(&scratch, &stale)?;
+    assert_eq!(code, 0, "{out}");
+    assert!(
+        out.contains("warning: stale since 2026-12-08 21:00 with no outcome"),
+        "{out}"
+    );
+
+    for (slug, run) in [
+        ("eleven", "started 2026-12-08 23:00"),
+        ("ended", "started 2026-12-08 20:00 · ended 2026-12-08 21:30"),
+    ] {
+        let fields =
+            format!("owner::me status::in-progress priority::high type::chore slug::{slug}");
+        let line = format!("**Run:** {run}");
+        let (code, out) = lint(&scratch, &task(&fields, &["**Title:** x", line.as_str()]))?;
+        assert_eq!((code, out.as_str()), (0, ""), "{out}");
+    }
+    Ok(())
+}

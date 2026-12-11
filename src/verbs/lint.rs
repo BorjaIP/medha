@@ -7,15 +7,18 @@ use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
+use chrono::{Duration, NaiveDateTime};
 use serde_json::{Value, json};
 
 use crate::budget::budget_of_line;
 use crate::cli::{Cli, LintArgs};
+use crate::clock::{self, Clock};
 use crate::config;
 use crate::error::MedhaError;
 use crate::ledger::Document;
 use crate::loop_contract;
 use crate::text_safety::has_bare_tag;
+use crate::verbs::status::STALE_AFTER_HOURS;
 use crate::verbs::{
     VerbOutput, dir_of, frontmatter_value, is_kebab_slug, json_pretty, outcome_in, project_entries,
     resolve_repo_dir,
@@ -85,6 +88,7 @@ const WS: [char; 2] = [' ', '\t'];
 pub fn run(
     cli: &Cli,
     args: &LintArgs,
+    clock: &dyn Clock,
     env: &dyn Fn(&str) -> Option<OsString>,
 ) -> Result<VerbOutput, MedhaError> {
     let files: Vec<PathBuf> = match (args.all, args.files.is_empty()) {
@@ -110,7 +114,7 @@ pub fn run(
 
     let reports: Vec<(String, Vec<Diag>)> = files
         .iter()
-        .map(|file| (file.display().to_string(), lint_file(file, env)))
+        .map(|file| (file.display().to_string(), lint_file(file, clock, env)))
         .collect();
     let (mut warnings, mut errors) = (0, 0);
     for diag in reports.iter().flat_map(|(_, diags)| diags) {
@@ -174,7 +178,7 @@ fn file_entries(path: &str, diags: &[Diag]) -> Vec<Value> {
         .collect()
 }
 
-fn lint_file(path: &Path, env: &dyn Fn(&str) -> Option<OsString>) -> Vec<Diag> {
+fn lint_file(path: &Path, clock: &dyn Clock, env: &dyn Fn(&str) -> Option<OsString>) -> Vec<Diag> {
     let shown = path.display().to_string();
     let own = |findings: Vec<Finding>| -> Vec<Diag> {
         findings
@@ -231,7 +235,12 @@ fn lint_file(path: &Path, env: &dyn Fn(&str) -> Option<OsString>) -> Vec<Diag> {
         && path.file_name().is_some_and(|name| name == "project.md")
         && !dir.join("verify.md").is_file();
 
-    diags.extend(own(scan_board(&lines, checkable, wants_verify)));
+    diags.extend(own(scan_board(
+        &lines,
+        checkable,
+        wants_verify,
+        clock.now(),
+    )));
     let orphans = doc.span_table().orphaned_blocks.iter();
     diags.extend(own(orphans
         .map(|orphan| (orphan.line_no, orphan.detail(), Kind::Error))
@@ -429,6 +438,8 @@ struct Task {
     in_description: bool,
     acceptance: Option<(usize, String)>,
     runs: usize,
+    run_started: Option<(usize, String)>,
+    run_ended: bool,
     has_trace: bool,
     in_trace: bool,
     trace_ok: bool,
@@ -447,6 +458,7 @@ struct Scan {
     seen: HashMap<String, usize>,
     reviews: usize,
     checkable: bool,
+    now: NaiveDateTime,
 }
 
 impl Scan {
@@ -564,15 +576,29 @@ impl Scan {
         if task.runs > 1 && !task.has_rejected {
             self.warn(at, format!("{slug} has {} runs and no **Rejected:** line; the next attempt cannot know what was already refused", task.runs));
         }
+        if task.field("status") == Some("in-progress")
+            && let Some((line, started)) = &task.run_started
+            && !task.run_ended
+            && let Ok(stamp) = NaiveDateTime::parse_from_str(started, clock::FORMAT)
+            && self.now.signed_duration_since(stamp) > Duration::hours(i64::from(STALE_AFTER_HOURS))
+        {
+            self.warn(*line, format!("stale since {started} with no outcome"));
+        }
     }
 }
 
-fn scan_board(lines: &[&str], checkable: bool, wants_verify: bool) -> Vec<Finding> {
+fn scan_board(
+    lines: &[&str],
+    checkable: bool,
+    wants_verify: bool,
+    now: NaiveDateTime,
+) -> Vec<Finding> {
     let mut scan = Scan {
         found: Vec::new(),
         seen: HashMap::new(),
         reviews: 0,
         checkable,
+        now,
     };
     let (mut in_frontmatter, mut has_project, mut has_status, mut fence) =
         (false, false, false, false);
@@ -642,6 +668,8 @@ fn scan_board(lines: &[&str], checkable: bool, wants_verify: bool) -> Vec<Findin
                 in_description: false,
                 acceptance: None,
                 runs: 0,
+                run_started: None,
+                run_ended: false,
                 has_trace: false,
                 in_trace: false,
                 trace_ok: false,
@@ -674,8 +702,14 @@ fn scan_board(lines: &[&str], checkable: bool, wants_verify: bool) -> Vec<Findin
                 .is_some_and(|text| !text.trim_start_matches(WS).is_empty())
             {
                 current.has_baseline = true;
-            } else if block_value(line, "Run").is_some() {
+            } else if let Some(text) = block_value(line, "Run") {
                 current.runs += 1;
+                current.run_started = text
+                    .strip_prefix("started ")
+                    .map(|rest| (number, rest.chars().take(16).collect::<String>()));
+                current.run_ended = text
+                    .split(|c: char| !c.is_ascii_alphanumeric())
+                    .any(|word| word == "ended");
             } else if block_value(line, "Trace").is_some() {
                 if cites_session(line) {
                     let slug = current.field("slug").unwrap_or("").to_owned();
