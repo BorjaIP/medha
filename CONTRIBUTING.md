@@ -11,7 +11,8 @@ cargo build --release && bash tests/run.sh
 It runs the linter against the fixtures, the trace and log scripts, the skill files and the
 plugin's parsing functions with `node`. Needs Rust, `bash`, `python3` and Node 20+. No network, no vault of your
 own: fixtures live in `tests/fixtures/` and are synthetic. CI runs the same command on push to
-`main` and on every pull request.
+`main` and on every pull request, next to the lint, template and reviewer jobs; `docs/ci.md` is the
+job-by-job page, with what each one refuses and how to run it here.
 
 Run the suite before you open a pull request and paste its last lines in the
 "How it was verified" section.

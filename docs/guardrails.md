@@ -57,5 +57,5 @@
 ## Outside the table
 
 - **No vault in a pull request** is a wish: `CONTRIBUTING.md` and the PR template ask for it, and nothing reads the diff for it.
-- **Which checks `main` requires** (`suite`, `template`, `PR Agent - Review`) is a GitHub branch protection setting, not a file here, so no test notices when it changes.
+- **Which checks `main` requires** (`suite`, `template`, `pr_agent`, `rust`, `lint`, `PR Agent - Review`) is a GitHub branch protection setting, not a file here, so no test notices when it changes; `docs/ci.md` writes the set down and gives the command that reads it back.
 - **What keeps this table true** is `tests/guardrail-map-test.sh`. It sees the `MedhaError` classes and exit codes written in `src/verbs/`: a new refusal in a module those verbs share, or one reusing a code its verb already has in a row, goes unnoticed.

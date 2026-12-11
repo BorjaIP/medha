@@ -1,0 +1,145 @@
+# What CI does with a pull request
+
+Every pull request is judged by files in this repository, and GitHub performs the merge the moment
+those files say yes: no timer, no watcher, no machine of anybody's. This page is the pipeline
+itself — which workflow fires, which of its jobs blocks, how long each one takes, how to reproduce
+it locally, and the handful of settings that live on the repository instead of in a file.
+
+The neighbours: [`github.md`](github.md) is the merge path and the branch-protection commands,
+[`guardrails.md`](guardrails.md) is the index of every refusal the code produces. This page is the
+middle, the CI.
+
+## 1. What a pull request triggers
+
+| Workflow | Fires on | Jobs | Can block the merge |
+|---|---|---|---|
+| `tests.yml` | every pull request; a push to `main` | `rust`, `lint`, `suite`, `os-matrix` | yes, `rust`, `suite`, `lint` and `os-matrix` are required contexts |
+| `pr-template.yml` | a pull request opened, edited, reopened or synchronized | `template` | yes, required |
+| `pr-agent.yml` | a pull request opened, synchronized, reopened or ready for review; a `/command` comment | `pr_agent` | yes, it publishes `PR Agent - Review` |
+| `scorecard.yml` | a weekly cron, and a pull request that touches `.github/**` | `analysis` | no |
+| `nightly.yml` | a push to `main`, 03:17 UTC, or by hand | `nightly` | no |
+| `release.yml` | a tag matching `[0-9]*` | `release` | no |
+| `release-cli.yml` | a tag matching `v*` | `linux`, `macos`, `windows`, `publish` | no |
+
+`tests/docs-truth-test.sh` reads this table and the workflow files: a job in `.github/workflows/`
+that this page does not name is a red `suite`, so the page cannot quietly fall behind.
+
+## 2. The six required contexts
+
+`main` requires, with `strict: true` (the branch must be up to date before merging):
+
+| Context | Published by | What it means |
+|---|---|---|
+| `rust` | `tests.yml` → `rust` | `cargo test --locked` |
+| `lint` | `tests.yml` → `lint` | `cargo fmt --all --check` and clippy at `-D warnings` |
+| `suite` | `tests.yml` → `suite` | `bash tests/run.sh`, which carries `cargo xtask check-repo` and the guardrail map |
+| `os-matrix` | `tests.yml` → `os-matrix` | the crate's tests on Ubuntu, macOS and Windows |
+| `template` | `pr-template.yml` → `template` | the PR body follows `.github/pull_request_template.md` |
+| `PR Agent - Review` | `pr-agent.yml` → `pr_agent` | the review verdict from `.pr_agent.toml` |
+
+Read them before changing them, then append — a `PUT` on the whole protection object silently drops
+whatever is not in the payload:
+
+```sh
+gh api repos/BorjaIP/medha/branches/main/protection \
+  -q '{contexts: .required_status_checks.contexts, strict: .required_status_checks.strict}'
+
+gh api -X PATCH repos/BorjaIP/medha/branches/main/protection/required_status_checks \
+  -F strict=true \
+  -f "contexts[]=suite" -f "contexts[]=template" -f "contexts[]=pr_agent" \
+  -f "contexts[]=rust" -f "contexts[]=lint" -f "contexts[]=PR Agent - Review"
+```
+
+Admins are not enforced against (`enforce_admins: false`), so the owner can still merge past a red
+one; nobody else can, and [`guardrails.md`](guardrails.md) writes down that hole in the rows it
+belongs to.
+
+Two conclusions matter, because they are where a required check becomes decoration:
+
+- **`skipped` and `neutral` count as passing.** `PR Agent - Review` concludes `skipped` above
+  `max_changed_lines` in `.pr_agent.toml` (2500 here), and a skipped required check is satisfied.
+  A cap below the size of an ordinary pull request turns the reviewer off without turning anything
+  red.
+- **A required check that never runs is satisfied.** That is why the workflow files are pinned by sha
+  and why `tests/pins-test.sh` exists.
+
+## 3. Job by job, and how to run it here
+
+| Job | Runs | Refuses | Locally, the same thing |
+|---|---|---|---|
+| `rust` | Rust 1.90, `cargo test --locked` | a failing unit or integration test | `cargo test --locked` |
+| `lint` | 1.90 with `--component clippy,rustfmt` | code rustfmt would rewrite, or any clippy warning | `cargo fmt --all --check && cargo clippy --all-targets --all-features -- -D warnings` |
+| `suite` | `cargo build --release`, `bash tests/run.sh`, then `medha lint` on a synthetic fixture vault | a failing shell, node or plugin suite; a vault the linter rejects | `cargo build --release && bash tests/run.sh` |
+| `os-matrix` | `cargo test` on Ubuntu and macOS; on Windows `--lib --test atomic --test codec --test exit_codes --test lock` | a test that only passes on Linux | `cargo test` on the three systems, or the same subset on Windows |
+| `template` | `.github/scripts/check-pr-body.sh` with the body in `$BODY` | a body missing one of the four headings, an empty section, an unticked box | `gh pr view <n> --json body -q .body \| .github/scripts/check-pr-body.sh` |
+| `pr_agent` | `the-pr-agent/pr-agent` at a pinned sha, `.pr_agent.toml` | a review that concludes `changes_required`; anything else is `neutral`, which passes | open the pull request and read the verdict |
+| `analysis` | OSSF Scorecard | nothing that blocks | — |
+| `nightly` | the nightly binary and the end-to-end round | nothing that blocks; it reports | `bash integrations/night/run.sh` |
+| `release` | the release checklist against the tag | a tag that is not on `main`, a version that disagrees | `cargo xtask check-versions` |
+| `linux`, `macos`, `windows`, `publish` | build and publish the CLI for the three targets | a target that does not compile | `cargo build --release` |
+
+Windows runs a subset on purpose: the verbs suite feeds POSIX shell lines (`trap`, `sed -i`, `sleep`)
+to the binary and compares byte-exact output, so that harness stays on Linux and macOS until it is
+ported.
+
+## 4. What the last real run cost
+
+Pull request #175, seven commits, three of them documentation, one new workflow job:
+
+| Job | Duration |
+|---|---|
+| `suite` | 1m55s |
+| `pr_agent` | 3m11s |
+| `os-matrix` (windows) | 2m15s |
+| `os-matrix` (macos) | 55s |
+| `os-matrix` (ubuntu) | 50s |
+| `rust` | 30s |
+| `lint` | 28s |
+| `template` | 4s |
+
+Four minutes from open to mergeable, and the merge itself was auto-merge firing on the last green
+check, not a person. `suite` is the long pole because it builds the release binary; `pr_agent` is the
+other one and it is a model call, not a machine.
+
+## 5. When it is red
+
+| Signal | Read this | Then |
+|---|---|---|
+| `lint` | the clippy output in the job log | `cargo fmt --all` or fix the lint; `#[allow]` needs a reason in the review, because the row in `guardrails.md` cannot see it |
+| `rust` | the failing test name | `cargo test --locked <name>` |
+| `suite` | `bash tests/run.sh` locally; it names the sub-suite that failed | re-run that one script; the suite prints the tail of its output on failure |
+| `os-matrix (windows)` | almost always a POSIX assumption in a new test | put the case in the shell suite or gate it by platform |
+| `template` | `.github/scripts/check-pr-body.sh` prints one line per missing thing | publish the body with `medha pr`, which fills the template |
+| `PR Agent - Review` | the review comment it posts | answer it in the branch; a comment posted while the review runs cancels it |
+| `cargo xtask check-repo` inside `suite` | the file and the number | split the file or drop the comment; `--write` is only for after a split |
+
+## 6. Adding a gate, in four edits
+
+A guardrail that only lives in prose is a wish. To add one:
+
+1. **The refusal** — a test in `tests/`, a case in an existing suite, a job in
+   `.github/workflows/tests.yml`, or a code path that exits non-zero.
+2. **The wiring** — a line in `tests/run.sh` when it belongs to `suite`; nothing when it is its own
+   job.
+3. **The row** in [`guardrails.md`](guardrails.md) with scope, enforcer path, signal, override and
+   blind spot. `tests/guardrail-map-test.sh` fails a row whose file is missing or whose signal the
+   enforcer never prints, and fails a verb exit code that no row mentions.
+4. **This page** when the gate is a new job: `tests/docs-truth-test.sh` fails when a job is not
+   named here.
+
+If it has to block rather than report, add the context to the required set with the `PATCH` above —
+that is the only step no file can do for you.
+
+## 7. What no file in this repository controls
+
+| Setting | Where | Read it |
+|---|---|---|
+| required contexts, `strict` | branch protection | the `gh api` in section 2 |
+| `allow_auto_merge`, `delete_branch_on_merge` | repository settings | `gh api repos/BorjaIP/medha -q '{auto: .allow_auto_merge, del: .delete_branch_on_merge}'` |
+| `max_changed_lines` for the reviewer | `.pr_agent.toml` (a file, but nothing lints it) | read the file |
+| `OPENROUTER_API_KEY` | repository secret | `gh secret list` |
+| which branches exist to delete | none | `gh pr view <n> --json headRefName` |
+
+`docs-truth-test.sh` stops at the files it can read. The settings above are the reason
+[`guardrails.md`](guardrails.md) has an "Outside the table" section: a guardrail enforced by a
+GitHub setting is enforced by something this repository cannot test.
