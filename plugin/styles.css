@@ -67,6 +67,7 @@
 .medha-field { margin-bottom: 10px; }
 .medha-field-label { font-size: var(--font-ui-smaller); text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-faint); }
 .medha-field-text { white-space: pre-wrap; color: var(--text-normal); }
+.medha-pr { padding: 0 18px 10px 42px; color: var(--text-muted); font-size: var(--font-ui-small); }
 .medha-facts { color: var(--text-faint); margin-bottom: 10px; }
 
 .medha-table { padding-bottom: 6px; }

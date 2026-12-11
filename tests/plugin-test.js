@@ -4,7 +4,8 @@
 const assert = require("assert");
 const fs = require("fs");
 const path = require("path");
-const { parseProject, summarize, filterTasks, sortTasks, splitCode, slugify, uniqueSlug, safeText, buildTaskBlock, addTask, removeTask, runCommand, waiting, noteRows, noteTitle, describeError } = require("../plugin/main.js");
+const MedhaPlugin = require("../plugin/main.js");
+const { BoardView, parseProject, summarize, filterTasks, sortTasks, splitCode, slugify, uniqueSlug, safeText, buildTaskBlock, addTask, removeTask, runCommand, waiting, noteRows, noteTitle, describeError } = require("../plugin/main.js");
 const { execFileSync, spawnSync } = require("child_process");
 const os = require("os");
 
@@ -390,4 +391,68 @@ t("sortTasks orders by priority, by creation and by last activity", () => {
   assert.deepStrictEqual(sortTasks(tasks, "backlog").map((x) => x.slug), ["mid-high", "new-high", "old-low"]);
 });
 
-console.log("plugin tests passed (" + n + ")");
+// ---- the facts medha status --check caches: what a row says, through loadProjects and taskRow
+
+class FakeEl {
+  constructor(opts = {}) { this.said = [opts.text || ""]; }
+  createDiv(opts) { const el = new FakeEl(opts); this.said.push(el); return el; }
+  createSpan(opts) { return this.createDiv(opts); }
+  createEl(_tag, opts) { return this.createDiv(opts); }
+  appendText(text) { this.said.push(text); }
+  texts() { return this.said.flatMap((x) => (x instanceof FakeEl ? x.texts() : x)).filter(Boolean); }
+}
+
+const FACTS_NOTE = "## Tasks\n\n" +
+  "- [ ] #task owner::agent status::in-progress priority::high type::feature slug::dead\n" +
+  "  **Title:** Dead\n  **Run:** started 2026-12-10 01:46 · agent codex\n\n" +
+  "- [ ] #task owner::agent status::review priority::high type::feature slug::pr\n" +
+  "  **Title:** Review\n  **Run:** started 2026-12-10 01:00 · ended 2026-12-10 02:00\n  **Trace:** PR #147\n";
+const checked = new Date(Date.now() - 3 * 60000);
+const factsCache = (pr) => JSON.stringify({ generated: checked.toISOString(), projects: { demo: { tasks: {
+  dead: { claim_hours: 26.4, stale: true, pr: null },
+  pr: { claim_hours: null, stale: false, pr },
+} } } });
+
+// The texts of each row, for a vault whose cache holds `cache` (null: no file).
+async function rows(cache, mtime) {
+  const file = { path: "medha/demo/project.md", stat: { mtime } };
+  const tree = { medha: { path: "medha", children: [{ path: "medha/demo", children: [file] }] }, "medha/demo": { path: "medha/demo", children: [file] } };
+  const plugin = Object.create(MedhaPlugin.prototype);
+  plugin.settings = { root: "medha" };
+  plugin.app = { vault: {
+    getAbstractFileByPath: (p) => tree[p] || null,
+    cachedRead: async () => FACTS_NOTE,
+    adapter: { read: async (p) => { if (cache === null || p !== "medha/.board.json") throw new Error("ENOENT"); return cache; } },
+  } };
+  const [project] = await plugin.loadProjects();
+  const view = Object.create(BoardView.prototype);
+  view.expanded = new Set();
+  return Object.fromEntries(project.tasks.map((x) => {
+    const el = new FakeEl();
+    view.taskRow(el, x, true);
+    return [x.slug, el.texts()];
+  }));
+}
+
+(async () => {
+  const draft = { number: 147, state: "OPEN", draft: true, failing: 1 };
+  const before = checked.getTime() - 1000;
+  const extra = /^claimed|^stale$|^#\d/;
+  const none = (r) => Object.values(r).flat().filter((x) => extra.test(x));
+
+  const r = await rows(factsCache(draft), before);
+  t("a stale claim shows its badge and its age", () => assert.deepStrictEqual(r.dead.filter((x) => extra.test(x)), ["stale", "claimed 26h"]));
+  t("a review row shows its PR in one line", () => assert.deepStrictEqual(r.pr.filter((x) => extra.test(x)), ["#147 draft · 1 failing check · checked 3m ago"]));
+  t("the stale badge sits before the title", () => assert.ok(r.dead.indexOf("stale") < r.dead.indexOf("Dead")));
+
+  const merged = await rows(factsCache({ number: 147, state: "MERGED", draft: false, failing: 0 }), before);
+  t("a merged PR says merged", () => assert.ok(merged.pr.includes("#147 merged · checked 3m ago")));
+
+  const absent = [["no cache", null, before], ["a cache older than the ledger", factsCache(draft), checked.getTime() + 1000],
+    ["a ledger of unknown age", factsCache(draft), undefined], ["a truncated cache", "{\"generated\":", before], ["a cache that is not one", "null", before]];
+  for (const [name, cache, mtime] of absent) {
+    const got = none(await rows(cache, mtime));
+    t(name + " adds no text", () => assert.deepStrictEqual(got, []));
+  }
+  console.log("plugin tests passed (" + n + ")");
+})().catch((err) => { console.error(err); process.exit(1); });

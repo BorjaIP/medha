@@ -67,12 +67,19 @@ the hint is up to the harness.
 ```bash
 medha status            # human report
 medha status --no-color # for logs or CI
+medha status --check    # also refresh what the Obsidian board shows
 ```
 
 Reads `vault:` from the config and reports: projects and their tasks per status, the
 totals, logs whose last dated entry is older than 31 days, projects without a `notes/`
 folder and the installed plugin version. Exit status: `0` coherent, `1` a project note
 cannot be read or the plugin manifest is not valid JSON, `2` usage error.
+
+`--check` also writes `<vault>/medha/.board.json`, whole, on every run: how long each open Run has
+been claimed (`stale` past 12 hours, or `--stale-after HOURS`) and the state of the pull request a
+task in review names in its Trace, from one `gh pr list` per project. Without `gh` the file says it
+does not know. The board shows those facts until `project.md` changes; then it shows nothing until
+the next check, so run it on a timer.
 
 ## Uninstalling
 
