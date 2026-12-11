@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **The night loop asks the binary instead of reimplementing it.** `integrations/night/run.sh` keeps
+  the loop and the receipts; the preflight, the driver order (`medha harness`), the worktree reaping
+  (`medha cleanup`) and the pull request (`medha pr`, so the body is the repository template) are
+  calls to the binary. The task records its tree with `medha start --worktree`, so `medha cleanup`
+  can give it back, and the verified section carries the suite's own last lines because `medha pr`
+  refuses a promise.
 - **A run can say where it worked, and `medha cleanup` reaps it.** `medha start --worktree <path>`
   writes a `**Worktree:**` line under the run; a relative path or one with a newline is
   refused with exit 2, and without the flag nothing changes. `medha cleanup [--project <slug>] [--dry-run]` walks the done
