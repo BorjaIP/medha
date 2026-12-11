@@ -77,6 +77,10 @@ Install Medha from https://github.com/BorjaIP/medha. Read its README, add the
 skills for this session and stop when `medha status` passes.
 ```
 
+The `medha` binary alone, with no Rust toolchain, comes from the latest release: `sh install.sh` on
+Linux x86_64 and macOS, `powershell -File install.ps1` on Windows. Both check the archive against
+the release's `SHA256SUMS`, take `--dry-run`, and read `MEDHA_RELEASE_BASE` and `MEDHA_INSTALL_DIR`.
+
 For a harness with nothing but a shell, `medha init --skills <DIR>` writes the nine
 `SKILL.md` files under `<DIR>/<skill>/SKILL.md`, straight from the binary: no clone, no
 network, and `<DIR>` must already exist.

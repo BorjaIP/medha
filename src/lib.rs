@@ -20,6 +20,7 @@ pub mod secrets;
 pub mod skills;
 pub mod text_safety;
 pub mod verbs;
+pub mod versions;
 
 use std::ffi::OsString;
 

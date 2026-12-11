@@ -236,6 +236,7 @@ suite "lesson-test.sh" bash "$root/tests/lesson-test.sh"
 suite "byte-stability-test.sh" bash "$root/tests/byte-stability-test.sh"
 suite "preflight-test.sh" bash "$root/tests/preflight-test.sh"
 suite "hidden-acceptance-test.sh" bash "$root/tests/hidden-acceptance-test.sh"
+suite "install-bin-test.sh" bash "$root/tests/install-bin-test.sh"
 
 # The harness manifests are three JSON files nobody parses until a harness loads them, and a
 # harness that loads nothing says nothing.

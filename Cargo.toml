@@ -15,6 +15,11 @@ path = "src/lib.rs"
 name = "medha"
 path = "src/main.rs"
 
+[[bin]]
+name = "xtask"
+path = "src/bin/xtask.rs"
+required-features = ["xtask"]
+
 [dependencies]
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 clap = { version = "4", features = ["derive"] }
@@ -26,6 +31,9 @@ thiserror = "2"
 [features]
 # Compiles the fault-injection hooks of `src/atomic/failpoint.rs`; release builds omit them.
 test-failpoints = []
+# `cargo xtask <command>`; the alias in `.cargo/config.toml` turns it on, so a plain
+# `cargo build` does not ship a second binary.
+xtask = []
 
 [[test]]
 name = "atomic_failpoints"

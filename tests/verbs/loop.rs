@@ -481,6 +481,7 @@ fn a_project_is_found_by_the_repository_when_none_is_named() -> TestResult {
     cmd.args(["loop", "kpi"])
         .env("HOME", &scratch.root)
         .env("XDG_CONFIG_HOME", scratch.root.join("config"))
+        .env("APPDATA", scratch.root.join("config"))
         .env("MEDHA_LOCK_DIR", scratch.root.join("locks"))
         .env("MDN_NOW", crate::common::NOW)
         .env_remove("MEDHA_VAULT")

@@ -22,6 +22,8 @@ jobs:
       - name: Unit and integration tests
         run: cargo test --locked
 
+  # tests/run.sh drives the built binary plus node and the shell harness; that is
+  # not the Rust crate, so it stays on Linux instead of the three-OS matrix.
   suite:
     runs-on: ubuntu-latest
     steps:
@@ -47,3 +49,27 @@ jobs:
           mkdir -p fixture/demo
           printf -- '---\ntitle: Demo\nproject: demo\nstatus: active\ntags:\n  - project\n---\n# Demo\n\n## Tasks\n\n- [ ] #task owner::agent status::backlog priority::low type::chore slug::smoke\n  **Title:** Smoke test\n  **Acceptance:** the lint accepts this file.\n' > fixture/demo/project.md
           target/release/medha lint fixture/demo/project.md
+
+  os-matrix:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            args: ""
+          - os: macos-latest
+            args: ""
+          # The verbs suite drives POSIX shell fixtures (trap, sed -i, sleep,
+          # echo >&2) and asserts their byte-exact output, so Windows runs the
+          # crate's own unit and integration tests until that harness is ported.
+          - os: windows-latest
+            args: "--lib --test atomic --test codec --test exit_codes --test lock"
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Every manifest declares the Cargo.toml version
+        run: cargo xtask check-versions
+
+      - name: cargo test
+        run: cargo test ${{ matrix.args }}

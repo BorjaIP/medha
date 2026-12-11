@@ -236,6 +236,10 @@ fn concurrent_readers_never_observe_torn_or_truncated_writes() -> TestResult {
                             ));
                         }
                         reads += 1;
+                        // Windows denies the replace while a reader holds the
+                        // file, and the writer gives up after ~0.5 s.
+                        #[cfg(windows)]
+                        std::thread::sleep(Duration::from_millis(1));
                     }
                     Ok(())
                 })
