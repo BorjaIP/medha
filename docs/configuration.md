@@ -25,6 +25,7 @@ land.transport: pr
 | `vault` | yes | Absolute path of the vault root. Projects live in `<vault>/medha/<slug>/project.md`. |
 | `vaults` | no | The extra vaults a call may name with `vault=<path>`. The configured `vault` is always allowed, and so is any folder inside an allowed vault; anything else is refused. One `- path` per line or an inline `[a, b]`. |
 | `harnesses` | no | The order `medha harness` reports, most preferred first, one line, comma-separated. Defaults to `claude-code, hermes, codex`; `medha harness set <names>` rewrites this one line and nothing else. |
+| `review` | no | The marker a review comment carries so `medha findings` can find it: the body of the comment that contains this string is read as the review. Defaults to `pr-agent:review:full`; set it to your reviewer's marker, or leave it and pass a body with `--body-file`. |
 | `delivery` | no | Free-text sentence that `/medha-run` passes verbatim to ODD, for example `single PR; I accept size:exception`. Empty means ODD defaults. |
 | `land.threshold` | no | Integer 0-100, default `80`. The minimum `confidence` [protocol.md](protocol.md) computes for a task that `medha queue --land` may land. One number per vault: there is no per-task override. |
 | `land.transport` | no | `pr`, `push` or `none`, default `pr`. What runs after a task clears the threshold: `gh pr merge --squash --delete-branch` (needs an authenticated `gh`), `git push origin HEAD:main` (needs a clean tree and a remote you may write to), or nothing at all. |

@@ -3,7 +3,7 @@ install.sh	48	4
 integrations/night/run.sh	259	27
 plugin/main.js	984	47
 src/atomic/mod.rs	559	0
-src/cli.rs	821	0
+src/cli.rs	824	0
 src/config.rs	444	0
 src/ledger/model.rs	323	0
 src/ledger/parser.rs	649	0
@@ -11,13 +11,13 @@ src/ledger/splice.rs	629	0
 src/lock/acquire.rs	456	0
 src/lock/hash.rs	365	0
 src/secrets.rs	579	0
-src/verbs/done.rs	670	0
+src/verbs/done.rs	675	0
 src/verbs/exec.rs	502	0
 src/verbs/lint.rs	899	0
 src/verbs/log.rs	366	0
 src/verbs/loop.rs	1533	0
 src/verbs/migrate.rs	574	0
-src/verbs/mod.rs	927	0
+src/verbs/mod.rs	928	0
 src/verbs/nightly.rs	341	0
 src/verbs/pr.rs	420	0
 src/verbs/preflight.rs	397	0
@@ -39,7 +39,7 @@ tests/dependencies-test.sh	59	3
 tests/docs-truth-test.sh	90	2
 tests/exit_codes.rs	377	8
 tests/gate-test.sh	160	11
-tests/guardrail-map-test.sh	242	19
+tests/guardrail-map-test.sh	244	19
 tests/hidden-acceptance-test.sh	25	1
 tests/index-test.sh	145	13
 tests/lesson-test.sh	107	7

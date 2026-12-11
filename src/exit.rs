@@ -33,6 +33,8 @@ pub const LOOP_LAST: i32 = 17;
 pub const UNTRUSTED: i32 = 18;
 /// The loop's `stop:` line was met (`goal`); 18 was already taken.
 pub const LOOP_GOAL: i32 = 19;
+/// A review finding reached the close with no disposition.
+pub const FINDINGS: i32 = 20;
 /// Interrupted by SIGINT (128 + 2).
 pub const INTERRUPTED: i32 = 130;
 

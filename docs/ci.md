@@ -118,6 +118,15 @@ other one and it is a model call, not a machine.
 | `PR Agent - Review` | the review comment it posts | answer it in the branch; a comment posted while the review runs cancels it |
 | `cargo xtask check-repo` inside `suite` | the file and the number | split the file or drop the comment; `--write` is only for after a split |
 
+### The review's findings
+
+The review does not live in a review object: it is one persistent issue comment, the one whose
+body carries `pr-agent:review:full` (or the `review:` marker in `config.md`), and that is why
+`pulls/N/reviews` reads empty. `medha findings <project.md> <slug> --pr <N>` writes it to
+`.medha/findings-<N>.md`, and the answer to each finding is a line in that file, `- [x] fixed by
+<sha>` or `- [x] refused: <one line>`. A `neutral` verdict passes branch protection, so a task
+whose findings nobody answered cannot close: `medha done` exits 20 and names the id.
+
 ## 6. Adding a gate, in four edits
 
 A guardrail that only lives in prose is a wish. To add one:

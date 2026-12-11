@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **A finding nobody answered now blocks the close.** The gate read the verdict and nothing read the
+  findings, and `neutral` passes branch protection, so a pull request could merge with findings no
+  one had answered. `medha findings <project.md> <slug> --pr <N>` reads the review from the one
+  persistent issue comment whose body carries the marker `review:` in `config.md` names
+  (`pr-agent:review:full` by default) — or from `--body-file`, so a human's review or another
+  agent's report takes the same path — and writes `.medha/findings-<N>.md`, one stable id per
+  finding derived from its text. The agent answers each one in that file with `- [x] fixed by <sha>`
+  or `- [x] refused: <one line>`; `medha done` exits **20**, naming the id and the text, while a
+  finding is undecided or its answer is malformed.
 - **No checksums, no install.** When a release has no `SHA256SUMS` yet (the plugin release published
   after the CLI one), `install.sh` stops with one sentence naming the tag it resolved and pointing at
   the releases page, instead of a bare `curl: (22)`. It already refused to install; now it says why.

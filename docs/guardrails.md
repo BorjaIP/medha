@@ -53,6 +53,7 @@
 | A round runs on a readable contract | task | `medha loop` | `exit 4` | nobody | It validates the frontmatter of `loop.md` and the KPI command, never the body; the plan gate (exit 6) and the eight stop conditions are returned as `exit_code`, so a text search for `exit` cannot see them. |
 | A harness name is one the table knows | task | `medha harness` | `exit 4` | nobody | It knows three names; anything else in the `harnesses:` line, including a harness that exists, is refused rather than guessed at. |
 | Only a clean worktree the ledger recorded is reaped | task | `medha cleanup` | `exit 1` | nobody | `git status --porcelain` sees tracked and untracked files but not stashes, submodules or a worktree on another host; a path where `git status` fails, or one that is a repository checkout rather than a linked worktree, is refused. |
+| A review finding is answered before a task closes | task | `medha done` | `exit 20` | nobody | It reads `.medha/findings-<N>.md` for the pull requests the task's Run, Trace and Note lines name, so a pull request named nowhere, and a file somebody deleted, are both invisible; `--force` does not reach it. |
 
 ## Outside the table
 

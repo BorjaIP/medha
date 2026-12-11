@@ -408,7 +408,7 @@ Two scopes, two places, one name each in `src/paths.rs`:
 |---|---|---|
 | the machine | `${XDG_CONFIG_HOME:-~/.config}/medha/config.md` (`MEDHA_CONFIG`) | vault, `land.threshold`, `land.transport`, `land.allow_outside`, `vaults:` |
 | the machine | `${XDG_STATE_HOME:-~/.local/state}/medha/locks` (`MEDHA_LOCK_DIR`) | the vault lock |
-| the project | `<project>/.medha/` | `review.json`, `land.json`, `loop-log.md`, `plans/` |
+| the project | `<project>/.medha/` | `review.json`, `land.json`, `loop-log.md`, `plans/`, `findings-<N>.md` |
 | the project | `<project>/.verify/` | the acceptance command's output |
 
 The project's state lives beside its note, not in the config directory, because it has to travel with
@@ -505,6 +505,37 @@ of the change, so the evidence has to come from somewhere else.
 - `medha queue --digest` prints the reason of a waived baseline. `--accept` and
   `--accept-merged` do not read the baseline.
 - `medha lint` returns **1** for a `review` with no `**Baseline:**` and warns for a `done` one.
+
+### The findings: a review nobody answered
+
+The verdict is one word of a review; the findings are the rest of it, and a `neutral` verdict
+passes branch protection, so nothing about the merge stops a pull request whose findings nobody
+read. PR-Agent publishes them as one persistent issue comment, not as a review object, so
+`pulls/N/reviews` and `pulls/N/comments` are empty by shape, not by accident.
+
+```bash
+medha findings <project.md> <slug> --pr <N> [--body-file <path>]
+```
+
+The comment is the one whose body carries the marker `review:` names in `config.md`
+(`pr-agent:review:full` when it names none); `--body-file` reads the same format from a human's
+review or another agent's report, so what reads a review is not tied to one vendor. A bullet
+(`- `, `* `) or a table row (`|`) that carries a bold segment is a finding; the verb writes them to
+`<project>/.medha/findings-<N>.md` and prints `<n> findings · <m> undecided`, or exits **4** when
+no comment carries the marker. Every finding keeps an id derived from its text, so a refresh keeps
+the answer already written for it and drops the answer of a finding the comment no longer carries.
+
+The answer is written in that file, by whoever fixed or refused the finding:
+
+```markdown
+- [x] fixed by 4f3a2c1
+- [x] refused: the marker is configuration, so the default stays
+```
+
+Any other line on a ticked finding is not an answer. `medha done` reads every
+`findings-<N>.md` of the pull requests the task's Run, Trace and Note lines name and exits **20**
+naming the id and the text while one is undecided or malformed: a close is not the moment to
+leave a finding somebody has to read behind.
 
 ### The queue: what needs a person
 
