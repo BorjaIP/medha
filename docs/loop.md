@@ -75,6 +75,7 @@ case into the open, where the weekly review can act on it instead of trusting th
   is a report nobody can run on a laptop they do not trust.
 - `medha preflight` — runs the KPI command before an unattended round, because there the command's
   exit code decides whether the round starts at all.
+
 ## The board loop: the harness iterates, Medha answers
 
 Medha does not drive an agent, and it does not decide how a harness loops *inside* a task. It
@@ -84,19 +85,25 @@ the harness's business.
 
 ```bash
 while slug=$(medha ready --project p --json | jq -r '.[0].slug'); do
-  medha start --project p "$slug" --no-baseline "round $round"
+  medha start --project p "$slug" --no-baseline --worktree "$wt" "round $round"
   # the harness does the task its own way: a prompt, a skill, /goal, subagents.
   medha verify --project p --slug "$slug"
   medha queue p --land
 done
 ```
 
-`integrations/night/run.sh` is that loop written down for an unattended night: a preflight that
-proves each driver can do what the loop will ask without spending a token, `queue --accept-merged`
-first so a pull request somebody else merged is absorbed instead of lingering in review, one worktree
-per task, one receipt per task carrying both exit codes, a pull request only after the loop re-runs
-both suites itself, and a stop when the board empties, a cap is reached, `MAX_FAILS` tasks in a row
-come out red, or `<out>/stop` exists. It never merges.
+`integrations/night/run.sh` is that loop written down for an unattended night: `queue
+--accept-merged` first so a pull request somebody else merged is absorbed instead of lingering in
+review, one worktree per task recorded on the task with `start --worktree`, one receipt per task
+carrying both exit codes, a pull request only after the loop re-runs both suites itself, and a stop
+when the board empties, a cap is reached, `MAX_FAILS` tasks in a row come out red, or `<out>/stop`
+exists. It never merges.
+
+Four things are the binary's and are calls to it: `preflight` before the first task, `harness` for
+the driver order, `cleanup` for the trees a finished task no longer needs, and `pr` for the pull
+request — its body is the repository template, and its "How it was verified" section carries the
+suite's own last lines, because `medha pr` refuses a promise. What is left in the script is the loop
+and the receipts.
 
 A `medha ready` that fails ends the night with exit 1 instead of reading as an empty board, and a
 slug outside `[a-z0-9-]+` ends it with exit 2, because the slug names a directory the loop deletes.
@@ -106,7 +113,9 @@ and the loop's `<slug>.receipt` all live in `<out>/logs`, outside the worktree t
 Two outcomes that look like failure but are not: a driver that ends with no commit (the task was
 already delivered) is written down as `no-commit` and is never handed to the next driver, and the
 slug is skipped for the rest of the run so the loop does not pick it again. The drivers come from
-`ORDER` (`claude,codex` by default), and only a non-zero exit moves down the chain.
+`medha harness` — the one `harnesses:` line in `config.md` — with `codex` appended when it is
+installed but unlisted and a name the loop cannot drive dropped; `ORDER` overrides the order for one
+run, and only a non-zero exit moves down the chain.
 
 A task may produce another task, or a bug worth its own line. The loop does not need to know: it
 reads the board again on every round, so whatever the agent added is simply the next one.
