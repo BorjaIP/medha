@@ -1,9 +1,11 @@
+use std::error::Error;
 use std::fs;
-use std::path::Path;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use super::{git, repository, worktree};
-use crate::common::{Scratch, TestResult, collect, note, task};
+use crate::common::{Out, Scratch, TestResult, collect, note, task};
 
 /// A task that names its tree only as the `checkout:` of its run, as `medha start` writes it.
 fn ran_in(path: &Path, status: &str) -> String {
@@ -87,15 +89,12 @@ fn a_checkout_that_is_no_registered_worktree_is_refused() -> TestResult {
     Ok(())
 }
 
-#[test]
-fn a_review_checkout_is_kept_when_gh_is_not_available() -> TestResult {
-    let scratch = Scratch::new("cleanup-run-nogh")?;
-    let repo = repository(&scratch)?;
-    let tree = scratch.root.join("tree");
-    worktree(&repo, &tree)?;
-    git(&tree, &["switch", "-q", "-c", "feat/one"])?;
+fn isolated(scratch: &Scratch, gh: Option<&str>) -> Result<PathBuf, Box<dyn Error>> {
     let bin = scratch.root.join("bin");
     fs::create_dir_all(&bin)?;
+    for name in ["git", "gh"] {
+        let _ = fs::remove_file(bin.join(name));
+    }
     let real_git = String::from_utf8(
         Command::new("sh")
             .args(["-c", "command -v git"])
@@ -103,13 +102,31 @@ fn a_review_checkout_is_kept_when_gh_is_not_available() -> TestResult {
             .stdout,
     )?;
     std::os::unix::fs::symlink(real_git.trim(), bin.join("git"))?;
+    if let Some(answer) = gh {
+        let shim = bin.join("gh");
+        fs::write(&shim, format!("#!/bin/sh\nprintf '%s\\n' '{answer}'\n"))?;
+        fs::set_permissions(&shim, fs::Permissions::from_mode(0o755))?;
+    }
+    Ok(bin)
+}
+
+fn cleanup(scratch: &Scratch, bin: &Path, args: &[&str]) -> Result<Out, Box<dyn Error>> {
+    let mut full = vec!["cleanup", "--project", "atlas"];
+    full.extend_from_slice(args);
+    collect(scratch.cmd(&full).env("PATH", bin))
+}
+
+#[test]
+fn a_review_checkout_is_kept_when_gh_is_not_available() -> TestResult {
+    let scratch = Scratch::new("cleanup-run-nogh")?;
+    let repo = repository(&scratch)?;
+    let tree = scratch.root.join("tree");
+    worktree(&repo, &tree)?;
+    git(&tree, &["switch", "-q", "-c", "feat/one"])?;
+    let bin = isolated(&scratch, None)?;
     scratch.project("atlas", &note("atlas", "", &ran_in(&tree, "review")))?;
 
-    let out = collect(
-        scratch
-            .cmd(&["cleanup", "--project", "atlas"])
-            .env("PATH", &bin),
-    )?;
+    let out = cleanup(&scratch, &bin, &[])?;
     assert_eq!(out.code, 1, "{}{}", out.stdout, out.stderr);
     assert_eq!(
         out.stdout,
@@ -119,6 +136,121 @@ fn a_review_checkout_is_kept_when_gh_is_not_available() -> TestResult {
         )
     );
     assert!(tree.exists(), "a review worktree was removed without gh");
+    Ok(())
+}
+
+#[test]
+fn a_review_checkout_with_no_open_pull_request_is_removed() -> TestResult {
+    let scratch = Scratch::new("cleanup-run-nopr")?;
+    let repo = repository(&scratch)?;
+    let tree = scratch.root.join("tree");
+    worktree(&repo, &tree)?;
+    git(&tree, &["switch", "-q", "-c", "feat/one"])?;
+    let bin = isolated(&scratch, Some("0"))?;
+    scratch.project("atlas", &note("atlas", "", &ran_in(&tree, "review")))?;
+
+    let dry = cleanup(&scratch, &bin, &["--dry-run"])?;
+    assert_eq!(dry.code, 0, "{}{}", dry.stdout, dry.stderr);
+    assert_eq!(
+        dry.stdout,
+        format!(
+            "would remove {}: no open pull request for feat/one\n",
+            tree.display()
+        )
+    );
+    let out = cleanup(&scratch, &bin, &[])?;
+    assert_eq!(out.code, 0, "{}{}", out.stdout, out.stderr);
+    assert_eq!(out.stdout, format!("removed {}\n", tree.display()));
+    assert!(
+        !tree.exists(),
+        "a review worktree with no pull request survived"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_review_checkout_with_an_open_pull_request_is_refused() -> TestResult {
+    let scratch = Scratch::new("cleanup-run-openpr")?;
+    let repo = repository(&scratch)?;
+    let tree = scratch.root.join("tree");
+    worktree(&repo, &tree)?;
+    git(&tree, &["switch", "-q", "-c", "feat/one"])?;
+    let bin = isolated(&scratch, Some("1"))?;
+    scratch.project("atlas", &note("atlas", "", &ran_in(&tree, "review")))?;
+
+    let out = cleanup(&scratch, &bin, &[])?;
+    assert_eq!(out.code, 1, "{}{}", out.stdout, out.stderr);
+    assert_eq!(
+        out.stdout,
+        format!(
+            "refused {}: feat/one still has an open pull request\n",
+            tree.display()
+        )
+    );
+    assert!(
+        tree.exists(),
+        "a worktree with an open pull request was removed"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_review_checkout_on_a_detached_head_is_refused() -> TestResult {
+    let scratch = Scratch::new("cleanup-run-detached")?;
+    let repo = repository(&scratch)?;
+    let tree = scratch.root.join("tree");
+    worktree(&repo, &tree)?;
+    let bin = isolated(&scratch, Some("0"))?;
+    scratch.project("atlas", &note("atlas", "", &ran_in(&tree, "review")))?;
+
+    let out = cleanup(&scratch, &bin, &[])?;
+    assert_eq!(out.code, 1, "{}{}", out.stdout, out.stderr);
+    assert_eq!(
+        out.stdout,
+        format!("refused {}: in review on a detached HEAD\n", tree.display())
+    );
+    assert!(tree.exists(), "a detached review worktree was removed");
+    Ok(())
+}
+
+#[test]
+fn a_checkout_a_done_and_a_review_task_share_still_runs_the_pull_request_check() -> TestResult {
+    let scratch = Scratch::new("cleanup-run-done-review")?;
+    let repo = repository(&scratch)?;
+    let tree = scratch.root.join("tree");
+    worktree(&repo, &tree)?;
+    git(&tree, &["switch", "-q", "-c", "feat/one"])?;
+    let tasks = format!(
+        "{}{}",
+        ran_in(&tree, "done"),
+        ran_in(&tree, "review").replace("slug::one", "slug::two")
+    );
+    scratch.project("atlas", &note("atlas", "", &tasks))?;
+
+    let bin = isolated(&scratch, Some("1"))?;
+    let refused = cleanup(&scratch, &bin, &[])?;
+    assert_eq!(refused.code, 1, "{}{}", refused.stdout, refused.stderr);
+    assert_eq!(
+        refused.stdout,
+        format!(
+            "refused {}: feat/one still has an open pull request\n",
+            tree.display()
+        )
+    );
+    assert!(refused.stdout.contains("feat/one"), "{}", refused.stdout);
+    assert!(
+        tree.exists(),
+        "a done task erased a review task's pull request check"
+    );
+
+    let bin = isolated(&scratch, Some("0"))?;
+    let out = cleanup(&scratch, &bin, &[])?;
+    assert_eq!(out.code, 0, "{}{}", out.stdout, out.stderr);
+    assert_eq!(out.stdout, format!("removed {}\n", tree.display()));
+    assert!(
+        !tree.exists(),
+        "a review worktree with no pull request survived"
+    );
     Ok(())
 }
 

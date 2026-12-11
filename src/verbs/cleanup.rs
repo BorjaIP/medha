@@ -3,7 +3,8 @@
 //! A task names its tree in a `**Worktree:**` block or in the `checkout:` of a `**Run:**` line;
 //! `project.md` and the `archived.md` beside it are read alike. A path is removed only when it is
 //! a registered linked worktree, `git status --porcelain` succeeds and prints nothing, no open task
-//! names it, and the task is done or its branch has no open pull request left on `gh`.
+//! names it, and — when any review task named it, even beside a done one — its branch has no open
+//! pull request left on `gh`.
 
 use std::collections::{BTreeMap, HashSet};
 use std::ffi::OsString;
@@ -95,10 +96,10 @@ fn eligible(path: &Path, tree: &Tree) -> Result<Option<(PathBuf, String)>, Strin
     if !registered(path) {
         return Err("not a registered worktree".to_owned());
     }
-    let why = if tree.done {
-        "task done".to_owned()
-    } else {
+    let why = if tree.review {
         no_open_pr(path)?
+    } else {
+        "task done".to_owned()
     };
     Ok(Some((common, why)))
 }
@@ -106,8 +107,8 @@ fn eligible(path: &Path, tree: &Tree) -> Result<Option<(PathBuf, String)>, Strin
 /// Every closed task that named one path.
 #[derive(Default)]
 struct Tree {
-    /// A done task named it; otherwise only review tasks did.
-    done: bool,
+    /// A review task named it, so its branch must have no open pull request.
+    review: bool,
     /// A `**Worktree:**` block named it, so it must be a linked worktree.
     recorded: bool,
 }
@@ -183,7 +184,7 @@ pub fn run(
         for (path, recorded) in trees_of(task) {
             if CLOSED.contains(&status) {
                 let tree = closed.entry(path).or_default();
-                tree.done |= status == "done";
+                tree.review |= status == "review";
                 tree.recorded |= recorded;
             } else {
                 open.insert(path);

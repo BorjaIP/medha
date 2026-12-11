@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **A review task keeps its worktree while its pull request is open, even beside a done task.** A path
+  named by both a `done` and a `review` task now runs the `gh` check instead of letting the done task
+  erase it, and the three outcomes that decide a review tree — no open pull request, one open, a
+  detached `HEAD` — are covered through a `gh` shim on the isolated `PATH`.
 - **The config file says what the binary reads.** `docs/configuration.md` lists the seven keys
   `src/config/` parses, and a unit test fails when the table and the parser disagree or a `land.*`
   default drifts. `repo:` (read by `medha preflight`, through a second frontmatter parser that needed
