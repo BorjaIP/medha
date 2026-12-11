@@ -33,9 +33,14 @@ that this page does not name is a red `suite`, so the page cannot quietly fall b
 | `rust` | `tests.yml` → `rust` | `cargo test --locked` |
 | `lint` | `tests.yml` → `lint` | `cargo fmt --all --check` and clippy at `-D warnings` |
 | `suite` | `tests.yml` → `suite` | `bash tests/run.sh`, which carries `cargo xtask check-repo` and the guardrail map |
-| `os-matrix` | `tests.yml` → `os-matrix` | the crate's tests on Ubuntu, macOS and Windows |
 | `template` | `pr-template.yml` → `template` | the PR body follows `.github/pull_request_template.md` |
+| `pr_agent` | `pr-agent.yml` → `pr_agent` | the reviewer workflow finished; it also publishes the next row |
 | `PR Agent - Review` | `pr-agent.yml` → `pr_agent` | the review verdict from `.pr_agent.toml` |
+
+`os-matrix` is not in that list on purpose, and no amount of wanting it there fixes it: a matrix job
+publishes one check per leg, `os-matrix (macos-latest)` and `os-matrix (windows-latest, …)`, so a
+context with the bare name would wait for a check nobody ever publishes. The three legs report; they
+do not block.
 
 Read them before changing them, then append — a `PUT` on the whole protection object silently drops
 whatever is not in the payload:
