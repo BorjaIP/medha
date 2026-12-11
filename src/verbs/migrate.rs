@@ -533,6 +533,7 @@ pub fn run(
             files: vec![project_md.clone()],
             all: false,
         },
+        clock,
         env,
     )?;
     stdout.push_str(&linted.stdout);

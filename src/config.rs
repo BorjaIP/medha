@@ -5,6 +5,7 @@
 //! ```text
 //! vault: ~/vault            # the vault used when a call names none
 //! vaults: [/a, /b]          # or one `  - /path` per line: the other vaults a call may name
+//! harnesses: hermes, codex  # the order `medha harness` reports and `harness set` rewrites
 //! ```
 //!
 //! A call may name only the default vault, a vault listed under `vaults:`, one
@@ -25,6 +26,8 @@ pub struct VaultConfig {
     pub default: Option<PathBuf>,
     /// `vaults:`
     pub extra: Vec<PathBuf>,
+    /// `harnesses:`; empty means the default order.
+    pub harnesses: Vec<String>,
 }
 
 fn home_var() -> &'static str {
@@ -69,6 +72,7 @@ pub fn expand_path(value: &str, env: &dyn Fn(&str) -> Option<OsString>) -> PathB
 pub fn parse_config(text: &str, env: &dyn Fn(&str) -> Option<OsString>) -> VaultConfig {
     let mut default = String::new();
     let mut extra: Vec<String> = Vec::new();
+    let mut harnesses: Vec<String> = Vec::new();
     let mut in_list = false;
     for raw in text.trim_start_matches('\u{feff}').lines() {
         let line = raw.split(" #").next().unwrap_or("").trim_end();
@@ -101,6 +105,14 @@ pub fn parse_config(text: &str, env: &dyn Fn(&str) -> Option<OsString>) -> Vault
             continue;
         }
         in_list = false;
+        if !indented && let Some(value) = item.strip_prefix("harnesses:") {
+            harnesses = value
+                .split(',')
+                .map(clean_value)
+                .filter(|name| !name.is_empty())
+                .collect();
+            continue;
+        }
         if !indented && let Some(value) = item.strip_prefix("vault:") {
             default = clean_value(value);
         }
@@ -108,6 +120,7 @@ pub fn parse_config(text: &str, env: &dyn Fn(&str) -> Option<OsString>) -> Vault
     VaultConfig {
         default: (!default.is_empty()).then(|| expand_path(&default, env)),
         extra: extra.iter().map(|value| expand_path(value, env)).collect(),
+        harnesses,
     }
 }
 
@@ -261,5 +274,17 @@ mod tests {
         let config = parse_config("delivery:\n  vault: /nope\nvault:\n", &env);
         assert_eq!(config.default, None);
         assert!(config.extra.is_empty());
+    }
+
+    #[test]
+    fn the_harness_order_is_a_comma_separated_line() {
+        let config = parse_config(
+            "vault: /v\nharnesses: hermes, 'codex'  # the two installed\ndelivery:\n",
+            &env,
+        );
+        assert_eq!(config.harnesses, vec!["hermes", "codex"]);
+
+        let empty = parse_config("vault: /v\n", &env);
+        assert!(empty.harnesses.is_empty());
     }
 }

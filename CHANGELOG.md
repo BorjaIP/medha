@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **A run can say where it worked, and `medha cleanup` reaps it.** `medha start --worktree <path>`
+  writes a `**Worktree:**` line under the run; a path with a newline is refused with exit 2, and
+  without the flag nothing changes. `medha cleanup [--project <slug>] [--dry-run]` walks the done
+  and review tasks of the vault, refuses any worktree whose `git status --porcelain` is not empty,
+  removes the clean ones (`git worktree remove --force` for a registered worktree, a plain
+  directory removal otherwise, and never a repository checkout) and prunes the registration once
+  at the end; one `removed <path>` or `refused <path>: <why>` line per path, exit 1 when something
+  was refused. `medha lint` also warns `in-progress since <ts> with no outcome` for a run that
+  started more than six hours ago and never ended.
+- **The harness order is one config line.** `medha harness` prints `name<TAB>order<TAB>installed`
+  for `claude-code`, `hermes` and `codex`, in the order the `harnesses:` line of `config.md` sets
+  (default `claude-code, hermes, codex`), with "installed" read from `PATH`. `medha harness set
+  <names>` rewrites that one line and keeps every other byte of the file, and an unknown name
+  exits 4 with the names the table knows.
 - **A done task moves aside instead of leaving the board.** `medha archive` copied the block into
   `logs/YYYY-MM.md` and deleted the task, so the board kept no sign that it had ever been done. The
   block now lands verbatim in the project's `archived.md` under `## <slug>`, `project.md` keeps a

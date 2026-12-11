@@ -105,13 +105,14 @@ Parsing rule: extract tokens with `/\b(\w+)::(\S+)/g` from the checkbox line.
 
 ## 4. Blocks
 
-Blocks are indented by two spaces and follow the task line. Order: Title, Description, Acceptance, Run, Trace. `**Baseline:**` is written by `medha start` after `**Run:**` and `**Budget:**` by the runner at the end of the block, as is `**Plan:**` by [the loop](#the-loop).
+Blocks are indented by two spaces and follow the task line. Order: Title, Description, Acceptance, Run, Worktree, Trace. `**Worktree:**` is written by `medha start --worktree <path>` after `**Run:**`, `**Baseline:**` by `medha start` after it, and `**Budget:**` by the runner at the end of the block, as is `**Plan:**` by [the loop](#the-loop).
 
 ```
   **Title:** <imperative string>
   **Description:** <free text>
   **Acceptance:** <definition of done>          (optional)
   **Run:** started <YYYY-MM-DD HH:MM> · ended <YYYY-MM-DD HH:MM> · repo <path> · branch <name> · base <sha>
+  **Worktree:** <absolute path of the git worktree this run works in>
   **Baseline:** <red|green> · exit <n> · <sha> · <YYYY-MM-DD HH:MM> · `<command>`
   **Trace:** [<label>](<link>) · engram <topic_key> · commits <sha, sha> · PR <#n or url>
   **Rejected:** <attempt> · <what was proposed> · <why it was refused>
@@ -183,6 +184,8 @@ Written when execution starts and completed when it ends.
 - `repo` is the absolute path of the working repository; `branch` is the branch the work was done on: set to the current branch at start and updated at finish to the branch the work ended on.
 - `base` (optional) is the short sha of `HEAD` when the run started; commits in `**Trace:**` are those after it. Resuming a run keeps the original `started` and `base`.
 - Values come from deterministic commands (`date`, `git rev-parse --abbrev-ref HEAD`), not from model self-report.
+
+`medha start --worktree <path>` records the worktree the run works in on the `**Worktree:**` line right after the run, so `medha cleanup` can find it later. Without the flag no line is written.
 
 ### Trace
 
@@ -695,7 +698,7 @@ Use a log when the question is "what happened and when"; use a note when it is "
 | `done_count=<n>` | Number of done tasks. |
 | `archive_hint=yes` | Printed only when `done_count` is greater than `--done-hint`; suggest archiving. |
 
-`medha lint` also prints **warnings**, as `file:line: warning: ...`, that never change the exit status. Today there are two: a task description over 600 characters (continuation lines included) and a project folder with no `notes/` folder (section 9). Keep the description short and move the detail to the `odd/` task document.
+`medha lint` also prints **warnings**, as `file:line: warning: ...`, that never change the exit status. Among them: a task description over 600 characters (continuation lines included), a project folder with no `notes/` folder (section 9), and a task in `in-progress` whose `**Run:**` started more than six hours ago and carries no `ended`, printed as `in-progress since <ts> with no outcome`. Keep the description short and move the detail to the `odd/` task document.
 
 ---
 
