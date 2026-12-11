@@ -12,8 +12,8 @@ src/lock/acquire.rs	456	0
 src/lock/hash.rs	365	0
 src/secrets.rs	579	0
 src/verbs/done.rs	670	0
-src/verbs/exec.rs	502	0
-src/verbs/lint.rs	899	0
+src/verbs/exec.rs	460	0
+src/verbs/lint.rs	785	0
 src/verbs/log.rs	366	0
 src/verbs/loop.rs	1533	0
 src/verbs/migrate.rs	574	0
@@ -65,8 +65,7 @@ tests/status-check-test.sh	133	12
 tests/trace-test.sh	130	19
 tests/vault-e2e.js	97	12
 tests/vault-scope-test.sh	77	11
-tests/verbs/exec.rs	304	0
-tests/verbs/lint.rs	424	0
+tests/verbs/lint.rs	381	0
 tests/verbs/loop.rs	494	0
 tests/verbs/pr.rs	405	0
 tests/verbs/preflight.rs	320	2

@@ -10,7 +10,6 @@
 //! A stop sets `status::blocked`, never `review`; finishing inside budget touches nothing,
 //! because that is what `verify` decides.
 
-use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
@@ -24,215 +23,18 @@ use crate::clock::Clock;
 use crate::error::MedhaError;
 use crate::ledger::{BlockKind, Document};
 use crate::lock::{self, LockOptions};
-use crate::verbs::log::clean_text;
 use crate::verbs::{
     POLL, VerbOutput, commit, header_of, kill_tree, loop_record, next_attempt, read_snapshot,
     resolve_target, shell, stamp,
 };
+
+mod meter;
 
 /// The command is over, so waiting longer for a busy vault costs nothing.
 const CLOSE_LOCK_SECS: u64 = 60;
 /// What `timeout` exits with, and what `-k` leaves behind.
 const TIMED_OUT: i32 = 124;
 const KILLED: i32 = 137;
-
-/// The sum of `usage.input_tokens` and `usage.output_tokens`, when the node has one.
-fn usage_of(node: &serde_json::Value) -> Option<u64> {
-    let block = node.get("usage")?;
-    let mut sum = 0.0_f64;
-    let mut found = false;
-    for key in ["input_tokens", "output_tokens"] {
-        if let Some(value) = block.get(key).and_then(serde_json::Value::as_f64) {
-            sum += value;
-            found = true;
-        }
-    }
-    found.then_some(sum as u64)
-}
-
-/// The context one turn loaded: the input side of its usage, the cached prefix included.
-fn load_of(usage: &serde_json::Value) -> Option<u64> {
-    let mut sum = 0.0_f64;
-    let mut found = false;
-    for key in [
-        "input_tokens",
-        "cache_read_input_tokens",
-        "cache_creation_input_tokens",
-    ] {
-        if let Some(value) = usage.get(key).and_then(serde_json::Value::as_f64) {
-            sum += value;
-            found = true;
-        }
-    }
-    found.then_some(sum as u64)
-}
-
-/// The tool a turn loaded its context with, as the stream names it: `Read path/to/file`.
-/// The label is model-controlled, so newlines and control characters are flattened before it
-/// can reach the board line.
-fn tool_label(map: &serde_json::Map<String, serde_json::Value>) -> Option<String> {
-    let name = map.get("name").and_then(serde_json::Value::as_str)?;
-    let input = map.get("input");
-    for key in [
-        "file_path",
-        "notebook_path",
-        "path",
-        "pattern",
-        "command",
-        "url",
-    ] {
-        if let Some(value) = input
-            .and_then(|input| input.get(key))
-            .and_then(serde_json::Value::as_str)
-        {
-            return Some(clean_text(&format!("{name} {value}")));
-        }
-    }
-    Some(clean_text(name))
-}
-
-/// What the command reported: one `message.id` counted once, a `result` event as the total
-/// of the run rather than one more turn, and every `tool_use` node as a call.
-#[derive(Debug, Default)]
-struct Meter {
-    plain: u64,
-    by_id: HashMap<String, u64>,
-    total: u64,
-    ids: HashSet<String>,
-    anonymous: u64,
-    turns: u64,
-    turn_seq: HashMap<String, u64>,
-    current_seq: u64,
-    peak: Option<u64>,
-    peak_seq: Option<u64>,
-    turn_tools: HashMap<u64, String>,
-    saw_usage: bool,
-    saw_json: bool,
-    crossed: Option<&'static str>,
-}
-
-impl Meter {
-    fn tokens(&self) -> u64 {
-        (self.plain + self.by_id.values().sum::<u64>()).max(self.total)
-    }
-
-    fn calls(&self) -> u64 {
-        self.ids.len() as u64 + self.anonymous
-    }
-
-    /// One turn per assistant message: the same `message.id` seen again is the same turn.
-    /// Every turn keeps its own last tool, so a later turn can never become the loader.
-    fn turn(&mut self, id: Option<&str>, load: Option<u64>) {
-        let seq = match id {
-            Some(id) => match self.turn_seq.get(id) {
-                Some(seq) => *seq,
-                None => {
-                    self.turns += 1;
-                    self.turn_seq.insert(id.to_owned(), self.turns);
-                    self.turns
-                }
-            },
-            None => {
-                self.turns += 1;
-                self.turns
-            }
-        };
-        self.current_seq = seq;
-        if let Some(load) = load
-            && self.peak.is_none_or(|peak| load > peak)
-        {
-            self.peak = Some(load);
-            self.peak_seq = Some(seq);
-        }
-    }
-
-    /// The last tool seen in the turn that set the peak, and nothing when that turn has none.
-    fn loader(&self) -> Option<String> {
-        self.peak_seq
-            .and_then(|seq| self.turn_tools.get(&seq).cloned())
-    }
-
-    fn feed(&mut self, line: &str, caps: &Budget, turn_caps: &TurnCaps) {
-        let Ok(event) = serde_json::from_str::<serde_json::Value>(line) else {
-            return;
-        };
-        if !event.is_object() {
-            return;
-        }
-        self.saw_json = true;
-        if let Some(own) = usage_of(&event) {
-            self.saw_usage = true;
-            if event.get("type").and_then(serde_json::Value::as_str) == Some("result") {
-                self.total = self.total.max(own);
-            } else {
-                self.plain += own;
-                if event.get("message").is_none() {
-                    self.turn(None, event.get("usage").and_then(load_of));
-                }
-            }
-        }
-        if let Some(message) = event.get("message")
-            && message.is_object()
-        {
-            let id = message.get("id").and_then(serde_json::Value::as_str);
-            if let Some(value) = usage_of(message) {
-                self.saw_usage = true;
-                match id {
-                    Some(id) => {
-                        let slot = self.by_id.entry(id.to_owned()).or_insert(0);
-                        *slot = (*slot).max(value);
-                    }
-                    None => self.plain += value,
-                }
-            }
-            let assistant = event.get("type").and_then(serde_json::Value::as_str)
-                == Some("assistant")
-                || message.get("role").and_then(serde_json::Value::as_str) == Some("assistant")
-                || message.get("usage").is_some();
-            if assistant {
-                self.turn(id, message.get("usage").and_then(load_of));
-            }
-        }
-        if let Some(value) = event.get("result").and_then(usage_of) {
-            self.saw_usage = true;
-            self.plain += value;
-        }
-        let mut stack = vec![&event];
-        while let Some(node) = stack.pop() {
-            match node {
-                serde_json::Value::Object(map) => {
-                    if map.get("type").and_then(serde_json::Value::as_str) == Some("tool_use") {
-                        match map.get("id").and_then(serde_json::Value::as_str) {
-                            Some(id) => {
-                                self.ids.insert(id.to_owned());
-                            }
-                            None => self.anonymous += 1,
-                        }
-                        if let Some(label) = tool_label(map) {
-                            self.turn_tools.insert(self.current_seq, label);
-                        }
-                    }
-                    stack.extend(map.values());
-                }
-                serde_json::Value::Array(items) => stack.extend(items.iter()),
-                _ => {}
-            }
-        }
-        if turn_caps.turns.is_some_and(|cap| self.turns > cap) {
-            self.crossed = Some("turns");
-        } else if turn_caps
-            .size
-            .zip(self.peak)
-            .is_some_and(|(cap, peak)| peak > cap)
-        {
-            self.crossed = Some("turn-size");
-        } else if caps.tokens.is_some_and(|cap| self.tokens() > cap) {
-            self.crossed = Some("tokens");
-        } else if caps.calls.is_some_and(|cap| self.calls() > cap) {
-            self.crossed = Some("calls");
-        }
-    }
-}
 
 /// The caps as the person wrote them: the **Budget:** line quotes wall and tokens back.
 fn raw_caps(line: &str) -> (Option<String>, Option<String>) {
@@ -270,7 +72,7 @@ struct Execution {
 /// Read what the command appended to `log` since the last call, metering whole lines.
 fn pump(
     reader: &mut File,
-    meter: &mut Meter,
+    meter: &mut meter::Meter,
     caps: &Budget,
     turn_caps: &TurnCaps,
     pending: &mut Vec<u8>,
@@ -336,7 +138,7 @@ fn execute(
 
     let mut reader = File::open(log).map_err(|err| MedhaError::Failure(err.to_string()))?;
     reader.seek(SeekFrom::Start(offset)).map_err(io)?;
-    let mut meter = Meter::default();
+    let mut meter = meter::Meter::default();
     let mut pending: Vec<u8> = Vec::new();
     let mut reason = None;
     let mut code = None;
@@ -655,61 +457,4 @@ pub fn run(
         stderr,
         exit_code: 0,
     })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    const READ: &str = r#"{"type":"assistant","message":{"id":"m1","usage":{"input_tokens":2400},"content":[{"type":"tool_use","id":"t1","name":"Read","input":{"file_path":"/repo/src/lib.rs"}}]}}"#;
-    const GREP: &str = r#"{"type":"assistant","message":{"id":"m2","usage":{"input_tokens":100},"content":[{"type":"tool_use","id":"t2","name":"Grep","input":{"pattern":"fn main"}}]}}"#;
-    const HEAVY: &str =
-        r#"{"type":"assistant","message":{"id":"m3","usage":{"input_tokens":2400}}}"#;
-    const BARE_ONE: &str = r#"{"type":"assistant","message":{"id":"m4","content":[]}}"#;
-    const BARE_TWO: &str = r#"{"type":"assistant","message":{"id":"m5","content":[]}}"#;
-
-    fn metered(lines: &[&str]) -> Meter {
-        let mut meter = Meter::default();
-        let caps = Budget::default();
-        let turn_caps = TurnCaps {
-            size: Some(1000),
-            ..TurnCaps::default()
-        };
-        for line in lines {
-            meter.feed(line, &caps, &turn_caps);
-        }
-        meter
-    }
-
-    #[test]
-    fn a_later_turn_never_becomes_the_loader() {
-        let meter = metered(&[READ, GREP]);
-        assert_eq!(meter.loader().as_deref(), Some("Read /repo/src/lib.rs"));
-    }
-
-    #[test]
-    fn a_peak_turn_without_a_tool_names_nobody() {
-        let meter = metered(&[GREP, HEAVY]);
-        assert_eq!(meter.loader(), None);
-    }
-
-    #[test]
-    fn an_assistant_message_without_usage_is_still_a_turn() {
-        let meter = metered(&[BARE_ONE, BARE_TWO]);
-        assert_eq!(meter.turns, 2);
-    }
-
-    #[test]
-    fn the_loader_label_cannot_break_the_budget_line() {
-        let mut map = serde_json::Map::new();
-        map.insert("name".to_owned(), serde_json::json!("Bash"));
-        map.insert(
-            "input".to_owned(),
-            serde_json::json!({"command": "echo one\necho two\u{7}"}),
-        );
-        let label = tool_label(&map).unwrap_or_default();
-        assert!(!label.contains('\n'), "{label:?}");
-        assert!(!label.contains('\u{7}'), "{label:?}");
-        assert_eq!(label, "Bash echo one echo two");
-    }
 }
