@@ -13,6 +13,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   with a `stale` badge once nobody has closed it in time, and a review row says
   `#147 draft · 1 failing check · checked 3m ago`. The facts come from `medha status --check`; with no
   cache, or one older than the project note, the row shows nothing extra.
+- **A review row with no PR says why.** `medha status --check` cached a `reason` when a task in review
+  had no `#N` in its Trace or `gh` failed, and the board dropped it; the row now prints it in the PR
+  line, while a row that has a PR keeps printing the PR and its checks.
 - **`medha status --check` writes the facts the board cannot read.** It regenerates
   `medha/.board.json`: the hours each open Run has been claimed (`stale` past 12, or
   `--stale-after HOURS`) and, for a task in review whose Trace names `#N`, the PR's state, draft flag

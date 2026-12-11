@@ -197,7 +197,7 @@ function factText(t, now) {
     const state = f.pr.state === "OPEN" && f.pr.draft ? "draft" : String(f.pr.state).toLowerCase();
     const failing = f.pr.failing ? f.pr.failing + " failing check" + (f.pr.failing === 1 ? "" : "s") : "";
     out.pr = ["#" + f.pr.number + " " + state, failing, "checked " + ago(f.checked, now)].filter(Boolean).join(" · ");
-  }
+  } else if (t.status === "review" && f.reason) out.pr = f.reason;
   return out;
 }
 
