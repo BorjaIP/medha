@@ -133,7 +133,7 @@ fi
 # autolinks are fine.
 out="$(bash "$lint" "$fx/invalid-angle.md" 2>&1)"; rc=$?
 if [ "$rc" -ne 0 ] \
-  && printf '%s\n' "$out" | grep -qE '^[^:]+:13: bare <tag> outside backticks .*wrap it in backticks'; then
+  && printf '%s\n' "$out" | grep -qE '^[^:]+:13: error: bare <tag> outside backticks .*wrap it in backticks'; then
   pass "invalid-angle.md -> bare <tag> outside backticks"
 else
   bad "invalid-angle.md: expected a line-13 'bare <tag>' error and non-zero exit; rc=$rc out=$out"

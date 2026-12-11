@@ -1,0 +1,22 @@
+name: medha
+title: Medha
+repo: https://github.com/BorjaIP/medha
+subdir: hermes
+sha: 46f0861670df728750ae6c04797c9e664a9c9149
+version: "0.5.6"
+description: "Done is not a claim, it is a receipt. Medha keeps your tasks in the Obsidian vault you already have, as Markdown, and medha_done will not close one without evidence: a commit, a diffstat, a test run or a task document, written into the task as its Trace. Adds medha_list, medha_ready, medha_add, medha_start, medha_done and medha_status so an agent can read the board, ask what it may start, append a task, start it, close it with its receipt and check the ledger's health, scoped by project or by the repository it is working in. Writes are serialised by a lock the plugin takes itself. No database, no service, no LLM calls. Disclosure — reads and writes the medha/ folder of the Obsidian vault named in ~/.config/medha/config.md (plus any vault listed under `vaults:` in that file; a vault argument outside that list is refused), keeps a write-lock directory under ~/.local/state/medha/locks, and when given a repository path runs `git remote get-url origin` there to match it to a project; nothing leaves the machine and no network call is made."
+maintainer: BorjaIP
+tier: community
+category: automation
+requires_hermes: ">=0.23.0"
+docs_url: https://github.com/BorjaIP/medha/tree/46f0861670df728750ae6c04797c9e664a9c9149/hermes#readme
+readme: true
+platforms: [linux, macos]
+known_issues:
+  - "The receipt is free text: medha_done refuses an empty trace but does not check that the commit or the link it names exists. Medha 0.5.6 records evidence; it does not verify it."
+  - "One default vault: the plugin works on the vault named in ~/.config/medha/config.md (or MEDHA_VAULT). Another vault is reachable only if it is listed under vaults: in that file, because guessing which vault you meant is worse than asking."
+capabilities:
+  provides_tools: [medha_list, medha_ready, medha_add, medha_start, medha_done, medha_status]
+  provides_hooks: []
+  provides_middleware: []
+  requires_env: []
