@@ -232,6 +232,10 @@ fn lint_file(path: &Path, env: &dyn Fn(&str) -> Option<OsString>) -> Vec<Diag> {
         && !dir.join("verify.md").is_file();
 
     diags.extend(own(scan_board(&lines, checkable, wants_verify)));
+    let orphans = doc.span_table().orphaned_blocks.iter();
+    diags.extend(own(orphans
+        .map(|orphan| (orphan.line_no, orphan.detail(), Kind::Error))
+        .collect()));
     diags.extend(own(dependencies(&lines)));
     let loop_md = dir.join("loop.md");
     if let Ok(text) = std::fs::read_to_string(&loop_md) {

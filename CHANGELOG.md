@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **A field below a blank line is still its task's.** A blank line used to close the task, so the
+  `**Trace:**` under it vanished from the model and the board said `no PR in trace` of a row whose PR
+  was open. A field with no task above it is now an error of `medha lint` instead of being dropped.
 - **The board shows a stale claim and a PR it can prove.** A row with an open Run says `claimed 26h`,
   with a `stale` badge once nobody has closed it in time, and a review row says
   `#147 draft · 1 failing check · checked 3m ago`. The facts come from `medha status --check`; with no
