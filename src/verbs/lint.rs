@@ -24,10 +24,8 @@ use crate::verbs::{
 /// How a finding is printed, and whether it fails the file.
 #[derive(Clone, Copy)]
 enum Kind {
-    /// `file:line: message`, fails.
-    Error,
     /// `file:line: error: message`, fails.
-    Labelled,
+    Error,
     /// `file:line: warning: message`, never fails.
     Warning,
 }
@@ -35,8 +33,7 @@ enum Kind {
 impl Kind {
     fn label(self) -> &'static str {
         match self {
-            Kind::Error => "",
-            Kind::Labelled => "error: ",
+            Kind::Error => "error: ",
             Kind::Warning => "warning: ",
         }
     }
@@ -241,7 +238,7 @@ fn lint_file(path: &Path, env: &dyn Fn(&str) -> Option<OsString>) -> Vec<Diag> {
         let file = loop_md.display().to_string();
         diags.extend(blind_spots(&text).into_iter().map(|(line, message)| Diag {
             file: file.clone(),
-            finding: (line, message, Kind::Labelled),
+            finding: (line, message, Kind::Error),
         }));
     }
     diags
@@ -769,7 +766,7 @@ fn dependencies(lines: &[&str]) -> Vec<Finding> {
                 found.push((
                     entry.line,
                     format!("task {} is blocked_by itself", entry.slug),
-                    Kind::Labelled,
+                    Kind::Error,
                 ));
             } else if !dep.starts_with("external:") && !known.contains(dep) {
                 found.push((
@@ -778,7 +775,7 @@ fn dependencies(lines: &[&str]) -> Vec<Finding> {
                         "{} is blocked_by {dep}, which is not a task in this project",
                         entry.slug
                     ),
-                    Kind::Labelled,
+                    Kind::Error,
                 ));
             }
         }
@@ -790,7 +787,7 @@ fn dependencies(lines: &[&str]) -> Vec<Finding> {
         if !entry.has_outcome && awaited.contains(entry.slug.as_str()) {
             warned.push((entry.line, format!("{} is in review with no outcome, so nothing blocked by it can start (medha verify)", entry.slug), Kind::Warning));
         } else if entry.failed {
-            found.push((entry.line, format!("{} is in review with a failed outcome; a review of known-broken work is a claim, not a verdict", entry.slug), Kind::Labelled));
+            found.push((entry.line, format!("{} is in review with a failed outcome; a review of known-broken work is a claim, not a verdict", entry.slug), Kind::Error));
         }
     }
     // Kahn: a task whose known blockers all resolved is resolved; what is left is a cycle.
@@ -822,7 +819,7 @@ fn dependencies(lines: &[&str]) -> Vec<Finding> {
         found.push((
             entry.line,
             format!("dependency cycle includes {}", entry.slug),
-            Kind::Labelled,
+            Kind::Error,
         ));
     }
     found.extend(warned);

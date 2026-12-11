@@ -168,7 +168,7 @@ for field in 'budget::80x' 'budget::' 'budget::80k,' 'budget::1k,2k' 'budget::0s
   [ "$rc" = 4 ] && cmp -s "$note" "$tmp/before.md" && [ ! -e "$tmp/launched" ] && [ ! -e "$dir/.verify" ] \
     && ok "$field exits 4 and writes nothing" || bad "$field: rc=$rc out=$out"
   out="$(bash "$lint" "$note" 2>&1)"; rc=$?
-  [ "$rc" = 1 ] && printf '%s\n' "$out" | grep -q ':[0-9]*: budget::' \
+  [ "$rc" = 1 ] && printf '%s\n' "$out" | grep -q ':[0-9]*: error: budget::' \
     && ok "medha-lint fails $field" || bad "lint $field: rc=$rc out=$out"
 done
 for field in 'budget::80k,25m,3a,120c' 'budget::1.5m' 'budget::120c,2h' 'budget::80000,90s'; do
