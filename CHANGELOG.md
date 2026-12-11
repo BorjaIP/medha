@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **Every job a pull request runs is on one page, and the page is checked.** `docs/ci.md` maps each
+  workflow to its trigger, its jobs, what each one refuses, how long it took on #175 and how to run
+  the same thing locally, then lists the six required contexts and the settings no file in this
+  repository holds. A job in `.github/workflows/` that the page does not name fails `suite`:
+  `tests/docs-truth-test.sh` now reads both. `lint` joins the required contexts on `main`, so clippy
+  and rustfmt block a merge instead of only reporting.
 - **A file may not grow past the cap, and a file without comments may not gain one.**
   `cargo xtask check-repo` walks every `.rs`, `.js`, `.py` and `.sh` in the tree and runs inside
   `suite`: 300 lines per code file, zero comment lines in a file that carried none, and

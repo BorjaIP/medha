@@ -37,14 +37,15 @@ then append. A `PUT` on the whole protection object silently drops whatever you 
 gh api repos/<owner>/<repo>/branches/main/protection \
   -q '{contexts: .required_status_checks.contexts, strict: .required_status_checks.strict}'
 
-gh api -X POST repos/<owner>/<repo>/branches/main/required_status_checks/contexts \
+gh api -X PATCH repos/<owner>/<repo>/branches/main/protection/required_status_checks \
+  -F strict=true \
   -f "contexts[]=suite" -f "contexts[]=template" -f "contexts[]=pr_agent" \
-  -f "contexts[]=rust" -f "contexts[]=PR Agent - Review"
+  -f "contexts[]=rust" -f "contexts[]=lint" -f "contexts[]=PR Agent - Review"
 ```
 
-The working set is `suite`, `template`, `pr_agent`, `rust`, `PR Agent - Review`. Keep `strict: true`:
-the branch must be up to date, which is what stops two half-tested pull requests from landing on each
-other.
+The working set is `suite`, `template`, `pr_agent`, `rust`, `lint`, `PR Agent - Review`. Keep
+`strict: true`: the branch must be up to date, which is what stops two half-tested pull requests from
+landing on each other. `docs/ci.md` says what each of the six runs and what its red looks like.
 
 ## 3. Make sure the reviewer actually runs
 

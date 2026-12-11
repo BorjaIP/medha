@@ -54,7 +54,37 @@ for path in prose[:-4] + sorted((root / "skills").glob("*/SKILL.md")):
             if program != "medha" or verb not in verbs:
                 bad(f"{path.relative_to(root)}: `{program} {verb}` is not a medha command")
 
+ci = root / "docs" / "ci.md"
+jobs = 0
+if not ci.exists():
+    bad("docs/ci.md is missing")
+else:
+    page = ci.read_text()
+
+    def named(name):
+        return f"`{name}`" in page
+
+    for workflow in sorted((root / ".github" / "workflows").glob("*.y*ml")):
+        if not named(workflow.name):
+            bad(f"{workflow.relative_to(root)} is not named in docs/ci.md")
+        in_jobs = False
+        for line in workflow.read_text().splitlines():
+            if line.rstrip() == "jobs:":
+                in_jobs = True
+                continue
+            if in_jobs and line[:1] not in ("", " "):
+                in_jobs = False
+            if not in_jobs:
+                continue
+            job = re.match(r"^  ([A-Za-z0-9_-]+):\s*$", line)
+            if job is None:
+                continue
+            jobs += 1
+            if not named(job.group(1)):
+                bad(f"{workflow.name}: job {job.group(1)} is not named in docs/ci.md")
+
 if not failures:
-    print(f"ok   version {source} everywhere, {skills} skills in every count, every command exists")
+    print(f"ok   version {source} everywhere, {skills} skills in every count, "
+          f"every command and all {jobs} workflow jobs documented")
 sys.exit(1 if failures else 0)
 PY
