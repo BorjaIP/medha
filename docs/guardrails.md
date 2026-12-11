@@ -37,6 +37,7 @@
 | An over-budget task is not claimed | task | `medha start` | `exit 8` | a person raising `budget::` on the task line | Only the attempts cap is compared, by counting `· back:` and `**Rejected:**`: tokens, wall and calls are metered by `medha exec` alone. |
 | A person writes the acceptance command | task | `medha verify` | `exit 2`, `exit 18` | nobody | `written-by: me` is a declaration, not a credential: an agent with write access to the vault can write it. `written-by: agent` or no line is refused with `exit 18`. |
 | Only started work is verified | task | `medha verify` | `exit 3`, `exit 6` | nobody | It reads the status, not whether any work was done. |
+| A run is judged inside its repository | task | `medha verify` | `exit 6` | `land.allow_outside: true` in `config.md` | `repo:` itself is taken as written, and once outside paths are allowed any git work tree is accepted. |
 | A transcript is not evidence | task | `medha verify` | `exit 7` | nobody | It recognises only a `sessions/` path on the `**Trace:**` line itself. |
 | The acceptance command passes | task | `medha verify` | `exit 5` | nobody | It is only as strong as the one command in `verify.md`. |
 | Work stays inside its declared files | task | `medha verify` | `exit 5` | a person editing `touch::` on the task line | It compares uncommitted and untracked files with `HEAD`, so a change committed before verifying is invisible. |

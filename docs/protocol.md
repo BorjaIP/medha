@@ -406,7 +406,7 @@ Two scopes, two places, one name each in `src/paths.rs`:
 
 | Scope | Path | What |
 |---|---|---|
-| the machine | `${XDG_CONFIG_HOME:-~/.config}/medha/config.md` (`MEDHA_CONFIG`) | vault, `land.threshold`, `land.transport`, `vaults:` |
+| the machine | `${XDG_CONFIG_HOME:-~/.config}/medha/config.md` (`MEDHA_CONFIG`) | vault, `land.threshold`, `land.transport`, `land.allow_outside`, `vaults:` |
 | the machine | `${XDG_STATE_HOME:-~/.local/state}/medha/locks` (`MEDHA_LOCK_DIR`) | the vault lock |
 | the project | `<project>/.medha/` | `review.json`, `land.json`, `loop-log.md`, `plans/` |
 | the project | `<project>/.verify/` | the acceptance command's output |
@@ -424,8 +424,10 @@ only when that directory is the project's own `repo:` or a worktree of it. A tas
 worktree is judged there and not in the project's `repo:`, because a walk in the wrong tree blesses
 the wrong code: the same acceptance command can pass in one checkout and fail in the other. A run
 started in a repository the project never named carries no `checkout:` at all, since that tree says
-nothing about the task. `medha verify` prefers this path when it still exists and falls back to
-`repo:` when it does not.
+nothing about the task. `medha verify` judges this path, or `repo:` when the Run line names none. It
+refuses with exit 6 a path that does not exist, is not a git work tree, or is outside the root of
+`repo:`. A worktree created beside the repository is outside it: judging one needs
+`land.allow_outside: true` in `config.md`.
 
 ### The harness: who ran it
 

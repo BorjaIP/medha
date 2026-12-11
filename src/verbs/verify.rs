@@ -17,8 +17,9 @@ use serde_json::json;
 use crate::atomic::write_atomic;
 use crate::cli::{Cli, VerifyArgs};
 use crate::clock::Clock;
+use crate::config;
 use crate::error::MedhaError;
-use crate::ledger::{BlockKind, Document};
+use crate::ledger::{BlockKind, Document, TaskBlock};
 use crate::lock::{self, LockOptions, sha256_hex_32};
 use crate::verbs::{
     POLL, VerbOutput, acceptance_command, command_trust, commit, field_of, git_output, io_failure,
@@ -29,19 +30,43 @@ const ENV_TIMEOUT: &str = "MEDHA_VERIFY_TIMEOUT";
 const DEFAULT_TIMEOUT_SECS: u64 = 1800;
 /// What `timeout` exits with when it kills the command.
 const TIMED_OUT: i32 = 124;
-/// The checkout the latest run of this task was started in, when the Run line names one that
-/// still exists. A worktree run judged in the project checkout would bless the wrong tree.
-fn checkout_of(doc: &Document, slug: &str) -> Option<PathBuf> {
-    let task = doc
-        .tasks()
-        .iter()
-        .find(|task| task.field("slug").map(|field| field.value.as_str()) == Some(slug))?;
-    let run = task.blocks_of(&BlockKind::Run).last()?.value.as_str();
-    let named = run
-        .split('\u{b7}')
-        .find_map(|part| part.trim().strip_prefix("checkout:"))?;
+/// The checkout the latest run of this task was started in, else `repo`. A worktree run judged
+/// in the project checkout would bless the wrong tree.
+fn checkout_of(
+    task: &TaskBlock,
+    repo: PathBuf,
+    env: &dyn Fn(&str) -> Option<OsString>,
+) -> Result<PathBuf, MedhaError> {
+    let Some(named) = task.last_block(&BlockKind::Run).and_then(|run| {
+        run.value
+            .split('\u{b7}')
+            .find_map(|part| part.trim().strip_prefix("checkout:"))
+    }) else {
+        return Ok(repo);
+    };
     let path = PathBuf::from(named.trim());
-    (path.is_absolute() && path.is_dir()).then_some(path)
+    let refuse = |why: &str| {
+        Err(MedhaError::Refusal(format!(
+            "refusing: checkout '{}' {why}",
+            path.display()
+        )))
+    };
+    let Some(real) = std::fs::canonicalize(&path)
+        .ok()
+        .filter(|_| path.is_absolute())
+    else {
+        return refuse("is not an absolute path that exists");
+    };
+    if git_output(&path, &["rev-parse", "--is-inside-work-tree"]).as_deref() != Some("true") {
+        return refuse("is not a git work tree");
+    }
+    let inside = git_output(&repo, &["rev-parse", "--show-toplevel"])
+        .and_then(|root| std::fs::canonicalize(root).ok())
+        .is_some_and(|root| real.starts_with(root));
+    if !inside && !config::read_land(env)?.allow_outside {
+        return refuse("is outside the repository root and land.allow_outside is not true");
+    }
+    Ok(path)
 }
 
 /// The empty tree of a SHA-1 repository: the first commit's change is the whole tree.
@@ -287,7 +312,7 @@ pub fn run(
         Some(_) => {}
     }
     let touch = field_of(task, "touch").to_owned();
-    let dir = checkout_of(&doc, slug).unwrap_or_else(|| run_dir(project_dir, &doc));
+    let dir = checkout_of(task, run_dir(project_dir, &doc), env)?;
     if !dir.is_dir() {
         return Err(MedhaError::Usage(format!(
             "run directory does not exist: {}",

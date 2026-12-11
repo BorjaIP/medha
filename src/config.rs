@@ -148,13 +148,15 @@ impl Transport {
     }
 }
 
-/// `land.threshold` and `land.transport`: the two lines that decide what may land itself.
+/// The `land.*` lines: what may land itself, and where a run may be judged.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LandPolicy {
     /// The minimum score `medha queue --land` accepts, 0 to 100.
     pub threshold: u8,
     /// Where a task that clears it goes.
     pub transport: Transport,
+    /// Whether `medha verify` may judge a `checkout:` outside the repository root.
+    pub allow_outside: bool,
 }
 
 impl Default for LandPolicy {
@@ -162,15 +164,16 @@ impl Default for LandPolicy {
         Self {
             threshold: 80,
             transport: Transport::Pr,
+            allow_outside: false,
         }
     }
 }
 
-/// Parse the two top-level `land.*` lines of a `config.md`.
+/// Parse the top-level `land.*` lines of a `config.md`.
 ///
 /// # Errors
-/// [`MedhaError::Usage`] (exit 2) for a threshold outside 0-100 or a transport that is
-/// not `pr`, `push` or `none`.
+/// [`MedhaError::Usage`] (exit 2) for a threshold outside 0-100, a transport that is
+/// not `pr`, `push` or `none`, or an `allow_outside` that is not `true` or `false`.
 pub fn parse_land(text: &str) -> Result<LandPolicy, MedhaError> {
     let mut policy = LandPolicy::default();
     for raw in text.trim_start_matches('\u{feff}').lines() {
@@ -194,6 +197,14 @@ pub fn parse_land(text: &str) -> Result<LandPolicy, MedhaError> {
                         "land.threshold must be an integer 0-100, got '{value}'"
                     ))
                 })?;
+        }
+        if let Some(value) = item.strip_prefix("land.allow_outside:") {
+            let value = clean_value(value);
+            policy.allow_outside = value.parse().map_err(|_| {
+                MedhaError::Usage(format!(
+                    "land.allow_outside must be true or false, got '{value}'"
+                ))
+            })?;
         }
         if let Some(value) = item.strip_prefix("land.transport:") {
             let value = clean_value(value);
@@ -408,6 +419,15 @@ mod tests {
                 .map(|policy| policy.transport),
             Some(Transport::None)
         );
+
+        assert!(!LandPolicy::default().allow_outside);
+        assert_eq!(
+            parse_land("land.allow_outside: true\n")
+                .ok()
+                .map(|policy| policy.allow_outside),
+            Some(true)
+        );
+        assert!(parse_land("land.allow_outside: yes\n").is_err());
 
         assert!(parse_land("land.threshold: 101\n").is_err());
         assert!(parse_land("land.threshold: -1\n").is_err());
