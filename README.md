@@ -21,7 +21,8 @@ finished has to show it.
 <p align="center">
   <a href="https://borjaip.com/medha/">Website</a> ·
   <a href="CHANGELOG.md">What changed</a> ·
-  <a href="docs/protocol.md">The protocol</a>
+  <a href="docs/protocol.md">The protocol</a> ·
+  <a href="FOR-AGENTS.md">For agents</a>
 </p>
 
 ![The Medha board in Obsidian](docs/images/board.png)

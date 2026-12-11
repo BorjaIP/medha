@@ -60,6 +60,10 @@ If the session is interrupted, the task stays `in-progress`; `/medha-run task:<s
 
 `review` is your look at the result, not a verification. `/medha-done` only records your decision.
 
+When the repository merges the pull request itself, reading the diff is not the step: the
+required checks are the judge and `medha queue --accept-merged` closes the task. That path is
+`docs/github.md`.
+
 ## 5. Housekeeping
 
 ```
