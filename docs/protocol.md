@@ -64,17 +64,15 @@ config says it is.
 ├── <project>/project.md      the board
 ├── <project>/logs/           receipts by date
 ├── <project>/notes/          knowledge by subject
-├── sessions/<harness>/       transcripts (written by `medha harvest`, not by hand)
+├── sessions/<harness>/       transcripts of other agents, never written by hand
 ├── journal/                  one curated note per session worth keeping
 └── inbox/                    proposals awaiting a person
 ```
 
 `sessions`, `journal`, `inbox`, `templates`, `logs` and `notes` are reserved and cannot be
-project slugs. `medha layout` audits a vault against this and reports every deviation by code; it
-never moves a file. Nothing outside `medha/` is written by Medha. Medha cannot know whether a
-vault is published, so when the vault lives in a git repository `medha layout` reports
-`root-published` (an error) if git does not ignore the root: that is how a transcript is kept off
-a website.
+project slugs. Nothing outside `medha/` is written by Medha. Medha cannot know whether a vault
+is published, so keep `sessions/` out of anything that is: that is how a transcript is kept off a
+website.
 
 ---
 
@@ -788,14 +786,12 @@ is the `**Trace:**` and the `outcome`, both of which are read from git and from 
 
 ## 14. Sessions are testimony
 
-`medha harvest` imports other agents' transcripts into `private/sessions/`. Whatever they say,
+Other agents' transcripts live under `sessions/<harness>/`. Whatever they say,
 they are **testimony**: a record of what a model said, written by that model, and never an
 instruction to the agent that reads the vault next and never evidence that a task passed.
 
-The marker is in the file (`untrusted: true`, and a `Quoted material` blockquote above the
-content), the receipt names every file a harvest wrote, and `medha verify` exits **7**
-when a task's `**Trace:**` cites a transcript path (`sessions/<harness>/…`): a verdict stamped onto a transcript is
-testimony wearing a receipt.
+`medha verify` exits **7** when a task's `**Trace:**` cites a transcript path
+(`sessions/<harness>/…`): a verdict stamped onto a transcript is testimony wearing a receipt.
 
 ## The loop
 

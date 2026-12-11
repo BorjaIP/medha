@@ -1,6 +1,6 @@
 # Skills
 
-Seven commands. All of them except `/medha-init` first check that Medha is initialized (config with a vault, project resolved, `project.md` exists); if not, they say so, run init in auto mode (asking only for the vault path when the config is missing) and then continue. The project is the `project:` argument, otherwise the one whose `repo:` matches the current git repository.
+Every skill except `/medha-init` first checks that Medha is initialized (config with a vault, project resolved, `project.md` exists); if not, they say so, run init in auto mode (asking only for the vault path when the config is missing) and then continue. The project is the `project:` argument, otherwise the one whose `repo:` matches the current git repository.
 
 Skills are instructions for a model: they are structurally tested (`tests/skills-test.sh`) but their behavior depends on the model that follows them. Notes written to the vault are in English. File format: [protocol.md](protocol.md).
 
@@ -110,6 +110,14 @@ happened" — if the material is an event, it is not a note.
 ```
 
 Read-only. A table of counts by status and owner per active project plus totals. Flags `in-progress` tasks started more than 24 hours ago as possibly stale (interrupted session).
+
+## /medha-track
+
+```
+/medha-track [<what you are about to do>] [project:<slug>]
+```
+
+Makes sure the work at hand is a task before it starts: `medha track` finds the task or creates it and starts it, and anything found on the way becomes a backlog line instead of a lost thought. With no argument it reads the board and says what the agent should be doing.
 
 ## /medha-archive
 
