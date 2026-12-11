@@ -58,7 +58,6 @@ macro_rules! failpoint {
         let _ = &$field;
     };
     ($site:ident { $($field:ident $(: $value:expr)?),* $(,)? }) => {{
-        // Keep the arguments "used" so a release build has no dead-code lints.
         $( failpoint!(@touch $field $(: $value)?); )*
         Ok::<(), AtomicWriteError>(())
     }};
@@ -197,18 +196,14 @@ pub fn write_atomic_with_options(
     bytes: &[u8],
     options: &WriteOptions<'_>,
 ) -> Result<WriteReport, AtomicWriteError> {
-    // Step 1: validate, mutating nothing.
     let (parent, target_existed, orig_meta) = validate_target(path)?;
 
-    // Step 2: a sibling temp file, unlinked by the guard on any early exit.
     let (file, tmp_path) = create_temp(path, parent)?;
     let mut guard = TempGuard::new(tmp_path.clone(), file);
 
     if let Some(file) = guard.file.as_mut() {
-        // Step 3: full buffer, flushed and fsynced.
         write_payload(file, &tmp_path, path, bytes)?;
 
-        // Step 4: mode and owner.
         #[cfg(unix)]
         if let Some(meta) = orig_meta.as_ref() {
             platform::preserve_mode_and_ownership(file, meta)
@@ -219,14 +214,12 @@ pub fn write_atomic_with_options(
     let _ = &orig_meta;
     guard.file = None;
 
-    // Step 5: has someone else replaced the target since the caller read it?
     failpoint!(BeforeExpectedCheck {
         tmp_path: &tmp_path,
         target: path
     })?;
     check_expected(path, options.expected)?;
 
-    // Step 6: the commit point.
     failpoint!(BeforeRename {
         tmp_path: &tmp_path,
         target: path
@@ -235,14 +228,12 @@ pub fn write_atomic_with_options(
     platform::replace_file(&tmp_path, path, create_only)?;
     guard.disarm();
 
-    // Step 7: the new bytes are live; make the directory entry durable.
     failpoint!(BeforeDirSync {
         target: path,
         parent
     })?;
     platform::sync_parent_dir(parent, path)?;
 
-    // Step 8: cleanup never fails a write that already committed.
     let swept_temps = options
         .sweep_stale_age
         .map_or(0, |max_age| sweep_stale_temps(parent, max_age));
@@ -272,7 +263,6 @@ pub fn sweep_stale_temps(dir: &Path, max_age: Duration) -> usize {
         if !(name.starts_with(TEMP_PREFIX) && name.ends_with(TEMP_SUFFIX)) {
             continue;
         }
-        // `DirEntry::file_type` does not follow symlinks.
         if !entry.file_type().is_ok_and(|ft| ft.is_file()) {
             continue;
         }
@@ -321,7 +311,6 @@ where
         if !retryable {
             return Err(classify_io_error(path, WriteStage::Rename, err));
         }
-        // `attempt - 1` indexes the pause that follows this failed attempt.
         let pause = usize::try_from(attempt - 1)
             .ok()
             .and_then(|index| SHARING_BACKOFF_MS.get(index));
@@ -375,7 +364,6 @@ fn validate_target(path: &Path) -> Result<(&Path, bool, Option<Metadata>), Atomi
 /// 8 lowercase hex digits drawn from the OS-seeded `RandomState`.
 fn random_hex() -> String {
     let n = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
-    // Truncation to 32 bits is the point: the name needs 8 hex digits.
     #[allow(clippy::cast_possible_truncation)]
     let r = std::collections::hash_map::RandomState::new().hash_one(n) as u32;
     format!("{r:08x}")

@@ -39,8 +39,6 @@ pub(super) fn preserve_mode_and_ownership(file: &File, orig_meta: &Metadata) -> 
         && let Err(err) = fchown(file, Some(uid), Some(gid))
     {
         if err.kind() == io::ErrorKind::PermissionDenied {
-            // A non-root caller cannot change the uid to another user; keep
-            // the group if allowed and treat EPERM there as best-effort.
             if let Err(gid_err) = fchown(file, None, Some(gid))
                 && gid_err.kind() != io::ErrorKind::PermissionDenied
                 && !unsupported(&gid_err)
@@ -80,7 +78,6 @@ pub(super) fn replace_file(
             Err(err) if err.kind() == io::ErrorKind::AlreadyExists => {
                 return Err(target_created(target));
             }
-            // FAT32, exFAT and some shares have no hard links; rename still works there.
             Err(_) => {}
         }
     }

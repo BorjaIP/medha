@@ -178,8 +178,6 @@ fn event_action(
 
     let (line, redacted) = match prepare_event(&now, event, slug, joined.as_deref()) {
         Prepared::Refused { offending } => {
-            // Before the lock and before anything is written: logging never
-            // blocks the caller, and a refusal leaves no trace.
             if cli.json {
                 return Ok(VerbOutput::new(
                     result(false, false, Some(&offending)),

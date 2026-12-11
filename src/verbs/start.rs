@@ -224,9 +224,6 @@ pub(crate) fn begin(
         )));
     }
 
-    // The cap. Counted under the lock, so two starts cannot both see the last
-    // free slot. Only an agent's task that is not already running is held
-    // back; a task in review is leaving the queue, not adding to it.
     let mut overridden = false;
     if owner.as_deref() == Some("agent") && status != "in-progress" && status != "review" {
         let (cap, warning) = review_cap(doc);
@@ -264,7 +261,6 @@ pub(crate) fn begin(
         }
     }
 
-    // Read again under the lock: of two concurrent starts only one sees backlog.
     let from_backlog = status == "backlog";
     let mut changed = doc.set_status(slug, "in-progress")?;
     if doc.require_task(slug)?.block(&BlockKind::Run).is_none() {
@@ -278,8 +274,6 @@ pub(crate) fn begin(
         commit(file, doc.render_bytes(), Some(before))?;
     }
 
-    // An override is written down where the month's history is, under the same
-    // lock as the start it allowed. A log that cannot be written does not undo the start.
     let mut override_logged = false;
     if let (true, Some(reason)) = (overridden, override_reason) {
         let month = now.get(..7).unwrap_or(now);
@@ -310,8 +304,6 @@ pub(crate) fn begin(
         let baseline = if let Some(reason) = &waiver {
             format!("waived · {} · {now}", safe_text(reason))
         } else {
-            // Only a lock this process took is released here: under
-            // `medha lock run` the guard is the caller's and drop leaves it.
             drop(guard);
             measure_baseline(slug, project_dir, doc, now, env, &mut stderr, quiet)
         };

@@ -234,7 +234,6 @@ fn finish(
         .map(|(path, _)| path)
         .collect();
 
-    // The document of the task goes first, even when it did not change.
     let mut ordered: Vec<String> = Vec::new();
     let own = slug
         .filter(|s| !s.is_empty())

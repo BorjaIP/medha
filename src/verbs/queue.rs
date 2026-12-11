@@ -968,7 +968,6 @@ fn accept(
             );
             continue;
         }
-        // A merge the trace proves needs no one to write the lesson: the evidence is the lesson.
         let text = if normalize_words(lesson).is_empty() && class.name == Some("merged") {
             row.trace
                 .lines()
@@ -1360,8 +1359,6 @@ fn push_main(dir: &Path, row: &Row) -> Result<(), (u8, String)> {
             ),
         ));
     }
-    // Untracked files never travel with a push, so only a tracked change can make the
-    // tree differ from the commit being landed.
     if !git_here(dir, &["status", "--porcelain", "--untracked-files=no"])
         .map_err(|err| (1, err))?
         .is_empty()
@@ -1459,7 +1456,6 @@ fn land(
         ready.push((task, score.value));
     }
 
-    // Landing without a lesson would merge the work and then fail to close it.
     if policy.transport != Transport::None
         && !ready.is_empty()
         && normalize_words(lesson).is_empty()
@@ -1503,8 +1499,6 @@ fn land(
         }
     }
 
-    // A squash merge leaves no commit behind to be an ancestor of main, so a transport
-    // that reported success is its own proof; only the `none` transport asks git again.
     let (closing, only_merged) = if landed.is_empty() {
         (
             already_on_main(&doc, repo.as_deref(), slugs, &mut Prs::default()),

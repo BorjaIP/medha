@@ -262,8 +262,6 @@ fn execute(
             .and_then(|status| status.code())
             .unwrap_or(1)
     });
-    // 124 is the deadline's own verdict: the clock tells it from a command that merely
-    // exits with the same number.
     if reason.is_none()
         && let Some(cap) = caps.wall
         && millis >= u128::from(cap) * 1000

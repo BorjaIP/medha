@@ -293,8 +293,6 @@ pub fn run(
     let task = doc.find_task(slug)?.ok_or_else(|| {
         MedhaError::Failure(format!("task {slug} not found in {}", file.display()))
     })?;
-    // A harvested transcript is another model's words: a verdict stamped on a trace that
-    // cites one turns testimony into evidence.
     if task
         .blocks_of(&BlockKind::Trace)
         .any(|block| block.value.contains("sessions/"))
@@ -360,7 +358,6 @@ pub fn run(
 
     let mut stderr = String::new();
     let mut offending: Vec<String> = Vec::new();
-    // A pass that also rewrote what it was not allowed to touch is not a pass.
     if rc == 0 && !touch.is_empty() {
         if git_output(&dir, &["rev-parse", "--git-dir"]).is_none() {
             return Err(MedhaError::Usage(format!(
@@ -393,8 +390,6 @@ pub fn run(
             dir.display()
         ));
     }
-    // The score is computed from the receipt being written, not from the one it
-    // replaces: a second verification must never inherit the first one's number.
     let scored = match &diff {
         Some(diff) => format!("outcome {outcome} · {sha_token} · {diff}"),
         None => format!("outcome {outcome} · {sha_token}"),

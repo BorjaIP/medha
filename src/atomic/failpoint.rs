@@ -70,7 +70,6 @@ pub struct FailpointGuard {
 
 impl Drop for FailpointGuard {
     fn drop(&mut self) {
-        // A newer hook may have replaced ours; only clear what is still ours.
         let ours = ACTIVE
             .try_with(|active| {
                 let ours = active.get() == self.id;
@@ -81,7 +80,6 @@ impl Drop for FailpointGuard {
             })
             .unwrap_or(false);
         if ours {
-            // Drop the closure outside the borrow, in case its captures care.
             let old = HOOK
                 .try_with(|slot| slot.borrow_mut().take())
                 .unwrap_or(None);
@@ -141,7 +139,6 @@ pub(crate) fn trigger(site: FailpointSite<'_>) -> Result<(), AtomicWriteError> {
         return Ok(());
     };
     let action = hook(site);
-    // Put the closure back unless its guard was dropped (or replaced) meanwhile.
     if ACTIVE.with(Cell::get) == id {
         HOOK.with(|slot| {
             let mut slot = slot.borrow_mut();

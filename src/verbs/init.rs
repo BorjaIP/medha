@@ -118,7 +118,6 @@ pub fn run(args: &InitArgs) -> Result<VerbOutput, MedhaError> {
             "init needs a project directory or --skills <DIR>".to_owned(),
         ));
     };
-    // Textual, like the script: `.` names itself and `/` is kept.
     let text = dir.to_string_lossy();
     let dir = match text.trim_end_matches('/') {
         "" => "/",

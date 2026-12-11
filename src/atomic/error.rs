@@ -141,8 +141,6 @@ impl From<AtomicWriteError> for MedhaError {
 pub fn classify_io_error(path: &Path, stage: WriteStage, err: io::Error) -> AtomicWriteError {
     let path = path.to_path_buf();
     let message = err.to_string();
-    // The raw Windows codes collide with unrelated errno values on Unix
-    // (112 is EHOSTDOWN, 39 is ENOTEMPTY, 17 is EEXIST), so gate them.
     let raw = if cfg!(windows) {
         err.raw_os_error()
     } else {

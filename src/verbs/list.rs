@@ -78,8 +78,6 @@ pub fn run(
             {
                 continue;
             }
-            // "Waiting on me" is every task in review, whoever owns it: an agent's
-            // task in review is the person's move (docs/protocol.md, review).
             if waiting == Some("me") && status != "review" {
                 continue;
             }

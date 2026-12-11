@@ -488,8 +488,6 @@ impl Document {
         let has_blank_after = next < lines.len() && self.line_is_blank(next);
         let needs_trailing_blank = next < lines.len() && !has_blank_after;
 
-        // `## Tasks` followed by exactly one blank line: land after that blank
-        // line so the section never gets a double blank line.
         if last_nb == section.heading_line && has_blank_after && lines[next].eol != LineEol::None {
             let after_blank_is_content = next + 1 < lines.len() && !self.line_is_blank(next + 1);
             let tail = if after_blank_is_content {
@@ -522,8 +520,6 @@ impl Document {
             .trailing_blank_line
             .map_or(task.span.end, |b| self.lines.lines[b].full.end);
         if !self.lines.trailing_newline && del_end == self.raw.len() && task.header_line > 0 {
-            // The file had no final newline: strip the separator before the
-            // task too, so the new last line stays unterminated.
             let mut prev = task.header_line - 1;
             while prev > 0 && self.line_is_blank(prev) {
                 prev -= 1;

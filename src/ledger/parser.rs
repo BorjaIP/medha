@@ -57,8 +57,6 @@ pub(crate) fn parse(raw: &str, index: &LineIndex) -> (DocumentKind, SpanTable) {
     (kind, scan.spans)
 }
 
-// ---------------------------------------------------------------- frontmatter
-
 fn parse_frontmatter(raw: &str, lines: &[LineMeta]) -> Option<FrontmatterBlock> {
     let first = lines.first()?;
     if first.content.slice(raw) != "---" {
@@ -134,8 +132,6 @@ fn clean_scalar(value: &str) -> String {
     }
     v.to_string()
 }
-
-// ------------------------------------------------------------- line predicates
 
 fn is_blank(content: &str) -> bool {
     content.bytes().all(|b| b == b' ' || b == b'\t')
@@ -241,8 +237,6 @@ fn parse_field_header(content: &str) -> Option<(usize, &str, usize)> {
     }
     Some((indent, name, indent + 2 + close + 3))
 }
-
-// ------------------------------------------------------------------- the scan
 
 struct Fence {
     byte: u8,
@@ -558,8 +552,6 @@ impl Scan<'_> {
     }
 }
 
-// ----------------------------------------------------------------- log events
-
 fn parse_event(line_idx: usize, line: &LineMeta, content: &str) -> Option<LogEventLine> {
     let rest = content.strip_prefix("- ")?;
     if let Some(wip) = rest.strip_prefix("override-wip: ") {
@@ -592,8 +584,6 @@ fn parse_event(line_idx: usize, line: &LineMeta, content: &str) -> Option<LogEve
         text,
     })
 }
-
-// ----------------------------------------------------------------- validation
 
 /// The strict contract checks, in a fixed order; the first failure wins.
 ///

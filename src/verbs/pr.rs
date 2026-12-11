@@ -390,7 +390,6 @@ pub fn run(args: &PrArgs) -> Result<VerbOutput, MedhaError> {
         .rsplit('/')
         .next()
         .filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
-    // The pull request is open either way: a merge that cannot be armed is one line, not a failure.
     let armed = number.map(|number| {
         Command::new("gh")
             .args([
