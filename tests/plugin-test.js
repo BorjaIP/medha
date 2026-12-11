@@ -408,9 +408,9 @@ const FACTS_NOTE = "## Tasks\n\n" +
   "- [ ] #task owner::agent status::review priority::high type::feature slug::pr\n" +
   "  **Title:** Review\n  **Run:** started 2026-12-10 01:00 · ended 2026-12-10 02:00\n  **Trace:** PR #147\n";
 const checked = new Date(Date.now() - 3 * 60000);
-const factsCache = (pr) => JSON.stringify({ generated: checked.toISOString(), projects: { demo: { tasks: {
+const factsCache = (pr, reason) => JSON.stringify({ generated: checked.toISOString(), projects: { demo: { tasks: {
   dead: { claim_hours: 26.4, stale: true, pr: null },
-  pr: { claim_hours: null, stale: false, pr },
+  pr: { claim_hours: null, stale: false, pr, ...(reason ? { reason } : {}) },
 } } } });
 
 // The texts of each row, for a vault whose cache holds `cache` (null: no file).
@@ -447,6 +447,11 @@ async function rows(cache, mtime) {
 
   const merged = await rows(factsCache({ number: 147, state: "MERGED", draft: false, failing: 0 }), before);
   t("a merged PR says merged", () => assert.ok(merged.pr.includes("#147 merged · checked 3m ago")));
+
+  const quiet = await rows(factsCache(null, "no PR in trace"), before);
+  t("a review row without a PR says why", () => assert.deepStrictEqual(quiet.pr.filter((x) => x === "no PR in trace"), ["no PR in trace"]));
+  const both = await rows(factsCache(draft, "no PR in trace"), before);
+  t("a PR line wins over the reason", () => assert.deepStrictEqual(both.pr.filter((x) => extra.test(x) || x === "no PR in trace"), ["#147 draft · 1 failing check · checked 3m ago"]));
 
   const absent = [["no cache", null, before], ["a cache older than the ledger", factsCache(draft), checked.getTime() + 1000],
     ["a ledger of unknown age", factsCache(draft), undefined], ["a truncated cache", "{\"generated\":", before], ["a cache that is not one", "null", before]];
