@@ -113,6 +113,8 @@ A blank line does not close a task: a `**Field:**` below it is still that task's
   **Title:** <imperative string>
   **Description:** <free text>
   **Acceptance:** <definition of done>          (optional)
+  **Before you start:** ask up to five questions (optional)
+  **Question:** <question> · answer: <answer>   (up to five, written by medha start --ask)
   **Scope:** src/score.rs, docs/*.md             (optional, comma-separated globs)
   **Run:** started <YYYY-MM-DD HH:MM> · ended <YYYY-MM-DD HH:MM> · repo <path> · branch <name> · base <sha>
   **Worktree:** <absolute path of the git worktree this run works in>
@@ -169,6 +171,17 @@ dead end, so it re-proposes what a reviewer already killed. `medha queue --back`
 appends the line (idempotently: the same round twice is one line), `medha start` prints the
 list before the work resumes and `medha lint` warns when a task has more than one `**Run:**` and
 no rejection recorded.
+
+### Before you start
+
+A task that carries `**Before you start:**` is not claimed until it has at least one
+`**Question:**` line and every one has an answer. `medha start --ask "<question>" --answer
+"<answer>"` writes them (the n-th `--answer` answers the n-th `--ask`, up to five per task); an
+`--ask` without its answer is still written, and the start then refuses with exit **3** and the count
+of open questions, before the status or the `**Run:**` line change. Asking the same question again
+with an answer rewrites its line instead of adding one. A task without the block starts as before.
+`medha review` prints the Acceptance and every question with its answer, so whoever checks the
+acceptance quotes what was decided before the work.
 
 ### Acceptance
 
