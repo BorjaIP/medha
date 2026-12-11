@@ -13,7 +13,7 @@ middle, the CI.
 
 | Workflow | Fires on | Jobs | Can block the merge |
 |---|---|---|---|
-| `tests.yml` | every pull request; a push to `main` | `rust`, `lint`, `suite`, `os-matrix` | yes, `rust`, `suite`, `lint` and `os-matrix` are required contexts |
+| `tests.yml` | every pull request; a push to `main` | `rust`, `lint`, `suite`, `os-matrix` | yes, `rust`, `lint` and `suite` are required; `os-matrix` reports |
 | `pr-template.yml` | a pull request opened, edited, reopened or synchronized | `template` | yes, required |
 | `pr-agent.yml` | a pull request opened, synchronized, reopened or ready for review; a `/command` comment | `pr_agent` | yes, it publishes `PR Agent - Review` |
 | `scorecard.yml` | a weekly cron, and a pull request that touches `.github/**` | `analysis` | no |

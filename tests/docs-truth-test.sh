@@ -60,8 +60,12 @@ if not ci.exists():
     bad("docs/ci.md is missing")
 else:
     page = ci.read_text()
-    for workflow in sorted((root / ".github" / "workflows").glob("*.yml")):
-        if workflow.stem not in page:
+
+    def named(name):
+        return f"`{name}`" in page
+
+    for workflow in sorted((root / ".github" / "workflows").glob("*.y*ml")):
+        if not named(workflow.name):
             bad(f"{workflow.relative_to(root)} is not named in docs/ci.md")
         in_jobs = False
         for line in workflow.read_text().splitlines():
@@ -76,7 +80,7 @@ else:
             if job is None:
                 continue
             jobs += 1
-            if job.group(1) not in page:
+            if not named(job.group(1)):
                 bad(f"{workflow.name}: job {job.group(1)} is not named in docs/ci.md")
 
 if not failures:
