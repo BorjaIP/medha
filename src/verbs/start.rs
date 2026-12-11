@@ -352,10 +352,10 @@ pub fn run(
     let waiver = required_reason(args.no_baseline.as_ref(), "--no-baseline", true)?;
     let worktree = args.worktree.as_deref().map(str::trim);
     if let Some(path) = worktree
-        && (path.is_empty() || path.contains(['\n', '\r']))
+        && (!Path::new(path).is_absolute() || path.contains(['\n', '\r']))
     {
         return Err(MedhaError::Usage(
-            "--worktree needs a path on one line".to_owned(),
+            "--worktree needs an absolute path on one line".to_owned(),
         ));
     }
     if args.project.is_some() && args.third.is_some() {

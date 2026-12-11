@@ -7,12 +7,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 - **A run can say where it worked, and `medha cleanup` reaps it.** `medha start --worktree <path>`
-  writes a `**Worktree:**` line under the run; a path with a newline is refused with exit 2, and
-  without the flag nothing changes. `medha cleanup [--project <slug>] [--dry-run]` walks the done
+  writes a `**Worktree:**` line under the run; a relative path or one with a newline is
+  refused with exit 2, and without the flag nothing changes. `medha cleanup [--project <slug>] [--dry-run]` walks the done
   and review tasks of the vault, refuses any worktree whose `git status --porcelain` is not empty,
   removes the clean ones (`git worktree remove --force` for a registered worktree, a plain
   directory removal for a worktree whose repository is gone, and never a checkout or a
-  directory with no `.git` at its root) and prunes the registration once
+  directory with no `.git` file at its root) and prunes the registration once
   at the end; one `removed <path>` or `refused <path>: <why>` line per path, exit 1 when something
   was refused. `medha cleanup` reads `archived.md` beside `project.md`, so a task archived before
   the reaping still gives its worktree back. `medha lint` also warns `stale since <ts> with no

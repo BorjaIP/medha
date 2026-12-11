@@ -78,6 +78,31 @@ fn without_the_flag_no_worktree_line_is_written() -> TestResult {
 }
 
 #[test]
+fn a_relative_worktree_path_is_refused() -> TestResult {
+    let scratch = Scratch::new("start-worktree-relative")?;
+    let tasks = task(WIRED, &["**Title:** Wire it"]);
+    let file = scratch.project("atlas", &note("atlas", "", &tasks))?;
+    let before = read(&file)?;
+    let out = scratch.run(&[
+        "start",
+        "wire-it",
+        "--project",
+        "atlas",
+        "--worktree",
+        "trees/wire-it",
+    ])?;
+    assert_eq!(out.code, 2, "{}{}", out.stdout, out.stderr);
+    assert!(
+        out.stderr
+            .contains("--worktree needs an absolute path on one line"),
+        "{}",
+        out.stderr
+    );
+    assert_eq!(read(&file)?, before);
+    Ok(())
+}
+
+#[test]
 fn a_worktree_path_with_a_newline_is_refused() -> TestResult {
     let scratch = Scratch::new("start-worktree-newline")?;
     let tasks = task(WIRED, &["**Title:** Wire it"]);
@@ -92,7 +117,8 @@ fn a_worktree_path_with_a_newline_is_refused() -> TestResult {
     ])?;
     assert_eq!(out.code, 2, "{}{}", out.stdout, out.stderr);
     assert!(
-        out.stderr.contains("--worktree needs a path on one line"),
+        out.stderr
+            .contains("--worktree needs an absolute path on one line"),
         "{}",
         out.stderr
     );

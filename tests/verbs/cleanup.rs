@@ -156,7 +156,10 @@ fn a_directory_that_is_no_worktree_is_refused() -> TestResult {
     assert_eq!(out.code, 1, "{}{}", out.stdout, out.stderr);
     assert_eq!(
         out.stdout,
-        format!("refused {}: no .git: not a worktree\n", plain.display())
+        format!(
+            "refused {}: no .git file: not a worktree\n",
+            plain.display()
+        )
     );
     assert!(plain.exists(), "a directory with no .git was removed");
     Ok(())
@@ -175,6 +178,24 @@ fn a_repository_checkout_is_not_removed_as_a_worktree() -> TestResult {
         format!("refused {}: not a linked worktree\n", repo.display())
     );
     assert!(repo.exists(), "a checkout was removed");
+    Ok(())
+}
+
+#[test]
+fn a_checkout_git_cannot_read_is_refused_and_kept() -> TestResult {
+    let scratch = Scratch::new("cleanup-damaged")?;
+    let repo = repository(&scratch)?;
+    fs::remove_file(repo.join(".git").join("HEAD"))?;
+    scratch.project("atlas", &note("atlas", "", &board(&repo, "done")))?;
+
+    let out = scratch.run(&["cleanup", "--project", "atlas"])?;
+    assert_eq!(out.code, 1, "{}{}", out.stdout, out.stderr);
+    assert_eq!(
+        out.stdout,
+        format!("refused {}: no .git file: not a worktree\n", repo.display())
+    );
+    assert_eq!(fs::read_to_string(repo.join("a.txt"))?, "a\n");
+    assert!(repo.join(".git").is_dir(), "the repository was removed");
     Ok(())
 }
 
