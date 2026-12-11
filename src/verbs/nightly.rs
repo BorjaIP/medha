@@ -1,19 +1,28 @@
 use std::ffi::OsString;
+use std::net::{TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use chrono::{NaiveDateTime, NaiveTime};
 use serde_json::Value;
 
 use crate::cli::{Cli, NightlyArgs};
+use crate::clock::Clock;
 use crate::error::MedhaError;
 use crate::lock::{self, LockOptions};
 use crate::verbs::VerbOutput;
 
 const USAGE: &str = "usage: medha nightly install <vault> [--repo owner/name]
-       medha nightly check   <vault> [--repo owner/name]";
+       medha nightly check   <vault> [--repo owner/name]
+       medha nightly guard   [--peer host:port] [--until HH:MM] [--retry seconds]";
 const DEFAULT_REPO: &str = "BorjaIP/medha";
 const ASSETS: [&str; 3] = ["main.js", "manifest.json", "styles.css"];
+const ENV_PEER: &str = "MEDHA_PEER";
+const DEFAULT_PEER: &str = "192.168.1.105:9990";
+const PEER_TIMEOUT: Duration = Duration::from_secs(3);
+const RETRY_PAUSE: Duration = Duration::from_secs(5);
+const MIN_WINDOW: i64 = 30 * 60;
 
 fn usage() -> MedhaError {
     MedhaError::Usage(USAGE.to_owned())
@@ -154,12 +163,120 @@ fn check(vault: &Path, repo: &str) -> VerbOutput {
     }
 }
 
+/// A real connect, because the night that died had a healthy config and a suspended peer:
+/// nothing but the handshake tells those apart.
+fn peer_awake(peer: &str) -> Result<(), String> {
+    let addrs = peer
+        .to_socket_addrs()
+        .map_err(|err| format!("{peer}: {err}"))?;
+    let mut why = format!("{peer}: no address");
+    for addr in addrs {
+        match TcpStream::connect_timeout(&addr, PEER_TIMEOUT) {
+            Ok(_) => return Ok(()),
+            Err(err) => why = format!("{addr}: {err}"),
+        }
+    }
+    Err(why)
+}
+
+fn minutes(seconds: i64) -> String {
+    let whole = seconds / 60;
+    if whole >= 60 {
+        format!("{}h {:02}m", whole / 60, whole % 60)
+    } else {
+        format!("{whole}m")
+    }
+}
+
+/// Seconds from `now` to the next time the clock reads `until`, so a night that
+/// crosses midnight is measured forward instead of ending before it starts.
+fn window(now: NaiveDateTime, until: &str) -> Result<i64, MedhaError> {
+    let at = NaiveTime::parse_from_str(until, "%H:%M")
+        .ok()
+        .filter(|at| at.format("%H:%M").to_string() == until)
+        .ok_or_else(|| {
+            MedhaError::Usage(format!(
+                "--until: cannot parse {until:?}, expected \"HH:MM\""
+            ))
+        })?;
+    let mut end = NaiveDateTime::new(now.date(), at);
+    if end <= now {
+        end += chrono::Duration::days(1);
+    }
+    Ok((end - now).num_seconds())
+}
+
+fn guard(
+    args: &NightlyArgs,
+    clock: &dyn Clock,
+    env: &dyn Fn(&str) -> Option<OsString>,
+) -> Result<VerbOutput, MedhaError> {
+    let peer = args
+        .peer
+        .clone()
+        .or_else(|| {
+            env(ENV_PEER)
+                .filter(|value| !value.is_empty())
+                .map(|value| value.to_string_lossy().into_owned())
+        })
+        .unwrap_or_else(|| DEFAULT_PEER.to_owned());
+    let budget = Duration::from_secs(args.retry.unwrap_or(0));
+    let started = Instant::now();
+    let mut stderr = String::new();
+    loop {
+        match peer_awake(&peer) {
+            Ok(()) => break,
+            Err(why) => {
+                let left = budget.saturating_sub(started.elapsed());
+                if left.is_zero() {
+                    return Err(MedhaError::Failure(format!("executor peer {why}")));
+                }
+                stderr.push_str(&format!(
+                    "medha: {why}; retrying, {}s left\n",
+                    left.as_secs()
+                ));
+                std::thread::sleep(RETRY_PAUSE.min(left));
+            }
+        }
+    }
+    let mut stdout = format!("peer {peer} awake\n");
+    if let Some(until) = args.until.as_deref() {
+        let seconds = window(clock.now(), until)?;
+        if seconds < MIN_WINDOW {
+            return Err(MedhaError::Refusal(format!(
+                "{} left before {until}; a night needs at least {}m, so nothing was started",
+                minutes(seconds),
+                MIN_WINDOW / 60
+            )));
+        }
+        stdout.push_str(&format!("window {} until {until}\n", minutes(seconds)));
+    }
+    Ok(VerbOutput {
+        stdout,
+        stderr,
+        exit_code: 0,
+    })
+}
+
 pub fn run(
     cli: &Cli,
     args: &NightlyArgs,
+    clock: &dyn Clock,
     env: &dyn Fn(&str) -> Option<OsString>,
 ) -> Result<VerbOutput, MedhaError> {
-    let (Some(command), Some(vault)) = (args.first.as_deref(), args.second.as_deref()) else {
+    let Some(command) = args.first.as_deref() else {
+        return Err(usage());
+    };
+    if command == "guard" {
+        if args.second.is_some() {
+            return Err(usage());
+        }
+        return guard(args, clock, env);
+    }
+    if args.peer.is_some() || args.until.is_some() || args.retry.is_some() {
+        return Err(usage());
+    }
+    let Some(vault) = args.second.as_deref() else {
         return Err(usage());
     };
     let vault = Path::new(vault);
@@ -195,6 +312,21 @@ mod tests {
         }
         assert!(check_asset("manifest.json", b"{\"version\": ").is_err());
         assert!(check_asset("manifest.json", b"{\"version\":\"0.6.3\"}").is_ok());
+    }
+
+    #[test]
+    fn a_window_ends_tomorrow_when_the_time_has_already_passed() {
+        let at = |text: &str| NaiveDateTime::parse_from_str(text, "%Y-%m-%d %H:%M").ok();
+        let window_of = |now: &str, until: &str| at(now).map(|now| window(now, until).ok());
+        assert_eq!(window_of("2026-12-10 23:00", "06:00"), Some(Some(7 * 3600)));
+        assert_eq!(window_of("2026-12-10 23:50", "00:10"), Some(Some(20 * 60)));
+        assert_eq!(
+            window_of("2026-12-10 10:00", "10:00"),
+            Some(Some(24 * 3600))
+        );
+        assert_eq!(window_of("2026-12-10 10:00", "6:00"), Some(None));
+        assert_eq!(minutes(20 * 60), "20m");
+        assert_eq!(minutes(7 * 3600), "7h 00m");
     }
 
     #[test]

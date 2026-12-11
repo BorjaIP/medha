@@ -255,18 +255,28 @@ pub struct InitArgs {
     pub skills: Option<PathBuf>,
 }
 
-/// `medha nightly <install|check> <VAULT> [--repo OWNER/NAME]`.
+/// `medha nightly <install|check|guard> [VAULT] [--repo OWNER/NAME]`.
 #[derive(Debug, Args)]
 pub struct NightlyArgs {
-    /// `install` (copy the release assets) or `check` (report the versions).
-    #[arg(value_name = "install|check")]
+    /// `install` (copy the release assets), `check` (report the versions) or `guard`
+    /// (the overnight launch check, which takes no vault).
+    #[arg(value_name = "install|check|guard")]
     pub first: Option<String>,
-    /// The vault: a folder that holds `.obsidian/`.
+    /// The vault: a folder that holds `.obsidian/`. `guard` takes none.
     #[arg(value_name = "VAULT")]
     pub second: Option<String>,
     /// The repository whose `nightly` release is read (default `BorjaIP/medha`).
     #[arg(long, value_name = "OWNER/NAME")]
     pub repo: Option<String>,
+    /// guard: the executor peer as HOST:PORT (also `MEDHA_PEER`).
+    #[arg(long, value_name = "HOST:PORT")]
+    pub peer: Option<String>,
+    /// guard: the clock time the night has to stop, HH:MM.
+    #[arg(long, value_name = "HH:MM")]
+    pub until: Option<String>,
+    /// guard: keep trying the peer for this many seconds before failing.
+    #[arg(long, value_name = "SECONDS")]
+    pub retry: Option<u64>,
 }
 
 /// `medha archive <PROJECT> [SLUG...] [--dry-run]`.

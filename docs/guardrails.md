@@ -30,6 +30,7 @@
 | Credentials stay out of the logs | vault | `medha log` | `exit 0` | nobody | The caller sees success, and only text written through this verb is filtered, by pattern. |
 | A migration does not rewrite what git cannot undo | vault | `medha migrate` | `exit 1` | `--force-ignored` | A project outside any git repository is rewritten with no clean-tree check. |
 | An unattended round starts on a free project and the right host | vault | `medha preflight` | `exit 8` | `MEDHA_HOST` | Without a `host::` line any host passes with a warning. |
+| The night does not start on a peer that cannot answer or on a window under 30m | vault | `medha nightly` | `exit 1`, `exit 6` | nobody | The connect happens once, at launch, so a peer that dies halfway through the night is not caught; with no `--until` no window is measured at all. |
 | A done task is not restarted | task | `medha start` | `exit 3` | nobody | Editing the status by hand reopens the task. |
 | A running task is not started twice | task | `medha start` | `exit 3` | `--resume` | `medha track` still continues a task already `in-progress`. |
 | A blocked task is not claimed | task | `medha start` | `exit 3` | a person editing `blocked_by::` on the task line | A blocker in `review` with a passing receipt counts as settled, and a status edited by hand goes around it. |
