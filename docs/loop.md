@@ -76,5 +76,10 @@ per task, one receipt per task carrying both exit codes, a pull request only aft
 both suites itself, and a stop when the board empties, a cap is reached, `MAX_FAILS` tasks in a row
 come out red, or `<out>/stop` exists. It never merges.
 
+Two outcomes that look like failure but are not: a driver that ends with no commit (the task was
+already delivered) is written down as `no-commit` and is never handed to the next driver, and the
+slug is skipped for the rest of the run so the loop does not pick it again. The drivers come from
+`ORDER` (`claude,codex` by default), and only a non-zero exit moves down the chain.
+
 A task may produce another task, or a bug worth its own line. The loop does not need to know: it
 reads the board again on every round, so whatever the agent added is simply the next one.

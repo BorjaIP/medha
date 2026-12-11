@@ -25,7 +25,7 @@ import json,sys
 rows=[r for r in sys.stdin.read().split() if r]
 print(json.dumps([{"slug": rows[0]}] if rows else []))'
     ;;
-  start) sed -i '1d' "$d/queue.txt" ;;
+  start) [ "${STUB_KEEP:-0}" = 1 ] || sed -i '1d' "$d/queue.txt" ;;
   queue) [ -f "$d/merged-closed" ] || echo used >> "$d/accept-merged"; : ;;
   loop) exit 0 ;;
 esac
@@ -35,6 +35,7 @@ STUB
 cat > "$tmp/bin/claude" <<'STUB'
 #!/usr/bin/env bash
 [ "${1:-}" = "--help" ] && { echo "  --permission-mode <MODE>"; exit 0; }
+[ "${CLAUDE_MODE:-}" = nocommit ] && exit 0
 [ -f .git ] || [ -d .git ] || exit 1
 echo "work for ${PWD##*/}" > "work-${PWD##*/}.txt"
 git add -A && git -c user.name=t -c user.email=t@t commit -qm "do the task"
@@ -113,6 +114,24 @@ grep -q 'pr create' "$tmp/gh-called" \
 grep -q "^suite_rc: 1" "$tmp/out2/logs/third-task.status" 2>/dev/null \
   && pass "the red is written down in its receipt" \
   || bad "the red task's receipt does not record suite_rc: 1"
+
+
+
+# A clean exit with no commit is a verdict, not a failure: no second harness, no repeat.
+printf 'fourth-task\n' > "$tmp/queue.txt"
+: > "$tmp/codex-called"
+STUB_DIR="$tmp" PATH="$tmp/bin:$PATH" STUB_KEEP=1 CLAUDE_MODE=nocommit \
+  MEDHA="$tmp/bin/medha" VAULT="$tmp/vault" PROJECT="atlas" REPO="$tmp/repo" \
+  OUT="$tmp/out3" MAX_TASKS=3 bash "$loop" > "$tmp/loop3.out" 2>&1
+[ -s "$tmp/codex-called" ] \
+  && bad "a no-commit exit chained a second harness onto finished work" \
+  || pass "a no-commit exit does not call the next driver"
+grep -q "^verdict: no-commit" "$tmp/out3/logs/fourth-task.status" 2>/dev/null \
+  && pass "the receipt names the no-commit verdict" \
+  || bad "the no-commit receipt is missing: $(cat "$tmp/out3/logs/fourth-task.status" 2>/dev/null)"
+grep -q "loop ended: 1 task" "$tmp/out3/logs/run.log" \
+  && pass "a delivered task is not picked twice in the same run" \
+  || bad "the loop span on a no-commit task: $(tail -3 "$tmp/out3/logs/run.log" 2>/dev/null)"
 
 if [ "$fail" -gt 0 ]; then
   printf '%s failure(s)\n' "$fail" >&2
