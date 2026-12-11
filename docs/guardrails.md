@@ -33,6 +33,7 @@
 | The night does not start on a peer that cannot answer or on a window under 30m | vault | `medha nightly` | `exit 1`, `exit 6` | nobody | The connect happens once, at launch, so a peer that dies halfway through the night is not caught; with no `--until` no window is measured at all. |
 | A done task is not restarted | task | `medha start` | `exit 3` | nobody | Editing the status by hand reopens the task. |
 | A running task is not started twice | task | `medha start` | `exit 3` | `--resume` | `medha track` still continues a task already `in-progress`. |
+| A claim is released, not closed | task | `medha done` | `exit 4` | nobody | It reads the status and nothing else: a task in `review` goes back with `--reopen`, and the `**Run:**` line is left for the next `start` to overwrite. |
 | A blocked task is not claimed | task | `medha start` | `exit 3` | a person editing `blocked_by::` on the task line | A blocker in `review` with a passing receipt counts as settled, and a status edited by hand goes around it. |
 | An over-budget task is not claimed | task | `medha start` | `exit 8` | a person raising `budget::` on the task line | Only the attempts cap is compared, by counting `· back:` and `**Rejected:**`: tokens, wall and calls are metered by `medha exec` alone. |
 | A person writes the acceptance command | task | `medha verify` | `exit 2`, `exit 18` | nobody | `written-by: me` is a declaration, not a credential: an agent with write access to the vault can write it. `written-by: agent` or no line is refused with `exit 18`. |

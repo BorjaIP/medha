@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **A claim can be released without closing the task.** `medha done --release "<reason>"` moves a task in
+  `status::in-progress` back to `status::backlog`, leaves a `**Note:** Released: <reason>`, logs a
+  `released` event and leaves the `**Run:**` line alone, so a run that died no longer holds its task
+  forever; the next `medha start` overwrites it. Any other status exits 4: from `review` the way back
+  is `--reopen`.
 - **The night loop asks the binary instead of reimplementing it.** `integrations/night/run.sh` keeps
   the loop and the receipts; the preflight, the driver order (`medha harness`), the worktree reaping
   (`medha cleanup`) and the pull request (`medha pr`, so the body is the repository template) are

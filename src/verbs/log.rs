@@ -20,7 +20,7 @@ use crate::verbs::{
 };
 
 /// The events a log line may carry.
-pub const EVENTS: [&str; 10] = [
+pub const EVENTS: [&str; 11] = [
     "init",
     "created",
     "run-started",
@@ -29,6 +29,7 @@ pub const EVENTS: [&str; 10] = [
     "review",
     "done",
     "reopened",
+    "released",
     "archived",
     "migrated",
 ];

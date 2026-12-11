@@ -55,7 +55,7 @@ pub enum Command {
     },
     /// Claim a task: mark it in-progress, stamp its Run and record its baseline.
     Start(StartArgs),
-    /// Close a task in review (or send it back with --reopen).
+    /// Close a task in review, or send it back with --reopen, or release it with --release.
     Done(DoneArgs),
     /// Move a task to review: finished by the work, not yet seen by a person.
     Review(ReviewArgs),
@@ -658,6 +658,9 @@ pub struct DoneArgs {
     /// Send a task in review back to in-progress, with a reason.
     #[arg(long, value_name = "REASON", allow_hyphen_values = true)]
     pub reopen: Option<String>,
+    /// Release a task in progress back to the backlog, with a reason.
+    #[arg(long, value_name = "REASON", allow_hyphen_values = true)]
+    pub release: Option<String>,
 }
 
 /// `medha review <project.md> <slug>` or `medha review <slug> --project <P>`.
@@ -747,7 +750,7 @@ pub enum LogAction {
     Event {
         /// The project folder.
         project_dir: PathBuf,
-        /// init, created, run-started, run-finished, blocked, review, done, reopened, archived, migrated.
+        /// init, created, run-started, run-finished, blocked, review, done, reopened, released, archived, migrated.
         event: String,
         /// A task slug, or `-` for a project-level event.
         #[arg(allow_hyphen_values = true)]

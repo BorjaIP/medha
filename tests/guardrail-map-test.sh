@@ -23,7 +23,6 @@ archive    3 2 task not found, or not done
 archive    4 1 already in the month log
 block      4 2 the task line has no status field, or the task is done
 done       3 1 task not found
-done       4 4 the refusal `medha queue` documents, on the one-task verb
 done       5 1 the refusal `medha queue` documents, on the one-task verb
 done       6 2 the refusal `medha queue` documents, on the one-task verb
 done       9 3 the refusal `medha queue` documents, on the one-task verb
