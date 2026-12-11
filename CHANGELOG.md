@@ -21,6 +21,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   cannot be evaluated: reviewing a pending head capped the verdict at `needs_review` no matter what
   the diff looked like, so `no_concerns_found` was unreachable and the required check could never be
   satisfied by a clean pull request.
+- **Up to five questions before the first write.** A task carrying `**Before you start:**` is not
+  claimed until `medha start --ask "<question>" --answer "<answer>"` has written at least one
+  `**Question:**` line and every one has an answer. An unanswered question is still recorded and the
+  start refuses with exit 3 and the count, before the status or the `**Run:**` line change; asking it
+  again with an answer rewrites the line. `medha review` prints the Acceptance and each answer. A task
+  without the block starts exactly as before.
 - **The config file says what the binary reads.** `docs/configuration.md` lists the seven keys
   `src/config/` parses, and a unit test fails when the table and the parser disagree or a `land.*`
   default drifts. `repo:` (read by `medha preflight`, through a second frontmatter parser that needed
