@@ -663,7 +663,7 @@ fn fake_gh(dir: &Path, view: &str) -> Result<PathBuf, Box<dyn std::error::Error>
     let script = dir.join("gh");
     fs::write(
         &script,
-        "#!/bin/sh\ncase \"$1 $2\" in\n  \"pr view\") cat \"$(dirname \"$0\")/view.json\" ;;\n  \"pr merge\") : > \"$(dirname \"$0\")/merged\" ;;\n  *) echo \"unexpected: $*\" >&2; exit 1 ;;\nesac\n",
+        "#!/bin/sh\ncase \"$1 $2\" in\n  \"pr view\") cat \"$(dirname \"$0\")/view.json\" ;;\n  \"pr merge\") echo \"$*\" > \"$(dirname \"$0\")/merged\" ;;\n  *) echo \"unexpected: $*\" >&2; exit 1 ;;\nesac\n",
     )?;
     let mut mode = fs::metadata(&script)?.permissions();
     mode.set_mode(0o755);
@@ -699,7 +699,7 @@ fn a_pull_request_lands_only_when_its_head_is_the_judged_sha_and_no_check_is_red
     let red = fake_gh(
         &scratch.root.join("red-bin"),
         &format!(
-            "{{\"headRefOid\":\"{full}\",\"mergeable\":\"MERGEABLE\",\"statusCheckRollup\":[{{\"conclusion\":\"FAILURE\"}}]}}"
+            "{{\"number\":7,\"baseRefName\":\"main\",\"headRefOid\":\"{full}\",\"mergeable\":\"MERGEABLE\",\"statusCheckRollup\":[{{\"conclusion\":\"FAILURE\"}}]}}"
         ),
     )?;
     let out = run_with_path(
@@ -726,7 +726,7 @@ fn a_pull_request_lands_only_when_its_head_is_the_judged_sha_and_no_check_is_red
     let other = fake_gh(
         &scratch.root.join("other-bin"),
         &format!(
-            "{{\"headRefOid\":\"{}\",\"mergeable\":\"MERGEABLE\",\"statusCheckRollup\":[]}}",
+            "{{\"number\":7,\"baseRefName\":\"main\",\"headRefOid\":\"{}\",\"mergeable\":\"MERGEABLE\",\"statusCheckRollup\":[]}}",
             "f".repeat(40)
         ),
     )?;
@@ -750,7 +750,7 @@ fn a_pull_request_lands_only_when_its_head_is_the_judged_sha_and_no_check_is_red
     let clean = fake_gh(
         &scratch.root.join("clean-bin"),
         &format!(
-            "{{\"headRefOid\":\"{full}\",\"mergeable\":\"MERGEABLE\",\"statusCheckRollup\":[{{\"conclusion\":\"SUCCESS\"}}]}}"
+            "{{\"number\":7,\"baseRefName\":\"main\",\"headRefOid\":\"{full}\",\"mergeable\":\"MERGEABLE\",\"statusCheckRollup\":[{{\"conclusion\":\"SUCCESS\"}}]}}"
         ),
     )?;
     let out = run_with_path(
@@ -765,11 +765,46 @@ fn a_pull_request_lands_only_when_its_head_is_the_judged_sha_and_no_check_is_red
         "{}",
         out.stdout
     );
-    assert!(
-        clean.join("merged").exists(),
-        "the pull request was not merged"
+    assert_eq!(
+        read(&clean.join("merged"))?.trim(),
+        format!("pr merge 7 --squash --delete-branch --match-head-commit {full}"),
     );
     assert!(read(&file)?.contains("status::done"), "it did not close");
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn a_pull_request_against_another_base_is_not_merged() -> TestResult {
+    let scratch = Scratch::new("queue-land-base")?;
+    let (repo, _, head) = repo_with_remote(&scratch)?;
+    let full = git(&repo, &["rev-parse", "HEAD"])?;
+    let file = board(
+        &scratch,
+        &format!("repo: {}\n", repo.display()),
+        &landed_task(&head),
+    )?;
+    review_json(&repo, &head, "pass", &[])?;
+    for base in ["\"baseRefName\":\"release\",", ""] {
+        let bin = fake_gh(
+            &scratch.root.join("base-bin"),
+            &format!(
+                "{{\"number\":7,{base}\"headRefOid\":\"{full}\",\"mergeable\":\"MERGEABLE\",\"statusCheckRollup\":[]}}"
+            ),
+        )?;
+        let out = run_with_path(
+            &scratch,
+            &bin,
+            &["queue", "--land", "atlas", "--lesson", LESSON],
+        )?;
+        assert_eq!(out.code, 6, "{}\n{}", out.stdout, out.stderr);
+        assert!(out.stderr.contains("not main"), "{}", out.stderr);
+        assert!(!bin.join("merged").exists(), "merged into another base");
+        assert!(
+            read(&file)?.contains("status::review"),
+            "a refusal closed it"
+        );
+    }
     Ok(())
 }
 
@@ -847,7 +882,7 @@ fn a_check_still_running_is_not_a_green_check() -> TestResult {
     let pending = fake_gh(
         &scratch.root.join("pending-bin"),
         &format!(
-            "{{\"headRefOid\":\"{full}\",\"mergeable\":\"MERGEABLE\",\"statusCheckRollup\":[{{\"name\":\"suite\",\"conclusion\":\"\"}},{{\"context\":\"legacy/ci\",\"state\":\"PENDING\"}}]}}"
+            "{{\"number\":7,\"baseRefName\":\"main\",\"headRefOid\":\"{full}\",\"mergeable\":\"MERGEABLE\",\"statusCheckRollup\":[{{\"name\":\"suite\",\"conclusion\":\"\"}},{{\"context\":\"legacy/ci\",\"state\":\"PENDING\"}}]}}"
         ),
     )?;
     let out = run_with_path(

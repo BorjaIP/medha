@@ -867,7 +867,7 @@ fn gh_view(dir: &Path) -> Result<Value, (u8, String)> {
             "pr",
             "view",
             "--json",
-            "headRefOid,mergeable,statusCheckRollup",
+            "number,baseRefName,headRefOid,mergeable,statusCheckRollup",
         ])
         .current_dir(dir)
         .stdin(Stdio::null())
@@ -959,8 +959,22 @@ fn split_checks(view: &Value) -> (Vec<String>, Vec<String>) {
         .unwrap_or_default()
 }
 
-/// `pr`: merge the pull request of this branch, and only when it judges this commit, every check
-/// has finished, and none of them is red.
+/// The whole id of the judged commit: the receipt holds the short one.
+fn judged_sha(dir: &Path, row: &Row) -> Result<String, String> {
+    git_here(
+        dir,
+        &[
+            "rev-parse",
+            "--verify",
+            "-q",
+            &format!("{}^{{commit}}", row.sha),
+        ],
+    )
+    .map_err(|_| format!("the judged sha {} is not a commit here", row.sha))
+}
+
+/// `pr`: merge the pull request of this branch, and only when it targets `main`, judges this
+/// commit, every check has finished, and none of them is red.
 fn merge_pr(
     dir: &Path,
     row: &Row,
@@ -968,16 +982,17 @@ fn merge_pr(
     clock: &dyn Clock,
     state: &Path,
 ) -> Result<(), (u8, String)> {
+    let judged = judged_sha(dir, row).map_err(|err| (6, err))?;
     let started = std::time::Instant::now();
     let mut pause = 5u64;
-    loop {
+    let number = loop {
         let view = gh_view(dir)?;
         let head = view
             .get("headRefOid")
             .and_then(Value::as_str)
             .unwrap_or("")
             .to_ascii_lowercase();
-        if !head.starts_with(&row.sha.to_ascii_lowercase()) {
+        if head != judged {
             record_land(state, row, "stale", "the head is not the judged sha", clock);
             return Err((
                 6,
@@ -987,6 +1002,15 @@ fn merge_pr(
                     row.sha
                 ),
             ));
+        }
+        let base = view
+            .get("baseRefName")
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        if base != "main" {
+            let why = format!("the pull request targets '{base}', not main");
+            record_land(state, row, "failed", &why, clock);
+            return Err((6, why));
         }
         if view.get("mergeable").and_then(Value::as_str) == Some("CONFLICTING") {
             record_land(
@@ -1007,7 +1031,10 @@ fn merge_pr(
             ));
         }
         if pending.is_empty() {
-            break;
+            break view
+                .get("number")
+                .and_then(Value::as_u64)
+                .ok_or((6, "gh pr view answered no number".to_owned()))?;
         }
         record_land(state, row, "waiting", &pending.join(", "), clock);
         let left = wait.saturating_sub(started.elapsed().as_secs());
@@ -1022,9 +1049,11 @@ fn merge_pr(
         }
         std::thread::sleep(std::time::Duration::from_secs(pause.min(left)));
         pause = (pause * 2).min(30);
-    }
+    };
     let out = Command::new("gh")
-        .args(["pr", "merge", "--squash", "--delete-branch"])
+        .args(["pr", "merge", &number.to_string()])
+        .args(["--squash", "--delete-branch", "--match-head-commit"])
+        .arg(&judged)
         .current_dir(dir)
         .stdin(Stdio::null())
         .output()
@@ -1040,21 +1069,7 @@ fn merge_pr(
 
 fn push_main(dir: &Path, row: &Row) -> Result<(), (u8, String)> {
     let head = git_here(dir, &["rev-parse", "HEAD"]).map_err(|err| (1, err))?;
-    let judged = git_here(
-        dir,
-        &[
-            "rev-parse",
-            "--verify",
-            "-q",
-            &format!("{}^{{commit}}", row.sha),
-        ],
-    )
-    .map_err(|_| {
-        (
-            1,
-            format!("the judged sha {} is not a commit here", row.sha),
-        )
-    })?;
+    let judged = judged_sha(dir, row).map_err(|err| (1, err))?;
     if head != judged {
         return Err((
             1,

@@ -605,7 +605,7 @@ exit 6 and names every signal that cost the points.
 
 | `land.transport` | What runs, in the run directory | On failure |
 |---|---|---|
-| `pr` (default) | `gh pr merge --squash --delete-branch`, refused unless `gh pr view --json headRefOid` is the judged sha and no check is red | exit 6, nothing written |
+| `pr` (default) | `gh pr merge <n> --squash --delete-branch --match-head-commit <sha>`, refused unless `gh pr view` says the pull request targets `main`, its head is the judged sha and no check is red | exit 6, nothing written |
 | `push` | `git push origin HEAD:main`, only when `HEAD` is the judged sha and no tracked change is uncommitted | exit 1, nothing written |
 | `none` | nothing: the score is printed and the task stays in review | - |
 
