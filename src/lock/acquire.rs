@@ -103,8 +103,6 @@ impl Drop for VaultLockGuard {
             && fs::read_to_string(self.lock_path.join("owner"))
                 .is_ok_and(|text| text.trim() == token)
         {
-            // Move aside first: removing in place leaves a window where the name is
-            // still taken by a directory that is half empty.
             let aside = sibling(&self.lock_path, "released");
             if fs::rename(&self.lock_path, &aside).is_ok() {
                 let _ = fs::remove_dir_all(aside);
@@ -116,8 +114,6 @@ impl Drop for VaultLockGuard {
         }
     }
 }
-
-// --- the in-process table ----------------------------------------------------
 
 struct HeldEntry {
     owner: ThreadId,
@@ -144,8 +140,6 @@ fn nap() {
     let (entries, changed) = table();
     let _waited = changed.wait_timeout(lock_entries(entries), NAP);
 }
-
-// --- configuration -----------------------------------------------------------
 
 fn parse_seconds(text: &str) -> Option<u64> {
     if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
@@ -179,8 +173,6 @@ pub fn resolve_timeout(
             value: text,
         })
 }
-
-// --- public entry points -----------------------------------------------------
 
 /// Take the lock of the vault that owns `vault`, waiting up to `options.timeout`.
 ///
@@ -314,8 +306,6 @@ fn exit_byte(status: ExitStatus) -> Result<u8, LockError> {
         .map_or(1, |code| u8::try_from(code & 0xff).unwrap_or(1)))
 }
 
-// --- helpers of the acquire loop ---------------------------------------------
-
 fn interrupt_error() -> LockError {
     LockError::Interrupted {
         context: "waiting for or holding the vault lock".to_owned(),
@@ -377,7 +367,6 @@ fn reclaim(lock: &Path, seen: &Seen) -> bool {
         return false;
     }
     if Seen::stamp(&aside) != seen.stamp {
-        // Not what was inspected: put it back unless the name was taken again.
         if !lock.exists() {
             let _ = fs::rename(&aside, lock);
         }

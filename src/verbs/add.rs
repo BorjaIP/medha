@@ -49,7 +49,6 @@ pub fn run(
     if raw_title.is_empty() {
         return Err(MedhaError::Usage("title is required".to_owned()));
     }
-    // The slug comes from the title before the backticks are added, so it stays readable.
     let slug = args.slug.clone().unwrap_or_else(|| slugify(&raw_title));
     if !is_kebab_slug(&slug) {
         return Err(MedhaError::Usage(format!(

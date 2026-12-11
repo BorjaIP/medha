@@ -407,8 +407,6 @@ fn close_task(
         }
     }
 
-    // The lesson is required of an agent's task and optional for a person's,
-    // but one that is given has to say something.
     let lesson = match lesson_arg {
         Some(text) if normalize_words(&text).is_empty() => {
             return Err(MedhaError::Lesson(
@@ -432,8 +430,6 @@ fn close_task(
         )));
     }
 
-    // The lesson lands before the note moves: a task must not read as done
-    // with a link to a lesson that could not be written.
     if let Some(text) = &lesson {
         let day = clock.now().format("%Y-%m-%d");
         let entry = format!("- {day} · `{slug}` · {}\n", safe_text(text));
@@ -475,7 +471,6 @@ fn close_task(
     }
     commit(file, doc.render_bytes(), Some(&before))?;
 
-    // Logging never fails the close: the task is done whether or not the line landed.
     let mut stderr = String::new();
     let month = now.get(..7).unwrap_or(&now);
     let line = format!("- {now} · done · {slug}");
@@ -547,7 +542,6 @@ fn reopen_task(
         )));
     }
 
-    // Run and Trace stay as they are, so a later run resumes with the original start.
     doc.set_status(slug, "in-progress")?;
     doc.append_block(slug, BlockKind::Note, &note)?;
     commit(file, doc.render_bytes(), Some(&before))?;

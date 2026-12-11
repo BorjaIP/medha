@@ -60,8 +60,6 @@ pub fn json_envelope(err: &MedhaError) -> String {
         message: err.to_string(),
         details: BTreeMap::new(),
     };
-    // Serialising plain strings, integers and an empty map cannot fail; fall
-    // back to a fixed envelope rather than panic if that ever stops being true.
     serde_json::to_value(&envelope)
         .and_then(|value| serde_json::to_string(&value))
         .unwrap_or_else(|_| {

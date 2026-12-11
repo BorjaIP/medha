@@ -105,7 +105,6 @@ pub fn parse_budget(value: &str) -> Result<Budget, String> {
         if item.len() > 15 || amount < 1.0 {
             return Err(format!("budget:: \"{item}\" is out of range"));
         }
-        // Whole units only: `1.5m` tokens is 1500000, `0.5k` is 500.
         *slot = Some(amount as u64);
         match dim {
             Dim::Tokens => budget.raw_tokens = Some(item.to_owned()),

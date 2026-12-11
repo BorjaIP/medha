@@ -80,7 +80,6 @@ pub fn run(
             .collect(),
     };
 
-    // Every note is read before the first removal, so an error cannot drop the report of one.
     let mut docs = Vec::new();
     for file in &files {
         docs.push(Document::from_bytes(&read_snapshot(file)?)?);

@@ -151,7 +151,6 @@ fn sha256(input: &[u8]) -> [u8; 32] {
 pub fn sha256_hex(input: &[u8]) -> String {
     let mut hex = String::with_capacity(64);
     for byte in sha256(input) {
-        // Writing to a String cannot fail.
         let _ = write!(hex, "{byte:02x}");
     }
     hex
@@ -198,7 +197,6 @@ pub fn resolve_vault_root(path: &Path) -> Result<PathBuf, LockError> {
     let is_medha = |path: Option<&Path>| {
         path.is_some_and(|path| path.file_name() == Some(OsStr::new("medha")))
     };
-    // `<vault>/medha/<project>/logs` and `/notes` belong to the project above them.
     let project = dir
         .parent()
         .filter(|up| is_medha(up.parent()) && up.join("project.md").is_file())
@@ -305,7 +303,6 @@ mod tests {
     fn sha256_known_vectors() {
         assert_eq!(sha256_hex_32(b""), "e3b0c44298fc1c149afbf4c8996fb924");
         assert_eq!(sha256_hex_32(b"abc"), "ba7816bf8f01cfea414140de5dae2223");
-        // Two blocks of padding input, the FIPS 180-4 multi-block example.
         assert_eq!(
             sha256_hex_32(b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"),
             "248d6a61d20638b8e5c026930c3e6039"
@@ -314,7 +311,6 @@ mod tests {
 
     #[test]
     fn sha256_block_boundaries() {
-        // 55, 56 and 64 bytes straddle the padding rules; distinct and stable.
         let a = sha256_hex_32(&[b'a'; 55]);
         let b = sha256_hex_32(&[b'a'; 56]);
         let c = sha256_hex_32(&[b'a'; 64]);
@@ -363,7 +359,6 @@ mod tests {
 
     #[test]
     fn cksum_matches_posix() {
-        // `printf 123456789 | cksum` and `printf '' | cksum`.
         assert_eq!(cksum(b"123456789"), 930_766_865);
         assert_eq!(cksum(b""), 4_294_967_295);
     }

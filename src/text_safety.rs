@@ -43,7 +43,6 @@ pub fn has_bare_tag(input: &str) -> bool {
 fn wrap_segment(segment: &str, out: &mut String) {
     let bytes = segment.as_bytes();
     let mut cursor = 0;
-    // Start of the text not yet copied to `out`.
     let mut copied = 0;
     while cursor < bytes.len() {
         if bytes[cursor] == b'<'
@@ -83,8 +82,6 @@ fn tag_end(bytes: &[u8], start: usize) -> Option<usize> {
         b'>' => Some(at + 1),
         b'/' if bytes.get(at + 1) == Some(&b'>') => Some(at + 2),
         b' ' | b'\t' => {
-            // Attributes: everything up to the next `<`, `>` or backtick, which
-            // must be the closing `>`. A `/` inside is covered by the run.
             let run_end = bytes[at + 1..]
                 .iter()
                 .position(|b| matches!(b, b'<' | b'>' | b'`'))

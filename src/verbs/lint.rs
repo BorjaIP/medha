@@ -257,8 +257,6 @@ fn lint_file(path: &Path, clock: &dyn Clock, env: &dyn Fn(&str) -> Option<OsStri
     diags
 }
 
-// --- text helpers -----------------------------------------------------------
-
 /// The text between pairs of `quote`, leftmost first, empty pairs skipped.
 fn spans(text: &str, quote: char) -> Vec<&str> {
     let mut found = Vec::new();
@@ -377,8 +375,6 @@ fn acceptance_items(text: &str) -> Vec<&str> {
     items
 }
 
-// --- SKILL.md ---------------------------------------------------------------
-
 /// A skill is linted for the one thing a reader decides on: the description is the trigger.
 fn lint_skill(lines: &[&str]) -> Vec<Finding> {
     if lines.first().is_some_and(|first| *first != "---") {
@@ -426,8 +422,6 @@ fn lint_skill(lines: &[&str]) -> Vec<Finding> {
     }
     found
 }
-
-// --- project notes ----------------------------------------------------------
 
 /// The task collected so far.
 struct Task {
@@ -754,8 +748,6 @@ fn scan_board(
     scan.found
 }
 
-// --- dependencies -----------------------------------------------------------
-
 /// A task line as the dependency pass sees it: no fence or frontmatter awareness.
 struct Entry {
     line: usize,
@@ -832,8 +824,6 @@ fn dependencies(lines: &[&str]) -> Vec<Finding> {
             }
         }
     }
-    // A review is a claim that the work passes its own acceptance command: a failed receipt
-    // under it is a contradiction, a missing one is only worth naming when something waits on it.
     let mut warned: Vec<Finding> = Vec::new();
     for entry in entries.iter().filter(|e| e.status == "review") {
         if !entry.has_outcome && awaited.contains(entry.slug.as_str()) {
@@ -842,7 +832,6 @@ fn dependencies(lines: &[&str]) -> Vec<Finding> {
             found.push((entry.line, format!("{} is in review with a failed outcome; a review of known-broken work is a claim, not a verdict", entry.slug), Kind::Error));
         }
     }
-    // Kahn: a task whose known blockers all resolved is resolved; what is left is a cycle.
     let mut resolved: HashSet<&str> = entries
         .iter()
         .filter(|e| e.deps.is_empty())
@@ -877,8 +866,6 @@ fn dependencies(lines: &[&str]) -> Vec<Finding> {
     found.extend(warned);
     found
 }
-
-// --- loop.md ----------------------------------------------------------------
 
 /// A KPI is a lens, and every lens hides something: one with no blind spot, or a placeholder
 /// of fewer than six words, is a metric whose cost is invisible.

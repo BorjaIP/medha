@@ -81,8 +81,6 @@ fn run_end(text: &str, at: usize, in_class: impl Fn(u8) -> bool) -> usize {
     end
 }
 
-// --- credential files and paths ------------------------------------------------
-
 fn dot_env(text: &str, at: usize) -> Option<usize> {
     lead(text, at, is_dotted_word_char, |t, p| {
         starts_with_at(t, p, ".env")
@@ -161,8 +159,6 @@ fn secrets_file(text: &str, at: usize) -> Option<usize> {
             .map(|ext| cursor + ext.len())
     })
 }
-
-// --- provider-shaped values ----------------------------------------------------
 
 /// `[Bb]earer[ \t]+[A-Za-z0-9._~+/-]{8,}`
 fn bearer(text: &str, at: usize) -> Option<usize> {
@@ -249,7 +245,6 @@ fn private_key(text: &str, at: usize) -> Option<usize> {
     }
     let start = at + BEGIN.len();
     let end = run_end(text, start, |b| b.is_ascii_uppercase() || b == b' ');
-    // `PRIVATE KEY` is itself made of `[A-Z ]`, so the run must end with it.
     (text[start..end].ends_with("PRIVATE KEY") && starts_with_at(text, end, "-----"))
         .then_some(end + 5)
 }
@@ -268,8 +263,6 @@ fn jwt(text: &str, at: usize) -> Option<usize> {
     let second_end = run_end(text, second_start, is_word_char);
     (second_end - second_start >= 8).then_some(second_end)
 }
-
-// --- shell-style assignment ----------------------------------------------------
 
 /// `[A-Z][A-Z0-9_]*(TOKEN|SECRET|...)=[^ \t`]+` after a boundary.
 fn secret_assignment(text: &str, at: usize) -> Option<usize> {
@@ -339,8 +332,6 @@ pub fn check_refusal(text: &str) -> Option<String> {
         .find_map(|rule| find(text, *rule))
         .map(|(start, end)| clean(&text[start..end]))
 }
-
-// --- redaction -----------------------------------------------------------------
 
 /// Pass 1: the end of a `key=value` token starting at `at`, if one does.
 fn assignment_token(text: &str, at: usize) -> Option<usize> {

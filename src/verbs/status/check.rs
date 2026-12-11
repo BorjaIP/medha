@@ -80,7 +80,6 @@ fn pull_requests(
         .filter(|repo| !repo.is_empty())
         .ok_or("no repo in project.md")?;
     let mut gh = Command::new("gh");
-    // gh stops at 30 PRs unless told otherwise.
     gh.args(["pr", "list", "--state", "all", "--limit", "1000", "--json"])
         .arg("number,state,isDraft,mergeable,statusCheckRollup");
     if Path::new(repo).is_absolute() || repo.starts_with(['~', '.']) {
@@ -121,7 +120,6 @@ pub(super) fn write(
     clock: &dyn Clock,
     env: &dyn Fn(&str) -> Option<OsString>,
 ) -> Result<(), MedhaError> {
-    // Taken before any note is read: a note written later must look newer than the cache.
     let now = clock.now();
     let generated = now
         .and_local_timezone(Local)

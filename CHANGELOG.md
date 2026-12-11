@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **A file may not grow past the cap, and a file without comments may not gain one.**
+  `cargo xtask check-repo` walks every `.rs`, `.js`, `.py` and `.sh` in the tree and runs inside
+  `suite`: 300 lines per code file, zero comment lines in a file that carried none, and
+  `tests/repo-standards-baseline.tsv` pins what was already over either line, so the check can only
+  move down and a `--write` that accepts growth is a diff somebody has to read. It is the same
+  binary as `check-versions`, not a second toolchain: the string stripping, the documentation
+  distinction (`///`, `//!`, `/**` and `/*!` are documentation and stay) and the walk are
+  `src/repo_standards/`, with the fixtures in its own unit tests. The 120 non-documentation comment
+  lines that `src/` carried are gone, so the baseline starts lower than the audit found. The `lint`
+  job adds `cargo fmt --all --check` and
+  `cargo clippy --all-targets --all-features -- -D warnings`, which nothing ran before, although
+  `Cargo.toml` already denied `unwrap_used`, `expect_used` and `panic`.
 - **A `Trace` proves itself, by sha or by PR number.** A `**Trace:**` line, or the `**Run:**` row,
   may cite `PR #N`, and `medha queue` resolves it with `gh pr view <N> --json state,mergeCommit`:
   every pull request here is squash-merged, so the branch's own commit is never an ancestor of

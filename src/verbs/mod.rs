@@ -432,8 +432,6 @@ pub fn record_gate_refusal(project_dir: &Path, code: i32, slug: &str, now: &str)
     )
 }
 
-// --- projects of a vault ---------------------------------------------------
-
 /// The canonical vault root, the yardstick of every containment check.
 fn canonical_vault(vault: &Path) -> Result<PathBuf, MedhaError> {
     std::fs::canonicalize(vault)
@@ -561,8 +559,6 @@ pub fn project_for_repo(vault: &Path, repo: &str) -> Result<Option<(String, Path
     }
     Ok(None)
 }
-
-// --- task fields -----------------------------------------------------------
 
 /// An inline `key::value` of a task, `""` when absent.
 #[must_use]
@@ -780,7 +776,6 @@ pub fn run_with_timeout(mut command: Command, timeout: Duration, capture: bool) 
     let Ok(mut child) = command.spawn() else {
         return Ran::SpawnFailed;
     };
-    // Drained while it runs: a child that fills the pipe never exits.
     let reader = child.stdout.take().map(|mut pipe| {
         std::thread::spawn(move || {
             let mut stdout = String::new();

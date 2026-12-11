@@ -40,7 +40,6 @@ fn move_file_ex(tmp: &Path, target: &Path, create_only: bool) -> io::Result<()> 
     } else {
         MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH
     };
-    // SAFETY: both buffers are NUL-terminated UTF-16 that outlive the call.
     let ok = unsafe { MoveFileExW(from.as_ptr(), to.as_ptr(), flags) };
     if ok == 0 {
         Err(io::Error::last_os_error())

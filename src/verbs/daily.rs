@@ -46,7 +46,6 @@ pub fn run(
             .filter(|title| !title.is_empty())
             .map_or_else(|| project.clone(), str::to_owned);
         let mut data = digest(&doc, now, args.stale_hours, args.done_hint);
-        // `priority::high` first, otherwise the order of the file.
         data.mine.sort_by_key(|row| row[2] != "high");
         active.push(Entry {
             project,

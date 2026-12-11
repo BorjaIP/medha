@@ -15,6 +15,7 @@ pub mod ledger;
 pub mod lock;
 pub mod loop_contract;
 pub mod paths;
+pub mod repo_standards;
 pub mod score;
 pub mod secrets;
 pub mod skills;
@@ -61,9 +62,6 @@ impl From<verbs::VerbOutput> for RunOutcome {
 /// # Errors
 /// The [`MedhaError`] for whichever contract the invocation broke.
 pub fn run(cli: &Cli, env: &dyn Fn(&str) -> Option<OsString>) -> Result<RunOutcome, MedhaError> {
-    // Resolved before dispatch so a bad `--now` / `MDN_NOW` is a usage error
-    // for every command, even one that does not read the time.
-    // The environment is read only when the flag is absent, as `resolve` documents.
     let env_now = match cli.now {
         Some(_) => None,
         None => env(clock::ENV_NOW)
@@ -76,8 +74,6 @@ pub fn run(cli: &Cli, env: &dyn Fn(&str) -> Option<OsString>) -> Result<RunOutco
     };
     let clock = clock::resolve(cli.now.as_deref(), env_now.as_deref())?;
 
-    // An explicit `--wait` is checked for every command, like `--now`; the
-    // environment is not read when the flag is present.
     if let Some(wait) = cli.wait.as_deref() {
         lock::resolve_timeout(Some(wait), env)?;
     }

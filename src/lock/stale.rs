@@ -74,7 +74,6 @@ fn liveness_impl(pid: u32) -> ProcessLiveness {
     use std::io::ErrorKind;
 
     if !Path::new("/proc/self").exists() {
-        // /proc is not mounted: nothing can be said.
         return ProcessLiveness::Unknown;
     }
     match std::fs::read_to_string(format!("/proc/{pid}/stat")) {
@@ -83,8 +82,6 @@ fn liveness_impl(pid: u32) -> ProcessLiveness {
             ErrorKind::PermissionDenied => ProcessLiveness::Alive,
             _ => ProcessLiveness::Unknown,
         },
-        // `comm` may hold spaces and parentheses, so the state is the character
-        // after the last ") ".
         Ok(contents) => match contents.rfind(')').and_then(|at| contents.get(at + 1..)) {
             Some(rest) => match rest.trim_start().chars().next() {
                 Some('Z' | 'X' | 'x') => ProcessLiveness::Dead,
@@ -133,8 +130,6 @@ fn liveness_impl(pid: u32) -> ProcessLiveness {
         fn CloseHandle(object: *mut c_void) -> i32;
     }
 
-    // SAFETY: a pid is a plain integer; the handle is checked for null before
-    // use and every handle opened here is closed on the same path.
     let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
     if handle.is_null() {
         return match std::io::Error::last_os_error().raw_os_error() {
@@ -149,8 +144,6 @@ fn liveness_impl(pid: u32) -> ProcessLiveness {
     if ok == 0 {
         return ProcessLiveness::Unknown;
     }
-    // An exited process keeps its pid while a handle to it is open, so the exit
-    // code, not `OpenProcess` succeeding, is what says it is gone.
     if exit_code == STILL_ACTIVE {
         ProcessLiveness::Alive
     } else {
