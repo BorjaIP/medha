@@ -890,7 +890,7 @@ fn accept(
         gate: Some((dir.clone(), now.clone())),
         ..Say::default()
     };
-    let mut closing: Vec<&str> = Vec::new();
+    let mut closing: Vec<(&str, String)> = Vec::new();
     let mut seen: Vec<&str> = Vec::new();
     let mut prs = Prs::default();
     for slug in slugs.iter().map(String::as_str) {
@@ -968,9 +968,25 @@ fn accept(
             );
             continue;
         }
-        closing.push(slug);
+        // A merge the trace proves needs no one to write the lesson: the evidence is the lesson.
+        let text = if normalize_words(lesson).is_empty() && class.name == Some("merged") {
+            row.trace
+                .lines()
+                .next()
+                .unwrap_or_default()
+                .trim()
+                .chars()
+                .take(200)
+                .collect()
+        } else {
+            lesson.to_owned()
+        };
+        closing.push((slug, text));
     }
-    if !closing.is_empty() && normalize_words(lesson).is_empty() {
+    if closing
+        .iter()
+        .any(|(_, text)| normalize_words(text).is_empty())
+    {
         say.refuse(
             9,
             "",
@@ -983,12 +999,12 @@ fn accept(
     }
 
     let day = ctx.clock.now().format("%Y-%m-%d");
-    let text = safe_text(lesson);
     let entries: String = closing
         .iter()
-        .map(|slug| format!("- {day} · `{slug}` · {text}\n"))
+        .map(|(slug, text)| format!("- {day} · `{slug}` · {}\n", safe_text(text)))
         .collect();
     append_lessons(&dir, &entries)?;
+    let closing: Vec<&str> = closing.into_iter().map(|(slug, _)| slug).collect();
     for slug in &closing {
         doc.set_status(slug, "done")?;
         let link = format!("[[notes/lessons#{slug}]]");
