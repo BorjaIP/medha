@@ -22,6 +22,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   and failing checks, from one `gh pr list` per project. A missing or failing `gh` is recorded as a
   reason, never fatal. A plain `medha status` still writes nothing. A child process whose output
   passes 64 KB no longer hangs until its timeout.
+- **The board loop is a script with a test, because a loop outlives an agent turn.**
+  `integrations/night/run.sh` takes the next task the board allows, preflights the drivers without
+  spending a token, absorbs a pull request somebody else merged (`queue --accept-merged`), gives each
+  task one worktree and one receipt carrying both exit codes, opens a pull request only after it
+  re-runs both suites itself, and stops on an empty board, a cap, `MAX_FAILS` red tasks in a row or
+  an `<out>/stop` file. It never merges. `tests/night-loop-test.sh` drives it with stubs and proves
+  the stop, the receipt and the missing merge; `docs/loop.md` says which half of the loop is
+  Medha's (`ready`, `loop check`) and which is the harness's.
 - **A done task moves aside instead of leaving the board.** `medha archive` copied the block into
   `logs/YYYY-MM.md` and deleted the task, so the board kept no sign that it had ever been done. The
   block now lands verbatim in the project's `archived.md` under `## <slug>`, `project.md` keeps a
