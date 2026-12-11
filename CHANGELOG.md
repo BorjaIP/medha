@@ -32,13 +32,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **A field below a blank line is still its task's.** A blank line used to close the task, so the
   `**Trace:**` under it vanished from the model and the board said `no PR in trace` of a row whose PR
   was open. A field with no task above it is now an error of `medha lint` instead of being dropped.
-- **The board shows a stale claim and a PR it can prove.** A row with an open Run says `claimed 26h`,
-  with a `stale` badge once nobody has closed it in time, and a review row says
-  `#147 draft · 1 failing check · checked 3m ago`. The facts come from `medha status --check`; with no
-  cache, or one older than the project note, the row shows nothing extra.
-- **A review row with no PR says why.** `medha status --check` cached a `reason` when a task in review
-  had no `#N` in its Trace or `gh` failed, and the board dropped it; the row now prints it in the PR
-  line, while a row that has a PR keeps printing the PR and its checks.
+- **The board reads the ledger and nothing else.** An in-progress row whose `**Run:**` says
+  `started YYYY-MM-DD HH:MM` shows `claimed 3.2h`, with a `stale` badge past 8 hours (the plugin's
+  own constant), and a row whose Trace names `PR #169` shows `#169`. No CI state, draft flag or
+  failing count: the markdown cannot know them. The board no longer reads `medha/.board.json`.
 - **`medha status --check` writes the facts the board cannot read.** It regenerates
   `medha/.board.json`: the hours each open Run has been claimed (`stale` past 12, or
   `--stale-after HOURS`) and, for a task in review whose Trace names `#N`, the PR's state, draft flag
