@@ -6,6 +6,7 @@
 //! vault: ~/vault            # the vault used when a call names none
 //! vaults: [/a, /b]          # or one `  - /path` per line: the other vaults a call may name
 //! harnesses: hermes, codex  # the order `medha harness` reports and `harness set` rewrites
+//! review: pr-agent:review:full  # the marker that says which comment is a pull request's review
 //! repo: ~/projects/app      # the repository `medha preflight` checks when MEDHA_REPO is unset
 //! ```
 //!
@@ -25,6 +26,9 @@ use crate::paths;
 mod land;
 pub use land::{LandPolicy, Transport, parse_land, read_land};
 
+/// The marker `medha findings` reads when `config.md` names none.
+pub const DEFAULT_REVIEW_MARKER: &str = "pr-agent:review:full";
+
 /// What `config.md` says outside `land.*`, with `~` already expanded.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct VaultConfig {
@@ -34,6 +38,8 @@ pub struct VaultConfig {
     pub extra: Vec<PathBuf>,
     /// `harnesses:`; empty means the default order.
     pub harnesses: Vec<String>,
+    /// `review:`
+    pub review: Option<String>,
     /// `repo:`
     pub repo: Option<PathBuf>,
 }
@@ -81,6 +87,7 @@ pub fn parse_config(text: &str, env: &dyn Fn(&str) -> Option<OsString>) -> Vault
     let mut default = String::new();
     let mut extra: Vec<String> = Vec::new();
     let mut harnesses: Vec<String> = Vec::new();
+    let mut review = String::new();
     let mut repo = String::new();
     let mut in_list = false;
     for raw in text.trim_start_matches('\u{feff}').lines() {
@@ -125,6 +132,9 @@ pub fn parse_config(text: &str, env: &dyn Fn(&str) -> Option<OsString>) -> Vault
         if !indented && let Some(value) = item.strip_prefix("vault:") {
             default = clean_value(value);
         }
+        if !indented && let Some(value) = item.strip_prefix("review:") {
+            review = clean_value(value);
+        }
         if !indented && let Some(value) = item.strip_prefix("repo:") {
             repo = clean_value(value);
         }
@@ -133,6 +143,7 @@ pub fn parse_config(text: &str, env: &dyn Fn(&str) -> Option<OsString>) -> Vault
         default: (!default.is_empty()).then(|| expand_path(&default, env)),
         extra: extra.iter().map(|value| expand_path(value, env)).collect(),
         harnesses,
+        review: (!review.is_empty()).then_some(review),
         repo: (!repo.is_empty()).then(|| expand_path(&repo, env)),
     }
 }

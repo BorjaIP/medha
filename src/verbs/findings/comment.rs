@@ -3,9 +3,6 @@
 
 use crate::lock;
 
-/// The marker a review comment carries when `config.md` names none.
-pub(crate) const DEFAULT_MARKER: &str = "pr-agent:review:full";
-
 /// One finding: its stable id, the text a person reads, and the answer already
 /// written for it, when there is one.
 #[derive(Debug, Clone)]
@@ -13,26 +10,6 @@ pub(crate) struct Row {
     pub id: String,
     pub text: String,
     pub disposition: Option<String>,
-}
-
-/// The marker `config.md` names, or [`DEFAULT_MARKER`].
-pub(crate) fn review_marker(text: &str) -> String {
-    for raw in text.trim_start_matches('\u{feff}').lines() {
-        if raw.starts_with([' ', '\t']) {
-            continue;
-        }
-        let item = raw.split(" #").next().unwrap_or("").trim();
-        if item.is_empty() || item.starts_with('#') || item == "---" {
-            continue;
-        }
-        if let Some(value) = item.strip_prefix("review:") {
-            let value = value.trim().trim_matches(['"', '\'']);
-            if !value.is_empty() {
-                return value.to_owned();
-            }
-        }
-    }
-    DEFAULT_MARKER.to_owned()
 }
 
 /// A bullet (`- `, `* `) or a table row (`|`): a line that merely opens with a
@@ -154,20 +131,6 @@ pub(crate) fn render(pr: u64, rows: &[Row], open: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_marker_is_configuration_and_defaults() {
-        assert_eq!(review_marker("vault: /v\n"), DEFAULT_MARKER);
-        assert_eq!(
-            review_marker("vault: /v\nreview: human:review  # our own\n"),
-            "human:review"
-        );
-        assert_eq!(
-            review_marker("delivery:\n  review: no\n"),
-            DEFAULT_MARKER,
-            "an indented key belongs to another section"
-        );
-    }
 
     #[test]
     fn a_finding_is_a_bullet_or_row_with_a_bold_segment() {

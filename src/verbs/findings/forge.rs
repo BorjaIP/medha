@@ -12,17 +12,17 @@ use crate::error::MedhaError;
 use crate::ledger::Document;
 use crate::verbs::{frontmatter_value, git_output, resolve_repo_dir};
 
-use super::comment::{DEFAULT_MARKER, review_marker};
-
-/// The marker `config.md` names, or [`DEFAULT_MARKER`].
+/// The marker `config.md` names, or its default.
 pub(super) fn marker_of(env: &dyn Fn(&str) -> Option<OsString>) -> String {
     let Ok(path) = config::config_file(env) else {
-        return DEFAULT_MARKER.to_owned();
+        return config::DEFAULT_REVIEW_MARKER.to_owned();
     };
-    let Ok(bytes) = std::fs::read(&path) else {
-        return DEFAULT_MARKER.to_owned();
+    let Ok(config) = config::read_config(&path, env) else {
+        return config::DEFAULT_REVIEW_MARKER.to_owned();
     };
-    review_marker(&String::from_utf8_lossy(&bytes))
+    config
+        .review
+        .unwrap_or_else(|| config::DEFAULT_REVIEW_MARKER.to_owned())
 }
 
 fn is_slug(raw: &str) -> bool {
