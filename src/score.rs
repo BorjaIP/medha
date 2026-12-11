@@ -18,8 +18,8 @@ use crate::verbs::{git_output, outcome_in};
 const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbf2158";
 /// The size of change a reviewer can still read as one decision.
 const MAX_LINES: u64 = 1000;
-/// How many hex characters of a commit two records must agree on.
-const SHORT: usize = 7;
+/// The length of a whole SHA-1 commit id.
+const FULL_SHA: usize = 40;
 
 /// What the checklist scored, and the hard zero that stopped it when one fired.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -122,15 +122,11 @@ fn changed_paths(dir: &Path) -> Option<Vec<String>> {
     )
 }
 
-/// Two records of the same commit: the first seven hex characters, case-insensitive.
+/// Two records of the same commit: identical, or one whole sha that starts the other.
 fn same_commit(left: &str, right: &str) -> bool {
-    let head = |text: &str| {
-        text.chars()
-            .take(SHORT)
-            .collect::<String>()
-            .to_ascii_lowercase()
-    };
-    !right.is_empty() && head(left) == head(right)
+    left == right
+        || (left.len().min(right.len()) >= FULL_SHA
+            && (left.starts_with(right) || right.starts_with(left)))
 }
 
 fn zeroed(reason: &'static str) -> (Score, Vec<String>) {
@@ -435,6 +431,18 @@ mod tests {
             let _ = fs::remove_dir_all(dir);
         }
         Ok(())
+    }
+
+    #[test]
+    fn a_seven_character_prefix_is_not_the_same_commit() {
+        let one = format!("abc1234{}", "0".repeat(33));
+        let other = format!("abc1234{}", "1".repeat(33));
+        assert!(!same_commit(&one, &other));
+        assert!(!same_commit(&one[..7], &one));
+        assert!(!same_commit(&one, ""));
+        assert!(same_commit(&one, &one));
+        assert!(same_commit(&one[..7], &one[..7]));
+        assert!(same_commit(&one, &format!("{one}{}", "2".repeat(24))));
     }
 
     #[test]

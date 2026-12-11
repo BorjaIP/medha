@@ -62,8 +62,8 @@ Reply with **one JSON object and nothing else**:
 Rules for the output:
 
 - `sha` is `git rev-parse --short HEAD` at review time. A verdict belongs to a commit, so the
-  review names the one it read: `medha verify` and `medha queue --land` compare its first seven
-  hex characters with the `sha:` of the receipt and refuse the score when they disagree.
+  review names the one it read: `medha verify` and `medha queue --land` compare it whole
+  with the `sha:` of the receipt and refuse the score when they disagree.
 - `verdict: "block"` **only** for a guardrail above. Everything else is `pass`.
 - `findings` is ordered by severity, capped at five. Omit anything cosmetic rather than pad the list.
 - Cite `file` and `line` from the diff. A finding without a location is an opinion and must be dropped.
