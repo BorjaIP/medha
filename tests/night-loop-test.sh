@@ -30,6 +30,18 @@ print(json.dumps([{"slug": rows[0], "description": "do it"}] if rows else []))'
   start) echo "$*" >> "$d/started"; [ "${STUB_KEEP:-0}" = 1 ] || sed -i '1d' "$d/queue.txt" ;;
   queue) [ -f "$d/merged-closed" ] || echo used >> "$d/accept-merged"; : ;;
   loop) exit 0 ;;
+  preflight) exit 0 ;;
+  harness) printf 'claude-code\t1\ttrue\ncodex\t2\ttrue\nhermes\t3\tfalse\n' ;;
+  cleanup|verify) : ;;
+  pr)
+    echo used >> "$d/pr-rendered"
+    while [ $# -gt 0 ]; do
+      [ "$1" = --verified-file ] && verified=$2
+      shift
+    done
+    grep -qE '^(ok  |all tests passed)' "${verified:-/dev/null}" || echo missing >> "$d/pr-no-evidence"
+    echo "https://example.invalid/pr/7"
+    ;;
 esac
 STUB
 
@@ -46,6 +58,14 @@ git add -A && git -c user.name=t -c user.email=t@t commit -qm "do the task"
 exit 0
 STUB
 
+# A codex on PATH is a fallback the loop must not reach after a clean exit, so the sentinel bites.
+cat > "$tmp/bin/codex" <<'STUB'
+#!/usr/bin/env bash
+[ "${2:-}" = "--help" ] && { echo "  --dangerously-bypass-approvals-and-sandbox"; exit 0; }
+echo called >> "$STUB_DIR/codex-called"
+exit 1
+STUB
+
 cat > "$tmp/bin/cargo" <<'STUB'
 #!/usr/bin/env bash
 echo "test result: ok. 1 passed"; exit 0
@@ -56,13 +76,14 @@ cat > "$tmp/bin/gh" <<'STUB'
 printf '%s\n' "$*" >> "${STUB_DIR:?}/gh-called"
 case "$1 $2" in
   "auth status") exit 0 ;;
+  "pr view") echo "7" ;;
   "pr create") echo "https://example.invalid/pr/7" ;;
   "pr merge") echo "MERGE WAS CALLED" >&2; exit 1 ;;
 esac
 exit 0
 STUB
 
-chmod +x "$tmp/bin/medha" "$tmp/bin/claude" "$tmp/bin/cargo" "$tmp/bin/gh"
+chmod +x "$tmp/bin/medha" "$tmp/bin/claude" "$tmp/bin/codex" "$tmp/bin/cargo" "$tmp/bin/gh"
 
 # ── fixture repo and board ───────────────────────────────────────────────────
 git -C "$tmp/repo" init -q -b main
@@ -96,19 +117,22 @@ grep -q "the board is empty" "$tmp/out/logs/run.log" \
 grep -q "^cargo_rc: 0" "$tmp/out/logs/first-task.receipt" && grep -q "^suite_rc: 0" "$tmp/out/logs/first-task.receipt" \
   && pass "the receipt carries both exit codes" \
   || bad "receipt without the two exit codes: $(cat "$tmp/out/logs/first-task.receipt" 2>/dev/null)"
-grep -q 'pr create' "$tmp/gh-called" \
-  && pass "a green task gets a pull request" \
-  || bad "no pull request was opened for a green task"
+[ -s "$tmp/pr-rendered" ] && ! grep -q 'pr create' "$tmp/gh-called" \
+  && pass "a green task gets a pull request, rendered by medha pr" \
+  || bad "the pull request was not opened through medha pr"
+[ -s "$tmp/pr-rendered" ] && [ ! -s "$tmp/pr-no-evidence" ] \
+  && pass "the verified file carries the suite's own evidence" \
+  || bad "medha pr was handed a verified file with no evidence line"
+! grep -q 'pr merge' "$tmp/gh-called" \
+  && pass "the loop never asked gh to merge" \
+  || bad "the loop called pr merge"
 grep -q "what the agent verified" "$tmp/out/logs/first-task.status" 2>/dev/null \
   && pass "the receipt leaves the agent's status alone" \
   || bad "the agent's status was overwritten: $(cat "$tmp/out/logs/first-task.status" 2>/dev/null)"
 git -C "$tmp/origin.git" ls-tree -r --name-only task/first-task > "$tmp/tree"
-grep -q '^work-first-task.txt$' "$tmp/tree" && ! grep -q brief "$tmp/tree" \
+grep -q '^work-first-task.txt$' "$tmp/tree" && ! grep -qi brief "$tmp/tree" \
   && pass "an agent that stages everything does not commit the brief" \
   || bad "the pushed branch holds: $(cat "$tmp/tree")"
-! grep -q 'pr merge' "$tmp/gh-called" \
-  && pass "the loop never asked gh to merge" \
-  || bad "the loop called pr merge"
 
 # A red suite must stop the pull request and keep the branch.
 printf '#!/usr/bin/env bash\necho "not ok 1 boom"; exit 1\n' > "$tmp/repo/tests/run.sh"
@@ -116,21 +140,20 @@ git -C "$tmp/repo" -c user.name=t -c user.email=t@t commit -qam "break the suite
 git -C "$tmp/repo" push -q origin main
 printf 'third-task\n' > "$tmp/queue.txt"
 : > "$tmp/gh-called"
+: > "$tmp/pr-rendered"
 STUB_DIR="$tmp" PATH="$tmp/bin:$PATH" \
   MEDHA="$tmp/bin/medha" VAULT="$tmp/vault" PROJECT="atlas" REPO="$tmp/repo" \
   OUT="$tmp/out2" MAX_TASKS=1 bash "$loop" > "$tmp/loop2.out" 2>&1
-grep -q 'pr create' "$tmp/gh-called" \
+[ -s "$tmp/pr-rendered" ] \
   && bad "a red task still got a pull request" \
   || pass "a red task gets no pull request"
 grep -q "^suite_rc: 1" "$tmp/out2/logs/third-task.receipt" 2>/dev/null \
   && pass "the red is written down in its receipt" \
   || bad "the red task's receipt does not record suite_rc: 1"
 
-
-
 # A clean exit with no commit is a verdict, not a failure: no second harness, no repeat.
 printf 'fourth-task\n' > "$tmp/queue.txt"
-: > "$tmp/codex-called"
+rm -f "$tmp/codex-called"
 STUB_DIR="$tmp" PATH="$tmp/bin:$PATH" STUB_KEEP=1 CLAUDE_MODE=nocommit \
   MEDHA="$tmp/bin/medha" VAULT="$tmp/vault" PROJECT="atlas" REPO="$tmp/repo" \
   OUT="$tmp/out3" MAX_TASKS=3 bash "$loop" > "$tmp/loop3.out" 2>&1

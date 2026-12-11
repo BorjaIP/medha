@@ -11,7 +11,6 @@ set -u
 : "${PROJECT:?set PROJECT to the project slug}"
 : "${REPO:?set REPO to the git checkout of the code}"
 : "${OUT:=$PWD/night}"
-: "${ORDER:=claude,codex}"
 : "${MAX_TASKS:=5}"
 : "${MAX_MINUTES:=240}"
 : "${MAX_FAILS:=3}"
@@ -28,26 +27,35 @@ have() { command -v "$1" >/dev/null 2>&1; }
 
 # Preflight: prove each driver can do what the loop will ask, without spending a token.
 preflight() {
-  local fail=0 drv
-  have "$MEDHA" || { say "no medha on PATH"; return 1; }
-  have gh && gh auth status >/dev/null 2>&1 || { say "gh is not authenticated"; fail=1; }
-  [ -f "$BOARD" ] || { say "no board at $BOARD"; fail=1; }
-  git -C "$REPO" diff --quiet --exit-code || { say "the code checkout is dirty"; fail=1; }
-  for drv in ${ORDER//,/ }; do
-    case "$drv" in
-      claude)
-        have claude || { say "claude is in ORDER but not installed"; continue; }
-        claude --help 2>/dev/null | grep -q -- '--permission-mode' \
-          || { say "claude has no --permission-mode"; fail=1; } ;;
-      codex)
-        have codex || { say "codex is in ORDER but not installed"; continue; }
-        codex exec --help 2>/dev/null | grep -q -- '--dangerously-bypass-approvals-and-sandbox' \
-          || { say "this codex has no bypass flag; the fallback would die on its first call"; fail=1; } ;;
-      *) say "unknown driver in ORDER: $drv"; fail=1 ;;
-    esac
-  done
-  [ "$fail" -eq 0 ] || return 1
+  "$MEDHA" preflight --vault "$VAULT" || { say "medha preflight refused"; return 1; }
+  [ -f "$BOARD" ] || { say "no board at $BOARD"; return 1; }
+  gh auth status >/dev/null 2>&1 || { say "gh is not authenticated"; return 1; }
+  # The one check medha cannot make: a codex whose flag moved dies on its first call.
+  if have codex && ! codex exec --help 2>/dev/null | grep -q -- '--dangerously-bypass-approvals-and-sandbox'; then
+    say "this codex has no bypass flag; the fallback would die on its first call"
+    return 1
+  fi
+  if [ -z "$(drivers)" ]; then
+    say "no driver to run: install claude or codex, or set ORDER"
+    return 1
+  fi
+  git -C "$REPO" diff --quiet --exit-code || { say "the code checkout is dirty"; return 1; }
   git -C "$REPO" fetch -q origin
+}
+
+# The order is configuration, not an env var: `medha harness` prints name, rank, enabled. ORDER
+# overrides it for one run, and a name this loop cannot drive is dropped rather than attempted.
+drivers() {
+  local names
+  if [ -n "${ORDER:-}" ]; then
+    names=${ORDER//,/ }
+  else
+    names=$("$MEDHA" harness --vault "$VAULT" 2>/dev/null \
+      | awk '$3 == "true" { print $1 }' | sed 's/^claude-code$/claude/')
+    # A fallback is a fallback even when nobody configured it.
+    have codex && ! printf '%s\n' "$names" | grep -qx codex && names="$names codex"
+  fi
+  printf '%s\n' $names | grep -xE 'claude|codex'
 }
 
 # The next task the board allows, with its whole block in $OUT/next.json. Slugs this run already
@@ -119,7 +127,7 @@ PY
 # legitimate outcome, not a reason to run a second harness over finished work.
 drive() {
   local wt=$1 brief=$2 slug=$3 rc=1 drv
-  for drv in ${ORDER//,/ }; do
+  for drv in $(drivers); do
     case "$drv" in
       claude)
         have claude || continue
@@ -150,7 +158,8 @@ push_branch() {
 }
 
 one() {
-  local slug=$1 wt="$OUT/wt/$1" br="task/$1" brief="$LOG/$1.brief.md" started ended cargo_rc suite_rc commits rc=1 pr="" verdict=""
+  local slug=$1 wt="$OUT/wt/$1" br="task/$1" brief="$LOG/$1.brief.md" started ended cargo_rc suite_rc
+  local commits rc=1 pr="" verdict=""
   started=$(date +%s)
   if ! brief_for "$slug" "$brief" 2>>"$LOG/$slug.log"; then
     printf 'task: %s\nverdict: no-brief\n' "$slug" >"$LOG/$slug.receipt"
@@ -159,9 +168,11 @@ one() {
     return 0
   fi
   "$MEDHA" start --project "$PROJECT" "$slug" --vault "$VAULT" --no-baseline \
-    "unattended board loop, no human awake" >>"$LOG/$slug.log" 2>&1 || true
+    --worktree "$wt" "unattended board loop, no human awake" >>"$LOG/$slug.log" 2>&1 || true
 
   rm -rf "$wt"
+  # A tree a killed night left behind is still registered, and `worktree add` then refuses the path.
+  git -C "$REPO" worktree prune 2>/dev/null || true
   if ! git -C "$REPO" worktree add -q -B "$br" "$wt" origin/main >>"$LOG/$slug.log" 2>&1; then
     say "$slug: no worktree"; return 1
   fi
@@ -184,9 +195,18 @@ one() {
     push_branch "$wt" "$br" || say "$slug: the branch could not be pushed"
   fi
   if [ -z "$verdict" ] && [ "$cargo_rc" -eq 0 ] && [ "$suite_rc" -eq 0 ]; then
-    pr=$( cd "$wt" && gh pr create --base main --head "$br" \
-      --title "$(git log -1 --pretty=%s | cut -c1-72)" \
-      --body "$(printf 'Task `%s`, from the board.\n\n- [x] `bash tests/run.sh` passes on this branch\n- [x] No paths, tokens or vault content in the diff\n- [x] Docs updated where the behaviour changed\n' "$slug")" 2>/dev/null | grep -o '[0-9]*$' | tail -1 )
+    printf 'Task `%s`, from the board.\n' "$slug" > "$LOG/$slug.what"
+    printf 'The board chose it; the loop only ran it.\n' > "$LOG/$slug.why"
+    # `medha pr` refuses a promise: the verified section carries the suite's own last lines.
+    {
+      printf '`cargo test` rc=%s and `env -u HERMES_HOME bash tests/run.sh` rc=%s in `%s`.\n\n' \
+        "$cargo_rc" "$suite_rc" "$wt"
+      tail -3 "$LOG/$slug.suite"
+    } > "$LOG/$slug.verified"
+    ( cd "$wt" && "$MEDHA" pr --base main --title "$(git log -1 --pretty=%s | cut -c1-72)" \
+      --what-file "$LOG/$slug.what" --why-file "$LOG/$slug.why" --verified-file "$LOG/$slug.verified" ) \
+      >>"$LOG/$slug.log" 2>&1
+    pr=$( cd "$wt" && gh pr view --head "$br" --json number --jq .number 2>/dev/null )
   fi
   if [ -z "$verdict" ]; then
     if [ -n "$pr" ]; then verdict="pull-request"; else verdict="red"; fi
@@ -205,6 +225,8 @@ one() {
   if [ "$verdict" != "driver-failed" ] && [ -z "$( git -C "$wt" status --porcelain )" ]; then
     git -C "$REPO" worktree remove --force "$wt" >>"$LOG/$slug.log" 2>&1 || true
   fi
+  # The trees the board recorded (a task finished and reviewed elsewhere) are the binary's to reap.
+  "$MEDHA" cleanup --project "$PROJECT" --vault "$VAULT" >>"$LOG/run.log" 2>&1 || true
   [ "$verdict" = "pull-request" ] || [ "$verdict" = "no-commit" ]
 }
 
@@ -231,7 +253,7 @@ main() {
     fi
     taken=$((taken + 1))
   done
-  say "loop ended: $taken task(s) attempted, driver order ${ORDER}"
+  say "loop ended: $taken task(s) attempted, drivers $(drivers | tr '\n' ' ')"
 }
 
 main "$@"

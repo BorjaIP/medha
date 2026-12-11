@@ -220,6 +220,21 @@ fn review_rows(doc: &Document) -> Vec<Row> {
         .collect()
 }
 
+fn in_progress_rows(doc: &Document) -> Vec<Row> {
+    doc.tasks()
+        .iter()
+        .filter(|task| task.status() == Some("in-progress"))
+        .filter_map(row_of)
+        .collect()
+}
+
+fn open_rows(doc: &Document) -> Vec<Row> {
+    review_rows(doc)
+        .into_iter()
+        .chain(in_progress_rows(doc))
+        .collect()
+}
+
 /// The closed tasks of an agent: a task a person closed is their own record, not work
 /// the ledger has to place.
 fn done_rows(doc: &Document) -> Vec<Row> {
@@ -686,6 +701,7 @@ fn accept(
                 continue;
             }
             Some("review") => {}
+            Some("in-progress") if only_merged => {}
             _ => {
                 say.refuse(4, slug, &format!("{slug} is not in review"));
                 continue;
@@ -807,7 +823,7 @@ fn accept_merged(
             ..VerbOutput::default()
         });
     };
-    let merged: Vec<(String, String)> = review_rows(&doc)
+    let merged: Vec<(String, String)> = open_rows(&doc)
         .into_iter()
         .filter_map(|row| {
             let class = classify(Some(&repo), &row);
@@ -816,7 +832,7 @@ fn accept_merged(
         .collect();
     if merged.is_empty() {
         return Ok(VerbOutput {
-            stdout: format!("nothing in review in {project} is on origin/main\n"),
+            stdout: format!("nothing open in {project} is on origin/main\n"),
             exit_code: 1,
             ..VerbOutput::default()
         });

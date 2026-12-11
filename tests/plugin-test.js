@@ -402,27 +402,35 @@ class FakeEl {
   texts() { return this.said.flatMap((x) => (x instanceof FakeEl ? x.texts() : x)).filter(Boolean); }
 }
 
+// A Run start in the ledger's own format, `minutes` before now.
+const stamp = (minutes) => {
+  const d = new Date(Date.now() - minutes * 60000);
+  const p = (x) => String(x).padStart(2, "0");
+  return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes());
+};
 const FACTS_NOTE = "## Tasks\n\n" +
+  "- [ ] #task owner::agent status::in-progress priority::high type::feature slug::fresh\n" +
+  "  **Title:** Fresh\n  **Run:** started " + stamp(192) + " · harness:hermes\n\n" +
   "- [ ] #task owner::agent status::in-progress priority::high type::feature slug::dead\n" +
-  "  **Title:** Dead\n  **Run:** started 2026-12-10 01:46 · agent codex\n\n" +
+  "  **Title:** Dead\n  **Run:** started " + stamp(26 * 60 + 24) + " · agent codex\n\n" +
   "- [ ] #task owner::agent status::review priority::high type::feature slug::pr\n" +
-  "  **Title:** Review\n  **Run:** started 2026-12-10 01:00 · ended 2026-12-10 02:00\n  **Trace:** PR #147\n";
-const checked = new Date(Date.now() - 3 * 60000);
-const factsCache = (pr, reason) => JSON.stringify({ generated: checked.toISOString(), projects: { demo: { tasks: {
-  dead: { claim_hours: 26.4, stale: true, pr: null },
-  pr: { claim_hours: null, stale: false, pr, ...(reason ? { reason } : {}) },
-} } } });
+  "  **Title:** Review\n  **Run:** started 2026-12-10 01:00 · ended 2026-12-10 02:00\n" +
+  "  **Trace:** #169 feat/trace-proves-itself · the PR is open · PR #169\n\n" +
+  "- [ ] #task owner::agent status::in-progress priority::high type::feature slug::dateonly\n" +
+  "  **Title:** Date only\n  **Run:** started 2026-12-10\n\n" +
+  "- [ ] #task owner::agent status::backlog priority::high type::feature slug::plain\n" +
+  "  **Title:** Plain\n";
 
-// The texts of each row, for a vault whose cache holds `cache` (null: no file).
-async function rows(cache, mtime) {
-  const file = { path: "medha/demo/project.md", stat: { mtime } };
+// The texts of each row; the vault holds only the markdown.
+async function rows() {
+  const file = { path: "medha/demo/project.md" };
   const tree = { medha: { path: "medha", children: [{ path: "medha/demo", children: [file] }] }, "medha/demo": { path: "medha/demo", children: [file] } };
   const plugin = Object.create(MedhaPlugin.prototype);
   plugin.settings = { root: "medha" };
   plugin.app = { vault: {
     getAbstractFileByPath: (p) => tree[p] || null,
     cachedRead: async () => FACTS_NOTE,
-    adapter: { read: async (p) => { if (cache === null || p !== "medha/.board.json") throw new Error("ENOENT"); return cache; } },
+    adapter: { read: async () => { throw new Error("the board must not read outside the markdown"); } },
   } };
   const [project] = await plugin.loadProjects();
   const view = Object.create(BoardView.prototype);
@@ -435,29 +443,14 @@ async function rows(cache, mtime) {
 }
 
 (async () => {
-  const draft = { number: 147, state: "OPEN", draft: true, failing: 1 };
-  const before = checked.getTime() - 1000;
   const extra = /^claimed|^stale$|^#\d/;
-  const none = (r) => Object.values(r).flat().filter((x) => extra.test(x));
-
-  const r = await rows(factsCache(draft), before);
-  t("a stale claim shows its badge and its age", () => assert.deepStrictEqual(r.dead.filter((x) => extra.test(x)), ["stale", "claimed 26h"]));
-  t("a review row shows its PR in one line", () => assert.deepStrictEqual(r.pr.filter((x) => extra.test(x)), ["#147 draft · 1 failing check · checked 3m ago"]));
+  const r = await rows();
+  const said = (slug) => r[slug].filter((x) => extra.test(x));
+  t("an in-progress Run start shows how long it has been claimed", () => assert.deepStrictEqual(said("fresh"), ["claimed 3.2h"]));
+  t("a claim older than eight hours is stale", () => assert.deepStrictEqual(said("dead"), ["stale", "claimed 26.4h"]));
   t("the stale badge sits before the title", () => assert.ok(r.dead.indexOf("stale") < r.dead.indexOf("Dead")));
-
-  const merged = await rows(factsCache({ number: 147, state: "MERGED", draft: false, failing: 0 }), before);
-  t("a merged PR says merged", () => assert.ok(merged.pr.includes("#147 merged · checked 3m ago")));
-
-  const quiet = await rows(factsCache(null, "no PR in trace"), before);
-  t("a review row without a PR says why", () => assert.deepStrictEqual(quiet.pr.filter((x) => x === "no PR in trace"), ["no PR in trace"]));
-  const both = await rows(factsCache(draft, "no PR in trace"), before);
-  t("a PR line wins over the reason", () => assert.deepStrictEqual(both.pr.filter((x) => extra.test(x) || x === "no PR in trace"), ["#147 draft · 1 failing check · checked 3m ago"]));
-
-  const absent = [["no cache", null, before], ["a cache older than the ledger", factsCache(draft), checked.getTime() + 1000],
-    ["a ledger of unknown age", factsCache(draft), undefined], ["a truncated cache", "{\"generated\":", before], ["a cache that is not one", "null", before]];
-  for (const [name, cache, mtime] of absent) {
-    const got = none(await rows(cache, mtime));
-    t(name + " adds no text", () => assert.deepStrictEqual(got, []));
-  }
+  t("a Trace that names PR #169 shows #169 and nothing more", () => assert.deepStrictEqual(said("pr"), ["#169"]));
+  t("a Run with no parseable start shows no claim", () => assert.deepStrictEqual(said("dateonly"), []));
+  t("a task with neither a Run nor a PR adds no fact line", () => assert.deepStrictEqual(said("plain"), []));
   console.log("plugin tests passed (" + n + ")");
 })().catch((err) => { console.error(err); process.exit(1); });
