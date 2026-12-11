@@ -49,12 +49,18 @@ landing on each other. `docs/ci.md` says what each of the six runs and what its 
 
 ## 3. Make sure the reviewer actually runs
 
-A required check that does not run counts as passing, and so does one that concludes `neutral`. The
-verdict has three values: `no_concerns_found` publishes `success`, `needs_review` publishes
-`neutral`, `changes_required` publishes `failure`. So only `changes_required` blocks, and `gh pr
-checks` prints `skipping` for a `neutral` one — a `skipping` line usually means the reviewer looked
-and asked for eyes, not that it stayed home. The review comment's "Merge recommendation" row is the
-place to read which it was.
+A required check that does not run counts as passing. The verdict has three values and they conclude
+differently: `no_concerns_found` publishes `success`, `needs_review` publishes `neutral`, and
+`changes_required` publishes `failure`. Branch protection accepts a required check that is `success`
+or `skipped`, and this repository learned the hard way that it does **not** accept `neutral`: a pull
+request whose only non-green check is a `neutral` reviewer verdict sits in `blocked` with everything
+else green (it did, on #177). So `needs_review` blocks too, and `gh pr checks` prints `skipping` for
+it — read the review comment's "Merge recommendation" row to tell a `neutral` apart from a real
+skip, and remember that an admin can merge past it while auto-merge cannot.
+
+Because the verdict is only `no_concerns_found` when CI on the reviewed head has finished, the
+`pr-agent` job waits for the other checks before it invokes the reviewer. Without that wait every
+review runs against a pending head and the best it can say is `needs_review`.
 
 One setting turns that into a trap. A pull request over the size cap fails a deterministic check
 ("Changed lines within cap"), which floors the verdict at `needs_review`: `no_concerns_found` becomes

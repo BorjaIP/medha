@@ -61,12 +61,15 @@ belongs to.
 
 Two conclusions matter, because they are where a required check becomes decoration:
 
-- **`skipped` and `neutral` count as passing.** `PR Agent - Review` publishes `success` for
-  `no_concerns_found`, `neutral` for `needs_review` and `failure` only for `changes_required`, and
-  `gh pr checks` prints `skipping` for the `neutral` one. A pull request over the reviewer's size
-  cap fails a deterministic check, which floors the verdict at `needs_review` — so the cap has to be
-  `PR_REVIEWER__MAX_CHANGED_LINES` in `pr-agent.yml` (2500), because the key is host-only and a
-  repository file cannot set it.
+- **`skipped` passes, `neutral` does not.** `PR Agent - Review` publishes `success` for
+  `no_concerns_found`, `neutral` for `needs_review` and `failure` for `changes_required`, and
+  branch protection accepts only the first and `skipped` — so a `needs_review` verdict blocks the
+  merge just like `changes_required`, and only an admin can go past it. `gh pr checks` prints
+  `skipping` for the `neutral` one, which is why the review comment is the place to read the verdict.
+- **The verdict cannot be clean while CI is running.** Its deterministic checks fail when they cannot
+  be evaluated, and "CI on reviewed head" is one of them, so the `pr-agent` job waits for the other
+  checks on the head before it reviews. The size cap is `PR_REVIEWER__MAX_CHANGED_LINES` in
+  `pr-agent.yml` (2500), because the key is host-only and a repository file cannot set it.
 - **A required check that never runs is satisfied.** That is why the workflow files are pinned by sha
   and why `tests/pins-test.sh` exists.
 

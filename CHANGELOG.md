@@ -9,12 +9,18 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **The reviewer's size cap was doing nothing, and it was in the wrong file.** PR-Agent classifies
   `pr_reviewer.max_changed_lines` as host-only and drops it from a repository settings file
   (`is_repo_host_only_key`), so the 2500 in `.pr_agent.toml` never applied and the cap stayed at the
-  built-in 100. Every pull request over 100 changed lines then failed a deterministic check, which
-  floors the verdict at `needs_review`: `no_concerns_found` was unreachable and the check could
-  never be green. It is now `PR_REVIEWER__MAX_CHANGED_LINES: "2500"` in the workflow step, the file
-  says why the key is absent, and `tests/docs-truth-test.sh` fails if it comes back there or leaves
-  the workflow. `docs/github.md` and `docs/ci.md` also now say what `skipping` means — `gh pr checks`
-  prints it for a `neutral` conclusion, so it is the reviewer asking for eyes, not standing down.
+  built-in 100: every pull request over 100 changed lines failed a deterministic check, which floors
+  the verdict at `needs_review`. It is now `PR_REVIEWER__MAX_CHANGED_LINES: "2500"` in the workflow
+  step, the file says why the key is absent, and `tests/docs-truth-test.sh` fails if it comes back
+  there or leaves the workflow.
+- **A `needs_review` verdict blocks the merge; only `skipped` and `success` pass.** `PR Agent -
+  Review` publishes `neutral` for `needs_review`, and branch protection does not accept `neutral` —
+  #177 sat `blocked` with all six required contexts reported and five of them green until a person
+  looked. `docs/guardrails.md` said the opposite and now says what happens.
+- **The reviewer now waits for the head's other checks**, because its `_ci_check` fails when it
+  cannot be evaluated: reviewing a pending head capped the verdict at `needs_review` no matter what
+  the diff looked like, so `no_concerns_found` was unreachable and the required check could never be
+  satisfied by a clean pull request.
 - **Every job a pull request runs is on one page, and the page is checked.** `docs/ci.md` maps each
   workflow to its trigger, its jobs, what each one refuses, how long it took on #175 and how to run
   the same thing locally, then lists the six required contexts and the settings no file in this
