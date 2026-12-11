@@ -50,9 +50,12 @@ nosums="$work/v9.9.9"; mkdir -p "$nosums"
 cp "$release/$asset" "$nosums/"
 dest="$work/nosums/bin"
 out="$(run "$nosums" "$dest")"; rc=$?
-if [ "$rc" -ne 0 ] && [ ! -e "$dest/medha" ] \
-  && [ "$out" = "release v9.9.9 has no SHA256SUMS, so medha was not installed; see https://github.com/BorjaIP/medha/releases" ]; then
+msg="release v9.9.9 could not fetch SHA256SUMS, so medha was not installed; see https://github.com/BorjaIP/medha/releases"
+if [ "$rc" -ne 0 ] && [ ! -e "$dest/medha" ] && printf '%s\n' "$out" | grep -qxF -- "$msg"; then
   pass "a release without SHA256SUMS stops the install and names the tag"
 else bad "no SHA256SUMS: rc=$rc out=$out"; fi
+if printf '%s\n' "$out" | grep -q '^curl: ('; then
+  pass "curl's own diagnostic reaches the user"
+else bad "no curl diagnostic: out=$out"; fi
 
 if [ "$fail" -eq 0 ]; then echo "all tests passed"; else echo "$fail test(s) failed"; exit 1; fi
