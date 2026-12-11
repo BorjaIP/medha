@@ -239,7 +239,7 @@ medha exec <project.md> <slug> -- <command...>
 | 1 | The task was not found. |
 | 2 | Usage, or the run could not be set up. |
 | 3 | The task is not `in-progress`. |
-| 4 | The `budget::` field cannot be read; nothing was written. |
+| 4 | A cap (`budget::`, `turns::`, `maxturn::`) cannot be read; nothing was written. |
 | 8 | A budget stopped the run, or refused to start it. |
 | 130 | The runner was interrupted; the command was killed. |
 
@@ -248,8 +248,8 @@ appended to `.verify/<slug>.runs.log` beside the project note. The vault lock is
 write the `**Budget:**` line, never while the command runs. A new run replaces the line.
 
 **A stop is `blocked`, never `review`.** The line ends in
-`stop tokens|wall|calls · <spent>/<cap>` and the process group is killed. A task whose attempts
-are spent is refused before anything starts: the line says `stop attempts · N/M`, the status
+`stop tokens|wall|calls|turns|turn-size · <spent>/<cap>` and the process group is killed. A task
+whose attempts are spent is refused before anything starts: the line says `stop attempts · N/M`, the status
 stays `in-progress`, and `medha start` refuses it with exit 8 and the same
 `refused: attempt N of M`. Finishing inside budget never moves the status: `medha verify`
 decides whether the work reaches review.
@@ -258,6 +258,33 @@ Tokens and calls are only as good as what the harness prints. A harness that rep
 is recorded as `unknown`, not zero, and without JSON usage both caps are unenforced. Lines that
 repeat one `message.id` count once, and a `"type":"result"` event is the total of the run, not
 one more turn.
+
+### The turn caps: `turns::` and `maxturn::`
+
+A run is billed as price × tokens per turn × turns, and `budget::` has no word for two of the
+three. Two more fields on the task line cap them, both counted from the same JSON the harness
+prints and never from the transcript or from the size of the text:
+
+```
+- [ ] #task owner::agent status::in-progress priority::high type::feature slug::x turns::12 maxturn::120k
+```
+
+| Field | Written as | Counted from |
+|---|---|---|
+| `turns::` | a whole number, 1 or more | one assistant message per turn, deduped by `message.id`; a `"type":"result"` event is the total of the run, not one more turn |
+| `maxturn::` | `120k`, `1.5m`, `120000` | `input_tokens` plus the cached prefix (`cache_read_input_tokens`, `cache_creation_input_tokens`) of a single turn: the context that turn loaded, not the sum of the run |
+
+The runner writes both fields and counts them; an agent never types a turn count into the board.
+A turn past `turns::` stops the run with `stop turns · 13/12 · range 1-12`. A turn that loads
+more than `maxturn::` stops it with `stop turn-size · 2400/1000 · loaded by Read /repo/src/lib.rs`,
+the tool and the file or command the stream says carried it, and drops that suffix when the stream
+names no tool. Both stops are exit 8 and leave the task **blocked**, never `review`, and both print
+the same words on stdout (`budget: <slug> stopped on turns|turn-size at …`).
+
+What the numbers cannot see: a stream that reports no `input_tokens` leaves `maxturn::`
+unenforced, and turns are only as good as the messages the command prints. A harness that emits
+one line per chunk rather than per message counts each chunk as a turn, so `turns::` is a cap
+on what the stream says, not on the model's own count.
 
 ---
 

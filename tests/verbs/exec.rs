@@ -212,6 +212,87 @@ fn an_exhausted_attempt_budget_launches_nothing() -> TestResult {
 }
 
 #[test]
+fn the_turn_past_the_cap_stops_the_run_and_prints_the_range() -> TestResult {
+    let scratch = Scratch::new("exec-turns")?;
+    let text = [
+        task(
+            "owner::agent status::in-progress priority::high type::feature slug::x turns::12",
+            &["**Title:** x"],
+        ),
+        task(
+            "owner::agent status::in-progress priority::high type::feature slug::x-neighbour",
+            &["**Title:** neighbour"],
+        ),
+    ]
+    .concat();
+    let file = scratch.project("atlas", &note("atlas", "", &text))?;
+    let script = harness(
+        &scratch,
+        r#"for turn in 1 2 3 4 5 6 7 8 9 10 11 12 13; do
+  printf '{"type":"assistant","message":{"id":"m%s","usage":{"input_tokens":10,"output_tokens":5}}}\n' "$turn"
+done
+sleep 10
+"#,
+    )?;
+    let out = exec(&scratch, &["bash", &script])?;
+    assert_eq!(out.code, 8, "{}", out.stderr);
+    assert_eq!(
+        out.stdout,
+        "budget: x stopped on turns at 13/12 · range 1-12\n"
+    );
+    let text = read(&file)?;
+    assert!(
+        text.contains(
+            "  **Budget:** opened 2026-12-09 10:00 · turns 12 · stop turns · 13/12 · range 1-12\n"
+        ),
+        "{text}"
+    );
+    assert!(text.contains("status::blocked priority::high"), "{text}");
+    assert!(!text.contains("status::review"), "{text}");
+    let log = read(
+        &scratch
+            .project_dir("atlas")
+            .join(".verify")
+            .join("x.runs.log"),
+    )?;
+    assert!(log.matches("\"id\":\"m").count() <= 13, "{log}");
+    Ok(())
+}
+
+#[test]
+fn a_turn_over_the_size_cap_stops_the_run_and_names_what_loaded_it() -> TestResult {
+    let scratch = Scratch::new("exec-turn-size")?;
+    let file = board(
+        &scratch,
+        "owner::agent status::in-progress priority::high type::feature slug::x maxturn::1k",
+        &["**Title:** x"],
+    )?;
+    let script = harness(
+        &scratch,
+        r#"echo '{"type":"assistant","message":{"id":"m1","usage":{"input_tokens":100,"output_tokens":20},"content":[{"type":"tool_use","id":"t1","name":"Read","input":{"file_path":"/repo/src/lib.rs"}}]}}'
+echo '{"type":"assistant","message":{"id":"m2","usage":{"input_tokens":400,"cache_read_input_tokens":2000,"output_tokens":30}}}'
+sleep 10
+"#,
+    )?;
+    let out = exec(&scratch, &["bash", &script])?;
+    assert_eq!(out.code, 8, "{}", out.stderr);
+    assert_eq!(
+        out.stdout,
+        "budget: x stopped on turn-size at 2400/1000 · loaded by Read /repo/src/lib.rs\n"
+    );
+    let text = read(&file)?;
+    assert!(
+        text.contains(
+            "  **Budget:** opened 2026-12-09 10:00 · maxturn 1k · stop turn-size · 2400/1000 · loaded by Read /repo/src/lib.rs\n"
+        ),
+        "{text}"
+    );
+    assert!(text.contains("status::blocked priority::high"), "{text}");
+    assert!(!text.contains("status::review"), "{text}");
+    Ok(())
+}
+
+#[test]
 fn an_unreadable_budget_writes_nothing() -> TestResult {
     let scratch = Scratch::new("exec-budget")?;
     let file = board(

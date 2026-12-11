@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use chrono::{Duration, NaiveDateTime};
 use serde_json::{Value, json};
 
-use crate::budget::budget_of_line;
+use crate::budget::{budget_of_line, turn_caps_of_line};
 use crate::cli::{Cli, LintArgs};
 use crate::clock::{self, Clock};
 use crate::config;
@@ -652,6 +652,9 @@ fn scan_board(
                 .map(|(key, value)| (key.to_owned(), value.to_owned()))
                 .collect();
             if let Err(message) = budget_of_line(line) {
+                scan.err(number, message);
+            }
+            if let Err(message) = turn_caps_of_line(line) {
                 scan.err(number, message);
             }
             task = Some(Task {
