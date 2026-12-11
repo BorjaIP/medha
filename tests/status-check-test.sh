@@ -111,8 +111,9 @@ expect "a done task claims nothing" demo closed null
 expect "a project whose repo: is a path asks from that checkout" local merged-review \
   '{"claim_hours": null, "pr": {"draft": false, "failing": 0, "number": 13, "state": "MERGED"}, "stale": false}'
 grep -q '"generated": "2026-12-11T04:10:00.000Z"' "$cache" && ok "generated is the clock in UTC" || bad "generated: $(grep generated "$cache")"
-[ "$(wc -l < "$tmp/calls")" -eq 2 ] && grep -q -- '--repo acme/demo' "$tmp/calls" && grep -q "^$tmp/checkout " "$tmp/calls" \
-  && ok "one gh call per project" || bad "gh calls: $(cat "$tmp/calls")"
+list="pr list --state all --limit 1000 --json number,state,isDraft,mergeable,statusCheckRollup"
+[ "$(cat "$tmp/calls")" = "$(printf '%s\n' "$PWD $list --repo acme/demo" "$tmp/checkout $list")" ] \
+  && ok "one gh call per project: --repo for owner/name, the checkout and no --repo for a path" || bad "gh calls: $(cat "$tmp/calls")"
 cmp -s "$tmp/before.md" "$vault/medha/demo/project.md" && ok "project.md is untouched" || bad "project.md changed"
 [ "$(cd "$vault/medha" && ls -A)" = "$(printf '.board.json\ndemo\nlocal')" ] && ok "one file is written" || bad "extra files: $(ls -A "$vault/medha")"
 
