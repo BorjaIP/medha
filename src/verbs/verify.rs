@@ -64,7 +64,9 @@ fn checkout_of(
         .and_then(|root| std::fs::canonicalize(root).ok())
         .is_some_and(|root| real.starts_with(root));
     if !inside && !registered_worktree(&repo, &real) && !config::read_land(env)?.allow_outside {
-        return refuse("is outside the repository root, is not a worktree of it, and land.allow_outside is not true");
+        return refuse(
+            "is outside the repository root, is not a worktree of it, and land.allow_outside is not true",
+        );
     }
     Ok(path)
 }
