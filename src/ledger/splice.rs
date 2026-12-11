@@ -537,6 +537,25 @@ impl Document {
         Ok(removed)
     }
 
+    /// Replace the task with `lines`, returning its bytes verbatim.
+    ///
+    /// # Errors
+    /// [`CodecError::TaskNotFound`], the duplicate-slug lookup errors and a
+    /// splice that would overlap.
+    pub fn stub_task(&mut self, slug: &str, lines: &[String]) -> Result<String, CodecError> {
+        let task = self.require_task(slug)?;
+        let removed = task.span.slice(&self.raw).to_string();
+        let span = task.span;
+        let at_eof = span.end == self.raw.len() && !self.lines.trailing_newline;
+        let eol = self.lines.dominant_eol.as_str().to_owned();
+        let mut replacement = lines.join(&eol);
+        if !at_eof {
+            replacement.push_str(&eol);
+        }
+        self.commit(vec![Splice { span, replacement }])?;
+        Ok(removed)
+    }
+
     /// Append one event line to a monthly log.
     ///
     /// # Errors

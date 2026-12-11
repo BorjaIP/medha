@@ -3,9 +3,10 @@ name: medha-archive
 model: low
 description: >
   Medha archive skill. Moves the done tasks of a project, with their full Run and
-  Trace blocks, from project.md to the project's monthly log (logs/YYYY-MM.md) through
-  medha archive. Nothing is deleted. Use when the user says "archive tasks", "clean up
-  done tasks", "move done to history", or runs `/medha-archive`.
+  Trace blocks, from project.md to the project's archived.md through medha archive and
+  leaves a stub that links back to each block. Nothing is deleted. Use when the user
+  says "archive tasks", "clean up done tasks", "move done to history", or runs
+  `/medha-archive`.
 ---
 
 ## Invocation
@@ -18,7 +19,7 @@ description: >
 
 ## Rules
 
-- Move, never delete: `medha archive` writes the block to `logs/YYYY-MM.md` and removes it from `project.md` in one step. Never edit `project.md` or the logs by hand for this.
+- Move, never delete: `medha archive` writes the block to the project's `archived.md` and leaves a stub in `project.md` in one step, plus one `archived` bullet in `logs/YYYY-MM.md`. Never edit `project.md`, `archived.md` or the logs by hand for this.
 - Blocks are archived verbatim, including `**Run:**`, `**Trace:**` and `**Note:**`. The only rewrite is a secret: `medha archive` replaces a credential-shaped token with `[redacted]` and warns on stderr, so never paste a token into a task block expecting it to survive.
 - Only `- [x]` tasks with `status::done` are moved. Review, blocked and open tasks are never touched.
 
@@ -43,9 +44,9 @@ Cross-project commands (`/medha-daily`, `/medha-status`) only require the config
 medha archive <project.md>
 ```
 
-It moves every `- [x]` task with `status::done`, skips one already archived in the current month (and says why), writes the log before `project.md`, and prints the report of step 6. A non-zero exit is a real failure: report its message and stop. Never retry by hand.
-4. READ `project.md` back and confirm the archived slugs are gone.
-5. Run `medha lint <project.md>`. A slug may now be reused by a new task: logs are not linted.
+It moves every `- [x]` task with `status::done`, skips one already in `archived.md` (and says why), writes `archived.md` and the log bullet before `project.md`, and prints the report of step 6. A non-zero exit is a real failure: report its message and stop. Never retry by hand.
+4. READ `project.md` back and confirm each archived slug is now a stub whose `**Trace:**` is `[[archived#<slug>]]`, and that `archived.md` holds `## <slug>` with the whole block.
+5. Run `medha lint <project.md>`. The stub keeps a `**Trace:**`, so a `done` task stays legal; `archived.md` is not linted.
 6. Confirm with the report the verb printed:
 
 ```
@@ -53,5 +54,5 @@ Archived <N> task(s) from <slug>:
   - <slug>: <title>
 Skipped <M>:
   - <slug> (<reason>)
-Logs: <vault>/medha/<slug>/logs/
+Archived: <vault>/medha/<slug>/archived.md
 ```
