@@ -465,10 +465,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the verdict at `needs_review`. It is now `PR_REVIEWER__MAX_CHANGED_LINES: "2500"` in the workflow
   step, the file says why the key is absent, and `tests/docs-truth-test.sh` fails if it comes back
   there or leaves the workflow.
-- **A `needs_review` verdict blocks the merge; only `skipped` and `success` pass.** `PR Agent -
-  Review` publishes `neutral` for `needs_review`, and branch protection does not accept `neutral` —
-  #177 sat `blocked` with all six required contexts reported and five of them green until a person
-  looked. `docs/guardrails.md` said the opposite and now says what happens.
+- **A `needs_review` verdict does not block; a required context that has not reported yet does.**
+  `PR Agent - Review` publishes `neutral` for `needs_review`, and branch protection counts `neutral`
+  as satisfied: #177 sat `blocked` with five green because the `pr_agent` job itself was still
+  running, and merged unattended the moment it finished. The three pages that said otherwise were
+  corrected the same day.
 - **The reviewer now waits for the head's other checks**, because its `_ci_check` fails when it
   cannot be evaluated: reviewing a pending head capped the verdict at `needs_review` no matter what
   the diff looked like, so `no_concerns_found` was unreachable and the required check could never be
