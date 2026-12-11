@@ -132,16 +132,11 @@ fn log_path(env: &dyn Fn(&str) -> Option<OsString>) -> PathBuf {
 }
 
 fn repository(config_path: &Path, env: &dyn Fn(&str) -> Option<OsString>) -> PathBuf {
-    let raw = env(ENV_REPO)
+    env(ENV_REPO)
         .filter(|value| !value.is_empty())
-        .map(|value| value.to_string_lossy().into_owned())
-        .or_else(|| {
-            Document::read_file(config_path)
-                .ok()
-                .and_then(|doc| frontmatter_value(&doc, "repo").map(str::to_owned))
-        })
-        .unwrap_or_default();
-    config::expand_path(&raw, env)
+        .map(|value| config::expand_path(&value.to_string_lossy(), env))
+        .or_else(|| config::read_config(config_path, env).ok()?.repo)
+        .unwrap_or_default()
 }
 
 fn tree_clean(repo: &Path) -> Result<(), String> {

@@ -1,6 +1,5 @@
 ---
 name: medha-add
-model: low
 description: >
   Medha task creation skill. Adds a deferred task (agent or me) to the backlog of a
   Medha project without executing it. Use when the user says "add a task", "create a
