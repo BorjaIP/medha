@@ -63,10 +63,20 @@ fn checkout_of(
     let inside = git_output(&repo, &["rev-parse", "--show-toplevel"])
         .and_then(|root| std::fs::canonicalize(root).ok())
         .is_some_and(|root| real.starts_with(root));
-    if !inside && !config::read_land(env)?.allow_outside {
-        return refuse("is outside the repository root and land.allow_outside is not true");
+    if !inside && !registered_worktree(&repo, &real) && !config::read_land(env)?.allow_outside {
+        return refuse("is outside the repository root, is not a worktree of it, and land.allow_outside is not true");
     }
     Ok(path)
+}
+
+/// A worktree this repository registered is a checkout it chose, wherever it lives on disk.
+fn registered_worktree(repo: &Path, real: &Path) -> bool {
+    git_output(repo, &["worktree", "list", "--porcelain"]).is_some_and(|list| {
+        list.lines()
+            .filter_map(|line| line.strip_prefix("worktree "))
+            .filter_map(|path| std::fs::canonicalize(path).ok())
+            .any(|path| path == real)
+    })
 }
 
 /// The empty tree of a SHA-1 repository: the first commit's change is the whole tree.

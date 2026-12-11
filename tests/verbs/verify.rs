@@ -362,8 +362,9 @@ fn a_run_judges_its_own_checkout_not_the_project_one() -> TestResult {
 fn a_checkout_outside_the_repository_needs_the_config_to_allow_it() -> TestResult {
     let scratch = Scratch::new("verify-outside")?;
     let repo = repo_that_passes(&scratch)?;
-    git(&repo, &["worktree", "add", "-q", "../wt"])?;
     let outside = scratch.root.join("wt");
+    fs::create_dir_all(&outside)?;
+    git(&outside, &["init", "-q"])?;
     let out = verify_in(&scratch, &repo, &outside)?;
     assert_eq!(out.code, 6, "{}\n{}", out.stdout, out.stderr);
     assert!(
@@ -386,6 +387,16 @@ fn a_checkout_outside_the_repository_needs_the_config_to_allow_it() -> TestResul
 
     allow_outside(&scratch)?;
     assert_eq!(verify_in(&scratch, &repo, &outside)?.code, 5);
+    Ok(())
+}
+
+#[test]
+fn a_registered_worktree_outside_the_root_is_the_repositorys_own_choice() -> TestResult {
+    let scratch = Scratch::new("verify-worktree")?;
+    let repo = repo_that_passes(&scratch)?;
+    git(&repo, &["worktree", "add", "-q", "../wt"])?;
+    let out = verify_in(&scratch, &repo, &scratch.root.join("wt"))?;
+    assert_eq!(out.code, 5, "{}\n{}", out.stdout, out.stderr);
     Ok(())
 }
 
