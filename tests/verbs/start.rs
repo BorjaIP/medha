@@ -90,7 +90,11 @@ fn a_worktree_is_recorded_under_the_run() -> TestResult {
         .position(|line| line.starts_with("**Run:**"))
         .ok_or("no Run line")?;
     assert_eq!(lines[run + 1], "**Worktree:** /home/u/trees/wire-it");
-    assert_eq!(lines[run], "**Run:** started 2026-12-09 10:00");
+    assert!(
+        lines[run].starts_with("**Run:** started 2026-12-09 10:00 · harness:"),
+        "{}",
+        lines[run]
+    );
     Ok(())
 }
 
