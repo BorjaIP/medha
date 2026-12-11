@@ -1,0 +1,112 @@
+# The GitHub side
+
+A pull request goes from open to a closed task with nobody in the middle. GitHub hosts the merge,
+the binary closes the ledger and the only settings involved live on the repository, not on a machine.
+This page is the whole wiring: what to switch on, what to check and what to run when something is
+stuck.
+
+Nothing here needs a timer, a cron, a webhook server or a daemon. If you are about to schedule
+something that watches pull requests, you are on the wrong path: read section 1 again.
+
+## 1. Let GitHub merge on green
+
+Auto-merge is the watcher. It is a repository setting and it is off by default, which is why green
+pull requests can sit for hours with no process to blame.
+
+```sh
+gh api repos/<owner>/<repo> -q .allow_auto_merge          # false means nothing can arm
+gh api -X PATCH repos/<owner>/<repo> \
+  -F allow_auto_merge=true -F delete_branch_on_merge=true
+```
+
+With it on, arming takes one call and there is nothing else to keep alive:
+
+```sh
+gh pr merge <n> --auto --squash --delete-branch
+```
+
+GitHub holds the pull request and merges it the instant the required checks pass. `medha pr` does this
+for you and skips it for `--draft`.
+
+## 2. Make the checks required
+
+Required contexts are a property of the branch, not of the repository files. Read them before writing,
+then append. A `PUT` on the whole protection object silently drops whatever you do not send.
+
+```sh
+gh api repos/<owner>/<repo>/branches/main/protection \
+  -q '{contexts: .required_status_checks.contexts, strict: .required_status_checks.strict}'
+
+gh api -X POST repos/<owner>/<repo>/branches/main/required_status_checks/contexts \
+  -f "contexts[]=suite" -f "contexts[]=template" -f "contexts[]=pr_agent" \
+  -f "contexts[]=rust" -f "contexts[]=PR Agent - Review"
+```
+
+The working set is `suite`, `template`, `pr_agent`, `rust`, `PR Agent - Review`. Keep `strict: true`:
+the branch must be up to date, which is what stops two half-tested pull requests from landing on each
+other.
+
+## 3. Make sure the reviewer actually runs
+
+A required check that does not run counts as passing. GitHub treats `skipped` as satisfied and
+PR-Agent skips the review above `max_changed_lines` in `.pr_agent.toml`. A cap below the size of an
+ordinary pull request in the repository turns the gate into decoration.
+
+Check it on a real pull request:
+
+```sh
+gh pr checks <n>          # the reviewer must say pass or fail, never skipping
+```
+
+If it says `skipping`, raise `max_changed_lines` past the biggest change the repository produces. The
+value here is 2500.
+
+## 4. The lifecycle, in commands
+
+| Step | Who | Command | What it proves |
+|---|---|---|---|
+| claim | agent | `medha start <slug>` | `status::in-progress` plus `**Run:** started <date> <time>` |
+| finish | agent | `medha review <slug> --trace "PR #<n>"` | the task finished and names its pull request |
+| arm | agent | `medha pr …` | the body follows the template, auto-merge armed |
+| merge | GitHub | none | the required checks passed |
+| close | whoever runs next | `medha queue <project> --accept-merged` | the merge commit is on `origin/main` |
+
+The trace has to carry `PR #<n>`. A squash merge creates a new commit, so the branch head is never an
+ancestor of `origin/main` and a trace that only holds the head sha can never be proved. `--accept-merged`
+resolves `PR #<n>` to the merge commit and closes the task with the trace as its lesson.
+
+Run the close step at the start of a dispatch, before new work is chosen. It is one command, it is
+idempotent and it is the only thing that keeps the board honest after a merge.
+
+## 5. Red is unfinished work
+
+A pull request with a failing required check is not waiting in review, it is broken. Send it back with
+the reason so the next run picks it up on the same branch:
+
+```sh
+medha queue <project> --back <slug> "PR Agent - Review: secrets-in-diff"
+```
+
+Fixing is an agent run with a budget (`start` refuses with exit 8 when the attempts are spent). A red
+review is a verdict about the code, not a broken pipeline and it re-runs on every push, so expect two
+to four rounds.
+
+## 6. When it stalls
+
+- **`BEHIND` with auto-merge armed.** With `strict: true`, auto-merge does not update the branch for
+  you. Run `gh pr update-branch <n>` and it merges on the next green.
+- **`CONFLICTING` after several merges.** The usual collision is `CHANGELOG.md`: every pull request
+  adds a bullet at the top. Resolve it on the branch, keep both bullets.
+- **The pull request merged and the task did not close.** Nothing ran the close step. Run
+  `medha queue <project> --accept-merged --dry-run` and read what it classifies. If it says nothing is
+  on main, the trace carries a sha that is not the merge commit, or no `PR #<n>`.
+- **The reviewer says `skipping`.** The cap in section 3, or the workflow's own skip conditions
+  (drafts, bot comments, path filters). A gate that never runs is not a gate.
+
+## 7. What this repository deliberately does not do
+
+- No systemd unit, no cron, no `launchd` job. A loop that only works on the machine where somebody
+  installed it is not part of the framework.
+- No webhook receiver. The merge is GitHub's job and the ledger closes on the next command that
+  touches it.
+- No cache file for the board. The panel reads the task, the `**Run:**` stamp and `PR #<n>`.
