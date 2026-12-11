@@ -270,13 +270,13 @@ fn a_pass_on_an_old_commit_is_stale_until_forced_and_a_pass_with_no_sha_is_not()
 #[test]
 fn accept_merged_prints_a_plan_and_closes_only_what_main_holds() -> TestResult {
     let scratch = Scratch::new("queue-merged")?;
-    let (repo, base, head) = repo_on_a_branch(&scratch)?;
+    let (repo, base, _head) = repo_on_a_branch(&scratch)?;
     let file = board(
         &scratch,
         &format!("repo: {}\n", repo.display()),
         &[
             review("landed", &[&format!("**Trace:** commit {base}")]),
-            review("open", &[&format!("**Trace:** commit {head}")]),
+            review("open", &["**Trace:** branch feat"]),
             review(
                 "red",
                 &[
@@ -319,6 +319,238 @@ fn accept_merged_prints_a_plan_and_closes_only_what_main_holds() -> TestResult {
     assert_eq!(read(&file)?.matches("status::review").count(), 2);
     let out = scratch.run(&["queue", "--accept-merged", "atlas", "--yes"])?;
     assert_eq!(out.code, 1);
+    Ok(())
+}
+
+#[cfg(unix)]
+fn fake_gh_answers(
+    dir: &Path,
+    answers: &[(u64, &str)],
+) -> Result<PathBuf, Box<dyn std::error::Error>> {
+    use std::os::unix::fs::PermissionsExt;
+    fs::create_dir_all(dir)?;
+    let mut arms = String::new();
+    for (number, body) in answers {
+        fs::write(dir.join(format!("{number}.json")), body)?;
+        arms.push_str(&format!(
+            "  {number}) cat \"$(dirname \"$0\")/{number}.json\" ;;\n"
+        ));
+    }
+    let script = dir.join("gh");
+    fs::write(
+        &script,
+        format!(
+            "#!/bin/sh\ncase \"$3\" in\n{arms}  *) echo \"no pull request\" >&2; exit 1 ;;\nesac\n"
+        ),
+    )?;
+    let mut mode = fs::metadata(&script)?.permissions();
+    mode.set_mode(0o755);
+    fs::set_permissions(&script, mode)?;
+    Ok(dir.to_path_buf())
+}
+
+#[cfg(unix)]
+#[test]
+fn a_merged_pull_request_proves_a_task_whose_squashed_sha_is_no_ancestor() -> TestResult {
+    let scratch = Scratch::new("queue-pr-merged")?;
+    let (repo, _, head) = repo_on_a_branch(&scratch)?;
+    let file = board(
+        &scratch,
+        &format!("repo: {}\n", repo.display()),
+        &review("squashed", &[&format!("**Trace:** commit {head} (PR #12)")]),
+    )?;
+    let gh = fake_gh_answers(
+        &scratch.root.join("gh-merged"),
+        &[(
+            12,
+            r#"{"state":"MERGED","mergeCommit":{"oid":"0123456789abcdef0123456789abcdef01234567"}}"#,
+        )],
+    )?;
+
+    let out = run_with_path(&scratch, &gh, &["queue", "--accept-merged", "atlas"])?;
+    assert_eq!(out.code, 0, "{}\n{}", out.stdout, out.stderr);
+    assert!(
+        out.stdout.contains("  squashed · PR #12\n"),
+        "{}",
+        out.stdout
+    );
+    assert!(
+        read(&file)?.contains("status::review"),
+        "--dry-run closed it"
+    );
+
+    let out = run_with_path(
+        &scratch,
+        &gh,
+        &[
+            "queue",
+            "--accept-merged",
+            "atlas",
+            "--yes",
+            "--lesson",
+            LESSON,
+        ],
+    )?;
+    assert_eq!(out.code, 0, "{}\n{}", out.stdout, out.stderr);
+    assert!(out.stdout.contains("squashed: done"), "{}", out.stdout);
+    let text = read(&file)?;
+    assert!(
+        text.contains("status::done priority::low type::chore slug::squashed"),
+        "{text}"
+    );
+    assert!(text.contains("notes/lessons#squashed"), "{text}");
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn an_open_pull_request_and_a_loose_sha_are_refused_with_exit_9() -> TestResult {
+    let scratch = Scratch::new("queue-pr-open")?;
+    let (repo, base, head) = repo_on_a_branch(&scratch)?;
+    let file = board(
+        &scratch,
+        &format!("repo: {}\n", repo.display()),
+        &[
+            review("open", &[&format!("**Trace:** commit {head} (PR #13)")]),
+            review("loose", &["**Run:** outcome passed · sha:abc1234"]),
+            review("landed", &[&format!("**Trace:** commit {base}")]),
+        ]
+        .concat(),
+    )?;
+    let gh = fake_gh_answers(
+        &scratch.root.join("gh-open"),
+        &[(13, r#"{"state":"OPEN","mergeCommit":null}"#)],
+    )?;
+
+    let out = run_with_path(
+        &scratch,
+        &gh,
+        &[
+            "queue",
+            "--accept-merged",
+            "atlas",
+            "--yes",
+            "--lesson",
+            LESSON,
+        ],
+    )?;
+    assert_eq!(out.code, 9, "{}\n{}", out.stdout, out.stderr);
+    assert!(
+        !out.stderr.contains("refusing: open"),
+        "an open pull request is pending, not refused: {}",
+        out.stderr
+    );
+    assert!(
+        out.stderr.contains("refusing: loose cites sha abc1234"),
+        "{}",
+        out.stderr
+    );
+    assert!(
+        out.stderr.contains("sha abc1234: not in this repository"),
+        "{}",
+        out.stderr
+    );
+    assert!(
+        out.stderr.contains("nothing was fetched"),
+        "the refusal does not say what the fetch did: {}",
+        out.stderr
+    );
+    assert!(out.stdout.contains("landed: done"), "{}", out.stdout);
+    let text = read(&file)?;
+    assert!(
+        text.contains("status::review priority::low type::chore slug::open"),
+        "an open pull request was closed: {text}"
+    );
+    assert_eq!(text.matches("status::review").count(), 2, "{text}");
+    assert_eq!(text.matches("status::done").count(), 1, "{text}");
+    Ok(())
+}
+
+#[test]
+fn accept_merged_fetches_origin_so_a_moved_main_proves_the_task() -> TestResult {
+    let scratch = Scratch::new("queue-fetch")?;
+    let (repo, base, head) = repo_with_remote(&scratch)?;
+    git(&repo, &["push", "-q", "origin", "feat:main"])?;
+    git(&repo, &["update-ref", "refs/remotes/origin/main", &base])?;
+    let file = board(
+        &scratch,
+        &format!("repo: {}\n", repo.display()),
+        &review("pushed", &[&format!("**Trace:** commit {head}")]),
+    )?;
+
+    let out = scratch.run(&[
+        "queue",
+        "--accept-merged",
+        "atlas",
+        "--yes",
+        "--lesson",
+        LESSON,
+    ])?;
+    assert_eq!(out.code, 0, "{}\n{}", out.stdout, out.stderr);
+    assert!(out.stdout.contains("pushed: done"), "{}", out.stdout);
+    assert!(read(&file)?.contains("status::done"));
+    Ok(())
+}
+
+#[test]
+fn a_fetch_that_fails_is_exit_3_and_names_the_repository() -> TestResult {
+    let scratch = Scratch::new("queue-fetch-fail")?;
+    let (repo, base, _) = repo_on_a_branch(&scratch)?;
+    git(
+        &repo,
+        &["remote", "add", "origin", "/nonexistent/medha-origin.git"],
+    )?;
+    let file = board(
+        &scratch,
+        &format!("repo: {}\n", repo.display()),
+        &review("landed", &[&format!("**Trace:** commit {base}")]),
+    )?;
+    let before = read(&file)?;
+
+    let out = scratch.run(&[
+        "queue",
+        "--accept-merged",
+        "atlas",
+        "--yes",
+        "--lesson",
+        LESSON,
+    ])?;
+    assert_eq!(out.code, 3, "{}\n{}", out.stdout, out.stderr);
+    assert!(
+        out.stderr.contains("cannot fetch origin of") && out.stderr.contains("work"),
+        "{}",
+        out.stderr
+    );
+    assert_eq!(read(&file)?, before, "a failed fetch wrote the ledger");
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn a_done_task_citing_a_merged_pull_request_reads_landed_in_the_closed_section() -> TestResult {
+    let scratch = Scratch::new("queue-closed-pr")?;
+    let (repo, _, head) = repo_on_a_branch(&scratch)?;
+    board(
+        &scratch,
+        &format!("repo: {}\n", repo.display()),
+        &closed(
+            "squashed",
+            &[&format!("**Trace:** {head} (squash de PR #21)")],
+        ),
+    )?;
+    let gh = fake_gh_answers(
+        &scratch.root.join("gh-closed"),
+        &[(21, r#"{"state":"MERGED","mergeCommit":null}"#)],
+    )?;
+
+    let out = run_with_path(&scratch, &gh, &["queue", "atlas", "--no-color"])?;
+    assert_eq!(out.code, 1, "{}", out.stderr);
+    assert!(
+        out.stdout
+            .ends_with("\nclosed\n  atlas · squashed · landed · PR #21\n"),
+        "{}",
+        out.stdout
+    );
     Ok(())
 }
 

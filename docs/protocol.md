@@ -429,6 +429,12 @@ refuses with exit 6 a path that does not exist, is not a git work tree, or is ou
 `repo:`. A worktree created beside the repository is outside it: judging one needs
 `land.allow_outside: true` in `config.md`.
 
+`medha queue --accept-merged` refreshes the tree it judges before it reads a single ref: it runs
+`git fetch -q origin` once, so a verdict about what `origin/main` holds is never taken on refs a
+sibling already moved past. A fetch that fails exits 3 with the repository and git's reason, because
+a verdict on stale refs is worse than no verdict; a repository with no `origin` remote has nothing to
+fetch and is judged on the refs it has.
+
 ### The harness: who ran it
 
 `harness:<name>` is written by the **runner** at `medha start`, never by the model that did the
@@ -535,7 +541,7 @@ a missing clone is not evidence of drift.
 | `medha queue --accept atlas wire-it [more-slugs...] --lesson "..."` | closes them: `status::done`, the checkbox and one `done` line in `logs/`, under one lock |
 | `medha queue --accept atlas wire-it --force --lesson "..."` | closes it even when the verdict is `[stale]` or failed |
 | `medha queue --accept-merged atlas` | prints the tasks already on `origin/main`; writes nothing |
-| `medha queue --accept-merged atlas --yes --lesson "..."` | closes those and only those (`--dry-run` wins over `--yes`) |
+| `medha queue --accept-merged atlas --yes --lesson "..."` | closes those and only those (`--dry-run` wins over `--yes`); a row whose cited sha is not in the clone or whose cited `PR #N` cannot be resolved, and that nothing else proves landed, is refused with exit 9, never closed on trust |
 | `medha queue --land atlas [slug...] --lesson "..."` | lands every named task (or every task in review) whose confidence is at or above `land.threshold` and whose pull request judges that commit with every check finished and green, then closes it through the same path as `--accept-merged`. A check that is still running is not a green check, and neither is a legacy commit status with `state: PENDING`. `--poll N` waits up to N seconds for a running check instead of refusing at once, with backoff capped at 30 s and a sleep that never runs past the deadline |
 | `medha queue --weekly [atlas]` | the lessons of the last seven days, then the older ones that are candidates for a rule |
 | `medha queue --back atlas wire-it "reason"` | returns it to `in-progress` and appends `· back: reason` to the `**Run:**` |
@@ -544,6 +550,16 @@ Accepting a task that has no `**Trace:**` is refused (exit 5). The queue exists 
 "is it verified", so it must not be the way an unverified task becomes done. For the same
 reason a `[stale]` or failed verdict is refused with exit 6 ("the verdict does not match the
 head"); `--force` is how a person says they looked and are closing it anyway.
+
+A `**Trace:**`, or the `**Run:**` line, may cite `PR #N`, and `--accept-merged` resolves it with
+`gh pr view <N> --json state,mergeCommit`. A pull request the forge calls `MERGED` is proof when its
+squash commit is an ancestor of `origin/main` or is not in this clone at all: every pull request here
+is squash-merged, so the branch's own commit is never an ancestor.
+
+A commit that is simply not on `origin/main` yet is pending, not a lie: the row stays in review and
+the verb leaves it alone. What is refused is a row whose own evidence disproves itself — a sha this
+clone has never seen, or a pull request `gh` cannot answer — and nothing else proves it landed. That
+is exit 9, and the message says what was tried: the sha, the PR and the fetch.
 
 Each line also says how long the task has waited. The age is derived from the `**Run:**` line
 every time the queue is read (`ended YYYY-MM-DD HH:MM`, else the first `YYYY-MM-DD` on that
@@ -589,7 +605,7 @@ this machine (nothing is printed when it is not):
 
 | Class | When |
 |---|---|
-| `merged` | the stamped `sha:`, or a sha named in the `**Trace:**`, is an ancestor of `origin/main` |
+| `merged` | the stamped `sha:`, or a sha named in the `**Trace:**`, is an ancestor of `origin/main`, or a `PR #N` the row cites resolves to a `MERGED` pull request |
 | `reversible` | not merged, `outcome passed` on the current head, and every file changed against `origin/main` matches `docs/**`, `*.md`, `tests/**` or `CHANGELOG*` |
 | `inspect` | everything else, and anything `[stale]` or failed |
 
@@ -625,9 +641,11 @@ machine with no network.
 `--accept` is idempotent: a slug that is already `done` prints `already done`, exits 0 and
 adds no second line to `logs/`. With several slugs the valid ones are closed, each refusal is
 named, and the exit status is the highest code among them (3 no such task, 4 not in review,
-5 no `**Trace:**`, 6 the verdict does not match the head, 9 no usable lesson). `--accept-merged` refuses any task
-whose sha cannot be proven an ancestor of `origin/main`; a failed verdict is never `merged`.
-A person still closes every task: nothing here accepts on its own.
+5 no `**Trace:**`, 6 the verdict does not match the head, 9 no usable lesson). `--accept-merged` refuses with
+exit 9 a row whose cited sha is not in the clone, or whose cited `PR #N` `gh` cannot answer, when
+nothing else proves it landed, naming the sha, the PR and the fetch it tried; a commit that is merely
+unmerged, and every failed verdict, are left in review. A person still closes every task: nothing here
+accepts on its own.
 
 Closing also costs one sentence: `--lesson` is mandatory because a close that teaches nothing is a
 close that can be repeated for free. The receipt records what happened; the lesson records what to
