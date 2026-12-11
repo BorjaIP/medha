@@ -122,6 +122,7 @@ Everything else is a file away and your agent can read it for you.
 | [workflow](docs/workflow.md) | the loop from request to archive |
 | [skills](docs/skills.md) | every skill and what it does |
 | [harnesses](docs/harnesses.md) | exact commands per harness and what is verified |
+| [hidden acceptance](docs/hidden-acceptance.md) | the reward-hacking threat model, the policy and a review checklist |
 | [configuration](docs/configuration.md) | every setting and its default |
 | [faq](docs/faq.md) | receipts, Markdown vs a database, Windows, Syncthing, locks |
 | [changelog](CHANGELOG.md) | what changed in each version |
