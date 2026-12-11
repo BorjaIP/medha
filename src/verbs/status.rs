@@ -3,7 +3,7 @@
 //! A folder is a project only
 //! when it holds a `project.md`; a folder with `notes/` or `logs/` and no board
 //! is a lost project (a problem), anything else (`sessions/`) is not a project.
-//! No lock, nothing written.
+//! No lock, and nothing written without `--check`.
 
 use std::ffi::OsString;
 use std::io::IsTerminal;
@@ -12,12 +12,17 @@ use std::path::{Path, PathBuf};
 use chrono::NaiveDate;
 use serde_json::json;
 
-use crate::cli::Cli;
+use crate::cli::{Cli, StatusArgs};
 use crate::clock::Clock;
 use crate::config;
 use crate::error::MedhaError;
 use crate::ledger::Document;
 use crate::verbs::{VerbOutput, json_pretty};
+
+mod check;
+
+/// An open Run older than this is a claim nobody is working on.
+pub const STALE_AFTER_HOURS: u32 = 12;
 
 const STATUSES: [&str; 5] = ["backlog", "in-progress", "review", "done", "blocked"];
 /// A log whose last entry is older than this many days is idle.
@@ -369,9 +374,11 @@ fn configured_vault(
 }
 
 /// # Errors
-/// [`MedhaError::Usage`] when `--vault` names a vault that does not exist or is not allowed.
+/// [`MedhaError::Usage`] when `--vault` names a vault that does not exist or is not allowed;
+/// with `--check`, also a cache that cannot be written.
 pub fn run(
     cli: &Cli,
+    args: &StatusArgs,
     clock: &dyn Clock,
     env: &dyn Fn(&str) -> Option<OsString>,
 ) -> Result<VerbOutput, MedhaError> {
@@ -392,6 +399,9 @@ pub fn run(
         report.vault = Some(vault.clone());
         scan_vault(&mut report, vault, clock.now().date());
         scan_plugin(&mut report, vault);
+        if args.check {
+            check::write(vault, args.stale_after, clock, env)?;
+        }
     }
 
     let color = !cli.no_color

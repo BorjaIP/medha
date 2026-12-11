@@ -777,17 +777,23 @@ pub fn run_with_timeout(mut command: Command, timeout: Duration, capture: bool) 
     let Ok(mut child) = command.spawn() else {
         return Ran::SpawnFailed;
     };
+    // Drained while it runs: a child that fills the pipe never exits.
+    let reader = child.stdout.take().map(|mut pipe| {
+        std::thread::spawn(move || {
+            let mut stdout = String::new();
+            let _ = pipe.read_to_string(&mut stdout);
+            stdout
+        })
+    });
     let deadline = Instant::now() + timeout;
     loop {
         match child.try_wait() {
             Ok(Some(status)) => {
-                let mut stdout = String::new();
-                if let Some(mut pipe) = child.stdout.take() {
-                    let _ = pipe.read_to_string(&mut stdout);
-                }
                 return Ran::Exited {
                     code: status.code().unwrap_or(1),
-                    stdout,
+                    stdout: reader
+                        .and_then(|reader| reader.join().ok())
+                        .unwrap_or_default(),
                 };
             }
             Ok(None) if Instant::now() < deadline => std::thread::sleep(POLL),
