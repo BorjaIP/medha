@@ -646,6 +646,10 @@ medha log archive <project-dir> <project.md> <slug>
 
 `archive` moves the block out of `project.md` (and one trailing blank line) into the month file. Both writes go through temp files and are moved into place only when the task is found, so a failure changes nothing. Every write takes a per-vault lock (`medha lock`, built on `mkdir`), so two agents writing at once cannot interleave a task block with its log line; a writer waits up to `MEDHA_LOCK_TIMEOUT` seconds (default 10) and then exits `3` naming the lock path and a lock whose owner process is gone is reclaimed after a two second grace (`MEDHA_LOCK_GRACE_SECONDS`), so a crashed writer never blocks the next one for minutes. Exit codes: `2` bad arguments or event, `3` lock timeout or slug missing or task not done, `4` that slug is already archived in that month. `MDN_NOW="YYYY-MM-DD HH:MM"` overrides the clock for tests.
 
+### `medha archive`
+
+The batch verb moves every `- [x] status::done` task of a project off the working set without deleting it. Each block goes verbatim, under `## <slug>`, into `<project dir>/archived.md` (created with a `title: Tasks archived` frontmatter and header when missing). `project.md` keeps a stub where the task stood: the same task line, its `**Title:**`, `**Run:** finished <YYYY-MM-DD>` (plus ` · harness:<name>` when the block names one) and `**Trace:** the whole block, verbatim, is in [[archived#<slug>]]`, so `medha lint` still sees a `done` task that carries a trace. The month log gets one `archived` bullet and nothing else: no block, no `## … archived …` heading. `archived.md` and the bullet are written before `project.md`, so a crash leaves a duplicate, never a lost task; a slug already in `archived.md` is skipped and reported. `--dry-run` lists what it would move and writes nothing.
+
 ### Secrets in logs
 
 The log is plain text in a vault that gets replicated and exported, so `medha log` is where a credential stops. Three rules apply to the text of an event and the third one also to archived blocks:

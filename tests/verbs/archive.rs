@@ -30,12 +30,62 @@ fn log_of(scratch: &Scratch) -> Result<String, Box<dyn std::error::Error>> {
     read(&scratch.project_dir("atlas").join("logs/2026-12.md"))
 }
 
+fn archived_of(scratch: &Scratch) -> Result<String, Box<dyn std::error::Error>> {
+    read(&scratch.project_dir("atlas").join("archived.md"))
+}
+
+#[test]
+fn block_lands_verbatim_and_the_board_keeps_a_stub() -> TestResult {
+    let scratch = Scratch::new("archive-stub")?;
+    let block = done(
+        "one",
+        &["**Run:** finished 2026-12-08 · harness:claude-code"],
+    );
+    let file = board(&scratch, &format!("{block}{}", open("two")))?;
+    let out = scratch.run(&["archive", "atlas", "one"])?;
+    assert_eq!(out.code, 0, "{}", out.stderr);
+
+    let archived = archived_of(&scratch)?;
+    assert!(
+        archived.starts_with(
+            "---\ntitle: Tasks archived\ntags: [medha, archive]\n---\n\n# Tasks archived\n"
+        ),
+        "{archived}"
+    );
+    assert!(
+        archived.contains(&format!("## one\n\n{}", block.trim_end())),
+        "{archived}"
+    );
+
+    let board_text = read(&file)?;
+    let stub = "- [x] #task owner::me status::done priority::low type::chore slug::one\n  \
+                **Title:** Task one\n  **Run:** finished 2026-12-08 · harness:claude-code\n  \
+                **Trace:** the whole block, verbatim, is in [[archived#one]]\n";
+    assert!(board_text.contains(stub), "{board_text}");
+    assert!(board_text.contains("slug::two"), "{board_text}");
+
+    let log = log_of(&scratch)?;
+    assert!(log.contains("- 2026-12-09 10:00 · archived · one"), "{log}");
+    assert!(
+        !log.lines().any(|line| line.starts_with("- [x] #task")),
+        "{log}"
+    );
+
+    let lint = scratch.run(&["lint", &file.display().to_string()])?;
+    assert_eq!(lint.code, 0, "{}", lint.stderr);
+    assert!(lint.stdout.contains("0 error(s)"), "{}", lint.stdout);
+    Ok(())
+}
+
 #[test]
 fn moves_every_done_task_under_one_lock_and_lints_clean() -> TestResult {
     let scratch = Scratch::new("archive-all")?;
     let tasks = format!(
         "{}{}{}",
-        done("one", &["**Run:** ran"]),
+        done(
+            "one",
+            &["**Run:** finished 2026-12-08 · harness:claude-code"]
+        ),
         open("two"),
         done("three", &["**Trace:** [[notes/x]]"])
     );
@@ -47,32 +97,32 @@ fn moves_every_done_task_under_one_lock_and_lints_clean() -> TestResult {
     assert_eq!(
         out.stdout,
         format!(
-            "Archived 2 task(s) from atlas:\n  - one: Task one\n  - three: Task three\nLogs: {}/logs\n",
+            "Archived 2 task(s) from atlas:\n  - one: Task one\n  - three: Task three\nArchived: {}/archived.md\n",
             dir.display()
         )
     );
     let text = read(&file)?;
-    assert!(
-        text.contains("slug::two") && !text.contains("slug::one") && !text.contains("slug::three")
-    );
+    assert!(text.contains("slug::two"), "{text}");
+    assert!(text.contains("[[archived#one]]") && text.contains("[[archived#three]]"));
+    assert!(text.contains("**Run:** finished 2026-12-08 · harness:claude-code\n"));
+
+    let archived = archived_of(&scratch)?;
+    assert!(archived.contains("## one\n\n- [x] #task") && archived.contains("## three\n\n"));
     let log = log_of(&scratch)?;
-    assert!(log.contains("· archived · one\n- [x] #task"), "{log}");
-    assert!(
-        log.contains("**Run:** ran") && log.contains("· archived · three"),
-        "{log}"
-    );
+    assert_eq!(log.matches("· archived ·").count(), 2, "{log}");
+    assert!(!log.contains("\n- [x] #task"), "{log}");
+
     let lint = scratch.run(&["lint", &file.display().to_string()])?;
-    assert_eq!(
-        (lint.code, lint.stdout.as_str()),
-        (0, ""),
-        "{}",
-        lint.stderr
-    );
+    assert_eq!(lint.code, 0, "{}", lint.stderr);
+    assert!(lint.stdout.contains("0 error(s)"), "{}", lint.stdout);
 
     let again = scratch.run(&["archive", "atlas"])?;
     assert_eq!(
         (again.code, again.stdout.as_str()),
-        (0, "No done tasks to archive in atlas.\n")
+        (
+            0,
+            "No done tasks to archive in atlas.\nSkipped 2:\n  - one (already in archived.md)\n  - three (already in archived.md)\n"
+        )
     );
     Ok(())
 }
@@ -88,7 +138,9 @@ fn dry_run_writes_nothing() -> TestResult {
     assert_eq!(json["dry_run"], true);
     assert_eq!(json["archived"][0]["slug"], "one");
     assert_eq!(read(&file)?, before);
-    assert!(!scratch.project_dir("atlas").join("logs").exists());
+    let dir = scratch.project_dir("atlas");
+    assert!(!dir.join("logs").exists());
+    assert!(!dir.join("archived.md").exists());
     Ok(())
 }
 
@@ -103,18 +155,20 @@ fn explicit_slugs_are_validated_before_anything_is_written() -> TestResult {
         assert_eq!(out.code, code, "{slug}: {}", out.stderr);
         assert_eq!(read(&file)?, before);
         assert!(!scratch.project_dir("atlas").join("logs").exists());
+        assert!(!scratch.project_dir("atlas").join("archived.md").exists());
     }
     let bad = scratch.run(&["archive", "atlas", "Not Kebab"])?;
     assert_eq!(bad.code, 2, "{}", bad.stderr);
 
     let ok = scratch.run(&["archive", "atlas", "one", "one"])?;
     assert_eq!(ok.code, 0, "{}", ok.stderr);
+    assert_eq!(archived_of(&scratch)?.matches("## one\n").count(), 1);
     assert_eq!(log_of(&scratch)?.matches("· archived · one").count(), 1);
     Ok(())
 }
 
 #[test]
-fn a_slug_already_in_the_month_log_is_skipped_or_refused() -> TestResult {
+fn a_slug_already_in_archived_md_is_skipped_or_refused() -> TestResult {
     let scratch = Scratch::new("archive-twice")?;
     let tasks = done("one", &[]);
     let file = board(&scratch, &tasks)?;
@@ -127,11 +181,12 @@ fn a_slug_already_in_the_month_log_is_skipped_or_refused() -> TestResult {
     assert_eq!(all.code, 0, "{}", all.stderr);
     assert!(
         all.stdout
-            .contains("Skipped 1:\n  - one (already archived in 2026-12)\n"),
+            .contains("Skipped 1:\n  - one (already in archived.md)\n"),
         "{}",
         all.stdout
     );
     assert!(read(&file)?.contains("slug::one"));
+    assert_eq!(archived_of(&scratch)?.matches("## one\n").count(), 1);
     Ok(())
 }
 
@@ -151,16 +206,16 @@ fn crlf_bom_and_secrets_survive_the_move() -> TestResult {
     assert!(out.stderr.contains("redacted"), "{}", out.stderr);
     let project = std::fs::read(&file)?;
     assert!(project.starts_with("\u{feff}---\r\n".as_bytes()));
+    let board_text = String::from_utf8(project)?;
+    assert!(board_text.contains("[[archived#one]]"), "{board_text}");
+    let archived = archived_of(&scratch)?;
     assert!(
-        !String::from_utf8(project)?
-            .replace("\r\n", "")
-            .contains("slug::one")
+        archived.contains("[redacted]") && !archived.contains(token),
+        "{archived}"
     );
-    let log = log_of(&scratch)?;
-    assert!(log.contains("[redacted]") && !log.contains(token), "{log}");
     assert!(
-        log.contains("\r\n- [x] #task") || log.contains("\n- [x] #task"),
-        "{log}"
+        archived.contains("\r\n- [x] #task") || archived.contains("\n- [x] #task"),
+        "{archived}"
     );
     Ok(())
 }
@@ -172,5 +227,6 @@ fn a_path_to_project_md_works_without_a_vault_lookup() -> TestResult {
     let out = scratch.run(&["archive", &file.display().to_string()])?;
     assert_eq!(out.code, 0, "{}", out.stderr);
     assert!(log_of(&scratch)?.contains("· archived · one"));
+    assert!(archived_of(&scratch)?.contains("## one"));
     Ok(())
 }

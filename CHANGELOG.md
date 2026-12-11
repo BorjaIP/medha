@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **A done task moves aside instead of leaving the board.** `medha archive` copied the block into
+  `logs/YYYY-MM.md` and deleted the task, so the board kept no sign that it had ever been done. The
+  block now lands verbatim in the project's `archived.md` under `## <slug>`, `project.md` keeps a
+  stub with its title, its run date and a `[[archived#<slug>]]` trace link — `medha lint` still sees
+  a `done` task that carries a trace — and the month log keeps one `archived` bullet.
+  `archived.md` and the bullet are written before `project.md`, so a crash duplicates and never
+  loses; a slug already archived is skipped and said so.
 - **A blocked or over-budget task is not claimed.** `medha start` refuses a task whose `blocked_by::`
   is not settled (exit 3) and one whose `budget::` attempts are spent (exit 8), the two refusals only
   the Python CLI had. `medha track` starts through the same code, so it refuses them too.
