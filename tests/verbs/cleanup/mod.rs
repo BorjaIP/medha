@@ -5,6 +5,8 @@ use std::process::Command;
 
 use crate::common::{Scratch, TestResult, note, task};
 
+mod checkout;
+
 fn git(dir: &Path, args: &[&str]) -> Result<(), Box<dyn Error>> {
     let out = Command::new("git")
         .arg("-C")
@@ -106,7 +108,7 @@ fn a_dirty_worktree_is_refused_and_kept() -> TestResult {
 }
 
 #[test]
-fn a_dry_run_reports_no_removal_and_removes_nothing() -> TestResult {
+fn a_dry_run_lists_the_worktree_and_removes_nothing() -> TestResult {
     let scratch = Scratch::new("cleanup-dry")?;
     let repo = repository(&scratch)?;
     let tree = scratch.root.join("tree");
@@ -115,7 +117,10 @@ fn a_dry_run_reports_no_removal_and_removes_nothing() -> TestResult {
 
     let out = scratch.run(&["cleanup", "--project", "atlas", "--dry-run"])?;
     assert_eq!(out.code, 0, "{}{}", out.stdout, out.stderr);
-    assert_eq!(out.stdout, "");
+    assert_eq!(
+        out.stdout,
+        format!("would remove {}: task done\n", tree.display())
+    );
     assert!(tree.exists(), "the dry run removed the worktree");
     Ok(())
 }
@@ -130,7 +135,7 @@ fn each_removal_is_reported_on_its_own_line() -> TestResult {
     let tasks = format!(
         "{}{}",
         board(&one, "done"),
-        board(&two, "review").replace("slug::one", "slug::two")
+        board(&two, "done").replace("slug::one", "slug::two")
     );
     scratch.project("atlas", &note("atlas", "", &tasks))?;
 

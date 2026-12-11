@@ -275,7 +275,7 @@ pub struct CleanupArgs {
     /// Only this project (folder or `project:` slug).
     #[arg(long, value_name = "SLUG")]
     pub project: Option<String>,
-    /// Remove nothing and print only what would be refused.
+    /// Remove nothing: print each path that would go, with why, and each refusal.
     #[arg(long = "dry-run")]
     pub dry_run: bool,
 }

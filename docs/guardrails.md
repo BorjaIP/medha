@@ -52,7 +52,7 @@
 | A budget stops the run | task | `medha exec` | `exit 8` | a person raising `budget::` on the task line | Tokens and calls are metered only from JSON usage in the output, and a command run outside the runner has no wall cap. |
 | A round runs on a readable contract | task | `medha loop` | `exit 4` | nobody | It validates the frontmatter of `loop.md` and the KPI command, never the body; the plan gate (exit 6) and the eight stop conditions are returned as `exit_code`, so a text search for `exit` cannot see them. |
 | A harness name is one the table knows | task | `medha harness` | `exit 4` | nobody | It knows three names; anything else in the `harnesses:` line, including a harness that exists, is refused rather than guessed at. |
-| Only a clean worktree the ledger recorded is reaped | task | `medha cleanup` | `exit 1` | nobody | `git status --porcelain` sees tracked and untracked files but not stashes, submodules or a worktree on another host; a path where `git status` fails, or one that is a repository checkout rather than a linked worktree, is refused. |
+| Only a clean worktree the ledger recorded is reaped | task | `medha cleanup` | `exit 1` | nobody | The path comes from a `**Worktree:**` block or a run's `checkout:`. `git status --porcelain` sees tracked and untracked files but not stashes, submodules or a worktree on another host; a path where `git status` fails, one `git worktree list` does not name, one an open task still names, or a review task's whose branch still has an open pull request (or `gh` cannot say) is refused. A repository checkout is refused when a `**Worktree:**` block names it and skipped when only a run's `checkout:` does. |
 
 ## Outside the table
 
