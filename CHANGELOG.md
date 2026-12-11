@@ -29,6 +29,16 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   repository holds. A job in `.github/workflows/` that the page does not name fails `suite`:
   `tests/docs-truth-test.sh` now reads both. `lint` joins the required contexts on `main`, so clippy
   and rustfmt block a merge instead of only reporting.
+- **A run stops on turns, and on the turn that loads too much.** Two new fields on the task
+  line: `turns::12` caps the model turns, counted from the harness stream one assistant message
+  per turn and deduped by `message.id`, and `maxturn::120k` caps the tokens a single turn loads
+  (`input_tokens` plus the cached prefix), so the turn is measured instead of the total. A turn
+  past `turns::` stops the run with `stop turns · 13/12 · range 1-12`; a turn over `maxturn::`
+  stops it with `stop turn-size · 2400/1000 · loaded by Read /repo/src/lib.rs`, naming the tool
+  of the peak turn and dropping the suffix when that turn has none. Both are exit 8, both leave the task
+  **blocked**, never `review`, and an unreadable cap is exit 4 with nothing launched. `medha lint`
+  reports a `turns::` or `maxturn::` it cannot read. No new dependency: the caps come from the
+  JSON the crate already parses.
 - **A file may not grow past the cap, and a file without comments may not gain one.**
   `cargo xtask check-repo` walks every `.rs`, `.js`, `.py` and `.sh` in the tree and runs inside
   `suite`: 300 lines per code file, zero comment lines in a file that carried none, and

@@ -3,6 +3,8 @@ use std::path::PathBuf;
 
 use crate::common::{Out, Scratch, TestResult, note, read, task};
 
+mod meter;
+
 const RUNNING: &str = "owner::agent status::in-progress priority::high type::feature slug::x";
 const USAGE: &str = r#"{"type":"assistant","message":{"usage":{"input_tokens":100,"output_tokens":50},"content":[{"type":"tool_use","id":"t1"}]}}"#;
 
@@ -77,93 +79,6 @@ fn a_run_inside_every_cap_records_what_it_spent() -> TestResult {
     );
     assert_eq!(exec(&scratch, &["bash", &script])?.code, 0);
     assert_eq!(read(&file)?.matches("**Budget:**").count(), 1);
-    Ok(())
-}
-
-#[test]
-fn a_harness_that_reports_no_usage_is_unknown_not_zero() -> TestResult {
-    let scratch = Scratch::new("exec-unknown")?;
-    let file = board(
-        &scratch,
-        "owner::agent status::in-progress priority::low type::chore slug::x budget::1m",
-        &["**Title:** x"],
-    )?;
-    let out = exec(&scratch, &["echo hi"])?;
-    assert_eq!(out.code, 0, "{}", out.stderr);
-    assert!(
-        read(&file)?.contains("· spent unknown tokens, unknown calls, 0s\n"),
-        "{}",
-        read(&file)?
-    );
-    assert!(
-        read(
-            &scratch
-                .project_dir("atlas")
-                .join(".verify")
-                .join("x.runs.log")
-        )?
-        .ends_with("hi\n")
-    );
-    Ok(())
-}
-
-#[test]
-fn crossing_the_token_cap_stops_the_run_and_blocks_the_task() -> TestResult {
-    let scratch = Scratch::new("exec-tokens")?;
-    let text = [
-        task(&format!("{RUNNING} budget::1k"), &["**Title:** x"]),
-        task(
-            "owner::agent status::in-progress priority::high type::feature slug::x-neighbour",
-            &["**Title:** neighbour"],
-        ),
-    ]
-    .concat();
-    let file = scratch.project("atlas", &note("atlas", "", &text))?;
-    let script = harness(
-        &scratch,
-        &format!(
-            "echo '{}'\n",
-            r#"{"usage":{"input_tokens":1500,"output_tokens":500}}"#
-        ),
-    )?;
-    let out = exec(&scratch, &["bash", &script])?;
-    assert_eq!(out.code, 8, "{}", out.stderr);
-    assert_eq!(out.stdout, "budget: x stopped on tokens at 2000/1000\n");
-    let text = read(&file)?;
-    assert!(
-        text.contains(
-            "  **Budget:** opened 2026-12-09 10:00 · tokens 1k · stop tokens · 2000/1000\n"
-        ),
-        "{text}"
-    );
-    assert!(text.contains("status::blocked priority::high"), "{text}");
-    assert!(!text.contains("status::review"), "{text}");
-    Ok(())
-}
-
-#[test]
-fn calls_over_the_cap_stop_a_command_that_already_ended() -> TestResult {
-    let scratch = Scratch::new("exec-calls")?;
-    let file = board(
-        &scratch,
-        "owner::agent status::in-progress priority::high type::feature slug::x budget::2c",
-        &["**Title:** x"],
-    )?;
-    let script = harness(
-        &scratch,
-        &format!(
-            "echo '{}'\n",
-            r#"{"message":{"content":[{"type":"tool_use","id":"a"},{"type":"tool_use","id":"b"},{"type":"tool_use","id":"c"}]}}"#
-        ),
-    )?;
-    let out = exec(&scratch, &["bash", &script])?;
-    assert_eq!(out.code, 8, "{}", out.stderr);
-    assert_eq!(out.stdout, "budget: x stopped on calls at 3/2\n");
-    assert!(
-        read(&file)?.contains("· stop calls · 3/2\n"),
-        "{}",
-        read(&file)?
-    );
     Ok(())
 }
 
