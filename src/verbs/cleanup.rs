@@ -1,7 +1,9 @@
 //! `medha cleanup`: the worktree a done or review task recorded is removed once it holds no work.
 //!
-//! A dirty worktree is never touched: `git status --porcelain` says whether the run left
-//! anything behind, and anything it cannot read counts as nothing to keep.
+//! `project.md` and the `archived.md` beside it are read alike, so a task archived before the
+//! reaping does not keep its directory out of sight. A dirty worktree is never touched: `git
+//! status --porcelain` says whether the run left anything behind, and anything it cannot read
+//! counts as nothing to keep.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -11,7 +13,7 @@ use crate::cli::{CleanupArgs, Cli};
 use crate::config;
 use crate::error::MedhaError;
 use crate::ledger::{BlockKind, Document};
-use crate::verbs::{VerbOutput, git_output, one_line, project_entries, read_snapshot};
+use crate::verbs::{VerbOutput, dir_of, git_output, one_line, project_entries, read_snapshot};
 
 /// The statuses whose worktree is no longer needed.
 const CLOSED: [&str; 2] = ["done", "review"];
@@ -104,50 +106,14 @@ pub fn run(
     let mut refused = 0;
     let mut prunes: Vec<PathBuf> = Vec::new();
     for file in &files {
-        let before = read_snapshot(file)?;
-        let doc = Document::from_bytes(&before)?;
-        for task in doc.tasks() {
-            let Some(worktree) = task.block(&BlockKind::Worktree) else {
-                continue;
-            };
-            if !CLOSED.contains(&task.status().unwrap_or_default()) {
-                continue;
-            }
-            let path = worktree.value.trim();
-            if path.is_empty() || !Path::new(path).exists() {
-                continue;
-            }
-            let path = Path::new(path);
-            if git_output(path, &["status", "--porcelain"]).is_some_and(|dirty| !dirty.is_empty()) {
-                refused += 1;
-                lines.push_str(&format!(
-                    "refused {}: uncommitted changes\n",
-                    path.display()
-                ));
-                continue;
-            }
-            let common = match classify(path) {
-                Ok(common) => common,
-                Err(why) => {
-                    refused += 1;
-                    lines.push_str(&format!("refused {}: {why}\n", path.display()));
-                    continue;
-                }
-            };
-            if args.dry_run {
-                lines.push_str(&format!("removed {}\n", path.display()));
-                continue;
-            }
-            match remove(path, common) {
-                Ok(common) => {
-                    prunes.extend(common);
-                    lines.push_str(&format!("removed {}\n", path.display()));
-                }
-                Err(why) => {
-                    refused += 1;
-                    lines.push_str(&format!("refused {}: {why}\n", path.display()));
-                }
-            }
+        let archived = dir_of(file).join("archived.md");
+        let mut snapshots = vec![read_snapshot(file)?];
+        if archived.is_file() {
+            snapshots.push(read_snapshot(&archived)?);
+        }
+        for snapshot in snapshots {
+            let doc = Document::from_bytes(&snapshot)?;
+            reap(&doc, args.dry_run, &mut lines, &mut refused, &mut prunes);
         }
     }
 
@@ -161,4 +127,57 @@ pub fn run(
         stderr: String::new(),
         exit_code: u8::from(refused > 0),
     })
+}
+
+/// Reap the worktrees of one note: `project.md` and the `archived.md` beside it look the same here.
+fn reap(
+    doc: &Document,
+    dry_run: bool,
+    lines: &mut String,
+    refused: &mut usize,
+    prunes: &mut Vec<PathBuf>,
+) {
+    for task in doc.tasks() {
+        let Some(worktree) = task.block(&BlockKind::Worktree) else {
+            continue;
+        };
+        if !CLOSED.contains(&task.status().unwrap_or_default()) {
+            continue;
+        }
+        let path = worktree.value.trim();
+        if path.is_empty() || !Path::new(path).exists() {
+            continue;
+        }
+        let path = Path::new(path);
+        if git_output(path, &["status", "--porcelain"]).is_some_and(|dirty| !dirty.is_empty()) {
+            *refused += 1;
+            lines.push_str(&format!(
+                "refused {}: uncommitted changes\n",
+                path.display()
+            ));
+            continue;
+        }
+        let common = match classify(path) {
+            Ok(common) => common,
+            Err(why) => {
+                *refused += 1;
+                lines.push_str(&format!("refused {}: {why}\n", path.display()));
+                continue;
+            }
+        };
+        if dry_run {
+            lines.push_str(&format!("removed {}\n", path.display()));
+            continue;
+        }
+        match remove(path, common) {
+            Ok(common) => {
+                prunes.extend(common);
+                lines.push_str(&format!("removed {}\n", path.display()));
+            }
+            Err(why) => {
+                *refused += 1;
+                lines.push_str(&format!("refused {}: {why}\n", path.display()));
+            }
+        }
+    }
 }

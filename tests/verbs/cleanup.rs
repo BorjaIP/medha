@@ -177,3 +177,45 @@ fn a_repository_checkout_is_not_removed_as_a_worktree() -> TestResult {
     assert!(repo.exists(), "a checkout was removed");
     Ok(())
 }
+
+#[test]
+fn a_worktree_recorded_only_in_archived_md_is_removed() -> TestResult {
+    let scratch = Scratch::new("cleanup-archived")?;
+    let repo = repository(&scratch)?;
+    let tree = scratch.root.join("tree");
+    worktree(&repo, &tree)?;
+    scratch.project("atlas", &note("atlas", "", ""))?;
+    fs::write(
+        scratch.project_dir("atlas").join("archived.md"),
+        format!("# Tasks archived\n\n## one\n\n{}", board(&tree, "done")),
+    )?;
+
+    let out = scratch.run(&["cleanup", "--project", "atlas"])?;
+    assert_eq!(out.code, 0, "{}{}", out.stdout, out.stderr);
+    assert_eq!(out.stdout, format!("removed {}\n", tree.display()));
+    assert!(!tree.exists(), "the archived worktree is still there");
+    Ok(())
+}
+
+#[test]
+fn a_dirty_worktree_in_archived_md_is_refused() -> TestResult {
+    let scratch = Scratch::new("cleanup-archived-dirty")?;
+    let repo = repository(&scratch)?;
+    let tree = scratch.root.join("tree");
+    worktree(&repo, &tree)?;
+    fs::write(tree.join("left-behind.txt"), "wip\n")?;
+    scratch.project("atlas", &note("atlas", "", ""))?;
+    fs::write(
+        scratch.project_dir("atlas").join("archived.md"),
+        format!("# Tasks archived\n\n## one\n\n{}", board(&tree, "done")),
+    )?;
+
+    let out = scratch.run(&["cleanup", "--project", "atlas"])?;
+    assert_eq!(out.code, 1, "{}{}", out.stdout, out.stderr);
+    assert_eq!(
+        out.stdout,
+        format!("refused {}: uncommitted changes\n", tree.display())
+    );
+    assert!(tree.exists(), "a dirty archived worktree was removed");
+    Ok(())
+}

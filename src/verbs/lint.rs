@@ -18,6 +18,7 @@ use crate::error::MedhaError;
 use crate::ledger::Document;
 use crate::loop_contract;
 use crate::text_safety::has_bare_tag;
+use crate::verbs::status::STALE_AFTER_HOURS;
 use crate::verbs::{
     VerbOutput, dir_of, frontmatter_value, is_kebab_slug, json_pretty, outcome_in, project_entries,
     resolve_repo_dir,
@@ -579,12 +580,9 @@ impl Scan {
             && let Some((line, started)) = &task.run_started
             && !task.run_ended
             && let Ok(stamp) = NaiveDateTime::parse_from_str(started, clock::FORMAT)
-            && self.now.signed_duration_since(stamp) > Duration::hours(6)
+            && self.now.signed_duration_since(stamp) > Duration::hours(i64::from(STALE_AFTER_HOURS))
         {
-            self.warn(
-                *line,
-                format!("in-progress since {started} with no outcome"),
-            );
+            self.warn(*line, format!("stale since {started} with no outcome"));
         }
     }
 }

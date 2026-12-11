@@ -397,22 +397,22 @@ fn a_worktree_line_is_not_a_warning() -> TestResult {
 }
 
 #[test]
-fn an_in_progress_run_older_than_six_hours_has_no_outcome() -> TestResult {
+fn a_run_nobody_closed_is_stale_at_twelve_hours() -> TestResult {
     let scratch = Scratch::new("lint-stale-run")?;
     let stale = task(
         "owner::me status::in-progress priority::high type::chore slug::old",
-        &["**Title:** Old", "**Run:** started 2026-12-09 03:59"],
+        &["**Title:** Old", "**Run:** started 2026-12-08 21:00"],
     );
     let (code, out) = lint(&scratch, &stale)?;
     assert_eq!(code, 0, "{out}");
     assert!(
-        out.contains("warning: in-progress since 2026-12-09 03:59 with no outcome"),
+        out.contains("warning: stale since 2026-12-08 21:00 with no outcome"),
         "{out}"
     );
 
     for (slug, run) in [
-        ("six", "started 2026-12-09 04:00"),
-        ("ended", "started 2026-12-09 03:00 · ended 2026-12-09 03:30"),
+        ("eleven", "started 2026-12-08 23:00"),
+        ("ended", "started 2026-12-08 20:00 · ended 2026-12-08 21:30"),
     ] {
         let fields =
             format!("owner::me status::in-progress priority::high type::chore slug::{slug}");

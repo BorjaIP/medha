@@ -14,8 +14,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   directory removal for a worktree whose repository is gone, and never a checkout or a
   directory with no `.git` at its root) and prunes the registration once
   at the end; one `removed <path>` or `refused <path>: <why>` line per path, exit 1 when something
-  was refused. `medha lint` also warns `in-progress since <ts> with no outcome` for a run that
-  started more than six hours ago and never ended.
+  was refused. `medha cleanup` reads `archived.md` beside `project.md`, so a task archived before
+  the reaping still gives its worktree back. `medha lint` also warns `stale since <ts> with no
+  outcome` for a run that started more than `STALE_AFTER_HOURS` ago (12, the threshold `medha
+  status --check` uses) and never ended.
 - **The harness order is one config line.** `medha harness` prints `name<TAB>order<TAB>installed`
   for `claude-code`, `hermes` and `codex`, in the order the `harnesses:` line of `config.md` sets
   (default `claude-code, hermes, codex`), with "installed" read from `PATH`. `medha harness set

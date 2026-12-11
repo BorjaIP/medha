@@ -700,7 +700,7 @@ Use a log when the question is "what happened and when"; use a note when it is "
 | `done_count=<n>` | Number of done tasks. |
 | `archive_hint=yes` | Printed only when `done_count` is greater than `--done-hint`; suggest archiving. |
 
-`medha lint` also prints **warnings**, as `file:line: warning: ...`, that never change the exit status. Among them: a task description over 600 characters (continuation lines included), a project folder with no `notes/` folder (section 9), and a task in `in-progress` whose `**Run:**` started more than six hours ago and carries no `ended`, printed as `in-progress since <ts> with no outcome`. Keep the description short and move the detail to the `odd/` task document.
+`medha lint` also prints **warnings**, as `file:line: warning: ...`, that never change the exit status. Among them: a task description over 600 characters (continuation lines included), a project folder with no `notes/` folder (section 9), and a task in `in-progress` whose `**Run:**` started more than `STALE_AFTER_HOURS` ago (12, the same number `medha status --check` marks a claim stale with) and carries no `ended`, printed as `stale since <ts> with no outcome`. Keep the description short and move the detail to the `odd/` task document.
 
 ---
 
