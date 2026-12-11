@@ -40,7 +40,7 @@ codex plugin marketplace add BorjaIP/medha
 codex plugin add medha@medha
 ```
 
-Then start a new session. `codex plugin list` shows `medha@medha  installed, enabled  0.6.3`.
+Then start a new session. `codex plugin list` shows `medha@medha` as installed and enabled.
 There is also a browser (`codex /plugins`) over the same marketplaces. Codex invokes skills with
 `$` where Claude Code uses `/`: `$medha-status`, `$medha-add`.
 

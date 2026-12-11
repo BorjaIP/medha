@@ -237,6 +237,7 @@ suite "preflight-test.sh" bash "$root/tests/preflight-test.sh"
 # The harness manifests are three JSON files nobody parses until a harness loads them, and a
 # harness that loads nothing says nothing.
 suite "plugin-manifest-test.sh" bash "$root/tests/plugin-manifest-test.sh"
+suite "docs-truth-test.sh" bash "$root/tests/docs-truth-test.sh"
 
 # The Hermes plugin manifest and the app manifest are read by two different
 # installers; when they drift, one of them ships a version number that is a lie.
