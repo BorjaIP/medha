@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **The board shows a stale claim and a PR it can prove.** A row with an open Run says `claimed 26h`,
+  with a `stale` badge once nobody has closed it in time, and a review row says
+  `#147 draft · 1 failing check · checked 3m ago`. The facts come from `medha status --check`; with no
+  cache, or one older than the project note, the row shows nothing extra.
 - **`medha status --check` writes the facts the board cannot read.** It regenerates
   `medha/.board.json`: the hours each open Run has been claimed (`stale` past 12, or
   `--stale-after HOURS`) and, for a task in review whose Trace names `#N`, the PR's state, draft flag
