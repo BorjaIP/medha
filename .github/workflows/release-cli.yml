@@ -64,6 +64,24 @@ jobs:
           cargo build --release --bin medha --target x86_64-pc-windows-msvc
           Compress-Archive -Path target/x86_64-pc-windows-msvc/release/medha.exe `
             -DestinationPath medha-x86_64-pc-windows-msvc.zip
+      # The same proof as the publish job's install.sh step, on the platform whose installer
+      # runs it: the zip about to be uploaded, a SHA256SUMS holding its line, and a file:// base.
+      - name: install.ps1 installs the archive about to be published
+        shell: pwsh
+        run: |
+          $asset = 'medha-x86_64-pc-windows-msvc.zip'
+          $base = Join-Path $env:RUNNER_TEMP 'release'
+          $bin = Join-Path $env:RUNNER_TEMP 'bin'
+          New-Item -ItemType Directory -Path $base, $bin -Force | Out-Null
+          Copy-Item $asset $base
+          $hash = (Get-FileHash -Algorithm SHA256 (Join-Path $base $asset)).Hash.ToLower()
+          "$hash  $asset" | Set-Content -Encoding ascii (Join-Path $base 'SHA256SUMS')
+          $env:MEDHA_RELEASE_BASE = 'file:///' + ($base -replace '\\', '/').TrimStart('/')
+          $env:MEDHA_INSTALL_DIR = $bin
+          powershell -File install.ps1
+          $version = & (Join-Path $bin 'medha.exe') --version
+          if ($LASTEXITCODE) { throw "medha.exe --version exited $LASTEXITCODE" }
+          $version
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: medha-windows

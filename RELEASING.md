@@ -112,8 +112,9 @@ come back. If it looks wrong, the nightly is the build to fix — no version was
    [`.github/workflows/release-cli.yml`](.github/workflows/release-cli.yml) builds the three
    archives on that tag and attaches them plus `SHA256SUMS` to the release `release.yml` created —
    whichever workflow gets there first creates it and the other attaches its assets. Before
-   uploading it installs the linux archive through the real `install.sh` from a `file://` base, so
-   an asset the installer cannot consume never ships. `workflow_dispatch` with the `tag` input
+   uploading it installs the linux archive through the real `install.sh` from a `file://` base and
+   the windows zip through the real `install.ps1` from another, so an asset an installer cannot
+   consume never ships. `workflow_dispatch` with the `tag` input
    re-runs the pipeline against a tag that already exists, without cutting a release.
 
 6. **Verify** rather than assume:
@@ -126,7 +127,8 @@ come back. If it looks wrong, the nightly is the build to fix — no version was
    The tag must point at the merge commit, `isDraft` must be `false` and the three plugin assets
    plus the four CLI ones (`SHA256SUMS` and the three archives) must be listed. The workflows
    download the plugin assets as their last step, so a green run is proof they are reachable
-   without a token; `sh install.sh` is the same proof for the binary.
+   without a token; `sh install.sh` and `powershell -File install.ps1` are the same proof for the
+   binary.
 
 ## Versioning rules
 

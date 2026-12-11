@@ -13,7 +13,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `install.sh` could not install anything. The publish job now attaches its four assets to the
   release `release.yml` created (`--clobber`) and only creates one itself when it is missing, and a
   step runs the real `install.sh` against the freshly built archive from a `file://` base before
-  publishing, so an asset the installer cannot consume never ships. `workflow_dispatch` takes a `tag`
+  publishing, and the windows job runs the real `install.ps1` the same way against its zip, so an
+  asset either installer cannot consume never ships. `workflow_dispatch` takes a `tag`
   input to prove the pipeline against an existing tag without cutting a release.
 - **A file may not grow past the cap, and a file without comments may not gain one.**
   `cargo xtask check-repo` walks every `.rs`, `.js`, `.py` and `.sh` in the tree and runs inside
