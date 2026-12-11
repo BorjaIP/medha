@@ -77,6 +77,8 @@ pub enum Command {
     Status(StatusArgs),
     /// Deterministic digest of one project.md (read-only).
     Index(IndexArgs),
+    /// Counts and latency per harness, read from the receipts.
+    Score(ScoreArgs),
     /// List the tasks of one project or of the vault (read-only).
     List(ListArgs),
     /// List the backlog tasks an agent may start now (read-only).
@@ -226,6 +228,13 @@ pub struct QueueArgs {
     /// Send a task in review back to in-progress, with a reason.
     #[arg(long)]
     pub back: bool,
+    /// Land the tasks in review whose confidence is at or above land.threshold.
+    #[arg(long)]
+    pub land: bool,
+    /// With --land: poll the pull request checks for up to SECONDS instead of refusing while one
+    /// is still running. Zero refuses at once.
+    #[arg(long = "poll", value_name = "SECONDS", default_value_t = 0)]
+    pub poll_seconds: u64,
     /// The queue in a few lines; silent and exit 1 when there is nothing.
     #[arg(long)]
     pub digest: bool,
@@ -759,6 +768,17 @@ pub enum LogAction {
 }
 
 /// `medha index <project.md> [--stale-hours N] [--done-hint N]`.
+/// `medha score <project> [--by harness]`.
+#[derive(Debug, Args)]
+pub struct ScoreArgs {
+    /// Project folder under `<vault>/medha/`.
+    #[arg(value_name = "PROJECT")]
+    pub project: String,
+    /// Group by `harness`; any other field is a usage error.
+    #[arg(long, value_name = "FIELD")]
+    pub by: Option<String>,
+}
+
 #[derive(Debug, Args)]
 pub struct IndexArgs {
     /// The project note to digest.

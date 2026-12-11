@@ -105,7 +105,7 @@ Parsing rule: extract tokens with `/\b(\w+)::(\S+)/g` from the checkbox line.
 
 ## 4. Blocks
 
-Blocks are indented by two spaces and follow the task line. Order: Title, Description, Acceptance, Run, Worktree, Trace. `**Worktree:**` is written by `medha start --worktree <path>` after `**Run:**`, `**Baseline:**` by `medha start` after it, and `**Budget:**` by the runner at the end of the block, as is `**Plan:**` by [the loop](#the-loop).
+Blocks are indented by two spaces and follow the task line. Order: Title, Description, Acceptance, Scope, Run, Worktree, Trace. `**Worktree:**` is written by `medha start --worktree <path>` after `**Run:**`, `**Baseline:**` by `medha start` after it, and `**Budget:**` by the runner at the end of the block, as is `**Plan:**` by [the loop](#the-loop).
 
 A blank line does not close a task: a `**Field:**` below it is still that task's, until the next unindented line. One with no task above it is an error of `medha lint`.
 
@@ -113,6 +113,7 @@ A blank line does not close a task: a `**Field:**` below it is still that task's
   **Title:** <imperative string>
   **Description:** <free text>
   **Acceptance:** <definition of done>          (optional)
+  **Scope:** src/score.rs, docs/*.md             (optional, comma-separated globs)
   **Run:** started <YYYY-MM-DD HH:MM> · ended <YYYY-MM-DD HH:MM> · repo <path> · branch <name> · base <sha>
   **Worktree:** <absolute path of the git worktree this run works in>
   **Baseline:** <red|green> · exit <n> · <sha> · <YYYY-MM-DD HH:MM> · `<command>`
@@ -121,6 +122,11 @@ A blank line does not close a task: a `**Field:**` below it is still that task's
   **Budget:** opened <YYYY-MM-DD HH:MM> · <caps> · spent <tokens> tokens, <calls> calls, <seconds>s
   **Plan:** sha256:<64 hex> · <YYYY-MM-DD HH:MM>
 ```
+
+`**Scope:**` is what a person declared the change would touch, as a comma-separated list of
+globs: `*` stays inside one path segment, `**` crosses them. It is optional, and a task
+without it loses only the scope half of the confidence penalty below; a task that already
+exists is never rewritten to add one.
 
 All dates use ISO format `YYYY-MM-DD HH:MM` (24 hour, local time). Segments are separated by ` · `.
 
@@ -370,7 +376,7 @@ wire-it: passed in 41s (rc=0, log .verify/wire-it.log, sha 4f2a91c0d3e1)
 The receipt is written into the task's `**Run:**`, replacing any previous verdict:
 
 ```markdown
-  **Run:** verified 2026-12-06 23:41 · outcome passed · sha:31167ee · diff:+61/-12,4f
+  **Run:** verified 2026-12-06 23:41 · outcome passed · sha:31167ee · diff:+61/-12,4f · confidence 95 · harness:codex
 ```
 
 A verdict belongs to a commit, so the receipt names it. `sha:` is the short `HEAD` of the
@@ -378,7 +384,8 @@ repository the command ran in. `diff:+A/-D,Nf` is the size of the change against
 `origin/main` (against `HEAD~1` when there is no `origin/main`), with `+dirty` appended
 when the working tree held uncommitted changes. Verifying again replaces both tokens.
 Outside a git repository the receipt says `sha:none`, carries no `diff:`, and the exit
-status is the one the command earned.
+status is the one the command earned. `confidence N` is written on every outcome, 0
+included, and always sits after `diff:` and before `boundary:`.
 
 `medha init` writes `verify.md` for a new project with both the author and the command
 commented out, and the runner refuses a file with no `command:` line, so a project nobody
@@ -392,6 +399,73 @@ has configured cannot look verified.
 | 3 | The task is already `done`. |
 | 2 | No `verify.md`, no `command:` line, or a bad invocation. |
 | 18 | The `command:` was not written by a person: `written-by: agent`, no `written-by:` line, or a value other than `me` or `agent`. |
+
+### Where the machine keeps what a run leaves behind
+
+Two scopes, two places, one name each in `src/paths.rs`:
+
+| Scope | Path | What |
+|---|---|---|
+| the machine | `${XDG_CONFIG_HOME:-~/.config}/medha/config.md` (`MEDHA_CONFIG`) | vault, `land.threshold`, `land.transport`, `land.allow_outside`, `vaults:` |
+| the machine | `${XDG_STATE_HOME:-~/.local/state}/medha/locks` (`MEDHA_LOCK_DIR`) | the vault lock |
+| the project | `<project>/.medha/` | `review.json`, `land.json`, `loop-log.md`, `plans/` |
+| the project | `<project>/.verify/` | the acceptance command's output |
+
+The project's state lives beside its note, not in the config directory, because it has to travel with
+the project and be auditable from another machine; the vault keeps it out of Git with
+`.gitignore: pkm/medha/`, so nothing there is published. `land.json` is written on every attempt,
+with `schemaVersion`, a `sequence` that only grows, `observedAt`, the task, the sha and a `verdict`:
+`ready`, `waiting`, `red`, `conflict`, `stale`, `failed` or `landed`, plus the blocker that cost it.
+
+### The checkout: which tree the run happened in
+
+`checkout:<path>` is the git toplevel of the directory the runner stood in at `medha start`, written
+only when that directory is the project's own `repo:` or a worktree of it. A task started in a
+worktree is judged there and not in the project's `repo:`, because a walk in the wrong tree blesses
+the wrong code: the same acceptance command can pass in one checkout and fail in the other. A run
+started in a repository the project never named carries no `checkout:` at all, since that tree says
+nothing about the task. `medha verify` judges this path, or `repo:` when the Run line names none. It
+refuses with exit 6 a path that does not exist, is not a git work tree, or is outside the root of
+`repo:`. A worktree created beside the repository is outside it: judging one needs
+`land.allow_outside: true` in `config.md`.
+
+### The harness: who ran it
+
+`harness:<name>` is written by the **runner** at `medha start`, never by the model that did the
+work: a model can name any harness, an environment variable cannot. The vocabulary is closed and
+`medha lint` rejects anything else: `claude-code`, `codex`, `hermes`, `opencode`, `cursor`,
+`human`, `unknown`. Detection is `MEDHA_HARNESS` when it names a known value, else the first
+signature in the environment (`CLAUDECODE`, `CODEX_HOME`, `HERMES_HOME`, `OPENCODE`,
+`CURSOR_TRACE_ID`), else `unknown`. `medha score <project> --by harness` prints runs, closes,
+review, blocked, pass rate and median latency per harness, with `--json` for the same numbers.
+
+### The confidence: what the receipt is worth
+
+`confidence N` is a **weighted checklist, not a probability**: 100 minus penalties, floored
+at 0. Four signals zero it and stop the evaluation, and each of the rest costs once however
+many times it appears, except the findings, which cost per finding.
+
+| # | Signal | Penalty |
+|---|---|---|
+| Z1 | `verdict: "block"` in `.medha/review.json` (by contract, only the five guardrails) | score = 0 |
+| Z2 | the acceptance command failed (`outcome failed`) | score = 0 |
+| Z3 | the judged sha is not `HEAD` (the `[stale]` the queue prints) | score = 0 |
+| Z4 | the review names a sha other than the one in `sha:` | score = 0 |
+| D1 | no review file, or `verdict` is not `pass` | -25 |
+| D2 | per finding: `high` / `medium` / `low` | -15 / -5 / 0 |
+| D3 | the diff leaves `**Scope:**`, or insertions + deletions exceed 1000 | -20 |
+| D4 | the `**Trace:**` names no commit and no `PR ` | -10 |
+| D5 | the working tree was dirty (`diff:` ends in `+dirty`) | -10 |
+
+A pass with one medium finding, 240 lines inside its scope, a traced commit and a clean tree
+scores 95; the same change at 1400 lines scores 75; a high and a medium at 80 lines scores
+exactly 80, which is where `land.threshold` starts.
+
+The review is the JSON object [review-contract.md](review-contract.md) defines, read from
+`<run_dir>/.medha/review.json` beside the work, so the score never needs a forge. A malformed
+file counts as no review. The number is a **record, not an input**: `medha verify` writes it,
+and `medha queue --land` recomputes the same checklist before acting, so a hand-edited
+receipt cannot buy a landing.
 
 ### The baseline: the other half of the receipt
 
@@ -462,6 +536,7 @@ a missing clone is not evidence of drift.
 | `medha queue --accept atlas wire-it --force --lesson "..."` | closes it even when the verdict is `[stale]` or failed |
 | `medha queue --accept-merged atlas` | prints the tasks already on `origin/main`; writes nothing |
 | `medha queue --accept-merged atlas --yes --lesson "..."` | closes those and only those (`--dry-run` wins over `--yes`) |
+| `medha queue --land atlas [slug...] --lesson "..."` | lands every named task (or every task in review) whose confidence is at or above `land.threshold` and whose pull request judges that commit with every check finished and green, then closes it through the same path as `--accept-merged`. A check that is still running is not a green check, and neither is a legacy commit status with `state: PENDING`. `--poll N` waits up to N seconds for a running check instead of refusing at once, with backoff capped at 30 s and a sleep that never runs past the deadline |
 | `medha queue --weekly [atlas]` | the lessons of the last seven days, then the older ones that are candidates for a rule |
 | `medha queue --back atlas wire-it "reason"` | returns it to `in-progress` and appends `· back: reason` to the `**Run:**` |
 
@@ -521,6 +596,31 @@ this machine (nothing is printed when it is not):
 The class is derived when the queue is read and is never written to the board. The order is
 still urgency first; inside the same urgency, `merged` comes before `reversible` and
 `reversible` before `inspect`.
+
+### Landing on confidence
+
+`medha queue --land <project> [<slug>...] --lesson TEXT` spends the number instead of a
+person. Every candidate is re-scored at act time with the checklist above, so the
+`confidence N` already in the receipt is a record and never an input. At or above
+`land.threshold` the task goes through `land.transport`; below it the call is refused with
+exit 6 and names every signal that cost the points.
+
+| `land.transport` | What runs, in the run directory | On failure |
+|---|---|---|
+| `pr` (default) | `gh pr merge <n> --squash --delete-branch --match-head-commit <sha>`, refused unless `gh pr view` says the pull request targets `main`, its head is the judged sha and no check is red | exit 6, nothing written |
+| `push` | `git push origin HEAD:main`, only when `HEAD` is the judged sha and no tracked change is uncommitted | exit 1, nothing written |
+| `none` | nothing: the score is printed and the task stays in review | - |
+
+After a successful transport the task closes through the same path as `--accept-merged`:
+`status::done`, the checkbox, the lesson in `notes/lessons.md` and one `done` line in
+`logs/`. It inherits that path's checks: a `**Trace:**` is required (exit 5) and a lesson
+that is blank or restates the title is refused (exit 9). A squash merge leaves no commit
+behind to be an ancestor of `main`, so the transport that reported success is its own proof;
+only `none` asks git again, and closes a task when `classify` says `merged`.
+
+The transport is the only part that touches a forge. The score, the review and the proof
+that a task closed stay in the vault, so `land.transport: none` is a complete workflow on a
+machine with no network.
 
 `--accept` is idempotent: a slug that is already `done` prints `already done`, exits 0 and
 adds no second line to `logs/`. With several slugs the valid ones are closed, each refusal is
@@ -878,6 +978,7 @@ Nothing is normalised: a changed blank line is a changed plan.
 | 15 | `regression` | The round's KPI moved against `--direction` from the previous round's (for the first round, from its own start). |
 | 16 | `red-baseline` | `bash tests/run.sh` exited non-zero at `round-start`. |
 | 17 | `gate` | During the round `medha queue` refused a close (5 or 6), or `medha start` refused on the review WIP cap (7). |
+| 19 | `goal` | The `stop:` line of `loop.md` exited 0: the objective the loop was declared for is met. |
 
 `medha exec` writes the spend and the launches into the log as they happen, so every run
 counts, with or without `budget::`, and the note's own `**Budget:**` line being replaced loses

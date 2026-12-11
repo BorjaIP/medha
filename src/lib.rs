@@ -10,10 +10,12 @@ pub mod clock;
 pub mod config;
 pub mod error;
 pub mod exit;
+pub mod harness;
 pub mod ledger;
 pub mod lock;
 pub mod loop_contract;
 pub mod paths;
+pub mod score;
 pub mod secrets;
 pub mod skills;
 pub mod text_safety;
@@ -123,6 +125,7 @@ pub fn run(cli: &Cli, env: &dyn Fn(&str) -> Option<OsString>) -> Result<RunOutco
         Some(Command::Status(args)) => {
             verbs::status::run(cli, args, clock.as_ref(), env).map(Into::into)
         }
+        Some(Command::Score(args)) => verbs::score::run(cli, args, env).map(Into::into),
         Some(Command::Index(args)) => verbs::index::run(cli, args, clock.as_ref()).map(Into::into),
         Some(Command::List(args)) => verbs::list::run(cli, args, env).map(Into::into),
         Some(Command::Ready(args)) => verbs::ready::run(cli, args, env).map(Into::into),

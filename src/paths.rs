@@ -4,11 +4,28 @@
 //! passed in as a lookup function so tests never mutate the process env.
 
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::error::MedhaError;
 
 pub const ENV_CONFIG: &str = "MEDHA_CONFIG";
+
+/// What a project keeps for the machine: receipts, loop rounds, land verdicts. It sits beside the
+/// note, not in the config directory, because it has to travel with the project and be auditable
+/// from another machine.
+pub const PROJECT_STATE: &str = ".medha";
+
+/// `<project>/.medha`.
+#[must_use]
+pub fn state_dir(project_dir: &Path) -> PathBuf {
+    project_dir.join(PROJECT_STATE)
+}
+
+/// `<project>/.medha/<name>`.
+#[must_use]
+pub fn state_file(project_dir: &Path, name: &str) -> PathBuf {
+    state_dir(project_dir).join(name)
+}
 pub const ENV_LOCK_DIR: &str = "MEDHA_LOCK_DIR";
 pub const ENV_VAULTS: &str = "MEDHA_VAULTS";
 

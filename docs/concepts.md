@@ -8,11 +8,11 @@ It deliberately does not plan, schedule or execute. Those jobs belong to other t
 
 | Concern | Owner |
 |---|---|
-| Planning, task breakdown, TDD, commits | gentle-ai ODD, which runs by default on every request in Claude Code |
+| Planning, task breakdown, TDD, commits, the loop a task runs in | whatever flow the harness runs: ODD, TDD, `/goal`, a subagent, or none |
 | Agent memory | Engram |
 | Human record: request, run, evidence, review | **Medha** (a Markdown note in your vault) |
 
-There are no gentle-ai workflow commands to learn. You describe the work; ODD handles it; Medha records it. What each side produces is in the README section [How Medha uses gentle-ai](../README.md#how-medha-uses-gentle-ai) and the flow is drawn in [workflow.md](workflow.md).
+There are no workflow commands of Medha's to learn. You describe the work; your harness decides how it happens; Medha records it. What each side produces is in the README section [How Medha uses gentle-ai](../README.md#how-medha-uses-gentle-ai) and the flow is drawn in [workflow.md](workflow.md).
 
 ## The vault and the repository
 
@@ -38,7 +38,17 @@ backlog -> in-progress -> review -> done        (+ blocked)
 | `done` | The human accepted it (`/medha-done`). |
 | `blocked` | Cannot continue; a `**Note:**` says why. |
 
-There is no approval gate before execution. The human checkpoint is `review`, after the work. The full transition table is in [protocol.md](protocol.md).
+There is no approval gate before execution. The checkpoint is `review`, after the work, and who
+moves a task past it is a **policy the project declares**, not a law of the tool:
+
+| Policy | Who closes | How |
+|---|---|---|
+| **review first** (default) | you | `/medha-done`, after reading the trace |
+| **threshold** | the score | `medha queue --land` when `confidence` reaches `land.threshold`, over `land.transport` |
+
+The second one is not trust: the score is a weighted checklist of files and exit codes
+([review-contract](review-contract.md)), so a task lands on evidence that can be re-read
+tomorrow, not on an agent's word. The full transition table is in [protocol.md](protocol.md).
 
 ## Owners
 

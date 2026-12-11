@@ -35,7 +35,7 @@ migrate    5 1 the migrated note does not lint
 note       3 1 task not found
 note       4 2 the note already exists, or the text names a credential
 pr         4 1 the template drifted from what the verb fills in
-queue      3 1 task not found
+queue      3 2 task not found, in the queue loop and in the land loop
 review     4 2 the task is not in progress
 round      4 8 no loop.md or repository to close a round in
 round      5 2 the end-to-end command failed

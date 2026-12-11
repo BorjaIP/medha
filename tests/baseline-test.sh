@@ -149,7 +149,8 @@ commit base
 base_sha="$(git -C "$repo" rev-parse --short HEAD)"
 board work 'test -f done'
 sed -i.bak "s|^project: work$|project: work\nrepo: $repo|" "$note"
-start "$note" one >/dev/null 2>&1
+# The Run stamps the checkout it started in, and verify judges that tree, so start from the repo.
+( cd "$repo" && start "$note" one >/dev/null 2>&1 )
 has_line "**Baseline:** red · exit 1 · $base_sha · 2026-12-08 11:20 · \`test -f done\`" \
   && ok "the baseline names the head of the repo" || bad "sha: $(shows)"
 touch "$repo/done"

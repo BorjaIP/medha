@@ -48,9 +48,10 @@ it.
   the vault you already open.
 - **The board is for you.** Totals, the review queue, what each agent is working on. The
   agent never needs to look at it.
-- **Both loops, your call.** Human in the loop or agentic: who closes a task is a policy you
-  set, not a law of the tool. The receipt is required either way, so an autonomous loop
-  cannot sign itself off.
+- **Who signs is your policy, not the tool's.** Review first is the default; a project can
+  declare otherwise with `land.threshold` and `land.transport`, and then `medha queue --land`
+  closes a task whose `confidence` reaches the bar, over a pull request, a push or nothing at
+  all. The receipt is required either way, so a loop signs nothing it cannot prove.
 
 ![Left, what the agent does; right, what Medha records](assets/flow.svg)
 
@@ -89,6 +90,23 @@ medha init --skills ~/.claude/skills
 ```
 
 Nothing else is copied: the skills call `medha` verbs and the binary is the runtime.
+
+## Requirements
+
+Two tools are needed for the ledger to work, and two are optional because only some choices
+need them.
+
+| Tool | Needed for | Without it |
+|---|---|---|
+| `git` | every receipt: the `sha:` is proved an ancestor of `origin/main` | no receipt can be proved, so nothing closes itself |
+| `bash` | the `command:` line of `verify.md` | `medha verify` cannot run the acceptance |
+| `gh`, authenticated | `medha pr` and `land.transport: pr` | use `land.transport: push` or `none`, and open the pull request yourself |
+| a reviewer that writes `.medha/review.json` | the confidence score reaching `land.threshold` | the review counts as absent and costs 25 points |
+
+Medha does not call any reviewer. The file is the contract (`docs/review-contract.md`), so
+PR Agent, Toro, CodeRabbit, a second model or you writing it by hand all count the same: whatever
+writes a `verdict` next to the work is the reviewer. The same holds for the test framework and
+for the flow a harness runs; Medha records what happened and never chooses either.
 
 ## Setup
 

@@ -15,7 +15,7 @@ use crate::ledger::{BlockKind, Document};
 use crate::lock::{self, LockOptions};
 use crate::verbs::{
     self, VerbOutput, block_of, commit, dir_of, git_output, io_failure, read_snapshot, run_dir,
-    stamp,
+    shell, stamp,
 };
 
 const SUITE: &str = "tests/run.sh";
@@ -354,6 +354,8 @@ struct Contract {
     round: u64,
     kpi: String,
     direction: String,
+    /// The objective the loop runs to: a shell line that exits 0 when it is met.
+    stop: Option<String>,
     tokens: u64,
     wall: u64,
     calls: u64,
@@ -378,6 +380,7 @@ fn contract(path: &Path, text: &str) -> Result<Contract, MedhaError> {
     let mut round = None;
     let mut kpi = None;
     let mut direction = None;
+    let mut stop = None;
     let mut tokens = None;
     let mut wall = None;
     let mut calls = None;
@@ -403,7 +406,7 @@ fn contract(path: &Path, text: &str) -> Result<Contract, MedhaError> {
         if let Some((key, rest)) = key_at(body, false) {
             if !matches!(
                 key,
-                "project" | "milestone" | "round" | "kpi" | "gates" | "budget" | "stages"
+                "project" | "milestone" | "round" | "kpi" | "gates" | "budget" | "stages" | "stop"
             ) {
                 return Err(fail(line, &format!("unknown key {key}")));
             }
@@ -442,6 +445,7 @@ fn contract(path: &Path, text: &str) -> Result<Contract, MedhaError> {
                     direction = Some(dir);
                 }
                 "gates" => check_gates(&value).map_err(|why| fail(line, &why))?,
+                "stop" => stop = Some(value),
                 _ => {}
             }
         } else if section != Section::Body {
@@ -526,6 +530,7 @@ fn contract(path: &Path, text: &str) -> Result<Contract, MedhaError> {
         round: round.unwrap_or(0),
         kpi: kpi.unwrap_or_default(),
         direction: direction.unwrap_or_default(),
+        stop,
         tokens: tokens.unwrap_or(0),
         wall: wall.unwrap_or(0),
         calls: calls.unwrap_or(0),
@@ -867,6 +872,13 @@ fn measure(reason: LoopStop, logged: &Logged, wall: i64, contract: &Contract) ->
                 &logged.baseline
             };
             (format!("{baseline}/0"), logged.baseline != "0")
+        }
+        LoopStop::Goal => {
+            let Some(line) = contract.stop.as_deref() else {
+                return (String::new(), false);
+            };
+            let met = shell(line).output().is_ok_and(|out| out.status.success());
+            (line.to_owned(), met)
         }
         LoopStop::Gate => (format!("{}/0", logged.gates), logged.gates > 0),
     }
@@ -1347,7 +1359,9 @@ fn check_slug(note: &Path, slug: &str) -> Result<(), MedhaError> {
 }
 
 fn plan_path(dir: &Path, slug: &str) -> PathBuf {
-    dir.join(".medha").join("plans").join(format!("{slug}.md"))
+    crate::paths::state_dir(dir)
+        .join("plans")
+        .join(format!("{slug}.md"))
 }
 
 fn stamp_of(doc: &Document, slug: &str) -> String {
@@ -1467,7 +1481,7 @@ pub fn run(
     let contract = contract(&loop_md, &text)?;
     let doc = Document::read_file(&note)?;
     let world = World {
-        log: dir.join(".medha").join("loop-log.md"),
+        log: crate::paths::state_file(&dir, "loop-log.md"),
         dir,
         note,
         loop_md,
@@ -1475,4 +1489,45 @@ pub fn run(
         contract,
     };
     dispatch(&world, command, operand, args, cli, &now, env)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn contract(stop: Option<&str>) -> Contract {
+        Contract {
+            round: 1,
+            kpi: String::new(),
+            direction: String::new(),
+            stop: stop.map(str::to_owned),
+            tokens: 0,
+            wall: 0,
+            calls: 0,
+            attempts: 0,
+        }
+    }
+
+    fn logged() -> Logged {
+        Logged {
+            start: "2026-12-10 10:00".to_owned(),
+            start_kpi: String::new(),
+            baseline: String::new(),
+            gates: 0,
+            tokens: 0.0,
+            calls: 0.0,
+            attempts: 0,
+            end: String::new(),
+            end_kpi: String::new(),
+            previous: String::new(),
+            counts: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn the_stop_line_decides_when_the_loop_is_done() {
+        assert!(measure(LoopStop::Goal, &logged(), 0, &contract(Some("true"))).1);
+        assert!(!measure(LoopStop::Goal, &logged(), 0, &contract(Some("false"))).1);
+        assert!(!measure(LoopStop::Goal, &logged(), 0, &contract(None)).1);
+    }
 }

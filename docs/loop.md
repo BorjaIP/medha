@@ -31,6 +31,28 @@ one place. The last value a round recorded is not written back into `loop.md`: i
 `.medha/loop-log.md`, which `medha loop round-start` and `round-end` write, and a report quotes it
 or says `unknown`.
 
+## A loop can be declared for a goal
+
+`stop:` is one shell line in the frontmatter. `medha loop check` runs it at every check and stops
+with `19 goal` when it exits 0, so a loop ends because the work it was declared for is done, not
+because a clock ran out or a budget did.
+
+```yaml
+stop: bash tests/goal.sh          # exits 0 when the objective is met
+```
+
+Three declarations worth writing down, all of them the same line:
+
+| You want | The line |
+|---|---|
+| **this task**, until its acceptance passes | `stop: bash tests/run.sh` |
+| **these five tasks**, then stop | `stop: test "$(grep -c '^- \[x\] #task.*slug::\(a\|b\|c\|d\|e\)' medha/atlas/project.md)" -ge 5` |
+| **the whole backlog**, until it is empty | `stop: test "$(grep -c '^- \[ \] #task.*owner::agent' medha/atlas/project.md)" -eq 0` |
+
+Medha does not loop on its own: the line is a condition, and whatever runs the rounds (a person, a
+harness's own loop, `/goal`) decides how the work inside a round happens. What Medha adds is that
+the condition is written down, checked every round, and named in the receipt when it fires.
+
 ## Why `blind::` is an error when it is missing
 
 `medha lint` fails a `loop.md` whose body has no `blind::`, and fails one whose blind spot is under
