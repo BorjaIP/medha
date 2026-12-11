@@ -57,7 +57,8 @@ gate; `done` closes it and needs a lesson.
 
 ## 5. Wire GitHub, once per repository
 
-Three settings and one file. `docs/github.md` has the commands and the failure modes; in short:
+Three settings and one file. `docs/github.md` has the commands and the failure modes, `docs/ci.md`
+the job-by-job map of what a pull request runs; in short:
 
 1. Turn on auto-merge and delete-branch-on-merge (`gh api -X PATCH repos/<o>/<r>`).
 2. Make the checks required on `main`, including `PR Agent - Review`, with `strict`.
