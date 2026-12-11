@@ -76,6 +76,11 @@ per task, one receipt per task carrying both exit codes, a pull request only aft
 both suites itself, and a stop when the board empties, a cap is reached, `MAX_FAILS` tasks in a row
 come out red, or `<out>/stop` exists. It never merges.
 
+A `medha ready` that fails ends the night with exit 1 instead of reading as an empty board, and a
+slug outside `[a-z0-9-]+` ends it with exit 2, because the slug names a directory the loop deletes.
+A task with neither description nor acceptance is skipped. The brief, the agent's `<slug>.status`
+and the loop's `<slug>.receipt` all live in `<out>/logs`, outside the worktree the agent commits.
+
 Two outcomes that look like failure but are not: a driver that ends with no commit (the task was
 already delivered) is written down as `no-commit` and is never handed to the next driver, and the
 slug is skipped for the rest of the run so the loop does not pick it again. The drivers come from

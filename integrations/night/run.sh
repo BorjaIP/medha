@@ -52,35 +52,37 @@ preflight() {
 
 # The next task the board allows, with its whole block in $OUT/next.json. Slugs this run already
 # found delivered are skipped, so a no-commit verdict does not spin on the same task for ever.
+# The slug becomes a path that gets `rm -rf`, so anything but [a-z0-9-]+ ends the night with exit 2.
 first_ready() {
-  local slug
-  slug=$("$MEDHA" ready --project "$PROJECT" --vault "$VAULT" --json 2>/dev/null | python3 -c '
-import json, os, sys
-skip = set()
-if os.path.exists(sys.argv[1]):
-    skip = set(open(sys.argv[1]).read().split())
-try:
-    rows = json.load(sys.stdin)
-except Exception:
-    rows = []
-for row in rows:
-    if row.get("slug") not in skip:
-        print(row["slug"])
-        break' "$SKIP")
-  [ -n "$slug" ] || { rm -f "$OUT/next.json"; return 0; }
-  "$MEDHA" ready --project "$PROJECT" --vault "$VAULT" --json 2>/dev/null | python3 -c '
-import json, sys
-rows = json.load(sys.stdin)
-print(json.dumps(next((r for r in rows if r["slug"] == sys.argv[1]), {})))' "$slug" > "$OUT/next.json"
-  printf '%s\n' "$slug"
+  local rows slug
+  rows=$("$MEDHA" ready --project "$PROJECT" --vault "$VAULT" --json 2>>"$LOG/run.log") \
+    || { say "medha ready failed, ending the night" >&2; return 1; }
+  slug=$(python3 -c '
+import json, os, re, sys
+skip = set(open(sys.argv[1]).read().split()) if os.path.exists(sys.argv[1]) else set()
+row = next((r for r in json.load(sys.stdin) if r["slug"] not in skip), None)
+if row:
+    if not re.fullmatch("[a-z0-9-]+", row["slug"]):
+        print(ascii(row["slug"]))
+        sys.exit(2)
+    json.dump(row, open(sys.argv[2], "w"))
+    print(row["slug"])' "$SKIP" "$OUT/next.json" <<<"$rows" 2>>"$LOG/run.log")
+  case $? in
+    0) printf '%s\n' "$slug" ;;
+    2) say "refusing slug $slug: only [a-z0-9-]+ may become a path" >&2; return 2 ;;
+    *) say "medha ready did not answer with a task list, ending the night" >&2; return 1 ;;
+  esac
 }
 
-# The brief is the task block itself: the board is the only copy that gets edited.
+# The brief is the task block itself: the board is the only copy that gets edited. It lives in $LOG,
+# outside the worktree, so an agent's `git add -A` cannot commit it.
 brief_for() {
   python3 - "$OUT/next.json" "$1" "$BOARD" "$LOG" "$2" "$REPO" <<'PY'
-import json, os, sys
+import json, sys
 rowfile, slug, board, log, brief, repo = sys.argv[1:7]
-row = json.load(open(rowfile)) if os.path.exists(rowfile) else {}
+row = json.load(open(rowfile))
+if not (row.get("description", "").strip() or row.get("acceptance", "").strip()):
+    sys.exit(f"{slug}: no description and no acceptance, so there is no brief")
 text = f"""# Task {slug}
 
 You are one turn of an unattended loop. Nobody can answer a question, and a red suite is a result:
@@ -148,8 +150,14 @@ push_branch() {
 }
 
 one() {
-  local slug=$1 wt="$OUT/$1" br="task/$1" started ended cargo_rc suite_rc commits rc=1 pr="" verdict=""
+  local slug=$1 wt="$OUT/wt/$1" br="task/$1" brief="$LOG/$1.brief.md" started ended cargo_rc suite_rc commits rc=1 pr="" verdict=""
   started=$(date +%s)
+  if ! brief_for "$slug" "$brief" 2>>"$LOG/$slug.log"; then
+    printf 'task: %s\nverdict: no-brief\n' "$slug" >"$LOG/$slug.receipt"
+    printf '%s\n' "$slug" >> "$SKIP"
+    say "$slug: the brief is empty, skipped"
+    return 0
+  fi
   "$MEDHA" start --project "$PROJECT" "$slug" --vault "$VAULT" --no-baseline \
     "unattended board loop, no human awake" >>"$LOG/$slug.log" 2>&1 || true
 
@@ -157,8 +165,7 @@ one() {
   if ! git -C "$REPO" worktree add -q -B "$br" "$wt" origin/main >>"$LOG/$slug.log" 2>&1; then
     say "$slug: no worktree"; return 1
   fi
-  brief_for "$slug" "$wt/.medha-brief.md"
-  drive "$wt" "$wt/.medha-brief.md" "$slug"
+  drive "$wt" "$brief" "$slug"
   rc=$?
   commits=$(git -C "$wt" log --oneline origin/main..HEAD 2>/dev/null | wc -l)
 
@@ -192,7 +199,7 @@ one() {
       "$verdict" "${DRIVER_USED:-none}" "$commits" "$cargo_rc" "$suite_rc" "$pr"
     printf 'seconds: %s\n' "$((ended - started))"
     tail -3 "$LOG/$slug.suite"
-  } >"$LOG/$slug.status"
+  } >"$LOG/$slug.receipt"
   say "$slug: $verdict commits=$commits cargo=$cargo_rc suite=$suite_rc pr=${pr:-none} $((ended - started))s"
 
   if [ "$verdict" != "driver-failed" ] && [ -z "$( git -C "$wt" status --porcelain )" ]; then
@@ -210,7 +217,7 @@ main() {
   local deadline=$(( $(date +%s) + MAX_MINUTES * 60 )) taken=0 fails=0 slug
   while [ "$taken" -lt "$MAX_TASKS" ] && [ "$(date +%s)" -lt "$deadline" ]; do
     [ -f "$OUT/stop" ] && { say "stop file present, ending"; break; }
-    slug=$(first_ready)
+    slug=$(first_ready) || exit
     say "next: ${slug:-none}"
     [ -z "$slug" ] && { say "the board is empty, ending"; break; }
     if one "$slug"; then
