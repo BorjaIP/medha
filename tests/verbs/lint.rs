@@ -71,7 +71,10 @@ fn every_error_names_its_line_and_fails() -> TestResult {
         &scratch,
         &task("owner::me status::backlog priority::high type::chore", &[]),
     )?;
-    assert!(code == 1 && out.contains(":9: missing field"), "{out}");
+    assert!(
+        code == 1 && out.contains(":9: error: missing field"),
+        "{out}"
+    );
     assert!(out.ends_with("not ok: 0 warning(s), 1 error(s)\n"), "{out}");
     Ok(())
 }
@@ -182,15 +185,16 @@ fn the_frontmatter_is_checked() -> TestResult {
     let out = scratch.run(&["lint", &file.display().to_string()])?;
     assert_eq!(out.code, 1);
     assert!(
-        out.stdout
-            .contains(":3: invalid project status \"sleeping\" (active|paused|done|archived)"),
+        out.stdout.contains(
+            ":3: error: invalid project status \"sleeping\" (active|paused|done|archived)"
+        ),
         "{}",
         out.stdout
     );
     let file = scratch.project("atlas", "---\nproject: atlas\n")?;
     let out = scratch.run(&["lint", &file.display().to_string()])?;
     assert!(
-        out.stdout.contains(":2: frontmatter is not closed"),
+        out.stdout.contains(":2: error: frontmatter is not closed"),
         "{}",
         out.stdout
     );
@@ -325,7 +329,7 @@ fn usage_and_unreadable_files() -> TestResult {
         (missing.code, missing.stdout.as_str()),
         (
             1,
-            "nowhere.md:0: cannot read file\nnot ok: 0 warning(s), 1 error(s)\n"
+            "nowhere.md:0: error: cannot read file\nnot ok: 0 warning(s), 1 error(s)\n"
         )
     );
     Ok(())
