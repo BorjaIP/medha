@@ -13,6 +13,7 @@ Created by `/medha-init` on first run (it asks for the vault path). Only the YAM
 vault: /absolute/path/to/obsidian/vault
 vaults:
   - /absolute/path/to/a/second/vault
+harnesses: hermes, claude-code, codex
 delivery:
 ---
 ```
@@ -21,6 +22,7 @@ delivery:
 |---|---|---|
 | `vault` | yes | Absolute path of the vault root. Projects live in `<vault>/medha/<slug>/project.md`. |
 | `vaults` | no | The extra vaults a call may name with `vault=<path>`. The configured `vault` is always allowed, and so is any folder inside an allowed vault; anything else is refused. One `- path` per line or an inline `[a, b]`. |
+| `harnesses` | no | The order `medha harness` reports, most preferred first, one line, comma-separated. Defaults to `claude-code, hermes, codex`; `medha harness set <names>` rewrites this one line and nothing else. |
 | `delivery` | no | Free-text sentence that `/medha-run` passes verbatim to ODD, for example `single PR; I accept size:exception`. Empty means ODD defaults. |
 
 `MEDHA_VAULTS`, a `:`-separated list of paths, adds to that allow-list without a config edit: a `mktemp -d` vault for a test, or a second checkout that passes `--vault` its own. It never changes which vault is the default.

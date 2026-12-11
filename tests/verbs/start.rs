@@ -42,6 +42,91 @@ fn without_a_body_the_start_time_stands_alone() -> TestResult {
 }
 
 #[test]
+fn a_worktree_is_recorded_under_the_run() -> TestResult {
+    let scratch = Scratch::new("start-worktree")?;
+    let tasks = task(WIRED, &["**Title:** Wire it"]);
+    let file = scratch.project("atlas", &note("atlas", "", &tasks))?;
+    let out = scratch.run(&[
+        "start",
+        "wire-it",
+        "--project",
+        "atlas",
+        "--worktree",
+        "/home/u/trees/wire-it",
+    ])?;
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let text = read(&file)?;
+    let lines: Vec<&str> = text.lines().map(str::trim_start).collect();
+    let run = lines
+        .iter()
+        .position(|line| line.starts_with("**Run:**"))
+        .ok_or("no Run line")?;
+    assert_eq!(lines[run + 1], "**Worktree:** /home/u/trees/wire-it");
+    assert_eq!(lines[run], "**Run:** started 2026-12-09 10:00");
+    Ok(())
+}
+
+#[test]
+fn without_the_flag_no_worktree_line_is_written() -> TestResult {
+    let scratch = Scratch::new("start-no-worktree")?;
+    let tasks = task(WIRED, &["**Title:** Wire it"]);
+    let file = scratch.project("atlas", &note("atlas", "", &tasks))?;
+    let out = scratch.run(&["start", "wire-it", "--project", "atlas"])?;
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert!(!read(&file)?.contains("**Worktree:**"));
+    Ok(())
+}
+
+#[test]
+fn a_relative_worktree_path_is_refused() -> TestResult {
+    let scratch = Scratch::new("start-worktree-relative")?;
+    let tasks = task(WIRED, &["**Title:** Wire it"]);
+    let file = scratch.project("atlas", &note("atlas", "", &tasks))?;
+    let before = read(&file)?;
+    let out = scratch.run(&[
+        "start",
+        "wire-it",
+        "--project",
+        "atlas",
+        "--worktree",
+        "trees/wire-it",
+    ])?;
+    assert_eq!(out.code, 2, "{}{}", out.stdout, out.stderr);
+    assert!(
+        out.stderr
+            .contains("--worktree needs an absolute path on one line"),
+        "{}",
+        out.stderr
+    );
+    assert_eq!(read(&file)?, before);
+    Ok(())
+}
+
+#[test]
+fn a_worktree_path_with_a_newline_is_refused() -> TestResult {
+    let scratch = Scratch::new("start-worktree-newline")?;
+    let tasks = task(WIRED, &["**Title:** Wire it"]);
+    let file = scratch.project("atlas", &note("atlas", "", &tasks))?;
+    let out = scratch.run(&[
+        "start",
+        "wire-it",
+        "--project",
+        "atlas",
+        "--worktree",
+        "/home/u/tree\n**Run:** started 2000-01-01 00:00",
+    ])?;
+    assert_eq!(out.code, 2, "{}{}", out.stdout, out.stderr);
+    assert!(
+        out.stderr
+            .contains("--worktree needs an absolute path on one line"),
+        "{}",
+        out.stderr
+    );
+    assert!(!read(&file)?.contains("**Worktree:**"));
+    Ok(())
+}
+
+#[test]
 fn an_untrusted_command_is_not_run_for_the_baseline() -> TestResult {
     let scratch = Scratch::new("start-untrusted")?;
     let tasks = task(WIRED, &["**Title:** Wire it"]);

@@ -128,7 +128,9 @@ pub fn run(cli: &Cli, env: &dyn Fn(&str) -> Option<OsString>) -> Result<RunOutco
         Some(Command::Daily(args)) => {
             verbs::daily::run(cli, args, clock.as_ref(), env).map(Into::into)
         }
-        Some(Command::Lint(args)) => verbs::lint::run(cli, args, env).map(Into::into),
+        Some(Command::Lint(args)) => {
+            verbs::lint::run(cli, args, clock.as_ref(), env).map(Into::into)
+        }
         Some(Command::Add(args)) => verbs::add::run(cli, args, clock.as_ref(), env).map(Into::into),
         Some(Command::Acceptance(args)) => verbs::acceptance::run(cli, args, env).map(Into::into),
         Some(Command::Verify(args)) => {
@@ -164,5 +166,7 @@ pub fn run(cli: &Cli, env: &dyn Fn(&str) -> Option<OsString>) -> Result<RunOutco
         Some(Command::Track(args)) => {
             verbs::track::run(cli, args, clock.as_ref(), env).map(Into::into)
         }
+        Some(Command::Harness(args)) => verbs::harness::run(args, env).map(Into::into),
+        Some(Command::Cleanup(args)) => verbs::cleanup::run(cli, args, env).map(Into::into),
     }
 }

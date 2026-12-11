@@ -110,6 +110,10 @@ pub enum Command {
     Nightly(NightlyArgs),
     /// The queue of tasks waiting on a person: read it, close from it, send back.
     Queue(QueueArgs),
+    /// The harness preference order, and the one config line that sets it.
+    Harness(HarnessArgs),
+    /// Remove the worktrees that done and review tasks no longer need.
+    Cleanup(CleanupArgs),
     /// The contract of a round: the KPI, the bookkeeping, the eight stops, the plan gate.
     Loop(LoopArgs),
     /// Convert an old project layout to the single-file layout, on a copy or in place.
@@ -238,6 +242,28 @@ pub struct QueueArgs {
     #[arg(long)]
     pub yes: bool,
     /// With --accept-merged: print the plan even with --yes.
+    #[arg(long = "dry-run")]
+    pub dry_run: bool,
+}
+
+/// `medha harness` or `medha harness set <NAMES>`.
+#[derive(Debug, Args)]
+pub struct HarnessArgs {
+    /// `set` rewrites the `harnesses:` line of config.md; nothing prints the order.
+    #[arg(value_name = "COMMAND")]
+    pub command: Option<String>,
+    /// The names after `set`, comma-separated or one per argument.
+    #[arg(value_name = "NAMES")]
+    pub names: Vec<String>,
+}
+
+/// `medha cleanup [--project <SLUG>] [--dry-run]`.
+#[derive(Debug, Args)]
+pub struct CleanupArgs {
+    /// Only this project (folder or `project:` slug).
+    #[arg(long, value_name = "SLUG")]
+    pub project: Option<String>,
+    /// Remove nothing and print only what would be refused.
     #[arg(long = "dry-run")]
     pub dry_run: bool,
 }
@@ -588,6 +614,9 @@ pub struct StartArgs {
         help = "Take over a task that is already in progress; without it the start is refused"
     )]
     pub resume: bool,
+    /// The worktree this run works in, written as a `**Worktree:**` line under the run.
+    #[arg(long, value_name = "PATH")]
+    pub worktree: Option<String>,
 }
 
 /// `medha done <project.md> <slug> ...` or `medha done <slug> --project <P> ...`.
