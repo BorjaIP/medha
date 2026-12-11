@@ -115,13 +115,84 @@ fn release_sends_an_in_progress_task_back_to_the_backlog() -> TestResult {
     let text = read(&file)?;
     assert!(text.contains("status::backlog"), "{text}");
     assert!(
-        text.contains("  **Note:** released · the run died · 2026-12-09 10:00\n"),
+        text.contains("  **Note:** Released: the run died\n"),
         "{text}"
     );
     assert!(
         text.contains("  **Run:** started 2026-12-08 09:00 · sha:abc1234\n"),
         "{text}"
     );
+    let log = read(&scratch.project_dir("atlas").join("logs/2026-12.md"))?;
+    assert!(
+        log.contains("- 2026-12-09 10:00 · released · old · the run died\n"),
+        "{log}"
+    );
+    Ok(())
+}
+
+#[test]
+fn release_refuses_every_flag_it_cannot_carry() -> TestResult {
+    let scratch = Scratch::new("done-release-flags")?;
+    let file = board_with(&scratch, IN_PROGRESS, &["**Title:** Old"])?;
+    let before = read(&file)?;
+    let cases: &[(&str, &[&str])] = &[
+        ("--trace", &["--trace", "#147"]),
+        ("--run", &["--run", "started 2026-12-08 09:00"]),
+        ("--note", &["--note", "a note"]),
+        ("--lesson", &["--lesson", "a lesson"]),
+        ("--force", &["--force"]),
+        ("--reopen", &["--reopen", "why"]),
+    ];
+    for (flag, extra) in cases {
+        let mut args = vec![
+            "done",
+            "old",
+            "--project",
+            "atlas",
+            "--release",
+            "the run died",
+        ];
+        args.extend_from_slice(extra);
+        let out = scratch.run(&args)?;
+        assert_eq!(out.code, 2, "{flag}: {}", out.stderr);
+        assert!(out.stderr.contains(flag), "{flag}: {}", out.stderr);
+        assert_eq!(read(&file)?, before, "{flag} wrote something");
+    }
+    Ok(())
+}
+
+#[test]
+fn release_checks_the_flag_combination_before_the_blank_reason() -> TestResult {
+    let scratch = Scratch::new("done-release-order")?;
+    let file = board_with(&scratch, IN_PROGRESS, &["**Title:** Old"])?;
+    let before = read(&file)?;
+    let out = scratch.run(&["done", "old", "--project", "atlas", "--release", " "])?;
+    assert_eq!(out.code, 2, "{}", out.stderr);
+    assert!(
+        out.stderr.contains("--release needs a reason"),
+        "{}",
+        out.stderr
+    );
+    assert_eq!(read(&file)?, before);
+
+    let out = scratch.run(&[
+        "done",
+        "old",
+        "--project",
+        "atlas",
+        "--reopen",
+        " ",
+        "--release",
+        "the run died",
+    ])?;
+    assert_eq!(out.code, 2, "{}", out.stderr);
+    assert!(
+        out.stderr
+            .contains("--reopen cannot be combined with --release"),
+        "{}",
+        out.stderr
+    );
+    assert_eq!(read(&file)?, before);
     Ok(())
 }
 

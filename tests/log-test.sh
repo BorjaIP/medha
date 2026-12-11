@@ -51,10 +51,10 @@ same "$p/logs/2026-11.md" "# Log 2026-11
 [ "$before" = "$(cksum < "$p/logs/2026-10.md")" ]; check "rollover: old month untouched" "$?"
 
 # 4. Project-level events use '-' as slug; every allowed event works.
-for e in init created run-started run-finished blocked review done reopened archived migrated; do
+for e in init created run-started run-finished blocked review done reopened released archived migrated; do
   MDN_NOW="2026-12-01 10:00" "$log" event "$p" "$e" - >/dev/null 2>&1 || { bad "event: $e rejected"; }
 done
-[ "$(grep -c "^- 2026-12-01 10:00${SEP}" "$p/logs/2026-12.md")" = 10 ]; check "event: all ten allowed events" "$?"
+[ "$(grep -c "^- 2026-12-01 10:00${SEP}" "$p/logs/2026-12.md")" = 11 ]; check "event: all eleven allowed events" "$?"
 grep -qxF -- "- 2026-12-01 10:00${SEP}init${SEP}-" "$p/logs/2026-12.md"; check "event: '-' slug kept" "$?"
 
 # 5. Invalid event: exit 2 and nothing created.
@@ -232,7 +232,7 @@ MDN_NOW="2026-10-14 12:01" "$log" event "$v" blocked fix-login "token 4f9aQ2wE7r
 MDN_NOW="2026-10-14 12:02" "$log" event "$v" review fix-login "read the .env" 2>/dev/null
 out="$($lint "$v/project.md" 2>&1)"; rc=$?
 [ "$rc" = 0 ] && [ -z "$out" ]; check "secrets: medha-lint.sh still passes after redaction and refusal" "$?"
-! grep -vE '^(# Log [0-9]{4}-[0-9]{2}$|$|- [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2} · (init|created|run-started|run-finished|blocked|review|done|reopened|archived|migrated) · )' "$v/logs/2026-10.md" >/dev/null
+! grep -vE '^(# Log [0-9]{4}-[0-9]{2}$|$|- [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2} · (init|created|run-started|run-finished|blocked|review|done|reopened|released|archived|migrated) · )' "$v/logs/2026-10.md" >/dev/null
 check "secrets: log lines keep the documented shape" "$?"
 ! grep -q '4f9aQ2wE' "$v/logs/2026-10.md"; check "secrets: no fragment of the token survives" "$?"
 

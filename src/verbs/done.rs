@@ -235,13 +235,35 @@ pub fn run(
     clock: &dyn Clock,
     env: &dyn Fn(&str) -> Option<OsString>,
 ) -> Result<VerbOutput, MedhaError> {
-    let reopen = reason_flag(args.reopen.as_deref(), "--reopen", args)?;
-    let release = reason_flag(args.release.as_deref(), "--release", args)?;
-    if reopen.is_some() && release.is_some() {
+    let reopen_raw = args.reopen.as_deref();
+    let release_raw = args.release.as_deref();
+    if reopen_raw.is_some() && release_raw.is_some() {
         return Err(MedhaError::Usage(
             "--reopen cannot be combined with --release".to_owned(),
         ));
     }
+    let flag = match (reopen_raw, release_raw) {
+        (Some(_), _) => Some("--reopen"),
+        (_, Some(_)) => Some("--release"),
+        _ => None,
+    };
+    if let Some(flag) = flag
+        && (args.trace.is_some()
+            || args.run.is_some()
+            || args.note.is_some()
+            || args.lesson.is_some()
+            || args.force)
+    {
+        return Err(MedhaError::Usage(format!(
+            "{flag} cannot be combined with --trace, --run, --note, --lesson or --force"
+        )));
+    }
+    let reopen = reopen_raw
+        .map(|raw| required_reason(raw, "--reopen"))
+        .transpose()?;
+    let release = release_raw
+        .map(|raw| required_reason(raw, "--release"))
+        .transpose()?;
     let target = resolve_target(
         cli.vault.as_deref(),
         args.project.as_deref(),
@@ -257,29 +279,12 @@ pub fn run(
     }
 }
 
-fn reason_flag(
-    raw: Option<&str>,
-    flag: &str,
-    args: &DoneArgs,
-) -> Result<Option<String>, MedhaError> {
-    let Some(raw) = raw else {
-        return Ok(None);
-    };
-    if args.trace.is_some()
-        || args.run.is_some()
-        || args.note.is_some()
-        || args.lesson.is_some()
-        || args.force
-    {
-        return Err(MedhaError::Usage(format!(
-            "{flag} cannot be combined with --trace, --run, --note, --lesson or --force"
-        )));
-    }
+fn required_reason(raw: &str, flag: &str) -> Result<String, MedhaError> {
     let reason = one_line(raw, true);
     if reason.is_empty() {
         return Err(MedhaError::Usage(format!("{flag} needs a reason")));
     }
-    Ok(Some(reason))
+    Ok(reason)
 }
 
 pub(crate) fn append_lessons(project_dir: &Path, entries: &str) -> Result<(), MedhaError> {
@@ -598,11 +603,35 @@ fn release_task(
         )));
     }
 
-    let note = format!("released · {} · {now}", safe_text(reason));
+    let note = format!("Released: {}", safe_text(reason));
     doc.set_status(slug, "backlog")?;
     doc.append_block(slug, BlockKind::Note, &note)?;
     commit(file, doc.render_bytes(), Some(&before))?;
 
+    let mut stderr = String::new();
+    let month = now.get(..7).unwrap_or(&now);
+    let log_written = match prepare_event(&now, "released", slug, Some(reason)) {
+        Prepared::Refused { offending } => {
+            if !cli.json {
+                stderr.push_str(&format!(
+                    "medha: warning: not logged: text names a credential ({offending}); \
+                     refusing to record \"released · {slug}\", nothing appended\n"
+                ));
+            }
+            false
+        }
+        Prepared::Line { line, .. } => match append_event_locked(project_dir, month, &line) {
+            Ok(_) => true,
+            Err(_) => {
+                if !cli.json {
+                    stderr.push_str(&format!(
+                        "medha: warning: {slug} was released but not logged\n"
+                    ));
+                }
+                false
+            }
+        },
+    };
     Ok(Report {
         cli,
         target,
@@ -611,8 +640,8 @@ fn release_task(
         human: format!("{slug}: backlog (released)"),
         changed: true,
         lesson_recorded: false,
-        log_written: false,
-        stderr: String::new(),
+        log_written,
+        stderr,
     }
     .finish())
 }

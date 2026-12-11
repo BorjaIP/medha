@@ -750,7 +750,7 @@ pub enum LogAction {
     Event {
         /// The project folder.
         project_dir: PathBuf,
-        /// init, created, run-started, run-finished, blocked, review, done, reopened, archived, migrated.
+        /// init, created, run-started, run-finished, blocked, review, done, reopened, released, archived, migrated.
         event: String,
         /// A task slug, or `-` for a project-level event.
         #[arg(allow_hyphen_values = true)]
