@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Structural checks on skills/*/SKILL.md (pure bash/grep).
 # NOTE: skills are markdown instructions for a model. This test checks that the
-# required sections and phrases are present and consistent; it does NOT check
-# how a model behaves when it follows them.
+# conditions a skill must state (verbs, exit codes, trace fields) are still there,
+# whatever the wording, headings or line wrapping; it does NOT check how a model
+# behaves when it follows them. Use `says` for a condition, `has` only for a literal.
 # Usage: bash tests/skills-test.sh
 set -u
 
@@ -13,6 +14,7 @@ fail=0
 pass() { printf 'ok   %s\n' "$1"; }
 bad()  { printf 'FAIL %s\n' "$1"; fail=$((fail + 1)); }
 has()  { grep -qF -- "$2" "$1"; }
+says() { tr '\n' ' ' < "$1" | tr -s ' ' | grep -qiE -- "$2"; }
 
 skills=()
 for d in "$sk"/*/; do skills+=("$(basename "$d")"); done
@@ -30,61 +32,60 @@ for s in "${skills[@]}"; do
   fi
 done
 
-# Every skill except medha-init carries the identical init guard.
-guard_ref=""
+# Every skill except medha-init checks that Medha is initialized and falls back to /medha-init.
 for s in "${skills[@]}"; do
   [ "$s" = "medha-init" ] && continue
   f="$sk/$s/SKILL.md"
-  if has "$f" '## Init guard' && has "$f" 'running /medha-init first'; then
-    pass "$s: has Init guard"
+  if says "$f" 'config\.md' && says "$f" 'vault:' && says "$f" 'project\.md' && says "$f" 'running /medha-init first'; then
+    pass "$s: guards on config, vault and project, then runs /medha-init"
   else
-    bad "$s: missing '## Init guard' section or 'running /medha-init first'"
-    continue
+    bad "$s: must check config.md, vault:, project.md and say 'running /medha-init first'"
   fi
-  # The block (heading to next heading) must be identical across skills.
-  block="$(awk '/^## Init guard$/ {p=1; print; next} p && /^## / {exit} p' "$f")"
-  if [ -z "$guard_ref" ]; then guard_ref="$block"
-  elif [ "$block" = "$guard_ref" ]; then pass "$s: Init guard text identical to the others"
-  else bad "$s: Init guard text differs from the other skills"; fi
 done
 
 # medha-init: description derivation, 140 limit, auto mode, never invent.
 f="$sk/medha-init/SKILL.md"
-has "$f" '## Description derivation' && pass "medha-init: description derivation section" || bad "medha-init: missing '## Description derivation'"
-has "$f" '140' && pass "medha-init: 140 character limit" || bad "medha-init: missing 140 limit"
-has "$f" '## Auto mode' && pass "medha-init: auto mode section" || bad "medha-init: missing '## Auto mode'"
-has "$f" 'never invent' && pass "medha-init: never invent rule" || bad "medha-init: missing 'never invent'"
-has "$f" 'already initialized' && pass "medha-init: idempotent re-run message" || bad "medha-init: missing 'already initialized'"
-has "$f" 'notes/' && has "$f" 'medha init' && pass "medha-init: creates notes/ through medha init" || bad "medha-init: missing the notes/ folder step"
+says "$f" 'description' && says "$f" '140' && pass "medha-init: derives a description within 140 characters" || bad "medha-init: missing the 140 character description limit"
+says "$f" 'auto mode' && pass "medha-init: auto mode" || bad "medha-init: missing auto mode"
+says "$f" 'never invent' && pass "medha-init: never invent rule" || bad "medha-init: missing 'never invent'"
+says "$f" 'already initialized' && pass "medha-init: idempotent re-run message" || bad "medha-init: missing 'already initialized'"
+says "$f" 'notes/' && says "$f" 'medha init' && pass "medha-init: creates notes/ through medha init" || bad "medha-init: missing the notes/ folder step"
 
-# The run skill hands execution to the harness and only asks Medha's three things.
-has "$sk/medha-run/SKILL.md" 'the harness does' && pass "medha-run: execution belongs to the harness" || bad "medha-run: does not say who executes"
-has "$sk/medha-run/SKILL.md" 'medha start' && pass "medha-run: starts the task through medha start" || bad "medha-run: never mentions medha start"
-has "$sk/medha-run/SKILL.md" 'Splitting a batch' && pass "medha-run: says how a batch is split" || bad "medha-run: no batch section"
-has "$sk/medha-run/SKILL.md" 'share a file' && pass "medha-run: forbids two workers on one file" || bad "medha-run: no shared-file rule"
-
-# The harness table says what each harness brings and which three things Medha asks
-# of it; fewer than three harnesses would make it a single-tool note.
+# The run skill: Medha asks three things (in-progress first, one board write at a time,
+# Run and Trace from the verbs), reports two exit codes and logs three events.
 run_skill="$sk/medha-run/SKILL.md"
+says "$run_skill" 'in-progress' && says "$run_skill" 'before the first write' && says "$run_skill" 'medha start' \
+  && says "$run_skill" '\*\*Run:\*\*' && says "$run_skill" '\*\*Baseline:\*\*' \
+  && pass "medha-run: invariant 1, in-progress before the first write through medha start" || bad "medha-run: lost 'in-progress before the first write' through medha start"
+says "$run_skill" 'one board write at a time' && says "$run_skill" 'lock' \
+  && pass "medha-run: invariant 2, one board write at a time under the lock" || bad "medha-run: lost 'one board write at a time' and the lock"
+says "$run_skill" 'medha trace start' && says "$run_skill" 'medha trace finish' && says "$run_skill" 'medha review' \
+  && says "$run_skill" 'never from memory' \
+  && pass "medha-run: invariant 3, Run and Trace from medha trace, never from memory" || bad "medha-run: lost 'Run and Trace from medha trace, never from memory'"
+says "$run_skill" 'exit 7' && pass "medha-run: exit 7 stops at the review cap" || bad "medha-run: lost exit 7"
+says "$run_skill" 'exit 8' && pass "medha-run: exit 8 is a budget stop" || bad "medha-run: lost exit 8"
+for field in started ended repo branch base; do
+  says "$run_skill" "--run .*$field " && pass "medha-run: Run line carries $field" || bad "medha-run: Run line lost $field"
+done
+for ev in run-started run-finished blocked; do
+  says "$run_skill" "$ev" && pass "medha-run: logs $ev" || bad "medha-run: missing $ev event"
+done
+says "$run_skill" 'medha add' && says "$run_skill" 'medha ready' && says "$run_skill" 'medha lint' \
+  && pass "medha-run: picks, adds and lints through verbs" || bad "medha-run: lost medha add, ready or lint"
+says "$run_skill" 'status::done' && says "$run_skill" 'human' && pass "medha-run: done belongs to the human" || bad "medha-run: does not say only the human sets done"
+says "$run_skill" 'no two workers' && pass "medha-run: no two workers on one file" || bad "medha-run: no shared-file rule"
 harnesses=0
 for h in Hermes "Claude Code" Codex OpenCode; do
   grep -qE "^\| \*\*$h\*\*" "$run_skill" && harnesses=$((harnesses + 1))
 done
-if has "$run_skill" '## What the harness brings, what Medha requires' && [ "$harnesses" -ge 3 ]; then
-  pass "medha-run: harness table names $harnesses harnesses"
-else
-  bad "medha-run: missing '## What the harness brings, what Medha requires' or fewer than 3 harness rows ($harnesses)"
-fi
+[ "$harnesses" -ge 3 ] && pass "medha-run: harness table names $harnesses harnesses" || bad "medha-run: fewer than 3 harness rows ($harnesses)"
+says "$run_skill" '/medha-note <topic>' && says "$run_skill" 'create' && says "$run_skill" 'append' \
+  && pass "medha-run: durable decisions go to /medha-note, created or appended" || bad "medha-run: lost the /medha-note step"
 
-# A durable decision belongs in a note, not only in the conversation.
-has "$run_skill" '/medha-note <topic>' && pass "medha-run: sends durable decisions to /medha-note" || bad "medha-run: missing the /medha-note step after the run"
-
-# The durable note is its own step: when to write it, where and what it is not.
-has "$run_skill" '### 6. Write the durable note' && pass "medha-run: durable note step" || bad "medha-run: missing '### 6. Write the durable note'"
-has "$run_skill" 'create the file if the topic is new' && has "$run_skill" 'append if a note on that topic already exists' \
-  && pass "medha-run: names the append-or-create rule" || bad "medha-run: missing the append-or-create rule"
-has "$run_skill" 'not a log of the run' && pass "medha-run: a note is not a log of the run" || bad "medha-run: missing 'not a log of the run'"
-has "$run_skill" 'not a summary of the diff' && pass "medha-run: a note is not a summary of the diff" || bad "medha-run: missing 'not a summary of the diff'"
+# Skills name verbs of the binary, never a script.
+if grep -nE 'medha-[a-z-]+\.sh|scripts/' "$sk"/*/SKILL.md >/dev/null; then
+  bad "a skill names a script: $(grep -noE 'medha-[a-z-]+\.sh|scripts/[a-z./-]*' "$sk"/*/SKILL.md | head -3 | tr '\n' ' ')"
+else pass "no skill names a script"; fi
 
 # No skill references retired terms.
 # `medha-loop` was a skill; `medha-loop.sh` is the loop script and may be named.

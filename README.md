@@ -66,14 +66,14 @@ whole install.
 | <img src="docs/images/icons/codex.svg" width="16" height="16" alt=""> | **Codex** | `codex plugin marketplace add BorjaIP/medha`<br>`codex plugin add medha@medha` |
 | <img src="docs/images/icons/pi.svg" width="16" height="16" alt=""> | **Pi** | the prompt below |
 | <img src="docs/images/icons/opencode.svg" width="16" height="16" alt=""> | **OpenCode** | the prompt below |
-| <img src="docs/images/icons/grok-bot.png" width="16" height="16" alt=""> | **Grok Bot** | the prompt below, or the script at the end |
+| <img src="docs/images/icons/grok-bot.png" width="16" height="16" alt=""> | **Grok Bot** | the prompt below |
 | <img src="docs/images/icons/obsidian.svg" width="16" height="16" alt=""> | **[Obsidian](https://community.obsidian.md/plugins/medha)** | search *Medha* in the community plugin store |
 
 Or hand it to the agent, which is the same thing with fewer steps:
 
 ```text
 Install Medha from https://github.com/BorjaIP/medha. Read its README, add the
-skills for this session and stop when `medha-status` passes.
+skills for this session and stop when `medha status` passes.
 ```
 
 For a harness with nothing but a shell, `medha init --skills <DIR>` writes the nine

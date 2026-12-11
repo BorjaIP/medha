@@ -65,8 +65,8 @@ the hint is up to the harness.
 ## Checking the ledger
 
 ```bash
-medha-status            # human report
-medha-status --no-color # for logs or CI
+medha status            # human report
+medha status --no-color # for logs or CI
 ```
 
 Reads `vault:` from the config and reports: projects and their tasks per status, the

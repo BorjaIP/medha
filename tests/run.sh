@@ -133,7 +133,7 @@ fi
 # autolinks are fine.
 out="$(bash "$lint" "$fx/invalid-angle.md" 2>&1)"; rc=$?
 if [ "$rc" -ne 0 ] \
-  && printf '%s\n' "$out" | grep -qE '^[^:]+:13: bare <tag> outside backticks .*wrap it in backticks'; then
+  && printf '%s\n' "$out" | grep -qE '^[^:]+:13: error: bare <tag> outside backticks .*wrap it in backticks'; then
   pass "invalid-angle.md -> bare <tag> outside backticks"
 else
   bad "invalid-angle.md: expected a line-13 'bare <tag>' error and non-zero exit; rc=$rc out=$out"
@@ -238,6 +238,7 @@ suite "hidden-acceptance-test.sh" bash "$root/tests/hidden-acceptance-test.sh"
 # The harness manifests are three JSON files nobody parses until a harness loads them, and a
 # harness that loads nothing says nothing.
 suite "plugin-manifest-test.sh" bash "$root/tests/plugin-manifest-test.sh"
+suite "docs-truth-test.sh" bash "$root/tests/docs-truth-test.sh"
 
 # The Hermes plugin manifest and the app manifest are read by two different
 # installers; when they drift, one of them ships a version number that is a lie.

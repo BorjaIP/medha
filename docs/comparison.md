@@ -53,7 +53,7 @@ the only reason letting the loop close anything is defensible at all.
   only lists unblocked tasks.
 - No hosted anything. There is no account, no sync and no dashboard to pay for.
 - No enforcement of the human-only rule inside the Hermes plugin; there it is a convention,
-  not a mechanism. See [integrations](integrations.md).
+  not a mechanism. See [harnesses](harnesses.md).
 
 ## Verified and how
 

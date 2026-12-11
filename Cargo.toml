@@ -1,6 +1,6 @@
 [package]
 name = "medha"
-version = "0.1.0"
+version = "0.6.4"
 edition = "2024"
 rust-version = "1.90"
 description = "Medha task ledger: every mutation behind one binary"
