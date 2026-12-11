@@ -230,6 +230,7 @@ suite "blind-spot-test.sh" bash "$root/tests/blind-spot-test.sh"
 suite "pins-test.sh" bash "$root/tests/pins-test.sh"
 # Every refusal is named in docs/guardrails.md and every row still points at one.
 suite "guardrail-map-test.sh" bash "$root/tests/guardrail-map-test.sh"
+suite "night-loop-test.sh" bash "$root/tests/night-loop-test.sh"
 suite "lesson-test.sh" bash "$root/tests/lesson-test.sh"
 
 suite "byte-stability-test.sh" bash "$root/tests/byte-stability-test.sh"
