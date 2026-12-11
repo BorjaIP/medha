@@ -24,6 +24,7 @@ use crate::clock::Clock;
 use crate::error::MedhaError;
 use crate::ledger::{BlockKind, Document};
 use crate::lock::{self, LockOptions};
+use crate::verbs::log::clean_text;
 use crate::verbs::{
     POLL, VerbOutput, commit, header_of, kill_tree, loop_record, next_attempt, read_snapshot,
     resolve_target, shell, stamp,
@@ -67,6 +68,8 @@ fn load_of(usage: &serde_json::Value) -> Option<u64> {
 }
 
 /// The tool a turn loaded its context with, as the stream names it: `Read path/to/file`.
+/// The label is model-controlled, so newlines and control characters are flattened before it
+/// can reach the board line.
 fn tool_label(map: &serde_json::Map<String, serde_json::Value>) -> Option<String> {
     let name = map.get("name").and_then(serde_json::Value::as_str)?;
     let input = map.get("input");
@@ -82,10 +85,10 @@ fn tool_label(map: &serde_json::Map<String, serde_json::Value>) -> Option<String
             .and_then(|input| input.get(key))
             .and_then(serde_json::Value::as_str)
         {
-            return Some(format!("{name} {value}"));
+            return Some(clean_text(&format!("{name} {value}")));
         }
     }
-    Some(name.to_owned())
+    Some(clean_text(name))
 }
 
 /// What the command reported: one `message.id` counted once, a `result` event as the total
@@ -169,18 +172,26 @@ impl Meter {
             }
         }
         if let Some(message) = event.get("message")
-            && let Some(value) = usage_of(message)
+            && message.is_object()
         {
-            self.saw_usage = true;
             let id = message.get("id").and_then(serde_json::Value::as_str);
-            match id {
-                Some(id) => {
-                    let slot = self.by_id.entry(id.to_owned()).or_insert(0);
-                    *slot = (*slot).max(value);
+            if let Some(value) = usage_of(message) {
+                self.saw_usage = true;
+                match id {
+                    Some(id) => {
+                        let slot = self.by_id.entry(id.to_owned()).or_insert(0);
+                        *slot = (*slot).max(value);
+                    }
+                    None => self.plain += value,
                 }
-                None => self.plain += value,
             }
-            self.turn(id, message.get("usage").and_then(load_of));
+            let assistant = event.get("type").and_then(serde_json::Value::as_str)
+                == Some("assistant")
+                || message.get("role").and_then(serde_json::Value::as_str) == Some("assistant")
+                || message.get("usage").is_some();
+            if assistant {
+                self.turn(id, message.get("usage").and_then(load_of));
+            }
         }
         if let Some(value) = event.get("result").and_then(usage_of) {
             self.saw_usage = true;
@@ -654,6 +665,8 @@ mod tests {
     const GREP: &str = r#"{"type":"assistant","message":{"id":"m2","usage":{"input_tokens":100},"content":[{"type":"tool_use","id":"t2","name":"Grep","input":{"pattern":"fn main"}}]}}"#;
     const HEAVY: &str =
         r#"{"type":"assistant","message":{"id":"m3","usage":{"input_tokens":2400}}}"#;
+    const BARE_ONE: &str = r#"{"type":"assistant","message":{"id":"m4","content":[]}}"#;
+    const BARE_TWO: &str = r#"{"type":"assistant","message":{"id":"m5","content":[]}}"#;
 
     fn metered(lines: &[&str]) -> Meter {
         let mut meter = Meter::default();
@@ -678,5 +691,25 @@ mod tests {
     fn a_peak_turn_without_a_tool_names_nobody() {
         let meter = metered(&[GREP, HEAVY]);
         assert_eq!(meter.loader(), None);
+    }
+
+    #[test]
+    fn an_assistant_message_without_usage_is_still_a_turn() {
+        let meter = metered(&[BARE_ONE, BARE_TWO]);
+        assert_eq!(meter.turns, 2);
+    }
+
+    #[test]
+    fn the_loader_label_cannot_break_the_budget_line() {
+        let mut map = serde_json::Map::new();
+        map.insert("name".to_owned(), serde_json::json!("Bash"));
+        map.insert(
+            "input".to_owned(),
+            serde_json::json!({"command": "echo one\necho two\u{7}"}),
+        );
+        let label = tool_label(&map).unwrap_or_default();
+        assert!(!label.contains('\n'), "{label:?}");
+        assert!(!label.contains('\u{7}'), "{label:?}");
+        assert_eq!(label, "Bash echo one echo two");
     }
 }

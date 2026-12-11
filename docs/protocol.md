@@ -271,7 +271,7 @@ prints and never from the transcript or from the size of the text:
 
 | Field | Written as | Counted from |
 |---|---|---|
-| `turns::` | a whole number, 1 or more | one assistant message per turn, deduped by `message.id`; a `"type":"result"` event is the total of the run, not one more turn |
+| `turns::` | a whole number, 1 or more | one assistant message per turn, with or without a usage block, deduped by `message.id`; a `"type":"result"` event is the total of the run, not one more turn |
 | `maxturn::` | `120k`, `1.5m`, `120000` | `input_tokens` plus the cached prefix (`cache_read_input_tokens`, `cache_creation_input_tokens`) of a single turn: the context that turn loaded, not the sum of the run |
 
 The runner writes both fields and counts them; an agent never types a turn count into the board.

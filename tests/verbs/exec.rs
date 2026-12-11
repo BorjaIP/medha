@@ -346,6 +346,36 @@ fn an_unreadable_turn_cap_launches_nothing() -> TestResult {
 }
 
 #[test]
+fn assistant_messages_without_usage_still_count_as_turns() -> TestResult {
+    let scratch = Scratch::new("exec-turns-no-usage")?;
+    let file = board(
+        &scratch,
+        "owner::agent status::in-progress priority::high type::feature slug::x turns::2",
+        &["**Title:** x"],
+    )?;
+    let script = harness(
+        &scratch,
+        r#"for turn in 1 2 3; do
+  printf '{"type":"assistant","message":{"id":"m%s","content":[]}}\n' "$turn"
+done
+sleep 10
+"#,
+    )?;
+    let out = exec(&scratch, &["bash", &script])?;
+    assert_eq!(out.code, 8, "{}", out.stderr);
+    assert_eq!(
+        out.stdout,
+        "budget: x stopped on turns at 3/2 · range 1-2\n"
+    );
+    assert!(
+        read(&file)?.contains("status::blocked priority::high"),
+        "{}",
+        read(&file)?
+    );
+    Ok(())
+}
+
+#[test]
 fn an_unreadable_budget_writes_nothing() -> TestResult {
     let scratch = Scratch::new("exec-budget")?;
     let file = board(
