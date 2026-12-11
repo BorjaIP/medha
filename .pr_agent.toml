@@ -18,9 +18,11 @@ ignore_pr_title = ["^\\[Auto\\]", "^Releasing v", "^nightly"]
 require_merge_recommendation = true
 publish_merge_recommendation_status = true
 require_risk_assessment = true
-# A PR over this many added+removed lines cannot be "no concerns found" — it needs eyes.
-# The default (100) is too tight for a refactor and too loose for a red flag.
-max_changed_lines = 2500
+# `max_changed_lines` is deliberately absent. PR-Agent classifies it as host-only and
+# drops it from a repository settings file, so the 2500 that used to sit here did nothing
+# and the cap stayed at the built-in 100 — which floors every pull request over 100 changed
+# lines at `needs_review` and makes `no_concerns_found` unreachable. The workflow sets it
+# as `PR_REVIEWER__MAX_CHANGED_LINES`, and `tests/docs-truth-test.sh` fails if it comes back.
 # Five findings is what a person reads. Six is where the list stops being a review.
 num_max_findings = 5
 # The usage guide is noise on every review; the commands are in the workflow file.

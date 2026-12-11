@@ -83,6 +83,12 @@ else:
             if not named(job.group(1)):
                 bad(f"{workflow.name}: job {job.group(1)} is not named in docs/ci.md")
 
+agent = (root / ".github" / "workflows" / "pr-agent.yml").read_text()
+if not re.search(r'^\s*PR_REVIEWER__MAX_CHANGED_LINES:\s*"2500"\s*$', agent, re.M):
+    bad('pr-agent.yml does not assign PR_REVIEWER__MAX_CHANGED_LINES: "2500"; no repository file can')
+if re.search(r"^\s*max_changed_lines\s*=", (root / ".pr_agent.toml").read_text(), re.M):
+    bad(".pr_agent.toml sets max_changed_lines, which PR-Agent drops from a repository file")
+
 if not failures:
     print(f"ok   version {source} everywhere, {skills} skills in every count, "
           f"every command and all {jobs} workflow jobs documented")

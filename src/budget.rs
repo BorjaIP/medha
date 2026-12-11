@@ -1,9 +1,10 @@
-//! The grammar of `budget::`.
+//! The grammar of `budget::`, `turns::` and `maxturn::`.
 //!
 //! A dimension is tokens (`80k`, `1.5m`, `80000`), wall (`90s`, `25m`, `2h`), attempts (`3a`)
 //! or calls (`120c`). `m` is minutes and millions: the decimal point decides, so `25m` is
 //! minutes and `1.5m` is tokens. Zero, a repeated dimension and anything else is an error: a
-//! cap that cannot be read is never replaced by a default.
+//! cap that cannot be read is never replaced by a default. The two turn caps are their own
+//! fields: `turns::` counts model turns and `maxturn::` caps the tokens one turn may load.
 
 /// The caps a `budget::` declares; wall is in seconds.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
@@ -79,6 +80,59 @@ pub fn budget_of_line(line: &str) -> Result<Option<Budget>, String> {
         return Err("budget:: is declared twice on one task".to_owned());
     }
     parse_budget(value).map(Some)
+}
+
+/// The two caps `budget::` has no word for: the model turns of a run, and the tokens (the
+/// context) a single turn may load. The runner writes both fields and counts them; an agent
+/// never types a turn count into the board.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct TurnCaps {
+    pub turns: Option<u64>,
+    pub size: Option<u64>,
+    pub raw_turns: Option<String>,
+    pub raw_size: Option<String>,
+}
+
+fn whole(text: &str) -> Option<u64> {
+    if text.is_empty() || !text.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    text.parse::<u64>().ok().filter(|count| *count > 0)
+}
+
+fn one_turn(text: &str) -> Option<u64> {
+    if text.contains(',') {
+        return None;
+    }
+    parse_budget(text).ok().and_then(|budget| budget.tokens)
+}
+
+/// The `turns::` and `maxturn::` of a task line: `None` when neither is declared.
+///
+/// # Errors
+/// The reason a declared cap cannot be read, as `medha lint` words it.
+pub fn turn_caps_of_line(line: &str) -> Result<Option<TurnCaps>, String> {
+    let mut caps = TurnCaps::default();
+    for token in line.split([' ', '\t', '\r']) {
+        if let Some(value) = token.strip_prefix("turns::") {
+            if caps.turns.is_some() {
+                return Err("turns:: is declared twice on one task".to_owned());
+            }
+            caps.turns = Some(whole(value).ok_or_else(|| {
+                format!("turns:: cannot read \"{value}\" (a whole number of turns, 1 or more)")
+            })?);
+            caps.raw_turns = Some(value.to_owned());
+        } else if let Some(value) = token.strip_prefix("maxturn::") {
+            if caps.size.is_some() {
+                return Err("maxturn:: is declared twice on one task".to_owned());
+            }
+            caps.size = Some(one_turn(value).ok_or_else(|| {
+                format!("maxturn:: cannot read \"{value}\" (tokens one turn loads: 120k|1.5m)")
+            })?);
+            caps.raw_size = Some(value.to_owned());
+        }
+    }
+    Ok((caps.turns.is_some() || caps.size.is_some()).then_some(caps))
 }
 
 /// Parse the comma-separated dimensions of one `budget::` value.
@@ -169,5 +223,55 @@ mod tests {
             budget_of_line("- [ ] #task budget::3a budget::4a"),
             Err("budget:: is declared twice on one task".to_owned())
         );
+    }
+
+    #[test]
+    fn reads_the_two_turn_caps() {
+        assert_eq!(turn_caps_of_line("- [ ] #task slug::a"), Ok(None));
+        let caps = turn_caps_of_line("- [ ] #task turns::12 maxturn::120k slug::a")
+            .ok()
+            .flatten()
+            .unwrap_or_default();
+        assert_eq!(
+            caps,
+            TurnCaps {
+                turns: Some(12),
+                size: Some(120_000),
+                raw_turns: Some("12".to_owned()),
+                raw_size: Some("120k".to_owned()),
+            }
+        );
+        assert_eq!(
+            turn_caps_of_line("- [ ] #task turns::12 turns::13"),
+            Err("turns:: is declared twice on one task".to_owned())
+        );
+    }
+
+    #[test]
+    fn refuses_a_turn_cap_it_cannot_read() {
+        let cases = [
+            (
+                "turns::0",
+                "turns:: cannot read \"0\" (a whole number of turns, 1 or more)",
+            ),
+            (
+                "turns::twelve",
+                "turns:: cannot read \"twelve\" (a whole number of turns, 1 or more)",
+            ),
+            (
+                "maxturn::1m,2h",
+                "maxturn:: cannot read \"1m,2h\" (tokens one turn loads: 120k|1.5m)",
+            ),
+            (
+                "maxturn::0a",
+                "maxturn:: cannot read \"0a\" (tokens one turn loads: 120k|1.5m)",
+            ),
+        ];
+        for (field, want) in cases {
+            let err = turn_caps_of_line(&format!("- [ ] #task {field}"))
+                .err()
+                .unwrap_or_default();
+            assert_eq!(err, want);
+        }
     }
 }
