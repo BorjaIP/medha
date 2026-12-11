@@ -866,6 +866,15 @@ fn a_check_still_running_is_not_a_green_check() -> TestResult {
         !pending.join("merged").exists(),
         "merged on a pending check"
     );
+    let land = read(
+        &scratch
+            .project_dir("atlas")
+            .join(".medha")
+            .join("land.json"),
+    )?;
+    assert!(land.contains("\"verdict\": \"waiting\""), "{land}");
+    assert!(land.contains("\"task\": \"ready\""), "{land}");
+    assert!(land.contains("\"schemaVersion\": 1"), "{land}");
     let _ = file;
     Ok(())
 }

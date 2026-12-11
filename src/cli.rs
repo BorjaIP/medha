@@ -231,6 +231,10 @@ pub struct QueueArgs {
     /// Land the tasks in review whose confidence is at or above land.threshold.
     #[arg(long)]
     pub land: bool,
+    /// With --land: poll the pull request checks for up to SECONDS instead of refusing while one
+    /// is still running. Zero refuses at once.
+    #[arg(long = "poll", value_name = "SECONDS", default_value_t = 0)]
+    pub poll_seconds: u64,
     /// The queue in a few lines; silent and exit 1 when there is nothing.
     #[arg(long)]
     pub digest: bool,

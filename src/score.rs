@@ -38,7 +38,7 @@ struct Review {
 
 /// `.medha/review.json` beside the work, or `None` when it is missing or malformed.
 fn review(dir: &Path) -> Option<Review> {
-    let text = std::fs::read_to_string(dir.join(".medha").join("review.json")).ok()?;
+    let text = std::fs::read_to_string(crate::paths::state_file(dir, "review.json")).ok()?;
     let json: Value = serde_json::from_str(&text).ok()?;
     let field = |name: &str| {
         json.get(name)
@@ -271,7 +271,7 @@ mod tests {
         let nanos = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
         let dir =
             std::env::temp_dir().join(format!("medha-score-{tag}-{}-{nanos}", std::process::id()));
-        fs::create_dir_all(dir.join(".medha"))?;
+        fs::create_dir_all(crate::paths::state_dir(&dir))?;
         Ok(dir)
     }
 
@@ -304,7 +304,7 @@ mod tests {
             "{{\"sha\":\"{sha}\",\"verdict\":\"{verdict}\",\"solves\":\"s\",\"findings\":[{}],\"risk\":\"none\"}}",
             findings.join(",")
         );
-        fs::write(dir.join(".medha").join("review.json"), body)?;
+        fs::write(crate::paths::state_file(dir, "review.json"), body)?;
         Ok(())
     }
 

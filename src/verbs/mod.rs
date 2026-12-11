@@ -407,7 +407,7 @@ pub fn run_dir(project_dir: &Path, doc: &Document) -> PathBuf {
 #[must_use]
 pub fn loop_record(project_dir: &Path, line: &str) -> Option<String> {
     use std::io::Write;
-    let log = project_dir.join(".medha").join("loop-log.md");
+    let log = crate::paths::state_file(project_dir, "loop-log.md");
     if !log.is_file() {
         return None;
     }

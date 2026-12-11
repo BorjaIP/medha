@@ -35,6 +35,8 @@ struct Ctx<'a> {
     vault: PathBuf,
     env: &'a dyn Fn(&str) -> Option<OsString>,
     clock: &'a dyn Clock,
+    /// Seconds `--land` waits for a pull request's checks.
+    wait: u64,
 }
 
 struct Project {
@@ -492,7 +494,7 @@ fn list(ctx: &Ctx, only: Option<&str>) -> Result<VerbOutput, MedhaError> {
 }
 
 fn loop_stop(dir: &Path) -> Option<(String, String)> {
-    let rounds = std::fs::read_to_string(dir.join(".medha").join("loop-log.md")).ok()?;
+    let rounds = std::fs::read_to_string(crate::paths::state_file(dir, "loop-log.md")).ok()?;
     let ledger = std::fs::read_to_string(dir.join("loop.md")).ok()?;
     let started = rounds
         .lines()
@@ -912,29 +914,34 @@ fn check_state(check: &Value) -> (String, Check) {
     (name, state)
 }
 
-/// `pr`: merge the pull request of this branch, and only when it judges this commit.
-fn merge_pr(dir: &Path, row: &Row) -> Result<(), (u8, String)> {
-    let view = gh_view(dir)?;
-    let head = view
-        .get("headRefOid")
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .to_ascii_lowercase();
-    if !head.starts_with(&row.sha.to_ascii_lowercase()) {
-        return Err((
-            6,
-            format!(
-                "the pull request head is not the judged sha ({} vs {})",
-                head.get(..7).unwrap_or(&head),
-                row.sha
-            ),
-        ));
+/// What a land attempt decided, written every time so a reader can say why a task in review is
+/// still there, and in what order the attempts happened.
+fn record_land(dir: &Path, row: &Row, verdict: &str, blocker: &str, clock: &dyn Clock) {
+    let path = crate::paths::state_file(dir, "land.json");
+    let sequence = std::fs::read_to_string(&path)
+        .ok()
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .and_then(|value| value.get("sequence").and_then(Value::as_u64))
+        .unwrap_or(0)
+        + 1;
+    let body = serde_json::json!({
+        "schemaVersion": 1,
+        "sequence": sequence,
+        "observedAt": clock.now().format("%Y-%m-%d %H:%M:%S").to_string(),
+        "task": row.slug,
+        "sha": row.sha,
+        "verdict": verdict,
+        "blocker": blocker,
+    });
+    if let Ok(text) = serde_json::to_string_pretty(&body) {
+        let _ = std::fs::create_dir_all(crate::paths::state_dir(dir));
+        let _ = crate::atomic::write_atomic(&path, text.as_bytes());
     }
-    if view.get("mergeable").and_then(Value::as_str) == Some("CONFLICTING") {
-        return Err((6, "the pull request conflicts with main".to_owned()));
-    }
-    let (red, pending): (Vec<String>, Vec<String>) = view
-        .get("statusCheckRollup")
+}
+
+/// The checks of a pull request, split into the ones that are red and the ones still running.
+fn split_checks(view: &Value) -> (Vec<String>, Vec<String>) {
+    view.get("statusCheckRollup")
         .and_then(Value::as_array)
         .map(|checks| {
             checks
@@ -949,21 +956,72 @@ fn merge_pr(dir: &Path, row: &Row) -> Result<(), (u8, String)> {
                     acc
                 })
         })
-        .unwrap_or_default();
-    if !red.is_empty() {
-        return Err((
-            6,
-            format!("the pull request checks are red ({})", red.join(", ")),
-        ));
-    }
-    if !pending.is_empty() {
-        return Err((
-            6,
-            format!(
-                "the pull request checks are still running ({})",
-                pending.join(", ")
-            ),
-        ));
+        .unwrap_or_default()
+}
+
+/// `pr`: merge the pull request of this branch, and only when it judges this commit, every check
+/// has finished, and none of them is red.
+fn merge_pr(
+    dir: &Path,
+    row: &Row,
+    wait: u64,
+    clock: &dyn Clock,
+    state: &Path,
+) -> Result<(), (u8, String)> {
+    let started = std::time::Instant::now();
+    let mut pause = 5u64;
+    loop {
+        let view = gh_view(dir)?;
+        let head = view
+            .get("headRefOid")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        if !head.starts_with(&row.sha.to_ascii_lowercase()) {
+            record_land(state, row, "stale", "the head is not the judged sha", clock);
+            return Err((
+                6,
+                format!(
+                    "the pull request head is not the judged sha ({} vs {})",
+                    head.get(..7).unwrap_or(&head),
+                    row.sha
+                ),
+            ));
+        }
+        if view.get("mergeable").and_then(Value::as_str) == Some("CONFLICTING") {
+            record_land(
+                state,
+                row,
+                "conflict",
+                "the pull request conflicts with main",
+                clock,
+            );
+            return Err((6, "the pull request conflicts with main".to_owned()));
+        }
+        let (red, pending) = split_checks(&view);
+        if !red.is_empty() {
+            record_land(state, row, "red", &red.join(", "), clock);
+            return Err((
+                6,
+                format!("the pull request checks are red ({})", red.join(", ")),
+            ));
+        }
+        if pending.is_empty() {
+            break;
+        }
+        record_land(state, row, "waiting", &pending.join(", "), clock);
+        let left = wait.saturating_sub(started.elapsed().as_secs());
+        if left == 0 {
+            return Err((
+                6,
+                format!(
+                    "the pull request checks are still running ({})",
+                    pending.join(", ")
+                ),
+            ));
+        }
+        std::thread::sleep(std::time::Duration::from_secs(pause.min(left)));
+        pause = (pause * 2).min(30);
     }
     let out = Command::new("gh")
         .args(["pr", "merge", "--squash", "--delete-branch"])
@@ -972,13 +1030,14 @@ fn merge_pr(dir: &Path, row: &Row) -> Result<(), (u8, String)> {
         .output()
         .map_err(|err| (6, format!("cannot run gh: {err}")))?;
     if !out.status.success() {
-        return Err((6, one_line(&String::from_utf8_lossy(&out.stderr), true)));
+        let why = one_line(&String::from_utf8_lossy(&out.stderr), true);
+        record_land(state, row, "failed", &why, clock);
+        return Err((6, why));
     }
-    let _ = git_here(dir, &["fetch", "-q", "origin", "main"]);
+    record_land(state, row, "landed", "", clock);
     Ok(())
 }
 
-/// `push`: `git push origin HEAD:main`, and only for the judged commit on a clean tree.
 fn push_main(dir: &Path, row: &Row) -> Result<(), (u8, String)> {
     let head = git_here(dir, &["rev-parse", "HEAD"]).map_err(|err| (1, err))?;
     let judged = git_here(
@@ -1120,7 +1179,7 @@ fn land(
         };
         let moved = match policy.transport {
             Transport::None => Ok(false),
-            Transport::Pr => merge_pr(&work, &row).map(|()| true),
+            Transport::Pr => merge_pr(&work, &row, ctx.wait, ctx.clock, &dir).map(|()| true),
             Transport::Push => push_main(&work, &row).map(|()| true),
         };
         match moved {
@@ -1222,6 +1281,7 @@ pub fn run(
         vault,
         env,
         clock,
+        wait: args.poll_seconds,
     };
     let lesson = args
         .lesson

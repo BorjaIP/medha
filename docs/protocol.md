@@ -400,6 +400,23 @@ has configured cannot look verified.
 | 2 | No `verify.md`, no `command:` line, or a bad invocation. |
 | 18 | The `command:` was not written by a person: `written-by: agent`, no `written-by:` line, or a value other than `me` or `agent`. |
 
+### Where the machine keeps what a run leaves behind
+
+Two scopes, two places, one name each in `src/paths.rs`:
+
+| Scope | Path | What |
+|---|---|---|
+| the machine | `${XDG_CONFIG_HOME:-~/.config}/medha/config.md` (`MEDHA_CONFIG`) | vault, `land.threshold`, `land.transport`, `vaults:` |
+| the machine | `${XDG_STATE_HOME:-~/.local/state}/medha/locks` (`MEDHA_LOCK_DIR`) | the vault lock |
+| the project | `<project>/.medha/` | `review.json`, `land.json`, `loop-log.md`, `plans/` |
+| the project | `<project>/.verify/` | the acceptance command's output |
+
+The project's state lives beside its note, not in the config directory, because it has to travel with
+the project and be auditable from another machine; the vault keeps it out of Git with
+`.gitignore: pkm/medha/`, so nothing there is published. `land.json` is written on every attempt,
+with `schemaVersion`, a `sequence` that only grows, `observedAt`, the task, the sha and a `verdict`:
+`ready`, `waiting`, `red`, `conflict`, `stale`, `failed` or `landed`, plus the blocker that cost it.
+
 ### The checkout: which tree the run happened in
 
 `checkout:<path>` is the git toplevel of the directory the runner stood in at `medha start`, written
@@ -517,7 +534,7 @@ a missing clone is not evidence of drift.
 | `medha queue --accept atlas wire-it --force --lesson "..."` | closes it even when the verdict is `[stale]` or failed |
 | `medha queue --accept-merged atlas` | prints the tasks already on `origin/main`; writes nothing |
 | `medha queue --accept-merged atlas --yes --lesson "..."` | closes those and only those (`--dry-run` wins over `--yes`) |
-| `medha queue --land atlas [slug...] --lesson "..."` | lands every named task (or every task in review) whose confidence is at or above `land.threshold` and whose pull request judges that commit with every check finished and green, then closes it through the same path as `--accept-merged`. A check that is still running is not a green check, and neither is a legacy commit status with `state: PENDING` |
+| `medha queue --land atlas [slug...] --lesson "..."` | lands every named task (or every task in review) whose confidence is at or above `land.threshold` and whose pull request judges that commit with every check finished and green, then closes it through the same path as `--accept-merged`. A check that is still running is not a green check, and neither is a legacy commit status with `state: PENDING`. `--poll N` waits up to N seconds for a running check instead of refusing at once, with backoff capped at 30 s and a sleep that never runs past the deadline |
 | `medha queue --weekly [atlas]` | the lessons of the last seven days, then the older ones that are candidates for a rule |
 | `medha queue --back atlas wire-it "reason"` | returns it to `in-progress` and appends `· back: reason` to the `**Run:**` |
 

@@ -1359,7 +1359,9 @@ fn check_slug(note: &Path, slug: &str) -> Result<(), MedhaError> {
 }
 
 fn plan_path(dir: &Path, slug: &str) -> PathBuf {
-    dir.join(".medha").join("plans").join(format!("{slug}.md"))
+    crate::paths::state_dir(dir)
+        .join("plans")
+        .join(format!("{slug}.md"))
 }
 
 fn stamp_of(doc: &Document, slug: &str) -> String {
@@ -1479,7 +1481,7 @@ pub fn run(
     let contract = contract(&loop_md, &text)?;
     let doc = Document::read_file(&note)?;
     let world = World {
-        log: dir.join(".medha").join("loop-log.md"),
+        log: crate::paths::state_file(&dir, "loop-log.md"),
         dir,
         note,
         loop_md,
