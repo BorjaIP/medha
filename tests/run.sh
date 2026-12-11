@@ -228,7 +228,8 @@ suite "plugin-test.js" node "$root/tests/plugin-test.js"
 suite "vault-e2e.js" node "$root/tests/vault-e2e.js"
 suite "blind-spot-test.sh" bash "$root/tests/blind-spot-test.sh"
 suite "pins-test.sh" bash "$root/tests/pins-test.sh"
-suite "repo-standards-test.py" python3 "$root/tests/repo-standards-test.py" "$root"
+suite "xtask check-repo" cargo run --quiet --manifest-path "$root/Cargo.toml" \
+  --features xtask --bin xtask -- check-repo --root "$root"
 # Every refusal is named in docs/guardrails.md and every row still points at one.
 suite "guardrail-map-test.sh" bash "$root/tests/guardrail-map-test.sh"
 suite "night-loop-test.sh" bash "$root/tests/night-loop-test.sh"
