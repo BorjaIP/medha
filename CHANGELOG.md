@@ -22,7 +22,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (`input_tokens` plus the cached prefix), so the turn is measured instead of the total. A turn
   past `turns::` stops the run with `stop turns · 13/12 · range 1-12`; a turn over `maxturn::`
   stops it with `stop turn-size · 2400/1000 · loaded by Read /repo/src/lib.rs`, naming the tool
-  and the file or command the stream says carried it. Both are exit 8, both leave the task
+  of the peak turn and dropping the suffix when that turn has none. Both are exit 8, both leave the task
   **blocked**, never `review`, and an unreadable cap is exit 4 with nothing launched. `medha lint`
   reports a `turns::` or `maxturn::` it cannot read. No new dependency: the caps come from the
   JSON the crate already parses.

@@ -260,8 +260,8 @@ sleep 10
 }
 
 #[test]
-fn a_turn_over_the_size_cap_stops_the_run_and_names_what_loaded_it() -> TestResult {
-    let scratch = Scratch::new("exec-turn-size")?;
+fn the_peak_turn_names_the_tool_that_loaded_it() -> TestResult {
+    let scratch = Scratch::new("exec-turn-size-peak")?;
     let file = board(
         &scratch,
         "owner::agent status::in-progress priority::high type::feature slug::x maxturn::1k",
@@ -269,8 +269,8 @@ fn a_turn_over_the_size_cap_stops_the_run_and_names_what_loaded_it() -> TestResu
     )?;
     let script = harness(
         &scratch,
-        r#"echo '{"type":"assistant","message":{"id":"m1","usage":{"input_tokens":100,"output_tokens":20},"content":[{"type":"tool_use","id":"t1","name":"Read","input":{"file_path":"/repo/src/lib.rs"}}]}}'
-echo '{"type":"assistant","message":{"id":"m2","usage":{"input_tokens":400,"cache_read_input_tokens":2000,"output_tokens":30}}}'
+        r#"echo '{"type":"assistant","message":{"id":"m1","usage":{"input_tokens":100,"output_tokens":20},"content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"rg --files"}}]}}'
+echo '{"type":"assistant","message":{"id":"m2","usage":{"input_tokens":400,"cache_read_input_tokens":2000,"output_tokens":30},"content":[{"type":"tool_use","id":"t2","name":"Read","input":{"file_path":"/repo/src/lib.rs"}}]}}'
 sleep 10
 "#,
     )?;
@@ -287,8 +287,61 @@ sleep 10
         ),
         "{text}"
     );
+    Ok(())
+}
+
+#[test]
+fn a_peak_turn_without_a_tool_drops_the_loaded_by_suffix() -> TestResult {
+    let scratch = Scratch::new("exec-turn-size")?;
+    let file = board(
+        &scratch,
+        "owner::agent status::in-progress priority::high type::feature slug::x maxturn::1k",
+        &["**Title:** x"],
+    )?;
+    let script = harness(
+        &scratch,
+        r#"echo '{"type":"assistant","message":{"id":"m1","usage":{"input_tokens":100,"output_tokens":20},"content":[{"type":"tool_use","id":"t1","name":"Read","input":{"file_path":"/repo/src/lib.rs"}}]}}'
+echo '{"type":"assistant","message":{"id":"m2","usage":{"input_tokens":400,"cache_read_input_tokens":2000,"output_tokens":30}}}'
+sleep 10
+"#,
+    )?;
+    let out = exec(&scratch, &["bash", &script])?;
+    assert_eq!(out.code, 8, "{}", out.stderr);
+    assert_eq!(out.stdout, "budget: x stopped on turn-size at 2400/1000\n");
+    let text = read(&file)?;
+    assert!(
+        text.contains(
+            "  **Budget:** opened 2026-12-09 10:00 · maxturn 1k · stop turn-size · 2400/1000\n"
+        ),
+        "{text}"
+    );
     assert!(text.contains("status::blocked priority::high"), "{text}");
     assert!(!text.contains("status::review"), "{text}");
+    Ok(())
+}
+
+#[test]
+fn an_unreadable_turn_cap_launches_nothing() -> TestResult {
+    for (field, want) in [
+        ("turns::twelve", "turns:: cannot read"),
+        ("maxturn::1m,2h", "maxturn:: cannot read"),
+    ] {
+        let scratch = Scratch::new(&format!("exec-turn-cap-{}", field.replace(':', "-")))?;
+        let file = board(
+            &scratch,
+            &format!(
+                "owner::agent status::in-progress priority::high type::feature slug::x {field}"
+            ),
+            &["**Title:** x"],
+        )?;
+        let before = fs::read(&file)?;
+        let out = exec(&scratch, &["touch", "launched"])?;
+        assert_eq!(out.code, 4, "{field}: {}", out.stderr);
+        assert!(out.stderr.contains(want), "{field}: {}", out.stderr);
+        assert_eq!(fs::read(&file)?, before);
+        assert!(!scratch.project_dir("atlas").join(".verify").exists());
+        assert!(!scratch.root.join("launched").exists());
+    }
     Ok(())
 }
 

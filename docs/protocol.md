@@ -239,7 +239,7 @@ medha exec <project.md> <slug> -- <command...>
 | 1 | The task was not found. |
 | 2 | Usage, or the run could not be set up. |
 | 3 | The task is not `in-progress`. |
-| 4 | A cap (`budget::`, `turns::`, `maxturn::`) cannot be read; nothing was written. |
+| 4 | A cap (`budget::`, `turns::`, `maxturn::`) cannot be read; nothing was written or launched. |
 | 8 | A budget stopped the run, or refused to start it. |
 | 130 | The runner was interrupted; the command was killed. |
 
@@ -284,7 +284,9 @@ the same words on stdout (`budget: <slug> stopped on turns|turn-size at …`).
 What the numbers cannot see: a stream that reports no `input_tokens` leaves `maxturn::`
 unenforced, and turns are only as good as the messages the command prints. A harness that emits
 one line per chunk rather than per message counts each chunk as a turn, so `turns::` is a cap
-on what the stream says, not on the model's own count.
+on what the stream says, not on the model's own count. An OpenAI-compatible stream already
+counts the cached prefix in `input_tokens`, so summing the cache fields with it doubles the
+load and `maxturn::` trips at half the context.
 
 ---
 

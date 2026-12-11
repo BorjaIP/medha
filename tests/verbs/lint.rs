@@ -65,6 +65,14 @@ fn every_error_names_its_line_and_fails() -> TestResult {
             "budget:: \"0a\" is out of range",
         ),
         (
+            "owner::me status::backlog priority::high type::chore slug::a turns::twelve",
+            "turns:: cannot read \"twelve\"",
+        ),
+        (
+            "owner::me status::backlog priority::high type::chore slug::a maxturn::1m,2h",
+            "maxturn:: cannot read \"1m,2h\"",
+        ),
+        (
             "owner::me status::backlog priority::high type::chore slug::a blocked_by::a",
             "task a is blocked_by itself",
         ),

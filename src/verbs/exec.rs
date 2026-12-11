@@ -98,9 +98,11 @@ struct Meter {
     ids: HashSet<String>,
     anonymous: u64,
     turns: u64,
-    turn_ids: HashSet<String>,
+    turn_seq: HashMap<String, u64>,
+    current_seq: u64,
     peak: Option<u64>,
-    loader: Option<String>,
+    peak_seq: Option<u64>,
+    turn_tools: HashMap<u64, String>,
     saw_usage: bool,
     saw_json: bool,
     crossed: Option<&'static str>,
@@ -116,13 +118,35 @@ impl Meter {
     }
 
     /// One turn per assistant message: the same `message.id` seen again is the same turn.
+    /// Every turn keeps its own last tool, so a later turn can never become the loader.
     fn turn(&mut self, id: Option<&str>, load: Option<u64>) {
-        if id.is_none_or(|id| self.turn_ids.insert(id.to_owned())) {
-            self.turns += 1;
+        let seq = match id {
+            Some(id) => match self.turn_seq.get(id) {
+                Some(seq) => *seq,
+                None => {
+                    self.turns += 1;
+                    self.turn_seq.insert(id.to_owned(), self.turns);
+                    self.turns
+                }
+            },
+            None => {
+                self.turns += 1;
+                self.turns
+            }
+        };
+        self.current_seq = seq;
+        if let Some(load) = load
+            && self.peak.is_none_or(|peak| load > peak)
+        {
+            self.peak = Some(load);
+            self.peak_seq = Some(seq);
         }
-        if let Some(load) = load {
-            self.peak = Some(self.peak.map_or(load, |peak| peak.max(load)));
-        }
+    }
+
+    /// The last tool seen in the turn that set the peak, and nothing when that turn has none.
+    fn loader(&self) -> Option<String> {
+        self.peak_seq
+            .and_then(|seq| self.turn_tools.get(&seq).cloned())
     }
 
     fn feed(&mut self, line: &str, caps: &Budget, turn_caps: &TurnCaps) {
@@ -174,7 +198,7 @@ impl Meter {
                             None => self.anonymous += 1,
                         }
                         if let Some(label) = tool_label(map) {
-                            self.loader = Some(label);
+                            self.turn_tools.insert(self.current_seq, label);
                         }
                     }
                     stack.extend(map.values());
@@ -362,7 +386,7 @@ fn execute(
         calls: meter.saw_json.then(|| meter.calls()),
         turns: meter.turns,
         peak: meter.peak,
-        loader: meter.loader,
+        loader: meter.loader(),
         reason,
         code,
         millis,
@@ -620,4 +644,39 @@ pub fn run(
         stderr,
         exit_code: 0,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const READ: &str = r#"{"type":"assistant","message":{"id":"m1","usage":{"input_tokens":2400},"content":[{"type":"tool_use","id":"t1","name":"Read","input":{"file_path":"/repo/src/lib.rs"}}]}}"#;
+    const GREP: &str = r#"{"type":"assistant","message":{"id":"m2","usage":{"input_tokens":100},"content":[{"type":"tool_use","id":"t2","name":"Grep","input":{"pattern":"fn main"}}]}}"#;
+    const HEAVY: &str =
+        r#"{"type":"assistant","message":{"id":"m3","usage":{"input_tokens":2400}}}"#;
+
+    fn metered(lines: &[&str]) -> Meter {
+        let mut meter = Meter::default();
+        let caps = Budget::default();
+        let turn_caps = TurnCaps {
+            size: Some(1000),
+            ..TurnCaps::default()
+        };
+        for line in lines {
+            meter.feed(line, &caps, &turn_caps);
+        }
+        meter
+    }
+
+    #[test]
+    fn a_later_turn_never_becomes_the_loader() {
+        let meter = metered(&[READ, GREP]);
+        assert_eq!(meter.loader().as_deref(), Some("Read /repo/src/lib.rs"));
+    }
+
+    #[test]
+    fn a_peak_turn_without_a_tool_names_nobody() {
+        let meter = metered(&[GREP, HEAVY]);
+        assert_eq!(meter.loader(), None);
+    }
 }

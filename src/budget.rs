@@ -83,7 +83,8 @@ pub fn budget_of_line(line: &str) -> Result<Option<Budget>, String> {
 }
 
 /// The two caps `budget::` has no word for: the model turns of a run, and the tokens (the
-/// context) a single turn may load. Written on the task line by whoever declares them.
+/// context) a single turn may load. The runner writes both fields and counts them; an agent
+/// never types a turn count into the board.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct TurnCaps {
     pub turns: Option<u64>,
