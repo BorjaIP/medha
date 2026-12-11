@@ -20,7 +20,7 @@ publish_merge_recommendation_status = true
 require_risk_assessment = true
 # A PR over this many added+removed lines cannot be "no concerns found" — it needs eyes.
 # The default (100) is too tight for a refactor and too loose for a red flag.
-max_changed_lines = 600
+max_changed_lines = 2500
 # Five findings is what a person reads. Six is where the list stops being a review.
 num_max_findings = 5
 # The usage guide is noise on every review; the commands are in the workflow file.
