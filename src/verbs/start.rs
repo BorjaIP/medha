@@ -10,50 +10,28 @@
 
 use std::ffi::OsString;
 use std::path::Path;
-use std::time::Duration;
-
-use serde_json::json;
 
 use crate::budget::budget_of_line;
-use crate::cli::{Cli, StartArgs};
-use crate::clock::Clock;
 use crate::error::MedhaError;
 use crate::ledger::{BlockKind, Document};
 use crate::lock::{self, LockOptions, VaultLockGuard};
 use crate::text_safety::safe_text;
 use crate::verbs::{
-    self, Ran, VerbOutput, acceptance_command, command_trust, commit, frontmatter_value,
-    git_output, header_of, json_pretty, next_attempt, one_line, project_name, read_snapshot,
-    record_gate_refusal, resolve_target, run_dir, run_with_timeout, shell, stamp, waiting_on,
+    self, commit, frontmatter_value, header_of, next_attempt, record_gate_refusal, waiting_on,
 };
+
+mod baseline;
+mod checkout;
+pub(crate) mod questions;
+mod run;
+
+pub(crate) use baseline::baseline_timeout;
+use baseline::{measure_baseline, write_baseline};
+pub(crate) use run::required_reason;
+pub use run::run;
 
 /// `review_wip_cap:` when the project does not set one.
 const DEFAULT_REVIEW_CAP: usize = 5;
-/// The longest the acceptance command may run.
-const MAX_BASELINE_SECS: u64 = 300;
-/// Overrides the cap above, to a shorter one (tests).
-const ENV_BASELINE_TIMEOUT: &str = "MEDHA_BASELINE_TIMEOUT";
-
-mod checkout;
-pub(crate) mod questions;
-
-pub(crate) fn required_reason(
-    raw: Option<&String>,
-    flag: &str,
-    tabs_too: bool,
-) -> Result<Option<String>, MedhaError> {
-    match raw {
-        None => Ok(None),
-        Some(text) => {
-            let reason = one_line(text, tabs_too);
-            if reason.is_empty() {
-                Err(MedhaError::Usage(format!("{flag} needs a reason")))
-            } else {
-                Ok(Some(reason))
-            }
-        }
-    }
-}
 
 /// The cap on tasks in review, and a warning when the setting is not a number.
 fn review_cap(doc: &Document) -> (usize, Option<String>) {
@@ -69,76 +47,6 @@ fn review_cap(doc: &Document) -> (usize, Option<String>) {
             )),
         ),
     }
-}
-
-pub(crate) fn baseline_timeout(env: &dyn Fn(&str) -> Option<OsString>) -> u64 {
-    env(ENV_BASELINE_TIMEOUT)
-        .and_then(|value| value.into_string().ok())
-        .filter(|text| !text.is_empty() && !text.starts_with('0'))
-        .filter(|text| text.bytes().all(|b| b.is_ascii_digit()))
-        .and_then(|text| text.parse::<u64>().ok())
-        .map_or(MAX_BASELINE_SECS, |secs| secs.min(MAX_BASELINE_SECS))
-}
-
-/// Run the acceptance command and say what happened. Whatever goes wrong is a
-/// fact to record, never a reason to fail the start.
-fn measure_baseline(
-    slug: &str,
-    project_dir: &Path,
-    doc: &Document,
-    now: &str,
-    env: &dyn Fn(&str) -> Option<OsString>,
-    stderr: &mut String,
-    quiet: bool,
-) -> String {
-    let verify_md = project_dir.join("verify.md");
-    if !verify_md.is_file() {
-        return format!("skipped · no verify.md · {now}");
-    }
-    let text = std::fs::read(&verify_md)
-        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
-        .unwrap_or_default();
-    let Some(command_line) = acceptance_command(&text) else {
-        return format!("skipped · no command in verify.md · {now}");
-    };
-    if command_trust(&text).is_err() {
-        return format!("skipped · command not written by a person · {now}");
-    }
-    let dir = run_dir(project_dir, doc);
-    if !dir.is_dir() {
-        return format!("skipped · repo not found · {now}");
-    }
-    let cap = baseline_timeout(env);
-    let sha = git_output(&dir, &["rev-parse", "--short", "HEAD"])
-        .filter(|sha| !sha.is_empty())
-        .unwrap_or_else(|| "no-git".to_owned());
-    if !quiet {
-        stderr.push_str(&format!(
-            "medha: running the baseline of {slug} (up to {cap}s): {command_line}\n"
-        ));
-    }
-    let mut command = shell(&command_line);
-    command.current_dir(&dir);
-    match run_with_timeout(command, Duration::from_secs(cap), false) {
-        Ran::TimedOut => format!("skipped · command exceeded {cap}s · {now}"),
-        Ran::SpawnFailed => format!("skipped · cannot start the command · {now}"),
-        Ran::Exited { code, .. } => {
-            let colour = if code == 0 { "green" } else { "red" };
-            let shown = command_line.replace('`', "'");
-            format!("{colour} · exit {code} · {sha} · {now} · `{shown}`")
-        }
-    }
-}
-
-/// One `**Baseline:**` line in the task, replacing an older one. The file is
-/// read again: it may have changed while the command ran.
-fn write_baseline(file: &Path, slug: &str, baseline: &str) -> Result<(), MedhaError> {
-    let before = read_snapshot(file)?;
-    let mut doc = Document::from_bytes(&before)?;
-    if doc.upsert_block(slug, BlockKind::Baseline, baseline)? {
-        commit(file, doc.render_bytes(), Some(&before))?;
-    }
-    Ok(())
 }
 
 /// What starting a task needs once the vault lock is held and `doc` was read from `before`.
@@ -333,116 +241,4 @@ pub(crate) fn begin(
         override_logged,
         stderr,
     })
-}
-
-/// # Errors
-/// The [`MedhaError`] of whichever contract the call broke.
-pub fn run(
-    cli: &Cli,
-    args: &StartArgs,
-    clock: &dyn Clock,
-    env: &dyn Fn(&str) -> Option<OsString>,
-) -> Result<VerbOutput, MedhaError> {
-    let now = stamp(clock);
-    let override_reason = required_reason(args.override_wip.as_ref(), "--override-wip", false)?;
-    let waiver = required_reason(args.no_baseline.as_ref(), "--no-baseline", true)?;
-    let worktree = args.worktree.as_deref().map(str::trim);
-    if let Some(path) = worktree
-        && (!Path::new(path).is_absolute() || path.contains(['\n', '\r']))
-    {
-        return Err(MedhaError::Usage(
-            "--worktree needs an absolute path on one line".to_owned(),
-        ));
-    }
-    if args.project.is_some() && args.third.is_some() {
-        return Err(MedhaError::Usage(
-            "with --project, the run body is --run, not a third argument".to_owned(),
-        ));
-    }
-    let target = resolve_target(
-        cli.vault.as_deref(),
-        args.project.as_deref(),
-        [args.first.as_deref(), args.second.as_deref()],
-        env,
-    )?;
-    let (file, slug, project_dir) = (&target.file, &target.slug, &target.project_dir);
-    let options = LockOptions::from_env(env, cli.wait.as_deref())?;
-    let guard = lock::acquire_with(project_dir, &options, env)?;
-    let before = read_snapshot(file)?;
-    let mut doc = Document::from_bytes(&before)?;
-    if !args.resume && doc.find_task(slug)?.and_then(|task| task.status()) == Some("in-progress") {
-        return Err(MedhaError::Conflict(format!(
-            "{slug} is already in progress (pass --resume to take it over)"
-        )));
-    }
-    questions::record(&mut doc, slug, &args.ask, &args.answer)?;
-    let body = args
-        .run
-        .as_deref()
-        .or(args.third.as_deref())
-        .map(|body| safe_text(&one_line(body, false)))
-        .filter(|body| !body.is_empty())
-        .unwrap_or_default();
-    let harness = crate::harness::token(args.harness.as_deref(), env)?;
-    let checkout = checkout::checkout_token(project_dir, &doc);
-    let run_body = if body.starts_with("started ") {
-        format!("{body} · {harness}{checkout}")
-    } else if body.is_empty() {
-        format!("started {now} · {harness}{checkout}")
-    } else {
-        format!("started {now} · {body} · {harness}{checkout}")
-    };
-    let began = begin(
-        &Begin {
-            file,
-            project_dir,
-            slug,
-            before: &before,
-            run_body: &run_body,
-            worktree,
-            override_reason: override_reason.as_deref(),
-            waiver: waiver.as_deref(),
-            quiet: cli.json,
-            now: &now,
-            options: &options,
-        },
-        &mut doc,
-        guard,
-        env,
-    )?;
-
-    let task = doc.require_task(slug)?;
-    let rejected: Vec<String> = task
-        .blocks_of(&BlockKind::Rejected)
-        .map(|block| block.value.clone())
-        .collect();
-    let run_value = task
-        .block(&BlockKind::Run)
-        .map(|block| block.value.clone())
-        .unwrap_or_default();
-
-    let stdout = if cli.json {
-        json_pretty(&json!({
-            "baseline": began.baseline,
-            "changed": began.changed || began.baseline.is_some(),
-            "override_wip_logged": began.override_logged,
-            "path": file.display().to_string(),
-            "project": project_name(&doc, project_dir),
-            "rejected_before": rejected,
-            "run": run_value,
-            "slug": slug,
-            "status": "in-progress",
-        }))
-    } else {
-        let mut out = String::new();
-        if let Some(baseline) = &began.baseline {
-            out.push_str(&format!("baseline: {baseline}\n"));
-        }
-        for value in &rejected {
-            out.push_str(&format!("rejected before: {value}\n"));
-        }
-        out.push_str(&format!("started: {slug} ({})\n", file.display()));
-        out
-    };
-    Ok(VerbOutput::new(stdout, began.stderr))
 }
