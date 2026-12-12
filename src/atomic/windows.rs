@@ -5,7 +5,8 @@ use std::os::windows::ffi::OsStrExt;
 use std::path::Path;
 
 use super::error::AtomicWriteError;
-use super::{retry_on_sharing_violation, target_created};
+use super::retry::retry_on_sharing_violation;
+use super::validate::target_created;
 
 const MOVEFILE_REPLACE_EXISTING: u32 = 0x0000_0001;
 const MOVEFILE_WRITE_THROUGH: u32 = 0x0000_0008;

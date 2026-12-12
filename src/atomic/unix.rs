@@ -6,7 +6,7 @@ use std::os::unix::fs::{MetadataExt, PermissionsExt, fchown};
 use std::path::Path;
 
 use super::error::{AtomicWriteError, WriteStage, classify_io_error};
-use super::target_created;
+use super::validate::target_created;
 
 /// `EINVAL` or `EOPNOTSUPP`: the filesystem (FAT32, exFAT, CIFS, FUSE) has no
 /// such operation, so there is nothing to carry over.
