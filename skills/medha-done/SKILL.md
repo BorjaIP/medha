@@ -1,6 +1,5 @@
 ---
 name: medha-done
-model: low
 description: >
   Medha review-closing skill. The human accepts a task that is in review, marking it
   done with an optional review note, or sends it back to in-progress with a reason. Use
@@ -40,6 +39,7 @@ Cross-project commands (`/medha-daily`, `/medha-status`) only require the config
 1. READ `${XDG_CONFIG_HOME:-$HOME/.config}/medha/config.md`; take `vault:`. (The init guard guarantees it exists.)
 2. Resolve the project: the `project:` argument; otherwise the project whose `repo:` matches the current git toplevel; otherwise ask once. READ `<vault>/medha/<project>/project.md` and verify `project:` in the frontmatter.
 3. GREP `slug::<slug>` among the task lines. If not found, report it and stop. Read the task's status, owner and blocks.
+   When the task carries `**Question:**` lines, quote each answer next to the Acceptance item it bears on before closing: those answers are what the work was promised against.
 
 ### Close (default)
 

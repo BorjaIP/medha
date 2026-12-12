@@ -61,10 +61,17 @@ belongs to.
 
 Two conclusions matter, because they are where a required check becomes decoration:
 
-- **`skipped` and `neutral` count as passing.** `PR Agent - Review` concludes `skipped` above
-  `max_changed_lines` in `.pr_agent.toml` (2500 here), and a skipped required check is satisfied.
-  A cap below the size of an ordinary pull request turns the reviewer off without turning anything
-  red.
+- **`skipped` and `neutral` count as passing; only `failure` blocks.** `PR Agent - Review` publishes
+  `success` for `no_concerns_found`, `neutral` for `needs_review` and `failure` for
+  `changes_required`, so a reviewer asking for eyes does not hold the merge. `gh pr checks` prints
+  `skipping` for the `neutral` one, which is why the review comment is the place to read the verdict.
+- **A required context that has not reported yet does block**, and it looks like a neutral verdict in
+  `gh pr checks`: #177 sat `blocked` with five green until the `pr_agent` job finished, then merged
+  unattended.
+- **The verdict cannot be clean while CI is running.** Its deterministic checks fail when they cannot
+  be evaluated, and "CI on reviewed head" is one of them, so the `pr-agent` job waits for the other
+  checks on the head before it reviews. The size cap is `PR_REVIEWER__MAX_CHANGED_LINES` in
+  `pr-agent.yml` (2500), because the key is host-only and a repository file cannot set it.
 - **A required check that never runs is satisfied.** That is why the workflow files are pinned by sha
   and why `tests/pins-test.sh` exists.
 
@@ -86,6 +93,35 @@ Two conclusions matter, because they are where a required check becomes decorati
 Windows runs a subset on purpose: the verbs suite feeds POSIX shell lines (`trap`, `sed -i`, `sleep`)
 to the binary and compares byte-exact output, so that harness stays on Linux and macOS until it is
 ported.
+
+### Reading the reviewer's comment
+
+The reviewer writes one comment per pull request and edits it in place (`persistent_comment`), so the
+newest copy is always the whole story; the line `Review updated until commit <sha>` says which head it
+judged. Read it top-down:
+
+1. **`Merge recommendation`** — `No concerns`, `Needs review` or `Changes required`. That word is the
+   verdict, and it is what the required check publishes: `no_concerns_found` → `success`,
+   `needs_review` → `neutral`, `changes_required` → `failure`. `gh pr checks` prints `skipping` for
+   the `neutral` one, so a `skipping` line is not a review that stood down.
+2. **`Merge recommendation checks`** — the deterministic half, one line each, `✅` or `⚠️`:
+   `CI on reviewed head` (the head's other checks finished and passed), `Head is current with its
+   base`, `Human authors`, `No sensitive paths or risky changes` (workflow files, `.pr_agent.toml`,
+   secrets — a change there makes `needs_review` the best possible verdict, on purpose), and
+   `Changed lines within cap` (2500). A `⚠️` here is why the verdict is not `No concerns`, and the
+   sentence after the name says what to do about it.
+3. **The findings** — `path:line` with a one-line fix each, under the guide table. `changes_required`
+   with findings is the normal loop: answer them in the branch, and the next push re-reviews.
+
+Read the newest copy from a terminal:
+
+```sh
+gh pr view <n> --json comments \
+  --jq '[.comments[] | select(.body | test("Merge recommendation checks"))] | last | .body'
+```
+
+A `pr_agent` job that fails instead of publishing a verdict is a different failure: the log names it,
+and the one seen here is a review response truncated by the model's output budget, not a finding.
 
 ## 4. What the last real run cost
 
@@ -141,7 +177,7 @@ that is the only step no file can do for you.
 |---|---|---|
 | required contexts, `strict` | branch protection | the `gh api` in section 2 |
 | `allow_auto_merge`, `delete_branch_on_merge` | repository settings | `gh api repos/BorjaIP/medha -q '{auto: .allow_auto_merge, del: .delete_branch_on_merge}'` |
-| `max_changed_lines` for the reviewer | `.pr_agent.toml` (a file, but nothing lints it) | read the file |
+| `PR_REVIEWER__MAX_CHANGED_LINES` | the `pr-agent.yml` step env; host-only, so `.pr_agent.toml` cannot set it | `grep MAX_CHANGED_LINES .github/workflows/pr-agent.yml` |
 | `OPENROUTER_API_KEY` | repository secret | `gh secret list` |
 | which branches exist to delete | none | `gh pr view <n> --json headRefName` |
 

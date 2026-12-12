@@ -1,6 +1,5 @@
 ---
 name: medha-run
-model: medium
 description: >
   Runs one task or a batch and records it: in-progress before the first write, Run and Trace
   from git and gh when the work ends. Medha records how the work happened, it never decides it.
@@ -80,7 +79,12 @@ The table is what each harness offers, not what it must do: Medha ships no flow 
    title taken from the person's request can neither break the command nor execute.
    An `in-progress` task with a `**Run:**` block is a **resume**: keep `started` and `base`, and
    log `run-started <slug> resumed`.
-3. **Record before executing.** On a resume, skip this step except its log item. Otherwise
+3. **Ask before executing.** A task with `**Before you start:**` gets up to five questions to the
+   person before anything else: who the output is for, what must not change, what was tried and
+   rejected. Pass each with its answer as `--ask '<question>' --answer '<answer>'` on the
+   `medha start` below. Exit 3 with a count of open questions means one has no answer: stop and
+   wait for the person, never answer it yourself.
+   **Record before executing.** On a resume, skip this step except its log item. Otherwise
    run `medha trace start <repo>` and keep its output — it is the snapshot `finish`
    needs. Note a dirty tree in a `**Note:**` line; never stash, reset or clean.
    Then `medha start <project.md> <slug> --run "started <started> · ended · repo <repo> ·
@@ -90,9 +94,8 @@ The table is what each harness offers, not what it must do: Medha ships no flow 
    start — record it and carry on. Exit 7 is the review queue at its cap: stop and show the queue,
    because `--override-wip` is the person's to ask for.
 4. **Do the work** with whatever flow the harness has, and hand it the Title, Description and
-   Acceptance as the brief, plus "Use `<slug>` as the feature name" and the config's `delivery:`
-   sentence verbatim when present. Do not push or open a pull request unless the user or the flow's
-   delivery strategy says so. With `budget::`, start it through
+   Acceptance as the brief, plus "Use `<slug>` as the feature name". Do not push or open a pull
+   request unless the user or the flow's delivery strategy says so. With `budget::`, start it through
    `medha exec <slug> --project <project> -- <command>`, where `<command>` prints JSON lines with usage
    (`claude -p "" --output-format stream-json --verbose`) — a command that prints none gives the
    caps nothing to count and the budget is silently unenforced. Exit 8 is a budget stop — report

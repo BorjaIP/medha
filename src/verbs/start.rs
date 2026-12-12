@@ -9,7 +9,7 @@
 //! writes to the vault would otherwise wait on its own caller.
 
 use std::ffi::OsString;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::Duration;
 
 use serde_json::json;
@@ -33,6 +33,9 @@ const DEFAULT_REVIEW_CAP: usize = 5;
 const MAX_BASELINE_SECS: u64 = 300;
 /// Overrides the cap above, to a shorter one (tests).
 const ENV_BASELINE_TIMEOUT: &str = "MEDHA_BASELINE_TIMEOUT";
+
+mod checkout;
+pub(crate) mod questions;
 
 pub(crate) fn required_reason(
     raw: Option<&String>,
@@ -223,6 +226,7 @@ pub(crate) fn begin(
             waiting.join(", ")
         )));
     }
+    questions::gate(file, before, doc, slug)?;
 
     let mut overridden = false;
     if owner.as_deref() == Some("agent") && status != "in-progress" && status != "review" {
@@ -262,7 +266,7 @@ pub(crate) fn begin(
     }
 
     let from_backlog = status == "backlog";
-    let mut changed = doc.set_status(slug, "in-progress")?;
+    let mut changed = doc.set_status(slug, "in-progress")? || doc.render_bytes() != before;
     if doc.require_task(slug)?.block(&BlockKind::Run).is_none() {
         doc.append_block(slug, BlockKind::Run, run_body)?;
         changed = true;
@@ -331,38 +335,6 @@ pub(crate) fn begin(
     })
 }
 
-/// The ` · checkout:` suffix: the tree the runner stood in, when it is the project's
-/// `repo:` or a worktree of it. A run started in a tree the project never named carries
-/// no token at all, so `medha verify` keeps judging `repo:`: a checkout of some other
-/// repository says nothing about this task, and judging it would bless the wrong code.
-fn checkout_token(project_dir: &Path, doc: &Document) -> String {
-    let declared = frontmatter_value(doc, "repo").is_some_and(|repo| !repo.is_empty());
-    let repo = run_dir(project_dir, doc);
-    let same = match (common_dir(Path::new(".")), common_dir(&repo)) {
-        (Some(here), Some(theirs)) => here == theirs,
-        _ => false,
-    };
-    if !declared || !same {
-        return String::new();
-    }
-    git_output(Path::new("."), &["rev-parse", "--show-toplevel"])
-        .map(|top| format!(" · checkout:{top}"))
-        .unwrap_or_default()
-}
-
-/// The git directory `dir` shares with every worktree of its repository, so a worktree
-/// and its main checkout compare equal and two unrelated repositories do not.
-fn common_dir(dir: &Path) -> Option<PathBuf> {
-    let raw = git_output(dir, &["rev-parse", "--git-common-dir"])?;
-    let path = Path::new(&raw);
-    let path = if path.is_absolute() {
-        path.to_path_buf()
-    } else {
-        dir.join(path)
-    };
-    std::fs::canonicalize(path).ok()
-}
-
 /// # Errors
 /// The [`MedhaError`] of whichever contract the call broke.
 pub fn run(
@@ -403,6 +375,7 @@ pub fn run(
             "{slug} is already in progress (pass --resume to take it over)"
         )));
     }
+    questions::record(&mut doc, slug, &args.ask, &args.answer)?;
     let body = args
         .run
         .as_deref()
@@ -411,7 +384,7 @@ pub fn run(
         .filter(|body| !body.is_empty())
         .unwrap_or_default();
     let harness = crate::harness::detect(env);
-    let checkout = checkout_token(project_dir, &doc);
+    let checkout = checkout::checkout_token(project_dir, &doc);
     let run_body = if body.starts_with("started ") {
         format!("{body} · harness:{harness}{checkout}")
     } else if body.is_empty() {

@@ -16,12 +16,45 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   publishing, and the windows job runs the real `install.ps1` the same way against its zip, so an
   asset either installer cannot consume never ships. `workflow_dispatch` takes a `tag`
   input to prove the pipeline against an existing tag without cutting a release.
+- **A review task keeps its worktree while its pull request is open, even beside a done task.** A path
+  named by both a `done` and a `review` task now runs the `gh` check instead of letting the done task
+  erase it, and the three outcomes that decide a review tree — no open pull request, one open, a
+  detached `HEAD` — are covered through a `gh` shim on the isolated `PATH`. A main checkout a run line
+  names stays skipped even when an open task also names it, so the ordinary flow — one finished and one
+  active task that both ran in the main checkout — exits 0 instead of refusing it.
+- **Up to five questions before the first write.** A task carrying `**Before you start:**` is not
+  claimed until `medha start --ask "<question>" --answer "<answer>"` has written at least one
+  `**Question:**` line and every one has an answer. An unanswered question is still recorded and the
+  start refuses with exit 3 and the count, before the status or the `**Run:**` line change; asking it
+  again with an answer rewrites the line. `medha review` prints the Acceptance and each answer. A task
+  without the block starts exactly as before.
+- **The config file says what the binary reads.** `docs/configuration.md` lists the seven keys
+  `src/config/` parses, and a unit test fails when the table and the parser disagree or a `land.*`
+  default drifts. `repo:` (read by `medha preflight`, through a second frontmatter parser that needed
+  the `---` fences) is now parsed with the rest and documented; `delivery:`, read by no code, is gone
+  from the docs and the skills. The skills lose their `model: low|medium` hints, which named effort
+  levels rather than models. The project `repo:` is documented as the absolute path the protocol and
+  the skills match on.
+- **No checksums, no install.** When a release has no `SHA256SUMS` yet (the plugin release published
+  after the CLI one), `install.sh` stops with one sentence naming the tag it resolved and pointing at
+  the releases page, instead of a bare `curl: (22)`. It already refused to install; now it says why.
+  `tests/install-bin-test.sh` covers a release directory holding the archive and no checksums.
 - **Every job a pull request runs is on one page, and the page is checked.** `docs/ci.md` maps each
   workflow to its trigger, its jobs, what each one refuses, how long it took on #175 and how to run
   the same thing locally, then lists the six required contexts and the settings no file in this
   repository holds. A job in `.github/workflows/` that the page does not name fails `suite`:
   `tests/docs-truth-test.sh` now reads both. `lint` joins the required contexts on `main`, so clippy
   and rustfmt block a merge instead of only reporting.
+- **A run stops on turns, and on the turn that loads too much.** Two new fields on the task
+  line: `turns::12` caps the model turns, counted from the harness stream one assistant message
+  per turn and deduped by `message.id`, and `maxturn::120k` caps the tokens a single turn loads
+  (`input_tokens` plus the cached prefix), so the turn is measured instead of the total. A turn
+  past `turns::` stops the run with `stop turns · 13/12 · range 1-12`; a turn over `maxturn::`
+  stops it with `stop turn-size · 2400/1000 · loaded by Read /repo/src/lib.rs`, naming the tool
+  of the peak turn and dropping the suffix when that turn has none. Both are exit 8, both leave the task
+  **blocked**, never `review`, and an unreadable cap is exit 4 with nothing launched. `medha lint`
+  reports a `turns::` or `maxturn::` it cannot read. No new dependency: the caps come from the
+  JSON the crate already parses.
 - **A file may not grow past the cap, and a file without comments may not gain one.**
   `cargo xtask check-repo` walks every `.rs`, `.js`, `.py` and `.sh` in the tree and runs inside
   `suite`: 300 lines per code file, zero comment lines in a file that carried none, and
@@ -440,6 +473,23 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   lock". Sixty seconds by default, overridable.
 - **`stall` counts failures instead of comparing slugs.** `round-end` records the failing count (`--failing <n>`, else the suite log), exit **14** fires when it is not below the count two rounds ago (above 0), and `medha-review.sh --digest` lists stopped rounds, stalls apart from spent budgets.
 
+
+- **The reviewer's size cap was doing nothing, and it was in the wrong file.** PR-Agent classifies
+  `pr_reviewer.max_changed_lines` as host-only and drops it from a repository settings file
+  (`is_repo_host_only_key`), so the 2500 in `.pr_agent.toml` never applied and the cap stayed at the
+  built-in 100: every pull request over 100 changed lines failed a deterministic check, which floors
+  the verdict at `needs_review`. It is now `PR_REVIEWER__MAX_CHANGED_LINES: "2500"` in the workflow
+  step, the file says why the key is absent, and `tests/docs-truth-test.sh` fails if it comes back
+  there or leaves the workflow.
+- **A `needs_review` verdict does not block; a required context that has not reported yet does.**
+  `PR Agent - Review` publishes `neutral` for `needs_review`, and branch protection counts `neutral`
+  as satisfied: #177 sat `blocked` with five green because the `pr_agent` job itself was still
+  running, and merged unattended the moment it finished. The three pages that said otherwise were
+  corrected the same day.
+- **The reviewer now waits for the head's other checks**, because its `_ci_check` fails when it
+  cannot be evaluated: reviewing a pending head capped the verdict at `needs_review` no matter what
+  the diff looked like, so `no_concerns_found` was unreachable and the required check could never be
+  satisfied by a clean pull request.
 ## [0.6.3] - 2026-12-07
 
 ### Added

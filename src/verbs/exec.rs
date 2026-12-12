@@ -1,16 +1,15 @@
 //! `medha exec`: run a command inside the budget its task declares.
 //!
-//! The caps come from `budget::` on the task line and are
+//! The caps come from `budget::`, `turns::` and `maxturn::` on the task line and are
 //! enforced here, outside the model: a budget written in a prompt is a request. The wall cap
 //! is a deadline this process watches, the token and call caps are metered from the JSON the
-//! command prints, and the attempts cap is what the **Run:** and **Rejected:** lines say was
-//! already spent.
+//! command prints, and so are the turns and the context each turn loads. The attempts cap is
+//! what the **Run:** and **Rejected:** lines say was already spent.
 //!
 //! The vault lock is held only to write the `**Budget:**` line, never while the command runs.
 //! A stop sets `status::blocked`, never `review`; finishing inside budget touches nothing,
 //! because that is what `verify` decides.
 
-use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
@@ -18,7 +17,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-use crate::budget::{Budget, budget_of_line, parse_budget};
+use crate::budget::{Budget, TurnCaps, budget_of_line, parse_budget, turn_caps_of_line};
 use crate::cli::{Cli, ExecArgs};
 use crate::clock::Clock;
 use crate::error::MedhaError;
@@ -29,106 +28,13 @@ use crate::verbs::{
     resolve_target, shell, stamp,
 };
 
+mod meter;
+
 /// The command is over, so waiting longer for a busy vault costs nothing.
 const CLOSE_LOCK_SECS: u64 = 60;
 /// What `timeout` exits with, and what `-k` leaves behind.
 const TIMED_OUT: i32 = 124;
 const KILLED: i32 = 137;
-
-/// The sum of `usage.input_tokens` and `usage.output_tokens`, when the node has one.
-fn usage_of(node: &serde_json::Value) -> Option<u64> {
-    let block = node.get("usage")?;
-    let mut sum = 0.0_f64;
-    let mut found = false;
-    for key in ["input_tokens", "output_tokens"] {
-        if let Some(value) = block.get(key).and_then(serde_json::Value::as_f64) {
-            sum += value;
-            found = true;
-        }
-    }
-    found.then_some(sum as u64)
-}
-
-/// What the command reported: one `message.id` counted once, a `result` event as the total
-/// of the run rather than one more turn, and every `tool_use` node as a call.
-#[derive(Debug, Default)]
-struct Meter {
-    plain: u64,
-    by_id: HashMap<String, u64>,
-    total: u64,
-    ids: HashSet<String>,
-    anonymous: u64,
-    saw_usage: bool,
-    saw_json: bool,
-    crossed: Option<&'static str>,
-}
-
-impl Meter {
-    fn tokens(&self) -> u64 {
-        (self.plain + self.by_id.values().sum::<u64>()).max(self.total)
-    }
-
-    fn calls(&self) -> u64 {
-        self.ids.len() as u64 + self.anonymous
-    }
-
-    fn feed(&mut self, line: &str, caps: &Budget) {
-        let Ok(event) = serde_json::from_str::<serde_json::Value>(line) else {
-            return;
-        };
-        if !event.is_object() {
-            return;
-        }
-        self.saw_json = true;
-        if let Some(own) = usage_of(&event) {
-            self.saw_usage = true;
-            if event.get("type").and_then(serde_json::Value::as_str) == Some("result") {
-                self.total = self.total.max(own);
-            } else {
-                self.plain += own;
-            }
-        }
-        if let Some(message) = event.get("message")
-            && let Some(value) = usage_of(message)
-        {
-            self.saw_usage = true;
-            match message.get("id").and_then(serde_json::Value::as_str) {
-                Some(id) => {
-                    let slot = self.by_id.entry(id.to_owned()).or_insert(0);
-                    *slot = (*slot).max(value);
-                }
-                None => self.plain += value,
-            }
-        }
-        if let Some(value) = event.get("result").and_then(usage_of) {
-            self.saw_usage = true;
-            self.plain += value;
-        }
-        let mut stack = vec![&event];
-        while let Some(node) = stack.pop() {
-            match node {
-                serde_json::Value::Object(map) => {
-                    if map.get("type").and_then(serde_json::Value::as_str) == Some("tool_use") {
-                        match map.get("id").and_then(serde_json::Value::as_str) {
-                            Some(id) => {
-                                self.ids.insert(id.to_owned());
-                            }
-                            None => self.anonymous += 1,
-                        }
-                    }
-                    stack.extend(map.values());
-                }
-                serde_json::Value::Array(items) => stack.extend(items.iter()),
-                _ => {}
-            }
-        }
-        if caps.tokens.is_some_and(|cap| self.tokens() > cap) {
-            self.crossed = Some("tokens");
-        } else if caps.calls.is_some_and(|cap| self.calls() > cap) {
-            self.crossed = Some("calls");
-        }
-    }
-}
 
 /// The caps as the person wrote them: the **Budget:** line quotes wall and tokens back.
 fn raw_caps(line: &str) -> (Option<String>, Option<String>) {
@@ -155,13 +61,23 @@ fn raw_caps(line: &str) -> (Option<String>, Option<String>) {
 struct Execution {
     tokens: Option<u64>,
     calls: Option<u64>,
+    turns: u64,
+    peak: Option<u64>,
+    loader: Option<String>,
     reason: Option<&'static str>,
     code: i32,
     millis: u128,
 }
 
 /// Read what the command appended to `log` since the last call, metering whole lines.
-fn pump(reader: &mut File, meter: &mut Meter, caps: &Budget, pending: &mut Vec<u8>, flush: bool) {
+fn pump(
+    reader: &mut File,
+    meter: &mut meter::Meter,
+    caps: &Budget,
+    turn_caps: &TurnCaps,
+    pending: &mut Vec<u8>,
+    flush: bool,
+) {
     let mut buf = vec![0_u8; 1 << 16];
     loop {
         match reader.read(&mut buf) {
@@ -179,7 +95,7 @@ fn pump(reader: &mut File, meter: &mut Meter, caps: &Budget, pending: &mut Vec<u
             break;
         }
         if !line.is_empty() {
-            meter.feed(&String::from_utf8_lossy(line), caps);
+            meter.feed(&String::from_utf8_lossy(line), caps, turn_caps);
         }
     }
 }
@@ -191,6 +107,7 @@ fn execute(
     log: &Path,
     offset: u64,
     caps: &Budget,
+    turn_caps: &TurnCaps,
 ) -> Result<Execution, MedhaError> {
     let io = |err: std::io::Error| MedhaError::Failure(err.to_string());
     let handle = OpenOptions::new()
@@ -221,7 +138,7 @@ fn execute(
 
     let mut reader = File::open(log).map_err(|err| MedhaError::Failure(err.to_string()))?;
     reader.seek(SeekFrom::Start(offset)).map_err(io)?;
-    let mut meter = Meter::default();
+    let mut meter = meter::Meter::default();
     let mut pending: Vec<u8> = Vec::new();
     let mut reason = None;
     let mut code = None;
@@ -242,7 +159,14 @@ fn execute(
             code = Some(TIMED_OUT);
             break;
         }
-        pump(&mut reader, &mut meter, caps, &mut pending, false);
+        pump(
+            &mut reader,
+            &mut meter,
+            caps,
+            turn_caps,
+            &mut pending,
+            false,
+        );
         if let Some(crossed) = meter.crossed {
             kill_tree(&mut child);
             reason = Some(crossed);
@@ -251,7 +175,7 @@ fn execute(
         std::thread::sleep(POLL);
     }
     kill_tree(&mut child);
-    pump(&mut reader, &mut meter, caps, &mut pending, true);
+    pump(&mut reader, &mut meter, caps, turn_caps, &mut pending, true);
 
     let millis = started.elapsed().as_millis();
     let code = code.unwrap_or_else(|| {
@@ -273,6 +197,9 @@ fn execute(
     Ok(Execution {
         tokens: meter.saw_usage.then(|| meter.tokens()),
         calls: meter.saw_json.then(|| meter.calls()),
+        turns: meter.turns,
+        peak: meter.peak,
+        loader: meter.loader(),
         reason,
         code,
         millis,
@@ -360,6 +287,9 @@ pub fn run(
     let caps = budget_of_line(header)
         .map_err(|err| MedhaError::Contract(format!("{slug}: {err}")))?
         .unwrap_or_default();
+    let turn_caps = turn_caps_of_line(header)
+        .map_err(|err| MedhaError::Contract(format!("{slug}: {err}")))?
+        .unwrap_or_default();
     let attempt = next_attempt(&doc, task);
 
     if let Some(cap) = caps.attempts
@@ -383,7 +313,9 @@ pub fn run(
     let declared = caps.tokens.is_some()
         || caps.wall.is_some()
         || caps.attempts.is_some()
-        || caps.calls.is_some();
+        || caps.calls.is_some()
+        || turn_caps.turns.is_some()
+        || turn_caps.size.is_some();
     let mut opened = format!("opened {now}");
     if let Some(raw) = &raw_wall {
         opened.push_str(&format!(" · wall {raw}"));
@@ -396,6 +328,12 @@ pub fn run(
     }
     if let Some(cap) = caps.calls {
         opened.push_str(&format!(" · calls {cap}"));
+    }
+    if let Some(raw) = &turn_caps.raw_turns {
+        opened.push_str(&format!(" · turns {raw}"));
+    }
+    if let Some(raw) = &turn_caps.raw_size {
+        opened.push_str(&format!(" · maxturn {raw}"));
     }
 
     let verify_dir = project_dir.join(".verify");
@@ -423,7 +361,7 @@ pub fn run(
     }
     drop(guard);
 
-    let result = execute(&args.command, &log, header_len, &caps)?;
+    let result = execute(&args.command, &log, header_len, &caps, &turn_caps)?;
     let seconds = result.millis / 1000;
     let used_tokens = result
         .tokens
@@ -440,21 +378,41 @@ pub fn run(
     }
 
     if let Some(reason) = result.reason {
-        let cap = match reason {
-            "tokens" => caps.tokens.unwrap_or(0),
-            "calls" => caps.calls.unwrap_or(0),
-            _ => caps.wall.unwrap_or(0),
-        };
-        let over = match reason {
-            "tokens" => format!("{used_tokens}/{cap}"),
-            "calls" => format!("{used_calls}/{cap}"),
-            _ => format!("{seconds}s/{cap}s"),
+        let (over, extra) = match reason {
+            "turns" => {
+                let cap = turn_caps.turns.unwrap_or(0);
+                (
+                    format!("{}/{cap}", result.turns),
+                    format!(" · range 1-{cap}"),
+                )
+            }
+            "turn-size" => {
+                let cap = turn_caps.size.unwrap_or(0);
+                let loaded = result.peak.unwrap_or(0);
+                let named = result
+                    .loader
+                    .as_ref()
+                    .map_or_else(String::new, |loader| format!(" · loaded by {loader}"));
+                (format!("{loaded}/{cap}"), named)
+            }
+            "tokens" => (
+                format!("{used_tokens}/{}", caps.tokens.unwrap_or(0)),
+                String::new(),
+            ),
+            "calls" => (
+                format!("{used_calls}/{}", caps.calls.unwrap_or(0)),
+                String::new(),
+            ),
+            _ => (
+                format!("{seconds}s/{}s", caps.wall.unwrap_or(0)),
+                String::new(),
+            ),
         };
         if close(
             file,
             project_dir,
             slug,
-            &format!("{opened} · stop {reason} · {over}"),
+            &format!("{opened} · stop {reason} · {over}{extra}"),
             true,
             cli,
             env,
@@ -467,7 +425,7 @@ pub fn run(
             ));
         }
         return Ok(VerbOutput {
-            stdout: format!("budget: {slug} stopped on {reason} at {over}\n"),
+            stdout: format!("budget: {slug} stopped on {reason} at {over}{extra}\n"),
             stderr,
             exit_code: 8,
         });
