@@ -592,7 +592,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   to `src/verbs/preflight/checks.rs`, and the vault lookup (`project_for`, `last_segment`) to
   `src/verbs/preflight/project.rs`, so `src/verbs/preflight.rs` reads 392 → 248 lines; the
   `exit::BUDGET` verdict stays in the module root, where the guardrail map reads it, and the
-  baseline drops to 29 entries.
+  baseline drops to 28 entries.
+
+- **The `pr` verb's tests split by scenario.** The dry-run rendering, the refusals and the `gh`
+  hand-off are three modules under `tests/verbs/pr/` — `render.rs`, `create.rs` and `check.rs`
+  behind `mod.rs` — so `tests/verbs/main.rs` still says `mod pr;`, all 14 tests stay, and the
+  baseline drops to 28 entries.
 
 ## [0.6.3] - 2026-12-07
 
