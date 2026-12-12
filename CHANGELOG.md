@@ -561,6 +561,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   comments the file carried are gone and `tests/atomic_failpoints.rs` reads 234 lines as a module
   root, leaving the baseline at 34 entries.
 
+- **SHA-256 leaves the lock file name.** The fixed-point tables, `sha256`, `sha256_hex` and
+  `sha256_hex_32`, with their two unit tests, move to `src/lock/hash/sha256.rs`, re-exported from
+  `src/lock/hash.rs` so `lock::sha256_hex` and `lock::sha256_hex_32` keep resolving; vault root
+  resolution, the Windows spelling and the `cksum` lock name stay, and the module root reads 195
+  lines, leaving the baseline at 33 entries.
+
 ## [0.6.3] - 2026-12-07
 
 ### Added
