@@ -16,6 +16,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   stall and regression stops in `loop/stops.rs`, and the failing count a round-end derives from the
   suite in `loop/failing.rs`, while the fixtures and the round, kpi, plan and repository cases stay
   in the root. All eleven tests unchanged.
+- **`medha start` reads in two files.** `src/verbs/start.rs` kept the transition and the
+  acceptance baseline beside the command's own arguments; the command — targets, `--resume`,
+  the questions and the receipt — now lives in `src/verbs/start/run.rs`, the baseline and its
+  helpers in `src/verbs/start/baseline.rs`, and `verbs::start::run` re-exports both.
 - **The plugin test suite reads in two files.** `tests/plugin-test.js` had grown past the cap as one flat list; the board-side cases (notes, cards, sorting, fact lines) now live in `tests/plugin-board-test.js`, both files draw the runner and fixtures from `tests/plugin-harness.js`, and `tests/run.sh` runs the two suites in the same order.
 - **A finding nobody answered now blocks the close.** The gate read the verdict and nothing read the
   findings, and `neutral` passes branch protection, so a pull request could merge with findings no
