@@ -525,6 +525,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   opens on `<<EOF`, `<<'EOF'`, `<<"EOF"` and `<<-EOF`, closes on the delimiter line, and skips the body
   (the opening line still counts when it carries a real `#`); `tests/repo-standards-baseline.tsv` goes
   49 to 42 entries and no frozen file is left reading higher.
+- **`track` resolves its project in a module of its own.** `infer_project` and `default_run` — the
+  `repo:` toplevel match and the `started · repo · branch` Run line — move to
+  `src/verbs/track/project.rs`, so `src/verbs/track.rs` reads 254 lines and leaves the baseline's
+  42 entries.
+
 ## [0.6.3] - 2026-12-07
 
 ### Added
