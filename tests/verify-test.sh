@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# The verification runner: the acceptance command comes from the file a person wrote, a pass
-# stamps `outcome passed` where the dependency rule already looks for it, a failure stamps
-# `outcome failed` and exits non-zero rather than letting the task look finished.
 set -u
 root="$(cd "$(dirname "$0")/.." && pwd)"
 MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/tests/shims}"
@@ -37,7 +34,6 @@ EOF
 
 run() { bash "$MEDHA_SCRIPTS/medha-verify.sh" "$note" "$@"; }
 
-# No verify.md: the whole point is that the caller cannot choose the command.
 out="$(run wire-it 2>&1)"; rc=$?
 [ "$rc" = 2 ] && ok "without verify.md nothing runs" || bad "expected 2 without verify.md, got $rc: $out"
 
@@ -59,7 +55,7 @@ else
 fi
 grep -q "\*\*Run:\*\* verified .* · outcome passed" "$note" \
   && ok "the receipt carries the time and the verdict" || bad "the Run line is not a receipt: $(grep Run: "$note")"
-[ -s "$tmp/vault/medha/atlas/.verify/wire-it.log" ] || : # true prints nothing; the file exists
+[ -s "$tmp/vault/medha/atlas/.verify/wire-it.log" ] || :
 [ -f "$tmp/vault/medha/atlas/.verify/wire-it.log" ] && ok "the output is kept next to the project" || bad "no .verify log"
 
 printf 'written-by: me\ncommand: echo boom && false\n' > "$verify"
@@ -72,11 +68,9 @@ fi
 [ "$(grep -c 'outcome' "$note")" = 1 ] && ok "the verdict is replaced, not appended twice" \
   || bad "the Run line holds more than one verdict: $(grep Run: "$note")"
 
-# The command is data, so an argument cannot smuggle another one in.
 out="$(bash "$MEDHA_SCRIPTS/medha-verify.sh" "$note" wire-it -- true 2>&1)"; rc=$?
 [ "$rc" = 2 ] && ok "an extra argument is refused" || bad "expected 2 for an extra argument, got $rc: $out"
 
-# Writing the ledger from two verifications at once must not interleave.
 printf 'written-by: me\ncommand: sleep 1 && true\n' > "$verify"
 ( bash "$MEDHA_SCRIPTS/medha-verify.sh" "$note" wire-it >/dev/null 2>&1 ) &
 ( bash "$MEDHA_SCRIPTS/medha-verify.sh" "$note" wire-it >/dev/null 2>&1 ) &
@@ -84,8 +78,6 @@ wait
 [ "$(grep -c 'outcome passed' "$note")" = 1 ] && ok "two verifications leave one verdict" \
   || bad "two verifications produced $(grep -c 'outcome passed' "$note") verdicts"
 
-# What the whole thing is for: a review task with a passing verdict settles the graph,
-# and one without it is the reason a night stops after the first wave.
 graph="$tmp/vault/medha/graph"
 mkdir -p "$graph"
 cat > "$graph/project.md" <<'EOF'
@@ -119,8 +111,6 @@ case "$out" in
 esac
 
 
-# The boundary: a pass that also rewrote something it was not allowed to touch is not
-# a pass. This is the guard that stops an agent from editing the tests that grade it.
 repo="$tmp/repo"
 git -C "$repo" init -q
 git -C "$repo" config user.email test@example.com
@@ -167,7 +157,6 @@ case "$out" in
 esac
 
 
-# A trace that cites a harvested transcript is testimony dressed as evidence: refuse it.
 cat >> "$note" <<EOF
 
 - [ ] #task owner::agent status::in-progress priority::high type::feature slug::from-a-transcript
@@ -178,9 +167,6 @@ printf 'written-by: me\ncommand: true\n' > "$verify"
 out="$(run from-a-transcript 2>&1)"; rc=$?
 [ "$rc" = 7 ] && printf '%s' "$out" | grep -q "testimony, not evidence" \
   && ok "a trace into sessions/ is refused (rc=7)" || bad "a transcript trace was verified (rc=$rc): $out"
-# The receipt names the code that was judged: the commit and the size of the change
-# against origin/main. A verdict with no commit beside it cannot be told apart from a
-# verdict on an earlier state of the branch.
 commit() { git -C "$1" -c user.email=test@example.com -c user.name=test commit -qm "$2"; }
 work="$tmp/work"
 mkdir -p "$work"
@@ -220,7 +206,6 @@ out="$(bash "$MEDHA_SCRIPTS/medha-verify.sh" "$stamp/project.md" judged 2>&1)"; 
 run_line "$stamp/project.md" | grep -q "^  \*\*Run:\*\* started 2026-12-07 09:00 · repo acme/work · outcome passed" \
   && ok "the rest of the Run line is kept" || bad "the Run line lost its body: $(run_line "$stamp/project.md")"
 
-# A second verification replaces the tokens: three shas on one line would say nothing.
 printf 'one\ntwo\nthree\n' > "$work/a.txt"
 git -C "$work" add -A && commit "$work" more
 new_sha="$(git -C "$work" rev-parse --short HEAD)"
@@ -234,21 +219,18 @@ else
   bad "the receipt accumulated (rc=$rc): $line"
 fi
 
-# Uncommitted changes were part of what the command saw; the receipt says so.
 printf 'scratch\n' >> "$work/b.txt"
 out="$(bash "$MEDHA_SCRIPTS/medha-verify.sh" "$stamp/project.md" judged 2>&1)"; rc=$?
 run_line "$stamp/project.md" | grep -qE "diff:\+4/-0,2f\+dirty( · confidence [0-9]+)?\$" \
   && ok "a dirty working tree is marked +dirty" || bad "dirty tree not marked: $(run_line "$stamp/project.md")"
 git -C "$work" checkout -q -- b.txt
 
-# No origin/main to compare with: the last commit is the change.
 git -C "$work" update-ref -d refs/remotes/origin/main
 out="$(bash "$MEDHA_SCRIPTS/medha-verify.sh" "$stamp/project.md" judged 2>&1)"; rc=$?
 run_line "$stamp/project.md" | grep -qE "sha:$new_sha · diff:\+1/-0,1f( · confidence [0-9]+)?\$" \
   && ok "without origin/main the diff falls back to HEAD~1" \
   || bad "no fallback diff: $(run_line "$stamp/project.md")"
 
-# Outside git there is no commit to name. That is said, and it never costs the verdict.
 plain="$tmp/vault/medha/plain"
 mkdir -p "$plain"
 cat > "$plain/project.md" <<'EOF'
@@ -281,8 +263,6 @@ out="$(bash "$MEDHA_SCRIPTS/medha-verify.sh" "$plain/project.md" no-repo 2>&1)";
   && ok "outside a git repository a failure still exits 5" \
   || bad "non-git failure wrong (rc=$rc): $(run_line "$plain/project.md")"
 
-# A fresh project must not look verified: init writes verify.md with the command
-# commented out, and the runner refuses a file that names no command.
 fresh="$tmp/vault/medha/fresh"
 out="$(bash "$MEDHA_SCRIPTS/medha-init.sh" "$fresh" 2>&1)"; rc=$?
 expected="# medha/fresh/verify.md
@@ -313,9 +293,6 @@ bash "$MEDHA_SCRIPTS/medha-init.sh" "$fresh" >/dev/null 2>&1
 command: make check" ] \
   && ok "init never rewrites a verify.md a person wrote" || bad "init overwrote verify.md"
 
-# Lint says, without failing, when review has nothing to stand on: no verify.md for
-# the project, or a Trace that names nothing a person can check. Only where it could
-# be checked: a board whose repository is not on this machine is left alone.
 lintp="$tmp/vault/medha/lintp"
 mkdir -p "$lintp/notes"
 cat > "$lintp/project.md" <<EOF

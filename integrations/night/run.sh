@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-# integrations/night/run.sh — the board loop: take the next task the board allows, run one agent in
-# its own worktree, keep the receipt, repeat until the board is empty or a cap stops us.
-#
-# Medha owns what the board allows and what the receipt says; this script owns the loop, because a
-# loop belongs to the harness. Nothing here merges.
 set -u
 
 : "${MEDHA:=medha}"
@@ -25,12 +20,10 @@ DRIVER_USED=""
 say() { printf '%s %s\n' "$(date -Is)" "$*" | tee -a "$LOG/run.log"; }
 have() { command -v "$1" >/dev/null 2>&1; }
 
-# Preflight: prove each driver can do what the loop will ask, without spending a token.
 preflight() {
   "$MEDHA" preflight --vault "$VAULT" || { say "medha preflight refused"; return 1; }
   [ -f "$BOARD" ] || { say "no board at $BOARD"; return 1; }
   gh auth status >/dev/null 2>&1 || { say "gh is not authenticated"; return 1; }
-  # The one check medha cannot make: a codex whose flag moved dies on its first call.
   if have codex && ! codex exec --help 2>/dev/null | grep -q -- '--dangerously-bypass-approvals-and-sandbox'; then
     say "this codex has no bypass flag; the fallback would die on its first call"
     return 1
@@ -43,8 +36,6 @@ preflight() {
   git -C "$REPO" fetch -q origin
 }
 
-# The order is configuration, not an env var: `medha harness` prints name, rank, enabled. ORDER
-# overrides it for one run, and a name this loop cannot drive is dropped rather than attempted.
 drivers() {
   local names
   if [ -n "${ORDER:-}" ]; then
@@ -52,15 +43,11 @@ drivers() {
   else
     names=$("$MEDHA" harness --vault "$VAULT" 2>/dev/null \
       | awk '$3 == "true" { print $1 }' | sed 's/^claude-code$/claude/')
-    # A fallback is a fallback even when nobody configured it.
     have codex && ! printf '%s\n' "$names" | grep -qx codex && names="$names codex"
   fi
   printf '%s\n' $names | grep -xE 'claude|codex'
 }
 
-# The next task the board allows, with its whole block in $OUT/next.json. Slugs this run already
-# found delivered are skipped, so a no-commit verdict does not spin on the same task for ever.
-# The slug becomes a path that gets `rm -rf`, so anything but [a-z0-9-]+ ends the night with exit 2.
 first_ready() {
   local rows slug
   rows=$("$MEDHA" ready --project "$PROJECT" --vault "$VAULT" --json 2>>"$LOG/run.log") \
@@ -82,8 +69,6 @@ if row:
   esac
 }
 
-# The brief is the task block itself: the board is the only copy that gets edited. It lives in $LOG,
-# outside the worktree, so an agent's `git add -A` cannot commit it.
 brief_for() {
   python3 - "$OUT/next.json" "$1" "$BOARD" "$LOG" "$2" "$REPO" <<'PY'
 import json, sys
@@ -123,8 +108,6 @@ open(brief, "w").write(text)
 PY
 }
 
-# First zero wins, and only a non-zero exit moves to the next driver: ending with no commits is a
-# legitimate outcome, not a reason to run a second harness over finished work.
 drive() {
   local wt=$1 brief=$2 slug=$3 rc=1 drv
   for drv in $(drivers); do
@@ -147,8 +130,6 @@ drive() {
   return "$rc"
 }
 
-# A reused task/<slug> branch rejects the push. Deleting the stale ref is the only form that
-# survives an approval guard, and only when no open pull request owns that branch.
 push_branch() {
   local wt=$1 br=$2
   git -C "$wt" push -q origin "HEAD:$br" 2>>"$LOG/$slug.log" && return 0
@@ -171,7 +152,6 @@ one() {
     --worktree "$wt" "unattended board loop, no human awake" >>"$LOG/$slug.log" 2>&1 || true
 
   rm -rf "$wt"
-  # A tree a killed night left behind is still registered, and `worktree add` then refuses the path.
   git -C "$REPO" worktree prune 2>/dev/null || true
   if ! git -C "$REPO" worktree add -q -B "$br" "$wt" origin/main >>"$LOG/$slug.log" 2>&1; then
     say "$slug: no worktree"; return 1
@@ -197,7 +177,6 @@ one() {
   if [ -z "$verdict" ] && [ "$cargo_rc" -eq 0 ] && [ "$suite_rc" -eq 0 ]; then
     printf 'Task `%s`, from the board.\n' "$slug" > "$LOG/$slug.what"
     printf 'The board chose it; the loop only ran it.\n' > "$LOG/$slug.why"
-    # `medha pr` refuses a promise: the verified section carries the suite's own last lines.
     {
       printf '`cargo test` rc=%s and `env -u HERMES_HOME bash tests/run.sh` rc=%s in `%s`.\n\n' \
         "$cargo_rc" "$suite_rc" "$wt"
@@ -212,7 +191,6 @@ one() {
     if [ -n "$pr" ]; then verdict="pull-request"; else verdict="red"; fi
   fi
 
-  # The receipt is written before anything is deleted, and deleting is this loop's job alone.
   {
     printf 'task: %s\n' "$slug"
     printf 'verdict: %s\ndriver: %s\ncommits: %s\ncargo_rc: %s\nsuite_rc: %s\npr: %s\n' \
@@ -225,7 +203,6 @@ one() {
   if [ "$verdict" != "driver-failed" ] && [ -z "$( git -C "$wt" status --porcelain )" ]; then
     git -C "$REPO" worktree remove --force "$wt" >>"$LOG/$slug.log" 2>&1 || true
   fi
-  # The trees the board recorded (a task finished and reviewed elsewhere) are the binary's to reap.
   "$MEDHA" cleanup --project "$PROJECT" --vault "$VAULT" >>"$LOG/run.log" 2>&1 || true
   [ "$verdict" = "pull-request" ] || [ "$verdict" = "no-commit" ]
 }
@@ -233,7 +210,6 @@ one() {
 main() {
   preflight || { say "preflight failed, nothing started"; exit 3; }
   rm -f "$SKIP"
-  # Somebody else may have merged a pull request while we slept: absorb it before choosing work.
   "$MEDHA" queue "$PROJECT" --vault "$VAULT" --accept-merged >>"$LOG/run.log" 2>&1 || true
 
   local deadline=$(( $(date +%s) + MAX_MINUTES * 60 )) taken=0 fails=0 slug

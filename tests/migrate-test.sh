@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Tests medha migrate against the synthetic old-format fixture.
-# Usage: bash tests/migrate-test.sh
 set -u
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -9,7 +7,6 @@ mig="$MEDHA_SCRIPTS/medha-migrate.sh"
 fx="$root/tests/fixtures/old-project"
 golden="$root/tests/fixtures/old-project.expected.md"
 tmp="$(mktemp -d)"
-# Keep lock dirs out of the real home.
 export XDG_STATE_HOME="$tmp/state"
 export MDN_NOW="2026-12-08 11:20"
 trap 'rm -rf "$tmp"' EXIT
@@ -18,12 +15,10 @@ fail=0
 pass() { printf 'ok   %s\n' "$1"; }
 bad()  { printf 'FAIL %s\n' "$1"; fail=$((fail + 1)); }
 check() { if [ "$2" = 0 ]; then pass "$1"; else bad "$1"; fi; }
-# sum <dir>: checksum of every file's path and content.
 sum() { (cd "$1" && find . -type f | LC_ALL=C sort | xargs -d '\n' sha256sum | sha256sum); }
 
 before="$(sum "$fx")"
 
-# 1. Dry run: exit 0, expected project.md, report, lint.
 dest="$tmp/dry/proj"
 out="$(bash "$mig" "$fx" --dest "$dest" --repo /home/user/sample 2>&1)"; rc=$?
 check "dry-run exits 0" "$rc"
@@ -47,24 +42,20 @@ check "legacy files archived" "$?"
 [ -z "$(ls -A "$dest/plans")$(ls -A "$dest/tasks")" ]; check "old plans/ and tasks/ emptied" "$?"
 grep -q 'Sources' "$al/project.legacy.md"; check "project.legacy.md is the old project.md" "$?"
 
-# 2. Dry run refuses a non-empty destination.
 mkdir -p "$tmp/full"; echo keep > "$tmp/full/x"
 bash "$mig" "$fx" --dest "$tmp/full" >/dev/null 2>&1; rc=$?
 [ "$rc" -ne 0 ] && [ "$(ls -A "$tmp/full")" = "x" ]; check "non-empty --dest refused" "$?"
 
-# 3. Dry run on an already migrated project is a no-op.
 out="$(bash "$mig" "$dest" --dest "$tmp/dry2/proj" 2>&1)"; rc=$?
 [ "$rc" -eq 0 ] && printf '%s\n' "$out" | grep -q 'nothing to migrate' && [ ! -e "$tmp/dry2" ]
 check "already migrated: nothing to migrate" "$?"
 
-# 4. Placeholder description keeps a TODO and warns.
 mkdir -p "$tmp/ph"; cp -a "$fx/." "$tmp/ph/"
 sed -i 's/^> Sample project used.*/> TODO: add a one-line description of this project./' "$tmp/ph/project.md"
 out="$(bash "$mig" "$tmp/ph" --dest "$tmp/ph-out/proj" 2>&1)"; rc=$?
 [ "$rc" -eq 0 ] && grep -q '^> TODO:' "$tmp/ph-out/proj/project.md" && printf '%s\n' "$out" | grep -qi 'warning.*description'
 check "placeholder description warns" "$?"
 
-# 5. --apply in a temp git repo.
 repo="$tmp/repo"; mkdir -p "$repo/vault"
 git -C "$repo" init -q; git -C "$repo" config user.email t@example.com; git -C "$repo" config user.name t
 cp -a "$fx" "$repo/vault/proj"
@@ -77,7 +68,6 @@ check "--apply archives legacy files" "$?"
 out="$(bash "$mig" "$repo/vault/proj" --apply 2>&1)"; rc=$?
 [ "$rc" -eq 0 ] && printf '%s\n' "$out" | grep -q 'nothing to migrate'; check "second --apply is idempotent" "$?"
 
-# 6. --apply refuses a dirty tree and changes nothing.
 rm -rf "$repo"; mkdir -p "$repo/vault"
 git -C "$repo" init -q; git -C "$repo" config user.email t@example.com; git -C "$repo" config user.name t
 cp -a "$fx" "$repo/vault/proj"
@@ -87,7 +77,6 @@ b2="$(sum "$repo/vault/proj")"
 bash "$mig" "$repo/vault/proj" --apply >/dev/null 2>&1; rc=$?
 [ "$rc" -ne 0 ] && [ "$(sum "$repo/vault/proj")" = "$b2" ]; check "--apply refuses a dirty tree" "$?"
 
-# 7. --apply refuses a git-ignored project dir unless --force-ignored.
 rm -rf "$repo"; mkdir -p "$repo/vault"
 git -C "$repo" init -q; git -C "$repo" config user.email t@example.com; git -C "$repo" config user.name t
 echo "vault/" > "$repo/.gitignore"
@@ -104,7 +93,6 @@ bash "$mig" "$repo/vault/proj" --apply --force-ignored >/dev/null 2>&1; rc=$?
 check "--apply --force-ignored proceeds" "$rc"
 [ -f "$repo/vault/proj/archive-legacy/project.legacy.md" ]; check "--force-ignored applied the migration" "$?"
 
-# 8. Usage errors.
 bash "$mig" "$fx" >/dev/null 2>&1; rc=$?
 [ "$rc" -ne 0 ]; check "no mode given is an error" "$?"
 [ "$(sum "$fx")" = "$before" ]; check "fixture unchanged at the end" "$?"

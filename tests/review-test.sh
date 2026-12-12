@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# The morning queue: what is waiting on a person, in the order that matters, and the two
-# transitions that answer it. Closing a task with no trace is refused, because a box ticked
-# on nothing is how a ledger starts lying.
 set -u
 root="$(cd "$(dirname "$0")/.." && pwd)"
 MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/tests/shims}"
@@ -11,7 +8,6 @@ trap 'rm -rf "$tmp"' EXIT
 export XDG_CONFIG_HOME="$tmp/config"
 export XDG_STATE_HOME="$tmp/state"
 export NO_COLOR=1
-# Repositories named by URL or owner/name are looked up here, never in ~/projects.
 export MEDHA_REPOS="$tmp/repos"
 mkdir -p "$XDG_CONFIG_HOME/medha" "$tmp/vault/medha/atlas" "$tmp/vault/medha/mail"
 printf -- '---\nvault: %s\ndelivery:\n---\n' "$tmp/vault" > "$XDG_CONFIG_HOME/medha/config.md"
@@ -68,7 +64,6 @@ status: active
 EOF
 
 review() { bash "$MEDHA_SCRIPTS/medha-review.sh" "$@"; }
-# A close costs a lesson; what it says is lesson-test.sh's business.
 lesson="Read the evidence before closing."
 
 out="$(review)"; rc=$?
@@ -85,12 +80,10 @@ printf '%s\n' "$out" | grep -q "commit aa11bb2" && ok "the evidence travels with
 out="$(review atlas)"; rc=$?
 printf '%s\n' "$out" | grep -q "other-project" && bad "--project did not filter: $out" || ok "one project can be asked for on its own"
 
-# Accept: the box and the status move together, and nothing else changes.
 out="$(review --accept atlas passed-one --lesson "$lesson")"; rc=$?
 [ "$rc" = 0 ] && grep -q "^- \[x\] #task .*status::done .*slug::passed-one" "$atlas" \
   && ok "accept closes the task" || bad "accept did not close it (rc=$rc): $(grep passed-one "$atlas")"
 
-# Accepting twice is not an error: the second call says so and changes nothing.
 cp "$atlas" "$tmp/closed.md"
 out="$(review --accept atlas passed-one 2>&1)"; rc=$?
 [ "$rc" = 0 ] && [ "$out" = "passed-one: already done" ] && cmp -s "$atlas" "$tmp/closed.md" \
@@ -110,14 +103,11 @@ grep -q "back: the fixture fails on main" "$atlas" \
 out="$(review --back atlas notreview "not in review" 2>&1)"; rc=$?
 [ "$rc" = 4 ] && ok "back on a task that is not in review is refused" || bad "expected 4 for a task not in review, got $rc: $out"
 
-# A slug that is the prefix of another must not drag the wrong task: the guard that
-# decides what can be closed is the one place this cannot be approximate.
 out="$(review --accept atlas one --lesson "$lesson" 2>&1)"; rc=$?
 [ "$rc" = 0 ] && grep -q "status::done .*slug::one$" "$atlas" \
   && grep -q "status::review .*slug::one-two" "$atlas" \
   && ok "a short slug does not close the longer one" || bad "slug prefix collision: $(grep -E 'slug::one' "$atlas")"
 
-# Two people clicking accept at once must not both believe they won.
 cp "$atlas" "$tmp/before.md"
 ( review --accept atlas naked-one --lesson "$lesson" >/dev/null 2>&1 ) &
 ( review --accept atlas naked-one --lesson "$lesson" >/dev/null 2>&1 ) &
@@ -125,8 +115,6 @@ wait
 grep -c "status::done .*slug::naked-one" "$atlas" | grep -qx 1 \
   && ok "two accepts leave one done" || bad "two accepts produced $(grep -c 'slug::naked-one' "$atlas") changes"
 
-# A verdict belongs to a commit. The runner stamps the sha it judged; once the branch
-# has a newer commit the pass is about other code, and the queue says so.
 commit() { git -C "$1" -c user.email=test@example.com -c user.name=test commit -qm "$2"; }
 work="$tmp/repos/work"
 mkdir -p "$work" "$tmp/vault/medha/fresh" "$tmp/vault/medha/byurl" "$tmp/vault/medha/gone"
@@ -165,14 +153,11 @@ EOF
 printf 'written-by: me\ncommand: true\n' > "$tmp/vault/medha/fresh/verify.md"
 bash "$MEDHA_SCRIPTS/medha-verify.sh" "$fresh" judged >/dev/null 2>&1
 judged_sha="$(git -C "$work" rev-parse --short HEAD)"
-# The same repository named by URL: the last segment is looked up under MEDHA_REPOS.
 sed -e 's/^title: fresh/title: byurl/' -e 's/^project: fresh/project: byurl/' \
   -e 's|^repo: .*|repo: https://example.com/acme/work.git|' "$fresh" > "$tmp/vault/medha/byurl/project.md"
-# A project whose clone is not on this machine.
 sed -e 's/^title: fresh/title: gone/' -e 's/^project: fresh/project: gone/' \
   -e "s|^repo: .*|repo: $tmp/nowhere|" "$fresh" > "$tmp/vault/medha/gone/project.md"
 
-# A queue line is `[<class> · ]<project> <slug> <verdict>`: find the slug wherever it is.
 verdict_of() { review "$1" 2>&1 | awk -v slug="$2" '{ for (i = 1; i < NF; i++) if ($i == slug) { print $(i + 1); exit } }'; }
 class_of() { review "$1" 2>&1 | awk -v slug="$2" '{ for (i = 1; i < NF; i++) if ($i == slug) { print ($2 == "·" ? $1 : "none"); exit } }'; }
 slugs_of() { review "$1" 2>&1 | awk -v p="$1" '{ for (i = 1; i < NF; i++) if ($i == p) { print $(i + 1); break } }' | paste -sd, -; }
@@ -219,8 +204,6 @@ out="$(review --accept --force fresh broken --lesson "$lesson" 2>&1)"; rc=$?
 out="$(review --accept gone judged --lesson "$lesson" 2>&1)"; rc=$?
 [ "$rc" = 0 ] && ok "a missing clone does not block accept" || bad "expected 0 with no clone, got $rc: $out"
 
-# What closing costs is what undoing it would cost, so the queue says which kind each
-# task is: already on main, documentation and tests only, or work that needs eyes.
 paper="$tmp/repos/paper"
 mkdir -p "$paper/docs" "$tmp/vault/medha/paper"
 git -C "$paper" init -q
@@ -291,7 +274,6 @@ order="$(slugs_of paper)"
 [ "$order" = "ff-failed-on-main,zz-failed,dd-bytrace,ee-unmerged,gg-no-trace,cc-landed,bb-docs,aa-nosha" ] \
   && ok "urgency first, then merged, reversible, inspect" || bad "unexpected order: $order"
 
-# --accept-merged closes what main already holds and nothing else, and only when told to.
 cp "$docs" "$tmp/paper-before.md"
 out="$(review --accept-merged paper 2>&1)"; rc=$?
 if [ "$rc" = 0 ] && cmp -s "$docs" "$tmp/paper-before.md" \
@@ -318,7 +300,6 @@ out="$(review --accept-merged gone --yes 2>&1)"; rc=$?
 [ "$rc" = 1 ] && grep -q "status::review .*slug::landed" "$tmp/vault/medha/gone/project.md" \
   && ok "without the repository nothing can be proven merged" || bad "expected 1 with no clone, got $rc: $out"
 
-# Several slugs: one lock, one rewrite, and a second run that changes nothing.
 log_lines() { cat "$tmp"/vault/medha/paper/logs/*.md 2>/dev/null | grep -c " · done · $1\$"; }
 out="$(MEDHA_LOCK_DEBUG=1 review --accept paper bb-docs aa-nosha --lesson "$lesson" 2>&1)"; rc=$?
 [ "$rc" = 0 ] && grep -q "status::done .*slug::bb-docs" "$docs" && grep -q "status::done .*slug::aa-nosha" "$docs" \
@@ -338,7 +319,6 @@ else
   bad "the second run was not idempotent (rc=$rc, log=$(log_lines bb-docs)): $out"
 fi
 
-# One bad slug does not hold the good ones back, and it is named.
 out="$(review --accept paper ee-unmerged gg-no-trace nope --lesson "$lesson" 2>&1)"; rc=$?
 if [ "$rc" = 5 ] && grep -q "status::done .*slug::ee-unmerged" "$docs" \
   && grep -q "status::review .*slug::gg-no-trace" "$docs" \
@@ -348,7 +328,6 @@ else
   bad "partial failure handled wrong (rc=$rc): $out"
 fi
 
-# How long a task has waited is derived from its Run line every time the queue is read.
 mkdir -p "$tmp/vault/medha/aged" "$tmp/vault/medha/quiet" "$tmp/vault/medha/mix" "$tmp/vault/medha/many"
 aged="$tmp/vault/medha/aged/project.md"
 cat > "$aged" <<'EOF'
@@ -390,7 +369,6 @@ tags_of() { MDN_NOW="2026-12-10 10:00" review aged 2>&1 | awk -v slug="$1" '$2 =
 [ "$(tags_of no-date)" = "no verdict" ] && ok "an unknown age is not an old age" || bad "no-date: $(tags_of no-date)"
 cmp -s "$aged" "$tmp/aged-before.md" && ok "the age is never written into the board" || bad "listing the queue changed the note"
 
-# The digest: the same queue as a message, and silence when there is nothing to say.
 cat > "$tmp/vault/medha/quiet/project.md" <<'EOF'
 ---
 title: quiet
@@ -468,9 +446,6 @@ out="$(review --digest 2>&1)"; rc=$?
   && ok "the vault digest counts every project, largest first, without color" \
   || bad "unexpected vault digest (rc=$rc): $out"
 
-# --- the rejected list: attempt 3 must not be attempt 1 -------------------------------
-# A task that comes back three times has three dead ends. The receipt keeps them, so the
-# next attempt reads them before it proposes the same idea again.
 cat >> "$atlas" <<'EOF'
 
 - [ ] #task owner::agent status::review priority::high type::feature slug::comes-back
@@ -484,7 +459,6 @@ grep -qxF "  **Rejected:** 1 · commit abc1234 (PR #1) · resolved the conflict 
   && ok "back appends one rejected line with the attempt number" \
   || bad "no rejected line: $(grep -F 'Rejected' "$atlas" || echo none)"
 
-# The same round twice is one dead end, not two.
 before="$(grep -cF 'Rejected' "$atlas")"
 sed -i.bak 's/status::in-progress priority::high type::feature slug::comes-back/status::review priority::high type::feature slug::comes-back/' "$atlas"
 review --back atlas comes-back "resolved the conflict by deleting the test" >/dev/null 2>&1
@@ -492,14 +466,11 @@ after="$(grep -cF 'Rejected' "$atlas")"
 [ "$before" = "$after" ] && ok "the same round twice does not duplicate the line" \
   || bad "a repeated back added a line ($before -> $after)"
 
-# A resumed attempt prints what was refused before it starts.
 out="$(bash "$MEDHA_SCRIPTS/medha-start.sh" "$atlas" comes-back --resume 2>&1)"
 printf '%s' "$out" | grep -q "rejected before: 1 · commit abc1234 (PR #1)" \
   && ok "the resumed attempt reads the rejected list" \
   || bad "start did not print the rejected list: $out"
 
-# Two runs and no rejection is a warning, never an error: a board written before the rule
-# must not go red on the day it lands.
 two_runs="$tmp/vault/medha/twice/project.md"
 mkdir -p "$tmp/vault/medha/twice/notes"
 cat > "$two_runs" <<'EOF'
@@ -520,9 +491,6 @@ out="$(bash "$MEDHA_SCRIPTS/medha-lint.sh" "$two_runs" 2>&1)"; rc=$?
   && ok "lint warns about two runs with nothing rejected" \
   || bad "lint did not warn (rc=$rc): $out"
 
-# A slug that is a prefix of another task's slug is still one task. `slug::p-one` is
-# also a substring of `slug::p-one-two`, and a lookup that accepts the suffix match
-# writes the dead end onto both blocks and counts both Run lines as one attempt.
 prefix="$tmp/vault/medha/prefix/project.md"
 mkdir -p "$tmp/vault/medha/prefix"
 cat > "$prefix" <<'EOF'

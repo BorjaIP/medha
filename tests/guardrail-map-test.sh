@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# docs/guardrails.md is the index of what refuses what. This keeps it true: every row names
-# a file (or a verb, whose file is src/verbs/<verb>.rs) and a signal found on its code lines, and
-# every refusal of a verb is in a row or in the allowlist below. Offline, reads only the repository.
-# Usage: bash tests/guardrail-map-test.sh
 set -u
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -12,9 +8,6 @@ bad()  { printf 'FAIL %s\n' "$1"; fail=$((fail + 1)); }
 
 header='| Guardrail | Scope | Enforced by | Signals | May be overridden by | Does not cover |'
 
-# Refusals that are not a guardrail row: <verb> <code> <how many> <why>. The count is exact, so
-# a new refusal that reuses an allowlisted code still has to be looked at. Exits 0, 1, 2 and 130
-# are not listed: success, failure, usage and an interrupt refuse nothing by policy.
 allow='
 acceptance 4 2 the task line or the Baseline line cannot be read
 acceptance 5 4 the baseline has no red half: the report says so and changes nothing
@@ -44,7 +37,6 @@ track      4 1 the task waits on another one
 verify     4 1 the task line has no status field (lint names it)
 '
 
-# rows <file>: the table, one row per line, cells separated by \037 so an empty cell stays.
 rows() {
   awk -v header="$header" '
     $0 == header { intable = 1; getline; next }
@@ -62,11 +54,8 @@ rows() {
   ' "$1"
 }
 
-# code <file>: its lines without comments or unit tests. A signal that survives only in a comment
-# is a refusal somebody deleted.
 code() { sed '/^#\[cfg(test)\]/,$d' "$1" | grep -vE '^[[:space:]]*(#|//)'; }
 
-# codes <file>: every exit code its code lines can end with, one per line.
 codes() {
   if [[ $1 != *.rs ]]; then
     code "$1" | grep -oE '(^|[^A-Za-z0-9_.-])exit [0-9]+' | grep -oE '[0-9]+$'
@@ -83,7 +72,6 @@ codes() {
     | grep -E '^[0-9]+$'
 }
 
-# enforcer_file <cell>: the source of a verb, or the cell itself when it is a path.
 enforcer_file() {
   case "$1" in
     "medha "*) echo "src/verbs/${1#medha }.rs" ;;
@@ -91,8 +79,6 @@ enforcer_file() {
   esac
 }
 
-# has_check <repo> <name>: a job of that name in a workflow. PR-Agent publishes its check
-# itself, so for that one the action, its status setting and the name must all be there.
 has_check() {
   if [ "$2" = "PR Agent - Review" ]; then
     grep -qF -- "$2" "$1/.github/workflows/pr-agent.yml" \
@@ -103,7 +89,6 @@ has_check() {
   fi
 }
 
-# check <repo>: prints one line per problem and returns non-zero when there is any.
 check() {
   local repo="$1" doc="$1/docs/guardrails.md" problems=0
   local name scope path signals override blind token rest seen=$'\n' documented=" "
@@ -149,7 +134,6 @@ check() {
   done < <(rows "$doc")
   [ "$seen" != $'\n' ] || problem "the table has no rows"
 
-  # Coverage: every refusal a verb can end with.
   local file verb code count want used=" "
   for file in "$repo"/src/verbs/*.rs; do
     verb="$(basename "$file" .rs)"
@@ -185,11 +169,9 @@ else
   exit 1
 fi
 
-# A check that cannot fail proves nothing: break a copy once per rule.
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
-# breaks <what> <expected fragment> <command run inside the copy>
 breaks() {
   local what="$1" expect="$2" out
   rm -rf "$tmp/repo"
@@ -205,7 +187,6 @@ breaks() {
   fi
 }
 
-# add_row <cells...>: appends one row at the end of the table of the copy.
 add_row() {
   awk -v header="$header" -v row="| $1 | $2 | $3 | $4 | $5 | $6 |" '
     $0 == header { intable = 1 }

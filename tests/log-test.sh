@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Tests medha log against throwaway project directories.
-# Usage: bash tests/log-test.sh
 set -u
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -9,7 +7,6 @@ log="$MEDHA_SCRIPTS/medha-log.sh"
 lint="bash $MEDHA_SCRIPTS/medha-lint.sh"
 fx="$root/tests/fixtures"
 tmp="$(mktemp -d)"
-# Keep lock dirs out of the real home.
 export XDG_STATE_HOME="$tmp/state"
 trap 'rm -rf "$tmp"' EXIT
 fail=0
@@ -17,12 +14,10 @@ fail=0
 pass() { printf 'ok   %s\n' "$1"; }
 bad()  { printf 'FAIL %s\n' "$1"; fail=$((fail + 1)); }
 check() { if [ "$2" = 0 ]; then pass "$1"; else bad "$1"; fi; }
-# same <file> <expected text>: file content equals the text exactly.
 same() { [ "$(cat "$1"; printf x)" = "$(printf '%s' "$2"; printf x)" ]; }
 
 SEP=' · '
 
-# 1. First event creates logs/, the month file and the header.
 p="$tmp/proj"; mkdir -p "$p"
 MDN_NOW="2026-10-10 14:05" "$log" event "$p" created fix-login "Created by me"; rc=$?
 check "event: exit 0" "$rc"
@@ -31,7 +26,6 @@ same "$p/logs/2026-10.md" "# Log 2026-10
 - 2026-10-10 14:05${SEP}created${SEP}fix-login${SEP}Created by me
 "; check "event: creates dir, file, header and line" "$?"
 
-# 2. Second event appends; text is optional and joined from many args.
 MDN_NOW="2026-10-10 15:00" "$log" event "$p" run-started fix-login
 MDN_NOW="2026-10-11 09:30" "$log" event "$p" blocked fix-login waiting for access
 same "$p/logs/2026-10.md" "# Log 2026-10
@@ -41,7 +35,6 @@ same "$p/logs/2026-10.md" "# Log 2026-10
 - 2026-10-11 09:30${SEP}blocked${SEP}fix-login${SEP}waiting for access
 "; check "event: second and third event append" "$?"
 
-# 3. Month rollover creates a new file and leaves the old one alone.
 before="$(cksum < "$p/logs/2026-10.md")"
 MDN_NOW="2026-11-01 00:01" "$log" event "$p" done fix-login
 same "$p/logs/2026-11.md" "# Log 2026-11
@@ -50,14 +43,12 @@ same "$p/logs/2026-11.md" "# Log 2026-11
 "; check "rollover: new month file" "$?"
 [ "$before" = "$(cksum < "$p/logs/2026-10.md")" ]; check "rollover: old month untouched" "$?"
 
-# 4. Project-level events use '-' as slug; every allowed event works.
 for e in init created run-started run-finished blocked review done reopened released archived migrated; do
   MDN_NOW="2026-12-01 10:00" "$log" event "$p" "$e" - >/dev/null 2>&1 || { bad "event: $e rejected"; }
 done
 [ "$(grep -c "^- 2026-12-01 10:00${SEP}" "$p/logs/2026-12.md")" = 11 ]; check "event: all eleven allowed events" "$?"
 grep -qxF -- "- 2026-12-01 10:00${SEP}init${SEP}-" "$p/logs/2026-12.md"; check "event: '-' slug kept" "$?"
 
-# 5. Invalid event: exit 2 and nothing created.
 q="$tmp/invalid"; mkdir -p "$q"
 MDN_NOW="2026-10-10 14:05" "$log" event "$q" exploded fix-login >/dev/null 2>&1; rc=$?
 [ "$rc" = 2 ] && [ ! -e "$q/logs" ]; check "event: invalid event exits 2, creates nothing" "$?"
@@ -66,12 +57,10 @@ MDN_NOW="2026-10-10 14:05" "$log" event "$q" exploded fix-login >/dev/null 2>&1;
 MDN_NOW="2026-10-10 14:05" "$log" event "$tmp/nope" created x >/dev/null 2>&1; [ $? = 2 ]; check "event: missing project dir exits 2" "$?"
 MDN_NOW="nonsense" "$log" event "$q" created x >/dev/null 2>&1; [ $? = 2 ]; check "event: bad MDN_NOW exits 2" "$?"
 
-# 6. Real clock when MDN_NOW is unset.
 r="$tmp/clock"; mkdir -p "$r"
 env -u MDN_NOW "$log" event "$r" init - 
 grep -qE "^- [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}${SEP}init${SEP}-$" "$r"/logs/*.md; check "event: real clock timestamp format" "$?"
 
-# 7. Archive moves the block and removes it from project.md.
 a="$tmp/arch"; mkdir -p "$a/notes"; cp "$fx/valid.md" "$a/project.md"
 MDN_NOW="2026-10-12 08:15" "$log" archive "$a" "$a/project.md" compare-parsers; rc=$?
 check "archive: exit 0" "$rc"
@@ -90,10 +79,8 @@ same "$a/logs/2026-10.md" "# Log 2026-10
 diff <(grep -v -e '^$' "$fx/valid.md" | grep -v -e 'compare-parsers' -e 'Compare parsers' -e 'Pick a parser' -e 'started 2026-10-09 10:00' -e '5d6e7f8' -e '\[notes\]') <(grep -v '^$' "$a/project.md") >/dev/null; check "archive: other tasks untouched" "$?"
 out="$($lint "$a/project.md" 2>&1)"; rc=$?
 [ "$rc" = 0 ] && [ -z "$out" ]; check "archive: lint still OK on project.md" "$?"
-# One trailing blank line removed, so tasks stay separated by exactly one.
 ! grep -Pzq '\n\n\n' "$a/project.md"; check "archive: no double blank lines" "$?"
 
-# 8. Archiving a task that is not done (or missing) exits 3 and changes nothing.
 cp "$fx/valid.md" "$a/project.md"; rm -rf "$a/logs"
 sum="$(cksum < "$a/project.md")"
 MDN_NOW="2026-10-12 08:15" "$log" archive "$a" "$a/project.md" fix-login >/dev/null 2>&1; rc=$?
@@ -101,14 +88,12 @@ MDN_NOW="2026-10-12 08:15" "$log" archive "$a" "$a/project.md" fix-login >/dev/n
 MDN_NOW="2026-10-12 08:15" "$log" archive "$a" "$a/project.md" ghost >/dev/null 2>&1; rc=$?
 [ "$rc" = 3 ] && [ "$sum" = "$(cksum < "$a/project.md")" ] && [ ! -e "$a/logs" ]; check "archive: missing slug exits 3, unchanged" "$?"
 
-# 9. Duplicate archive in the same month exits 4 and changes nothing.
 MDN_NOW="2026-10-12 08:15" "$log" archive "$a" "$a/project.md" compare-parsers
 cp "$fx/valid.md" "$a/project.md"
 sum="$(cksum < "$a/project.md")"; lsum="$(cksum < "$a/logs/2026-10.md")"
 MDN_NOW="2026-10-20 09:00" "$log" archive "$a" "$a/project.md" compare-parsers >/dev/null 2>&1; rc=$?
 [ "$rc" = 4 ] && [ "$sum" = "$(cksum < "$a/project.md")" ] && [ "$lsum" = "$(cksum < "$a/logs/2026-10.md")" ]; check "archive: duplicate slug exits 4, unchanged" "$?"
 
-# 10. Archive after events: sections separated by a blank line; last task in file.
 b="$tmp/mixed"; mkdir -p "$b/notes"
 cat > "$b/project.md" <<'MD'
 ---
@@ -134,7 +119,6 @@ grep -qxF "## 2026-10-12 08:15${SEP}archived${SEP}last-one" "$b/logs/2026-10.md"
 out="$($lint "$b/project.md" 2>&1)"; [ -z "$out" ]; check "archive: lint OK when last task removed" "$?"
 grep -q 'keep-me' "$b/project.md"; check "archive: neighbour kept" "$?"
 
-# 11. Paths with spaces.
 s="$tmp/with space/my project"; mkdir -p "$s"; cp "$fx/valid.md" "$s/project.md"
 MDN_NOW="2026-10-12 08:15" "$log" event "$s" init - ; rc=$?
 check "spaces: event" "$rc"
@@ -143,8 +127,6 @@ check "spaces: archive" "$rc"
 grep -q 'archived' "$s/logs/2026-10.md" && ! grep -q compare-parsers "$s/project.md"; check "spaces: results correct" "$?"
 ls "$s" | grep -qv -e '^logs$' -e '^project.md$' && bad "spaces: stray temp files left" || pass "spaces: no stray temp files"
 
-# 12. Text safety: tag-like tokens outside inline code are wrapped in backticks.
-# ev_text <label> <input text> <expected text>: logs the input, expects the stored text.
 ev_text() {
   local d; d="$(mktemp -d "$tmp/ts.XXXXXX")"
   MDN_NOW="2026-10-13 10:00" "$log" event "$d" created x "$2"
@@ -165,16 +147,12 @@ ev_text "leaves x <3 untouched" 'I <3 this' 'I <3 this'
 ev_text "leaves an autolink untouched" 'see <https://example.com> now' 'see <https://example.com> now'
 ev_text "leaves an email autolink untouched" 'mail <user@example.com> now' 'mail <user@example.com> now'
 ev_text "leaves Templater syntax untouched" 'tpl <% x %> end' 'tpl <% x %> end'
-# Idempotent: logging already-sanitized text again changes nothing more.
 d="$(mktemp -d "$tmp/ts.XXXXXX")"
 MDN_NOW="2026-10-13 10:00" "$log" event "$d" created x 'worktree at <branch-name>'
 first="$(sed -n '3p' "$d/logs/2026-10.md" | sed "s/^.*x${SEP}//")"
 MDN_NOW="2026-10-13 10:01" "$log" event "$d" created x "$first"
 [ "$(sed -n '4p' "$d/logs/2026-10.md" | sed "s/^.*x${SEP}//")" = "$first" ]; check "text safety: idempotent on sanitized text" "$?"
 
-# 13. Secrets: redaction of what is logged, refusal of what names a credential.
-# refused <label> <text> <fragment the warning must name>: an event refused keeps
-# exit 0, prints exactly one warning line, and leaves the month log untouched.
 refused() {
   local d before rc err
   d="$(mktemp -d "$tmp/ref.XXXXXX")"
@@ -219,13 +197,11 @@ check "secrets: *.pem refused" "$?"
 refused "a HASS_TOKEN assignment" "exported HASS_TOKEN=abc123def" "HASS_TOKEN="
 check "secrets: HASS_TOKEN= refused" "$?"
 
-# The same refusal must apply when the month file does not exist yet.
 z="$(mktemp -d "$tmp/refnew.XXXXXX")"
 MDN_NOW="2026-10-14 11:00" "$log" event "$z" created x "see .env" >/dev/null 2>"$tmp/refnew.err"; rc=$?
 [ "$rc" = 0 ] && [ ! -e "$z/logs" ] && [ -s "$tmp/refnew.err" ]
 check "secrets: refusal creates no logs/ and no file" "$?"
 
-# A redacted or refused month log still satisfies the protocol and the lint.
 v="$tmp/secretslint"; mkdir -p "$v/notes"; cp "$fx/valid.md" "$v/project.md"
 MDN_NOW="2026-10-14 12:00" "$log" event "$v" init -
 MDN_NOW="2026-10-14 12:01" "$log" event "$v" blocked fix-login "token 4f9aQ2wE7rT1yU6iO3pA8sD5 expired" 2>/dev/null
@@ -236,7 +212,6 @@ out="$($lint "$v/project.md" 2>&1)"; rc=$?
 check "secrets: log lines keep the documented shape" "$?"
 ! grep -q '4f9aQ2wE' "$v/logs/2026-10.md"; check "secrets: no fragment of the token survives" "$?"
 
-# An archived block is redacted line by line; everything else stays verbatim.
 ar="$tmp/archsecret"; mkdir -p "$ar"
 cat > "$ar/project.md" <<'MD'
 ---

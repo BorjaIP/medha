@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# The gate: in-progress -> review only with a passing receipt, and a board that contradicts
-# itself is an error rather than a quiet morning.
 set -u
 root="$(cd "$(dirname "$0")/.." && pwd)"
 MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/tests/shims}"
@@ -50,8 +48,6 @@ out="$(bash "$MEDHA_SCRIPTS/medha-review.sh" --review atlas no-receipt 2>&1)"; r
 out="$(bash "$MEDHA_SCRIPTS/medha-review.sh" --review atlas failed-receipt 2>&1)"; rc=$?
 [ "$rc" = 6 ] && ok "a failed receipt is refused" || bad "a failed receipt got through (rc=$rc): $out"
 
-# The receipt is read from the task's own block: a later block that mentions the slug in
-# prose must not donate its own `outcome passed` to the task being reviewed.
 mkdir -p "$vault/medha/rescue"
 cat > "$vault/medha/rescue/project.md" <<'EOF'
 ---
@@ -87,7 +83,6 @@ new="$(awk '/slug::passed-receipt/{print}' "$vault/medha/atlas/project.md")"
 out="$(bash "$MEDHA_SCRIPTS/medha-review.sh" --review atlas passed-receipt 2>&1)"; rc=$?
 [ "$rc" = 4 ] && ok "reviewing twice is refused" || bad "a second review was allowed (rc=$rc): $out"
 
-# Lint, case 1: a review with no outcome is a warning, for every task and not only the awaited.
 board="$tmp/board1/medha/atlas/project.md"
 mkdir -p "$(dirname "$board")"
 cat > "$board" <<'EOF'
@@ -109,7 +104,6 @@ printf '%s' "$out" | grep -q "lonely is in review" && bad "an unawaited review w
   || ok "an unawaited review is not reported (it blocks nothing yet)"
 [ "$rc" = 0 ] && ok "a missing outcome is a warning, not an error" || bad "a missing outcome failed the lint ($rc)"
 
-# Lint, case 2: review + failed outcome is a contradiction, and that is an error.
 board="$tmp/board2/medha/atlas/project.md"
 mkdir -p "$(dirname "$board")"
 cat > "$board" <<'EOF'
@@ -131,8 +125,6 @@ out="$(bash "$MEDHA_SCRIPTS/medha-lint.sh" "$board" 2>&1)"; rc=$?
 printf '%s' "$out" | grep -q "error: broken is in review with a failed outcome" \
   && [ "$rc" = 1 ] && ok "a review of failed work is an error" || bad "the contradiction passed (rc=$rc): $out"
 
-# Lint, case 3: the last run decides. A retry that ends in a pass is not a contradiction,
-# or the one sanctioned way into review would produce a board the lint rejects.
 board="$tmp/board3/medha/atlas/project.md"
 mkdir -p "$(dirname "$board")"
 cat > "$board" <<'EOF'

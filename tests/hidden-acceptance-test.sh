@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# The hidden-acceptance example: the stub fails, a real slugifier passes, a writable suite is refused.
 set -u
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 tmp="$(mktemp -d)"; trap 'chmod -R u+w "$tmp"; rm -rf "$tmp"' EXIT

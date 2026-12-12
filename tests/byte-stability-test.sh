@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-# Byte stability: a verb that reads a ledger must leave it byte-identical. CRLF line endings,
-# a UTF-8 BOM and a missing final newline are all part of the file; a round trip that
-# "tidies" them rewrites a user's note behind their back.
-#
-# Runs against MEDHA_BIN.
-# Usage: MEDHA_BIN=target/release/medha bash tests/byte-stability-test.sh
 set -u
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -22,9 +16,6 @@ fail=0
 pass() { printf 'ok   %s\n' "$1"; }
 bad()  { printf 'FAIL %s\n' "$1"; fail=$((fail + 1)); }
 
-# No verb rewrites a ledger yet, so the round trip is the one that reads it all: lint --json.
-# The fixtures are valid (the mixed one only warns), so lint must succeed and say so: a binary
-# without the verb exits 2 without opening the file, and the bytes alone would still compare equal.
 for name in crlf-project.md bom-project.md mixed-project.md; do
   if [ ! -f "$fx/$name" ]; then
     bad "$name: fixture is missing"

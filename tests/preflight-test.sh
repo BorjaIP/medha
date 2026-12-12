@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# The preflight is fail-closed: an unattended round starts only on an environment that can
-# produce a result somebody can attribute.
 set -u
 root="$(cd "$(dirname "$0")/.." && pwd)"
 MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/tests/shims}"
@@ -14,7 +12,6 @@ bad() { echo "FAIL $1"; fails=$((fails + 1)); }
 printf '#!/usr/bin/env bash\nexit 0\n' > "$tmp/green.sh"
 printf '#!/usr/bin/env bash\nexit 1\n' > "$tmp/red.sh"
 
-# setup <case>: a fresh repository, vault, config and log for one case.
 setup() {
   local d="$tmp/$1"
   repo="$d/atlas"
@@ -52,7 +49,6 @@ run
   && ok "a red baseline is refused (rc=8) and nothing runs after it" \
   || bad "red baseline (rc=$rc): $out"
 
-# The field counts however the note writes it: a bare line, a list item or an indented one.
 n=0
 for form in 'host::other-machine' '- host:: other-machine' '  host:: other-machine'; do
   n=$((n + 1))
@@ -73,8 +69,6 @@ done
   && ok "a clean environment passes every check (rc=0)" \
   || bad "clean environment (rc=$rc, missing:$missing): $out"
 
-# The KPI is one command declared in the frontmatter: `--direction` and the body's `blind::`
-# are fields, not arguments. `sh -c 'exit $#'` is 0 with no argument and the argument count otherwise.
 setup kpi
 printf -- '---\nproject: atlas\nkpi: "sh -c '\''exit $#'\'' --direction up"\n---\n\n# Loop\n\n- blind:: the suite cannot see a bug it never covered\n' \
   > "$(dirname "$note")/loop.md"

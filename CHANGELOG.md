@@ -499,6 +499,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   cannot be evaluated: reviewing a pending head capped the verdict at `needs_review` no matter what
   the diff looked like, so `no_concerns_found` was unreachable and the required check could never be
   satisfied by a clean pull request.
+- **The tests carry no comments; the 53 the ratchet still counts are fixture text.** Every
+  non-documentation comment line outside `src/` is gone from the 38 files the baseline named —
+  608 to 53 — and 25 of those files leave the baseline entirely. Usage headers, section dividers,
+  `# writer <slug> <title> <sleep>` helper signatures and the English blocks inside a `python3 -`
+  heredoc went with them. What stays is what the ratchet cannot tell from a comment: a ledger task
+  title, a `**Trace:**` line, a `## Tasks` heading, or a YAML key written into a temporary vault.
+  `plugin/main.js` keeps none: the one assertion that grepped a comment now checks the `catch` that
+  skips a broken note.
 ## [0.6.3] - 2026-12-07
 
 ### Added

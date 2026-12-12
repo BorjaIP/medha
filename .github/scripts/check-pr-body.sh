@@ -1,25 +1,4 @@
 #!/usr/bin/env bash
-# check-pr-body.sh - does a pull request body follow .github/pull_request_template.md?
-#
-# Usage:
-#   BODY="$(gh pr view 12 --json body -q .body)" check-pr-body.sh
-#   check-pr-body.sh < body.md
-#
-# The body is read from $BODY when the variable is set (even to the empty string, which is
-# what CI passes for a pull request with no description) and from stdin otherwise.
-#
-# Rules:
-#   - the four headings are present: "## What changed", "## Why", "## How it was verified",
-#     "## Checklist";
-#   - each of the first three sections has at least one non-empty line that is not an HTML
-#     comment, so the untouched template does not pass;
-#   - the three checklist items are ticked (`- [x]`) and none is left unticked.
-#
-# Prints one line per missing thing. The body itself is never printed: it may carry
-# something private, and a CI log is public.
-#
-# Exit status: 0 the body follows the template, 1 it does not.
-# Requires bash and awk.
 
 set -u
 
@@ -32,7 +11,6 @@ fi | awk '
     n = split("## What changed|## Why|## How it was verified|## Checklist", want, "|")
   }
   { sub(/\r$/, "") }
-  # A heading inside a fenced block is pasted output, not a section.
   /^[[:space:]]*(```|~~~)/ { infence = !infence; if (section != "") content[section]++; next }
   !infence && /^## / {
     section = $0; sub(/[[:space:]]+$/, "", section); seen[section] = 1; next
@@ -40,7 +18,6 @@ fi | awk '
   section == "" { next }
   infence { if ($0 ~ /[^[:space:]]/) content[section]++; next }
   {
-    # Drop HTML comments, including one that spans lines, and look at what is left.
     line = $0; rest = ""
     while (line != "") {
       if (incomment) {
