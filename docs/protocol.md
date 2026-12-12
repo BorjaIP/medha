@@ -206,7 +206,7 @@ Written when execution starts and completed when it ends.
 - `base` (optional) is the short sha of `HEAD` when the run started; commits in `**Trace:**` are those after it. Resuming a run keeps the original `started` and `base`.
 - Values come from deterministic commands (`date`, `git rev-parse --abbrev-ref HEAD`), not from model self-report.
 
-`medha start --worktree <path>` records the worktree the run works in on the `**Worktree:**` line right after the run, so `medha cleanup` can find it later. Without the flag no line is written.
+`medha start --worktree <path>` records the worktree the run works in on the `**Worktree:**` line right after the run. Without the flag no line is written, and `medha cleanup` reads the `checkout:` of the run instead.
 
 ### Trace
 
