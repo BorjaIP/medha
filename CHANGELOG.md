@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **The binary ships with the release the tag cuts.** `.github/workflows/release-cli.yml` triggers on
+  the bare version tag (`0.5.6`), the one `release.yml` cuts and `install.sh` downloads from, instead
+  of on `v*` — no release since 0.3.0 carried a `v`, so the workflow never ran,
+  `releases/latest/download/SHA256SUMS` and `medha-x86_64-unknown-linux-gnu.tar.gz` answered 404 and
+  `install.sh` could not install anything. The publish job now attaches its four assets to the
+  release `release.yml` created (`--clobber`) and only creates one itself when it is missing, and a
+  step runs the real `install.sh` against the freshly built archive from a `file://` base before
+  publishing, and the windows job runs the real `install.ps1` the same way against its zip, so an
+  asset either installer cannot consume never ships. `workflow_dispatch` takes a `tag`
+  input to prove the pipeline against an existing tag without cutting a release.
 - **A review task keeps its worktree while its pull request is open, even beside a done task.** A path
   named by both a `done` and a `review` task now runs the `gh` check instead of letting the done task
   erase it, and the three outcomes that decide a review tree — no open pull request, one open, a

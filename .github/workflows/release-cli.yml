@@ -1,12 +1,20 @@
 name: release-cli
 
-# The binary is released from a `v<version>` tag; the Obsidian plugin is released from the bare
-# version tag by release.yml, which Obsidian needs. The installers download from releases/latest.
-# Three archives and SHA256SUMS, built on the hosted runners with no cross toolchain.
+# The binary ships with the same bare version tag as the Obsidian plugin (`0.5.6`, no `v`), which
+# release.yml publishes: the installers download from releases/latest, so both halves have to sit
+# on the release the tag names. Three archives and SHA256SUMS, built on the hosted runners with no
+# cross toolchain. `workflow_dispatch` takes a tag so the pipeline can be proved without cutting a
+# release at all.
 
 on:
   push:
-    tags: ["v*"]
+    tags: ["[0-9]*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to build and publish, already pushed (e.g. 0.5.6)"
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -16,6 +24,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.tag || github.ref }}
       - run: |
           cargo build --release --bin medha
           tar -czf medha-x86_64-unknown-linux-gnu.tar.gz -C target/release medha
@@ -28,6 +38,8 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.tag || github.ref }}
       # One binary for Intel and Apple silicon: lipo merges the two slices.
       - run: |
           rustup target add x86_64-apple-darwin aarch64-apple-darwin
@@ -46,10 +58,30 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.tag || github.ref }}
       - run: |
           cargo build --release --bin medha --target x86_64-pc-windows-msvc
           Compress-Archive -Path target/x86_64-pc-windows-msvc/release/medha.exe `
             -DestinationPath medha-x86_64-pc-windows-msvc.zip
+      # The same proof as the publish job's install.sh step, on the platform whose installer
+      # runs it: the zip about to be uploaded, a SHA256SUMS holding its line, and a file:// base.
+      - name: install.ps1 installs the archive about to be published
+        shell: pwsh
+        run: |
+          $asset = 'medha-x86_64-pc-windows-msvc.zip'
+          $base = Join-Path $env:RUNNER_TEMP 'release'
+          $bin = Join-Path $env:RUNNER_TEMP 'bin'
+          New-Item -ItemType Directory -Path $base, $bin -Force | Out-Null
+          Copy-Item $asset $base
+          $hash = (Get-FileHash -Algorithm SHA256 (Join-Path $base $asset)).Hash.ToLower()
+          "$hash  $asset" | Set-Content -Encoding ascii (Join-Path $base 'SHA256SUMS')
+          $env:MEDHA_RELEASE_BASE = 'file:///' + ($base -replace '\\', '/').TrimStart('/')
+          $env:MEDHA_INSTALL_DIR = $bin
+          powershell -File install.ps1
+          $version = & (Join-Path $bin 'medha.exe') --version
+          if ($LASTEXITCODE) { throw "medha.exe --version exited $LASTEXITCODE" }
+          $version
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: medha-windows
@@ -58,14 +90,18 @@ jobs:
   publish:
     needs: [linux, macos, windows]
     runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.tag || github.ref }}
 
       - name: The tag is the version every manifest declares
         run: |
           version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
-          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
-            echo "tag $GITHUB_REF_NAME does not name Cargo.toml version $version"
+          if [ "$version" != "$TAG" ]; then
+            echo "tag $TAG does not name Cargo.toml version $version"
             exit 1
           fi
           cargo xtask check-versions
@@ -82,13 +118,45 @@ jobs:
             medha-x86_64-pc-windows-msvc.zip > SHA256SUMS
           cat SHA256SUMS
 
+      # A release is only worth publishing if the installer can consume it, so install.sh runs
+      # against the archive that is about to be uploaded, from a file:// base.
+      - name: install.sh installs the archive about to be published
+        run: |
+          base="$RUNNER_TEMP/release"
+          mkdir -p "$base" "$RUNNER_TEMP/bin"
+          cp dist/medha-x86_64-unknown-linux-gnu.tar.gz dist/SHA256SUMS "$base/"
+          MEDHA_RELEASE_BASE="file://$base" MEDHA_INSTALL_DIR="$RUNNER_TEMP/bin" sh install.sh
+          "$RUNNER_TEMP/bin/medha" --version
+
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" \
-            dist/medha-x86_64-unknown-linux-gnu.tar.gz \
-            dist/medha-universal-apple-darwin.tar.gz \
-            dist/medha-x86_64-pc-windows-msvc.zip \
-            dist/SHA256SUMS \
-            --title "Medha ${GITHUB_REF_NAME#v}" --generate-notes --verify-tag
+          files=(
+            dist/medha-x86_64-unknown-linux-gnu.tar.gz
+            dist/medha-universal-apple-darwin.tar.gz
+            dist/medha-x86_64-pc-windows-msvc.zip
+            dist/SHA256SUMS
+          )
+          # release.yml cuts the release for this same tag: whichever workflow gets there first
+          # creates it, the other one attaches its assets to it.
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${files[@]}" --clobber
+          else
+            gh release create "$TAG" "${files[@]}" \
+              --title "Medha $TAG" --generate-notes --verify-tag ||
+              gh release upload "$TAG" "${files[@]}" --clobber
+          fi
+
+      - name: Fail if the assets are not downloadable
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for f in medha-x86_64-unknown-linux-gnu.tar.gz medha-universal-apple-darwin.tar.gz \
+                   medha-x86_64-pc-windows-msvc.zip SHA256SUMS; do
+            url="$(gh release view "$TAG" --json assets \
+              -q ".assets[] | select(.name == \"$f\") | .url")"
+            if [ -z "$url" ]; then echo "asset $f missing from $TAG"; exit 1; fi
+            curl -fsSL -o /dev/null "$url"
+            echo "ok $f"
+          done
