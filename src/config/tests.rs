@@ -25,6 +25,14 @@ fn reads_default_and_both_list_forms() {
 }
 
 #[test]
+fn the_review_marker_is_a_value_with_a_default_in_the_binary() {
+    let named = parse_config("vault: /v\nreview: 'human:review'  # ours\n", &env);
+    assert_eq!(named.review.as_deref(), Some("human:review"));
+    assert_eq!(parse_config("vault: /v\n", &env).review, None);
+    assert_eq!(DEFAULT_REVIEW_MARKER, "pr-agent:review:full");
+}
+
+#[test]
 fn indented_vault_keys_and_a_missing_value_are_ignored() {
     let config = parse_config("delivery:\n  vault: /nope\nvault:\n", &env);
     assert_eq!(config.default, None);
@@ -63,6 +71,7 @@ fn the_documented_keys_are_the_keys_read_with_the_defaults_used() {
             "vault",
             "vaults",
             "harnesses",
+            "review",
             "repo",
             "land.threshold",
             "land.transport",

@@ -30,6 +30,7 @@ pub mod cleanup;
 pub mod daily;
 pub mod done;
 pub mod exec;
+pub mod findings;
 pub mod harness;
 pub mod index;
 pub mod init;

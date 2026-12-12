@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **A finding nobody answered now blocks the close.** The gate read the verdict and nothing read the
+  findings, and `neutral` passes branch protection, so a pull request could merge with findings no
+  one had answered. `medha findings <project.md> <slug> --pr <N>` reads the review from the one
+  persistent issue comment whose body carries the marker `review:` in `config.md` names
+  (`pr-agent:review:full` by default) — or from `--body-file`, so a human's review or another
+  agent's report takes the same path — and writes `.medha/findings-<N>.md`, one stable id per
+  finding derived from its text. The agent answers each one in that file with `- [x] fixed by <sha>`
+  or `- [x] refused: <one line>`; `medha done` exits **20**, naming the id and the text, while a
+  finding is undecided or its answer is malformed.
 - **The binary ships with the release the tag cuts.** `.github/workflows/release-cli.yml` triggers on
   the bare version tag (`0.5.6`), the one `release.yml` cuts and `install.sh` downloads from, instead
   of on `v*` — no release since 0.3.0 carried a `v`, so the workflow never ran,
