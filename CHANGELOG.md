@@ -533,6 +533,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `checkout` — the last line a failed git command reports, the ref lookup, and the round branch the
   verb cuts from `origin/main` and merges into — move to `src/verbs/round/git.rs`, so
   `src/verbs/round.rs` reads 264 lines and leaves the baseline's 41 entries.
+- **The `track` tests split by what they decide.** The three cases that pick the task a run lands
+  on — slug or title match, already running, and the blocked and done slugs — move to
+  `tests/verbs/track/resolve.rs`, so `tests/verbs/track.rs` reads 228 lines and leaves the
+  baseline's 40 entries.
 
 ## [0.6.3] - 2026-12-07
 
