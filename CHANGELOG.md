@@ -573,6 +573,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the rest keep resolving; the archive half, which carries the refusals, stays, and the module root
   reads 184 lines, leaving the baseline at 32 entries.
 
+- **The exit-code contract splits by clause.** The table tests and the constants move to
+  `tests/exit_codes/codes.rs`, the failure envelope to `tests/exit_codes/envelope.rs`, the clock
+  resolution to `tests/exit_codes/clock_resolution.rs`, `--version` to `tests/exit_codes/version.rs`,
+  the config path to `tests/exit_codes/paths.rs` and its binary call to
+  `tests/exit_codes/paths_binary.rs`, all declared by `tests/exit_codes/main.rs` with the binary
+  helpers in `tests/exit_codes/support.rs`; the eight comments the file carried are gone and the
+  baseline drops to 31 entries.
+
 ## [0.6.3] - 2026-12-07
 
 ### Added
