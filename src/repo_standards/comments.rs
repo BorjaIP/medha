@@ -1,7 +1,8 @@
 //! Which lines of a source file are comments.
 //!
 //! Strings are blanked before the text is read, so a `//` inside a URL or a `#` inside a
-//! quoted path is not a comment. Documentation is not a comment: `///`, `//!`, `/**` and
+//! quoted path is not a comment, and a `#` inside a shell heredoc body is fixture text
+//! rather than a comment. Documentation is not a comment: `///`, `//!`, `/**` and
 //! `/*!` are what a reader of the public surface is meant to see, and the ratchet leaves
 //! them alone. Tool directives (`#![...]`, `noqa`, `eslint-`, `//go:`, an SPDX line) are
 //! instructions to a machine, so they are not comments either.
@@ -88,13 +89,90 @@ pub fn strip_strings(line: &str, language: Language) -> String {
     out
 }
 
+fn heredoc_opener(line: &str) -> Option<String> {
+    let chars: Vec<char> = line.chars().collect();
+    let mut index = 0;
+    let mut quote: Option<char> = None;
+    while index < chars.len() {
+        let ch = chars[index];
+        if let Some(open) = quote {
+            if ch == open {
+                quote = None;
+            }
+            index += 1;
+            continue;
+        }
+        if ch == '\'' || ch == '"' {
+            quote = Some(ch);
+            index += 1;
+            continue;
+        }
+        if ch == '<' && chars.get(index + 1) == Some(&'<') {
+            if chars.get(index + 2) == Some(&'<') {
+                index += 3;
+                continue;
+            }
+            if let Some((delimiter, _)) = delimiter(&chars, index + 2) {
+                return Some(delimiter);
+            }
+        }
+        index += 1;
+    }
+    None
+}
+
+fn delimiter(chars: &[char], start: usize) -> Option<(String, usize)> {
+    let mut index = start;
+    if chars.get(index) == Some(&'-') {
+        index += 1;
+    }
+    while chars.get(index).is_some_and(|ch| ch.is_whitespace()) {
+        index += 1;
+    }
+    let mut name = String::new();
+    match chars.get(index).copied() {
+        Some(quote @ ('\'' | '"')) => {
+            index += 1;
+            while let Some(ch) = chars.get(index).copied() {
+                index += 1;
+                if ch == quote {
+                    break;
+                }
+                name.push(ch);
+            }
+        }
+        _ => {
+            while let Some(ch) = chars.get(index).copied() {
+                if ch.is_ascii_alphanumeric() || ch == '_' {
+                    name.push(ch);
+                    index += 1;
+                } else {
+                    break;
+                }
+            }
+        }
+    }
+    if name.is_empty() {
+        None
+    } else {
+        Some((name, index))
+    }
+}
+
 /// The 1-based numbers of the lines that are comments.
 pub fn comment_lines(text: &str, language: Language) -> Vec<usize> {
     let mut found = Vec::new();
     let mut block = false;
+    let mut heredoc: Option<String> = None;
     for (index, raw) in text.lines().enumerate() {
         let number = index + 1;
         let line = raw.trim();
+        if heredoc.is_some() {
+            if heredoc.as_deref() == Some(line) {
+                heredoc = None;
+            }
+            continue;
+        }
         if line.is_empty() {
             continue;
         }
@@ -139,6 +217,9 @@ pub fn comment_lines(text: &str, language: Language) -> Vec<usize> {
         {
             found.push(number);
         }
+        if language == Language::Shell {
+            heredoc = heredoc_opener(line);
+        }
     }
     found
 }
@@ -177,5 +258,35 @@ mod tests {
     fn a_rust_lifetime_survives_the_stripper() {
         let text = "fn f<'a>(x: &'a str) -> &'a str { x }\n";
         assert_eq!(strip_strings(text, Language::Rust), text);
+    }
+
+    #[test]
+    fn a_shell_heredoc_body_is_not_a_comment() {
+        let text = "cat > v.md <<'EOF'\n# atlas\n- [ ] #task\nEOF\n# note\n";
+        assert_eq!(comment_lines(text, Language::Shell), vec![5]);
+    }
+
+    #[test]
+    fn a_comment_sharing_the_heredoc_line_counts() {
+        let text = "cat > v.md <<'EOF' # note\nbody\nEOF\n";
+        assert_eq!(comment_lines(text, Language::Shell), vec![1]);
+    }
+
+    #[test]
+    fn a_tab_indented_delimiter_closes_the_body() {
+        let text = "cat > f <<-'EOF'\n\t# body\n\tEOF\n# note\n";
+        assert_eq!(comment_lines(text, Language::Shell), vec![4]);
+    }
+
+    #[test]
+    fn an_unterminated_heredoc_hides_the_rest_of_the_file() {
+        let text = "cat > f <<EOF\n# body\n\n# still body\n";
+        assert!(comment_lines(text, Language::Shell).is_empty());
+    }
+
+    #[test]
+    fn a_heredoc_opener_inside_a_string_opens_nothing() {
+        let text = "echo \"cat <<EOF\"\n# note\n";
+        assert_eq!(comment_lines(text, Language::Shell), vec![2]);
     }
 }

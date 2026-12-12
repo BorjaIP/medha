@@ -519,6 +519,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   title, a `**Trace:**` line, a `## Tasks` heading, or a YAML key written into a temporary vault.
   `plugin/main.js` keeps none: the one assertion that grepped a comment now checks the `catch` that
   skips a broken note.
+- **A `#` inside a shell heredoc is fixture text, not a comment.** `cargo xtask check-repo` read every
+  heredoc body line by line and counted the markdown headings and ledger task lines the suites write
+  into a temporary vault, so the ratchet froze counts those files did not owe. The shell reader now
+  opens on `<<EOF`, `<<'EOF'`, `<<"EOF"` and `<<-EOF`, closes on the delimiter line, and skips the body
+  (the opening line still counts when it carries a real `#`); `tests/repo-standards-baseline.tsv` goes
+  49 to 42 entries and no frozen file is left reading higher.
 ## [0.6.3] - 2026-12-07
 
 ### Added
