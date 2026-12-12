@@ -529,6 +529,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `repo:` toplevel match and the `started · repo · branch` Run line — move to
   `src/verbs/track/project.rs`, so `src/verbs/track.rs` reads 254 lines and leaves the baseline's
   42 entries.
+- **`round` keeps its git plumbing in a module of its own.** `git`, `ref_exists`, `merge` and
+  `checkout` — the last line a failed git command reports, the ref lookup, and the round branch the
+  verb cuts from `origin/main` and merges into — move to `src/verbs/round/git.rs`, so
+  `src/verbs/round.rs` reads 264 lines and leaves the baseline's 41 entries.
 
 ## [0.6.3] - 2026-12-07
 
