@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# The docs say what the tree is: one version, a skill count that is the folder's, and no
-# command that the binary does not have. Usage: bash tests/docs-truth-test.sh
 set -u
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 MEDHA_BIN="${MEDHA_BIN:-$root/target/release/medha}"

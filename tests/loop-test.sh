@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# The loop contract: loop.md, round bookkeeping, the plan gate and the eight stop conditions
-# of medha loop. Fixtures only: a temp vault, a temp repository whose
-# tests/run.sh and KPI read files the test controls, and MDN_NOW as the clock.
 set -u
 root="$(cd "$(dirname "$0")/.." && pwd)"
 MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/tests/shims}"
@@ -29,7 +26,7 @@ repo="$tmp/repo"
 loop() { bash "$loop_sh" --project atlas "$@"; }
 at() { MDN_NOW="2026-12-08 $1" "${@:2}"; }
 
-task() { # task <status> <slug> [block lines...]
+task() {
   printf -- '- [%s] #task owner::agent status::%s priority::high type::feature slug::%s\n' \
     "$([ "$1" = done ] && echo x || echo ' ')" "$1" "$2"
   printf '  **Title:** %s\n' "$2"
@@ -38,7 +35,7 @@ task() { # task <status> <slug> [block lines...]
   printf '\n'
 }
 
-contract() { # contract [kpi] [tokens] [wall] [calls] [attempts]
+contract() {
   cat > "$loop_md" <<EOF
 ---
 project: atlas
@@ -63,7 +60,6 @@ Prose for humans only. The script never parses this body.
 EOF
 }
 
-# A fresh project and repository. Extra arguments go to contract.
 fresh() {
   rm -rf "$dir" "$repo"
   mkdir -p "$dir/notes" "$repo/tests"
@@ -82,7 +78,6 @@ fresh() {
 }
 commit() { git -C "$repo" -c user.name=t -c user.email=t@t commit -qm "$1" --allow-empty; }
 
-# expect <exit> <stdout regex> <name> -- <command...>
 expect() {
   local want="$1" re="$2" name="$3" out rc
   shift 4
@@ -94,7 +89,6 @@ expect() {
   fi
 }
 
-# ── kpi and rounds ───────────────────────────────────────────────────────────
 fresh
 expect 0 '^5 up unknown$' "kpi prints value, direction and an unknown delta before any round" -- loop kpi
 at 10:00 loop round-start >/dev/null 2>&1
@@ -117,7 +111,6 @@ fresh
 at 10:00 loop round-start >/dev/null 2>&1
 expect 0 '^go$' "no recorded counts and no KPI movement is go" -- at 10:05 loop check
 
-# ── the eight stops ──────────────────────────────────────────────────────────
 usage_line='{"type":"assistant","message":{"usage":{"input_tokens":900,"output_tokens":100},"content":[{"type":"tool_use","id":"t1"},{"type":"tool_use","id":"t2"}]}}'
 spend() { at "${1}" bash "$MEDHA_SCRIPTS/medha-exec.sh" "$note" x -- "printf '%s\n' '$usage_line'" >/dev/null 2>&1; }
 budgeted() { sed -i '/slug::x$/ s/$/ budget::50k/' "$note"; }
@@ -152,7 +145,6 @@ spend 10:01
 spend 10:02
 expect 13 '^stop budget-attempts · 2/2$' "exit 13: budget-attempts" -- at 10:05 loop check
 
-# ── stall: the number of failing criteria stops shrinking ───────────────────
 counted_round() { at 10:00 loop round-start >/dev/null 2>&1; at 10:01 loop round-end --kpi 5 --failing "$1" >/dev/null 2>&1; }
 counts() { local k; fresh; for k in "$@"; do counted_round "$k"; done; }
 
@@ -186,7 +178,7 @@ grep -qxF "**Round:** 1 · failing 4 · sha $(git -C "$repo" rev-parse --short=7
   && ok "round-end --failing 4 writes the count and the sha" || bad "log: $(cat "$log")"
 expect 0 '^round 1 · ended 2026-12-08 10:01 · kpi 5 · delta 0$' "status still reads an ended round" -- loop status
 
-suite_round() { # suite_round <name> <expected count> <tests/run.sh body>
+suite_round() {
   fresh
   at 10:00 loop round-start >/dev/null 2>&1
   printf '%s\n' "$3" > "$repo/tests/run.sh"
@@ -206,7 +198,6 @@ for value in many -1 1.5; do
   cmp -s "$log" "$tmp/log.before" || bad "--failing $value wrote to the log"
 done
 
-# ── the digest tells a stall from a spent budget ────────────────────────────
 digest() { MEDHA_VAULT="$tmp/vault" bash "$MEDHA_SCRIPTS/medha-review.sh" --digest "$@"; }
 usage_line='{"type":"assistant","message":{"usage":{"input_tokens":900,"output_tokens":100},"content":[]}}'
 fresh 'cat kpi.txt --direction up' 1000
@@ -303,7 +294,6 @@ for sub_command in kpi status check round-start; do
   expect 2 '' "--failing on $sub_command is refused, not ignored" -- loop "$sub_command" --failing 9
 done
 
-# ── stop ─────────────────────────────────────────────────────────────────────
 fresh
 at 10:00 loop round-start >/dev/null 2>&1
 at 13:00 loop stop budget-wall >/dev/null 2>&1; rc=$?
@@ -316,7 +306,6 @@ fi
 expect 0 '^go$' "loop.md is still readable after a stop" -- at 10:01 loop check
 expect 2 '' "stop refuses a condition that is not in the table" -- loop stop tired
 
-# ── the plan gate ────────────────────────────────────────────────────────────
 plan="$dir/.medha/plans/x.md"
 proposal() {
   mkdir -p "$dir/.medha/plans"
@@ -337,7 +326,7 @@ expect 0 "^$stamped\$" "plan-verify on an untouched file is 0 with the same hash
 printf '## Log\n\nnotes outside the proposal\n' >> "$plan"
 expect 0 "^$stamped\$" "text under another heading is not part of the plan" -- loop plan-verify x
 
-changed() { # changed <name> <command that edits the plan>
+changed() {
   fresh
   proposal
   local old new out rc
@@ -355,7 +344,7 @@ changed "one line appended to the proposal" 'echo "and one more" >> "$plan"'
 changed "one more blank line" 'echo >> "$plan"'
 changed "a line after a fenced pseudo-heading" 'sed -i "s/^last step$/other step/" "$plan"'
 
-gate() { # gate <name> <command that breaks the plan>
+gate() {
   fresh
   proposal
   loop plan-stamp x >/dev/null
@@ -377,7 +366,6 @@ loop plan-stamp x >/dev/null
 loop plan-stamp x >/dev/null
 [ "$(grep -c '\*\*Plan:\*\*' "$note")" = 1 ] && ok "a new stamp replaces the old Plan line" || bad "Plan lines: $(grep Plan "$note")"
 
-# ── the loop never writes done ───────────────────────────────────────────────
 fresh
 proposal
 done_before="$(grep 'status::done' "$note")"
@@ -394,7 +382,6 @@ loop stop gate >/dev/null 2>&1
   && ok "a whole round leaves the set of status::done lines unchanged" \
   || bad "done lines changed: $(grep 'status::done' "$note")"
 
-# ── how the project is found, and the scaffold ───────────────────────────────
 fresh
 out="$(cd "$repo" && bash "$loop_sh" kpi 2>&1)"; rc=$?
 [ "$rc" = 0 ] && ok "without --project the one whose repo: is the current repository is used" || bad "rc=$rc: $out"

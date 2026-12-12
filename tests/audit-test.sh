@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# The ledger only means something if it is checked against reality: every commit must be
-# claimed by a task, either with a trailer the hook writes or with its sha in a Trace. The
-# hook is what makes that true without anyone remembering to be disciplined.
 set -u
 root="$(cd "$(dirname "$0")/.." && pwd)"
 MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/tests/shims}"
@@ -52,12 +49,10 @@ esac
 out="$(bash "$MEDHA_SCRIPTS/medha-audit.sh" --repo "$repo" --vault "$tmp/vault" --since '10 years ago' --strict 2>&1)"; rc=$?
 [ "$rc" = 1 ] && ok "--strict fails when something is unclaimed" || bad "expected 1 with --strict, got $rc"
 
-# The same commit, once a task's Trace names it, is claimed.
 printf -- '- [ ] #task owner::agent status::done priority::low type::chore slug::names-it\n  **Title:** names it\n  **Trace:** commit %s\n' "$(git -C "$repo" rev-parse --short HEAD)" >> "$note"
 out="$(bash "$MEDHA_SCRIPTS/medha-audit.sh" --repo "$repo" --vault "$tmp/vault" --since '10 years ago' --strict 2>&1)"; rc=$?
 [ "$rc" = 0 ] && ok "a Trace naming the sha claims it" || bad "a Trace did not claim the commit: $out"
 
-# No hook anywhere: a commit is claimed by the sha written into a task's Trace.
 printf 'second\n' > "$repo/b.txt"
 git -C "$repo" add -A
 git -C "$repo" commit -qm "second commit" --no-verify
@@ -71,8 +66,6 @@ out="$(bash "$MEDHA_SCRIPTS/medha-audit.sh" --repo "$repo" --vault "$tmp/vault" 
 [ "$rc" = 0 ] && ok "the Trace alone claims the commit" || bad "the Trace did not claim it: $out"
 
 
-# A hex string that is not a receipt must not count. The audit reads Trace lines and
-# archived logs, nothing else: a build id in a Note is not a claim.
 git -C "$repo" commit -q --allow-empty --no-verify -m "chore: untracked change"
 lone="$(git -C "$repo" rev-parse --short HEAD)"
 printf -- '- [ ] #task owner::agent status::backlog priority::low type::chore slug::noise\n  **Title:** noise\n  **Note:** built at %s\n' "$lone" >> "$note"
@@ -82,8 +75,6 @@ case "$out" in
   *) bad "a sha in a Note was credited as a receipt: $out" ;;
 esac
 
-# Archiving a task moves its block into logs/; the receipt has to keep counting or the
-# release checklist turns red the moment the ledger is tidied.
 mkdir -p "$tmp/vault/medha/atlas/logs"
 printf -- '- 2026-12-07 · done · archived-one · merged\n  **Trace:** commit %s\n' "$(git -C "$repo" rev-parse --short HEAD)" > "$tmp/vault/medha/atlas/logs/2026-12.md"
 out="$(bash "$MEDHA_SCRIPTS/medha-audit.sh" --repo "$repo" --vault "$tmp/vault" --since '10 years ago' 2>&1)"

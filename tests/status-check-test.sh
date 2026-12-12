@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# `medha status --check` writes what the board cannot read: stale claims and the PR of a review.
-# Usage: bash tests/status-check-test.sh
 set -u
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 medha="${MEDHA_BIN:-$root/target/release/medha}"
@@ -62,7 +60,6 @@ repo: acme/demo
 MD
 sed -e 's/project: demo/project: local/' -e "s|repo: acme/demo|repo: $tmp/checkout|" "$vault/medha/demo/project.md" > "$vault/medha/local/project.md"
 
-# The reply is padded past the 64 KB pipe buffer, as a repository with 150 PRs is.
 cat > "$tmp/bin/gh" <<SH
 #!/usr/bin/env bash
 echo "\$PWD \$*" >> "$tmp/calls"
@@ -78,12 +75,11 @@ SH
 chmod +x "$tmp/bin/gh"
 export PATH="$tmp/bin:$PATH"
 
-# entry <project> <slug>: the cached facts of one task, keys sorted.
 entry() {
   python3 -c 'import json,sys
 print(json.dumps(json.load(open(sys.argv[1]))["projects"][sys.argv[2]]["tasks"].get(sys.argv[3]), sort_keys=True))' "$cache" "$1" "$2"
 }
-expect() { # expect <label> <project> <slug> <json>
+expect() {
   local got; got="$(entry "$2" "$3")"
   [ "$got" = "$4" ] && ok "$1" || bad "$1: got $got"
 }

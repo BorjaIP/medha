@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Tests for medha start: a task says in-progress while it is worked on.
 set -u
 root="$(cd "$(dirname "$0")/.." && pwd)"
 MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/tests/shims}"
@@ -16,7 +15,6 @@ check() { [ "$2" = 0 ] && ok "$1" || bad "$1"; }
 
 cp "$fixture" "$tmp/project.md"
 
-# A backlog task moves to in-progress and gets a Run line.
 out="$(bash "$script" "$tmp/project.md" reminders "started 2026-12-01 09:00 · repo owner/name" 2>&1)"; rc=$?
 [ "$rc" = 0 ]; check "start exits 0 on a backlog task" "$?"
 grep -q '^\- \[ \] #task .*status::in-progress .*slug::reminders$' "$tmp/project.md"
@@ -24,11 +22,9 @@ check "the task is now in-progress" "$?"
 grep -qE '^  \*\*Run:\*\* started 2026-12-01 09:00 · repo owner/name( · harness:[a-z-]+)?( · checkout:[^ ]+)?$' "$tmp/project.md"
 check "the Run line carries the stamp and the repo" "$?"
 
-# Nothing is duplicated, and nothing else moves.
 [ "$(grep -c 'slug::reminders' "$tmp/project.md")" = 1 ]; check "the block is not duplicated" "$?"
 [ "$(grep -c 'status::in-progress' "$tmp/project.md")" = 5 ]; check "only one task changed state" "$?"
 
-# Running it again changes nothing.
 cp "$tmp/project.md" "$tmp/before.md"
 bash "$script" "$tmp/project.md" reminders --resume >/dev/null 2>&1
 cmp -s "$tmp/project.md" "$tmp/before.md"; check "start --resume is idempotent" "$?"
@@ -56,7 +52,6 @@ wait
 [ "$(cat "$race"/rc-* | sort -n | tr '\n' ' ')" = "0 3 3 3 3 " ]
 check "of five simultaneous starts exactly one wins" "$?"
 
-# A done task is refused, and the file is untouched.
 cp "$tmp/project.md" "$tmp/before.md"
 bash "$script" "$tmp/project.md" login-timeout >/dev/null 2>&1; rc=$?
 [ "$rc" = 3 ]; check "a done task is refused with exit 3" "$?"
@@ -65,7 +60,6 @@ bash "$script" "$tmp/project.md" login-timeout --resume >/dev/null 2>&1; rc=$?
 [ "$rc" = 3 ]; check "--resume does not revive a done task" "$?"
 cmp -s "$tmp/project.md" "$tmp/before.md"; check "the refused resume changes nothing" "$?"
 
-# An unknown slug, a bad one and a missing argument are usage errors.
 bash "$script" "$tmp/project.md" no-such-task >/dev/null 2>&1; rc=$?
 [ "$rc" = 1 ]; check "an unknown slug exits 1" "$?"
 bash "$script" "$tmp/project.md" Not_A_Slug >/dev/null 2>&1; rc=$?
@@ -73,11 +67,9 @@ bash "$script" "$tmp/project.md" Not_A_Slug >/dev/null 2>&1; rc=$?
 bash "$script" >/dev/null 2>&1; rc=$?
 [ "$rc" = 2 ]; check "no arguments exits 2" "$?"
 
-# The result is still a valid board.
 bash "$lint" "$tmp/project.md" >/dev/null 2>&1; rc=$?
 [ "$rc" = 0 ]; check "the board still lints clean" "$?"
 
-# The review cap: an agent's sixth task does not start while five wait for a person.
 wip="$tmp/wip"
 mkdir -p "$wip"
 {
@@ -117,7 +109,6 @@ check "the override is in the month log with its reason" "$?"
 bash "$script" "$wip/project.md" sixth --resume >/dev/null 2>&1; rc=$?
 [ "$rc" = 0 ]; check "a resumed task is not held by the cap" "$?"
 
-# The cap is the project's to set.
 sed -i.bak 's/^status: active$/status: active\nreview_wip_cap: 6/' "$wip/project.md" && rm -f "$wip/project.md.bak"
 bash "$script" "$wip/project.md" seventh >/dev/null 2>&1; rc=$?
 [ "$rc" = 0 ] && grep -q 'status::in-progress .*slug::seventh$' "$wip/project.md"
@@ -125,7 +116,6 @@ check "review_wip_cap in the frontmatter raises the cap" "$?"
 [ "$(grep -c 'override-wip' "$wip/logs/2026-12.md")" = 1 ]
 check "a start under the cap logs no override" "$?"
 
-# A blocked or over-budget task is not claimed.
 guard="$tmp/guard"
 mkdir -p "$guard"
 {
@@ -142,7 +132,6 @@ mkdir -p "$guard"
 } > "$guard/project.md"
 cp "$guard/project.md" "$tmp/guard-before.md"
 
-# refused <what> <exit> <fragment> <slug> [flag...]
 refused() {
   local what="$1" want="$2" text="$3" out rc; shift 3
   out="$(bash "$script" "$guard/project.md" "$@" 2>&1)"; rc=$?

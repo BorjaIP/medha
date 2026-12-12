@@ -4,15 +4,12 @@ let obsidian;
 try {
   obsidian = require("obsidian");
 } catch (e) {
-  // Outside Obsidian (unit tests) only the pure functions are used.
   obsidian = { Plugin: class {}, ItemView: class {}, PluginSettingTab: class {}, Setting: class {}, Notice: class {}, Modal: class {}, addIcon() {}, setIcon() {} };
 }
 const { Plugin, ItemView, PluginSettingTab, Setting, Modal, Notice, addIcon, setIcon } = obsidian;
 
 const VIEW_TYPE = "medha-board";
 const ICON_ID = "medha";
-// Three-stroke M with a full stop: the Medha mark (viewBox 0 0 100 100).
-// Same geometry as assets/medha.svg so the ribbon icon and the logo cannot drift.
 const ICON_SVG =
   '<g fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">' +
   '<path d="M24 24V78M24 24 50 50M76 24 50 50M76 24V78M50 50V68"/></g>' +
@@ -23,7 +20,6 @@ const STATUS_LABEL = { review: "Review", "in-progress": "In progress", backlog: 
 const PRIORITY_RANK = { high: 0, medium: 1, low: 2 };
 const DEFAULTS = { root: "medha", userName: "", owner: "agent", tab: "review", project: "all", sortBy: "" };
 
-// ---------------------------------------------------------------- parsing
 
 function parseFrontmatter(lines) {
   const fm = {};
@@ -76,7 +72,6 @@ function parseProject(text, slug, path) {
     cur.acceptance = (cur.fields.acceptance || "").trim();
     cur.note = (cur.fields.note || "").trim();
     cur.run = parseRun(cur.fields.run || "");
-    // An open Run is the evidence of work; the status token is only the writer's claim.
     const running = Boolean(cur.run.started) && !cur.run.ended;
     if (running && (cur.status === "backlog" || !STATUSES.includes(cur.status))) cur.status = "in-progress";
     else if (!STATUSES.includes(cur.status)) cur.status = "backlog";
@@ -171,16 +166,13 @@ function ago(s, now) {
   return Math.round(mins / 1440) + "d ago";
 }
 
-// A review task is waiting on its owner, so its age reads as a wait, not as history.
 function waiting(s, now) {
   const age = ago(s, now);
   return age ? "waiting " + age.replace(/ ago$/, "") : "";
 }
 
-// The plugin's own threshold, not the binary's `--stale-after`: the board reads no cache.
 const STALE_HOURS = 8;
 
-// What a row says from its own ledger lines: the open Run's age and the Trace's PR.
 function factText(t, now) {
   const out = { claim: "", stale: "", pr: "" };
   const started = t.status === "in-progress" && !t.run.ended && / \d\d:\d\d$/.test(t.run.started || "") ? toDate(t.run.started) : null;
@@ -193,8 +185,6 @@ function factText(t, now) {
   return out;
 }
 
-// Splits free text into plain and inline-code parts. Medha wraps tag-like text in backticks,
-// so the board shows those parts as code instead of printing the backticks.
 function splitCode(text) {
   const parts = [];
   const re = /`([^`\n]+)`/g;
@@ -216,18 +206,12 @@ function richText(el, text) {
   }
 }
 
-// ---------------------------------------------------------------- project notes
 
-// A note's name becomes its title, so `auth-token-lifecycle.md` reads as
-// "Auth token lifecycle" without opening the file.
 function noteTitle(name) {
   const stem = String(name || "").replace(/\.md$/i, "").replace(/[-_]+/g, " ").trim();
   return stem ? stem.charAt(0).toUpperCase() + stem.slice(1) : "";
 }
 
-// Turns note paths into the rows the board renders. `prefix` is the project's
-// notes folder (`<root>/<slug>/notes`); a note below it keeps its subpath so two
-// notes called the same stay distinguishable.
 function noteRows(files, prefix) {
   const base = String(prefix || "").replace(/\/+$/, "") + "/";
   const rows = [];
@@ -241,13 +225,10 @@ function noteRows(files, prefix) {
     if (mtime) row.mtime = mtime;
     if (row.title) rows.push(row);
   }
-  // Newest first: the board answers "what changed", not "what exists".
   rows.sort((a, b) => (b.mtime || 0) - (a.mtime || 0) || a.folder.localeCompare(b.folder) || a.title.localeCompare(b.title));
   return rows;
 }
 
-// A side card shows `limit` rows and one control that reveals the rest. The control
-// is the promise: a "+N more" that cannot be clicked is a lie told sixteen times.
 function collapseList(list, rows, drawRow, limit) {
   let open = false;
   const draw = () => {
@@ -267,14 +248,11 @@ function hue(slug) {
   return h;
 }
 
-// ---------------------------------------------------------------- adding a personal task
 
 const PRIORITIES = ["high", "medium", "low"];
 const TYPES = ["feature", "fix", "research", "chore"];
 const TAG_LIKE = /<\/?[A-Za-z][A-Za-z0-9._:-]*(?:\s[^<>`]*)?\/?>/g;
 
-// Same rule as the skills and medha-log.sh: a bare tag-like token breaks Obsidian's rendering,
-// so it is wrapped in backticks unless it is already inside inline code.
 function safeText(text) {
   return text
     .split(/(`[^`]*`)/)
@@ -301,7 +279,6 @@ function uniqueSlug(base, taken) {
 
 const oneLine = (text, max) => String(text || "").replace(/\s+/g, " ").trim().slice(0, max);
 
-// The protocol lines of a task owned by the human (always backlog, unchecked).
 function buildTaskBlock(t) {
   const title = oneLine(t.title, 80);
   if (!title) throw new Error("A task needs a title");
@@ -316,7 +293,6 @@ function buildTaskBlock(t) {
   return lines.join("\n");
 }
 
-// Returns the project note text with the new task at the end of `## Tasks`, plus its slug.
 function addTask(text, input) {
   const eol = text.includes("\r\n") ? "\r\n" : "\n";
   const taken = new Set([...text.matchAll(/slug::(\S+)/g)].map((m) => m[1]));
@@ -336,13 +312,11 @@ function addTask(text, input) {
   return { slug, text: lines.join(eol) };
 }
 
-// Copiable command that starts or resumes a task through the skill.
 function runCommand(t) {
   if (t.status === "backlog" || t.status === "in-progress") return "/medha-run task:" + t.slug + " project:" + t.project;
   return t.status === "review" ? "/medha-done " + t.slug + " project:" + t.project : "";
 }
 
-// Removes a task block from a project note. Only the user's own tasks that are not running can go.
 function removeTask(text, slug) {
   const eol = text.includes("\r\n") ? "\r\n" : "\n";
   const lines = text.split(/\r?\n/);
@@ -358,7 +332,6 @@ function removeTask(text, slug) {
   return lines.join(eol);
 }
 
-// ---------------------------------------------------------------- plugin
 
 class MedhaPlugin extends Plugin {
   async onload() {
@@ -400,21 +373,16 @@ class MedhaPlugin extends Plugin {
     for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)) leaf.view.refresh && leaf.view.refresh();
   }
 
-  // Paths of the markdown files under `dir`, and nothing outside it. A missing folder is an
-  // empty board, not an error: a vault that never used Medha has no medha/ yet.
   walk(dir, out = []) {
     const folder = this.app.vault.getAbstractFileByPath(dir);
     if (!folder || !folder.children) return out;
     for (const child of folder.children) {
       if (child.children) this.walk(child.path, out);
-      else if (child.path.endsWith(".md")) out.push(child);  // TFile, not a path
+      else if (child.path.endsWith(".md")) out.push(child);
     }
     return out;
   }
 
-  // vault.read() takes a TFile: handed a string, newer builds dereference file.path and
-  // throw "Cannot read properties of undefined (reading 'startsWith')". Keep both calls so
-  // an older build that only knows paths still works.
   async readNote(file) {
     const vault = this.app.vault;
     if (vault.cachedRead) return vault.cachedRead(file);
@@ -423,10 +391,6 @@ class MedhaPlugin extends Plugin {
 
   async loadProjects() {
     const root = this.settings.root.replace(/\/+$/, "");
-    // Walk the board folder, not the vault. getMarkdownFiles() returns every file in the
-    // vault and then throws away all but a handful: the plugin then holds paths it has no
-    // business knowing, and the directory flags it as vault enumeration. Medha only ever
-    // reads medha/<project>/project.md and medha/<project>/notes/.
     const files = this.walk(root);
     const notes = files.filter((f) => /\/notes\/.+\.md$/.test(f.path));
     const projectFiles = files.filter((f) => new RegExp("^" + root.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "/[^/]+/project\\.md$").test(f.path));
@@ -439,12 +403,10 @@ class MedhaPlugin extends Plugin {
       try {
         project = parseProject(await this.readNote(file), slug, filePath);
       } catch (err) {
-        // One unreadable note must not hide the other projects.
         console.error("Medha: cannot read " + filePath, err);
         failed.push(filePath + ": " + describeError(err));
         continue;
       }
-      // Section 9 of the protocol: one note per subject under the project's notes/.
       project.notes = noteRows(notes, root + "/" + slug + "/notes");
       projects.push(project);
     }
@@ -454,7 +416,6 @@ class MedhaPlugin extends Plugin {
   }
 }
 
-// A message a human can act on: the error line, not a bare "undefined".
 function describeError(err) {
   if (!err) return "unknown error";
   const message = err.message || String(err);
@@ -462,7 +423,6 @@ function describeError(err) {
   return where ? message + "\n" + where.trim() : message;
 }
 
-// ---------------------------------------------------------------- view
 
 class BoardView extends ItemView {
   constructor(leaf, plugin) {
@@ -483,8 +443,6 @@ class BoardView extends ItemView {
   }
 
   async refresh() {
-    // A throw here used to leave an empty pane and nothing else: no message, no clue, and
-    // an empty board looks exactly like a vault with no projects. Fail loudly instead.
     try {
       this.projects = await this.plugin.loadProjects();
       this.error = "";
@@ -506,7 +464,6 @@ class BoardView extends ItemView {
     try {
       this.paint(el);
     } catch (err) {
-      // The pane is already half built; rebuild it from scratch with the error visible.
       this.error = describeError(err);
       console.error("Medha: cannot render the board", err);
       el.empty();
@@ -609,7 +566,6 @@ class BoardView extends ItemView {
         slug = r.slug;
         return r.text;
       });
-      // Show it right away: it is a task of yours, in the backlog of that project.
       Object.assign(this.plugin.settings, { owner: "me", tab: "backlog", project: input.project.slug });
       await this.plugin.saveSettings();
       new Notice("Task added: " + slug);
@@ -853,7 +809,6 @@ class BoardView extends ItemView {
   }
 }
 
-// ---------------------------------------------------------------- add-task modal
 
 class AddTaskModal extends Modal {
   constructor(app, projects, startSlug, onSubmit) {
@@ -951,7 +906,6 @@ class ConfirmDeleteModal extends Modal {
   }
 }
 
-// ---------------------------------------------------------------- settings
 
 class MedhaSettings extends PluginSettingTab {
   constructor(app, plugin) {

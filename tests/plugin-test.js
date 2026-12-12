@@ -1,5 +1,3 @@
-// Unit tests for the pure parsing/summary functions of the Obsidian plugin.
-// Usage: node tests/plugin-test.js
 "use strict";
 const assert = require("assert");
 const fs = require("fs");
@@ -12,15 +10,12 @@ const os = require("os");
 const fx = path.join(__dirname, "fixtures");
 let n = 0;
 const t = (name, fn) => { fn(); n++; console.log("ok   " + name); };
-// The community directory reads manifest.json from the repository root, while the
-// installer copies the one inside plugin/. They must never disagree.
 t("the two manifests are identical", () => {
   const a = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "manifest.json"), "utf8"));
   const b = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "plugin", "manifest.json"), "utf8"));
   assert.deepStrictEqual(a, b);
 });
 
-// What the directory enforces before a plugin can be installed from within Obsidian.
 t("the manifest is acceptable to the community directory", () => {
   const m = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "manifest.json"), "utf8"));
   assert.match(m.id, /^[a-z0-9-]+$/);
@@ -30,9 +25,6 @@ t("the manifest is acceptable to the community directory", () => {
   assert.strictEqual(m.isDesktopOnly, false);
 });
 
-// The description is most of what a reader sees in the directory, so it has to say what the
-// plugin does. Naming the app it lives in is redundant there, and leaning on "the app" leaves
-// the reader to guess which one: 0.4.1 shipped that way and had to be re-cut.
 t("the description says what the plugin does, not where it lives", () => {
   const m = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "manifest.json"), "utf8"));
   const d = m.description;
@@ -42,15 +34,11 @@ t("the description says what the plugin does, not where it lives", () => {
 });
 
 
-// The directory flags any plugin that calls getFiles/getMarkdownFiles as enumerating the
-// vault, because it hands the plugin every path in it. The board only walks its own folder.
 t("the board never enumerates the whole vault", () => {
   const src = fs.readFileSync(path.join(__dirname, "..", "plugin", "main.js"), "utf8");
   assert.ok(!/vault\.getMarkdownFiles\s*\(/.test(src), "getMarkdownFiles() returns the whole vault");
   assert.ok(!/vault\.getFiles\s*\(/.test(src), "getFiles() returns the whole vault");
 });
-// A board that fails to load used to render an empty pane, which is indistinguishable from a
-// vault with no projects. The view now catches the throw and paints the message.
 t("describeError keeps the message and the line", () => {
   const err = new Error("vault is not a folder");
   err.stack = "Error: vault is not a folder\n    at loadProjects (plugin/main.js:355:11)";
@@ -65,11 +53,9 @@ t("the view catches a failing read and a failing paint", () => {
   assert.match(src, /catch \(err\) \{\s*this\.error = describeError/, "refresh must catch");
   assert.match(src, /this\.paint\(el\);/, "render delegates to paint");
   assert.match(src, /could not be read/, "the banner says what happened");
-  assert.match(src, /one unreadable note must not hide the other projects/i, "loadProjects skips a broken file");
+  assert.match(src, /catch \(err\) \{[\s\S]{0,300}?continue;/, "loadProjects skips a broken file");
 });
 
-// Obsidian's vault.read() takes a TFile; handed a string it dereferences file.path and
-// throws "reading 'startsWith'", which emptied the board. Keep the loader on TFiles.
 t("the loader hands the reader a TFile, not a path", () => {
   const src = fs.readFileSync(path.join(__dirname, "..", "plugin", "main.js"), "utf8");
   assert.match(src, /out\.push\(child\);/, "walk must collect the file object");
@@ -147,7 +133,6 @@ t("splitCode leaves an unmatched backtick as plain text", () => {
   assert.deepStrictEqual(splitCode(""), []);
 });
 
-// ---- adding a personal task
 
 t("slugify makes a short kebab-case slug", () => {
   assert.strictEqual(slugify("Fix the Café login!"), "fix-the-cafe-login");
@@ -219,7 +204,6 @@ t("addTask rejects an empty title", () => {
   assert.throws(() => addTask(base, { title: "   " }), /title/i);
 });
 
-// ---- running and deleting tasks from the board
 
 t("runCommand gives a copyable skill command for backlog, in-progress and review tasks", () => {
   const bySlug = (s) => atlas.tasks.find((x) => x.slug === s);
@@ -276,7 +260,6 @@ t("the written note passes medha lint", () => {
   fs.rmSync(tmp, { recursive: true });
 });
 
-// ---- a project's notes (protocol section 9)
 
 const NOTES = "medha/atlas/notes";
 
@@ -304,7 +287,6 @@ t("noteRows only keeps the project the prefix belongs to", () => {
   assert.strictEqual(rows[1].folder, "deep");
 });
 
-// A status token that lags behind the Run block used to hide the task from every card and tab.
 t("an open run shows as in progress even when the token says backlog", () => {
   const text = [
     "---", "title: T", "project: t", "---", "",
@@ -329,7 +311,6 @@ t("an open run shows as in progress even when the token says backlog", () => {
   assert.strictEqual(summarize([p]).byStatus["in-progress"], 1);
 });
 
-// Review is the owner's queue, so the age of a review task has to read as time spent waiting.
 t("a review task says how long it has waited", () => {
   const now = new Date(2026, 11, 10, 12, 0);
   assert.strictEqual(waiting("2026-12-07 12:00", now), "waiting 3d");
@@ -340,7 +321,6 @@ t("a review task says how long it has waited", () => {
   assert.match(src, /r\.createSpan\(\{ cls: "medha-when", text: waiting\(/, "the review card shows the wait");
 });
 
-// "1 in progress" hides who is working; the stat card and the chip both have to name the agent.
 t("the in-progress card names the agent", () => {
   const text = "## Tasks\n\n" +
     "- [ ] #task owner::agent status::in-progress priority::high type::feature slug::a\n" +
@@ -357,8 +337,6 @@ t("the in-progress card names the agent", () => {
   assert.match(css, /\.medha-chip\.is-agent \{[^}]*background:/, "the agent chip is tinted, not grey");
 });
 
-// The card read "1 active, 4 paused" beside a table of five active rows: it counted the
-// selected project on one half and every project on the other.
 t("the active-projects card counts the projects the table lists", () => {
   const js = fs.readFileSync(path.join(__dirname, "..", "plugin", "main.js"), "utf8");
   assert.match(js, /const activeProjects = this\.projects\.filter\(\(p\) => p\.status === "active"\)\.length/,
@@ -380,7 +358,6 @@ t("the ribbon icon is the Medha mark, not the old globe", () => {
   assert.ok(geo(svg).startsWith(geo(svgLine)), "the logo file uses the same geometry");
 });
 
-// The board has to be orderable: the line number is the creation order the vault keeps.
 t("sortTasks orders by priority, by creation and by last activity", () => {
   const mk = (slug, priority, line, started) => ({ slug, priority, line, title: slug, run: { started, ended: "" } });
   const tasks = [mk("old-low", "low", 10, "2026-12-01 09:00"), mk("new-high", "high", 40, ""), mk("mid-high", "high", 20, "2026-12-09 10:00")];
@@ -391,7 +368,6 @@ t("sortTasks orders by priority, by creation and by last activity", () => {
   assert.deepStrictEqual(sortTasks(tasks, "backlog").map((x) => x.slug), ["mid-high", "new-high", "old-low"]);
 });
 
-// ---- the facts medha status --check caches: what a row says, through loadProjects and taskRow
 
 class FakeEl {
   constructor(opts = {}) { this.said = [opts.text || ""]; }
@@ -402,7 +378,6 @@ class FakeEl {
   texts() { return this.said.flatMap((x) => (x instanceof FakeEl ? x.texts() : x)).filter(Boolean); }
 }
 
-// A Run start in the ledger's own format, `minutes` before now.
 const stamp = (minutes) => {
   const d = new Date(Date.now() - minutes * 60000);
   const p = (x) => String(x).padStart(2, "0");
@@ -421,7 +396,6 @@ const FACTS_NOTE = "## Tasks\n\n" +
   "- [ ] #task owner::agent status::backlog priority::high type::feature slug::plain\n" +
   "  **Title:** Plain\n";
 
-// The texts of each row; the vault holds only the markdown.
 async function rows() {
   const file = { path: "medha/demo/project.md" };
   const tree = { medha: { path: "medha", children: [{ path: "medha/demo", children: [file] }] }, "medha/demo": { path: "medha/demo", children: [file] } };
