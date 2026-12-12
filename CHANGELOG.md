@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **The exec command reads in three files.** `src/verbs/exec.rs` had grown past the cap as one
+  module; the process watchdog (`Execution`, the log pump and the cap-killing loop) now lives in
+  `src/verbs/exec/watch.rs`, the vault writes (`write_budget` and the re-locking close) in
+  `src/verbs/exec/vault.rs`, and `run` with its budget-line parser stays in the root. Behaviour
+  is unchanged.
 - **The loop tests split by what they drive.** `tests/verbs/loop.rs` had grown past the cap as one
   flat suite; the contract validator now lives in `tests/verbs/loop/validation.rs`, the budget,
   stall and regression stops in `loop/stops.rs`, and the failing count a round-end derives from the
