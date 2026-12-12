@@ -567,6 +567,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   resolution, the Windows spelling and the `cksum` lock name stay, and the module root reads 195
   lines, leaving the baseline at 33 entries.
 
+- **The `log event` action leaves the verb file.** `EVENTS`, `Prepared`, `clean_text`,
+  `prepare_event`, `append_event_locked` and the action that drives them move to
+  `src/verbs/log/event.rs`, re-exported from `src/verbs/log.rs` so `verbs::log::prepare_event` and
+  the rest keep resolving; the archive half, which carries the refusals, stays, and the module root
+  reads 184 lines, leaving the baseline at 32 entries.
+
 ## [0.6.3] - 2026-12-07
 
 ### Added
