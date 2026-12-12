@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **The migrate command reads in four files.** `src/verbs/migrate.rs` had grown past the cap as one
+  module; the legacy `project.md` reader (`Task`, `Converter`, `convert` and `already_migrated`) now
+  lives in `src/verbs/migrate/convert.rs`, the slug and the `#task` head in `migrate/slug.rs`, the
+  `archive-legacy/` moves, the tree copy and the unsafe-apply refusals in `migrate/tree.rs`, while
+  `run` and its report stay in the root. Behaviour is unchanged.
 - **The review tests read in two files.** `tests/review-test.sh` had grown past the cap as one
   script; the merged-proof classes, `--accept-merged` and the digest groups now live in
   `tests/review-digest-test.sh`, while the board ordering, accept, back and the attempt history stay

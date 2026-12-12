@@ -4,7 +4,6 @@ src/ledger/parser.rs	649	0
 src/verbs/done.rs	675	0
 src/verbs/lint.rs	783	0
 src/verbs/loop.rs	1533	0
-src/verbs/migrate.rs	574	0
 src/verbs/mod.rs	928	0
 src/verbs/queue.rs	1634	0
 src/verbs/status.rs	636	0
