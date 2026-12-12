@@ -18,7 +18,6 @@ src/verbs/verify.rs	506	0
 tests/codec.rs	721	0
 tests/lock.rs	451	3
 tests/log-test.sh	236	1
-tests/loop-test.sh	408	0
 tests/plugin-test.js	430	0
 tests/review-test.sh	524	0
 tests/verbs/lint.rs	381	0
