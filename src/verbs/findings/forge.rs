@@ -72,11 +72,12 @@ pub(super) fn repo_slug(
 }
 
 /// The body of the comment on `pr` that carries `marker`, or `None` when no
-/// comment carries it.
+/// comment carries it. `gh` pages the list, so a marker past the first page is
+/// found.
 pub(super) fn review_body(repo: &str, pr: u64, marker: &str) -> Result<Option<String>, MedhaError> {
     let path = format!("repos/{repo}/issues/{pr}/comments");
     let out = Command::new("gh")
-        .args(["api", &path])
+        .args(["api", "--paginate", "--slurp", &path])
         .stdin(Stdio::null())
         .output()
         .map_err(|err| match err.kind() {
@@ -98,15 +99,20 @@ pub(super) fn review_body(repo: &str, pr: u64, marker: &str) -> Result<Option<St
     }
     let comments: Value = serde_json::from_slice(&out.stdout)
         .map_err(|err| MedhaError::Failure(format!("gh api answered nothing usable: {err}")))?;
-    Ok(comments
-        .as_array()
-        .and_then(|list| {
-            list.iter().find_map(|comment| {
-                comment
-                    .get("body")
-                    .and_then(Value::as_str)
-                    .filter(|body| body.contains(marker))
-            })
+    let mut pages: Vec<&Value> = Vec::new();
+    for page in comments.as_array().map(Vec::as_slice).unwrap_or_default() {
+        match page.as_array() {
+            Some(comments) => pages.extend(comments),
+            None => pages.push(page),
+        }
+    }
+    Ok(pages
+        .into_iter()
+        .find_map(|comment| {
+            comment
+                .get("body")
+                .and_then(Value::as_str)
+                .filter(|body| body.contains(marker))
         })
         .map(str::to_owned))
 }

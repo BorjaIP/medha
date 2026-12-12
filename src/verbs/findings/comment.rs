@@ -89,29 +89,23 @@ pub(crate) fn rows_of(text: &str) -> Vec<Row> {
             pending = Some(id.trim().to_owned());
             continue;
         }
-        let Some(id) = pending.take() else { continue };
-        if let Some(text) = trimmed.strip_prefix("- [ ] ") {
-            rows.push(Row {
-                id,
-                text: text.trim().to_owned(),
-                disposition: None,
-            });
+        let Some(id) = pending.clone() else { continue };
+        let (text, disposition) = if let Some(text) = trimmed.strip_prefix("- [ ] ") {
+            (text.trim(), None)
         } else if let Some(raw) = trimmed
             .strip_prefix("- [x] ")
             .or_else(|| trimmed.strip_prefix("- [X] "))
         {
-            rows.push(Row {
-                id,
-                text: raw.trim().to_owned(),
-                disposition: Some(raw.trim().to_owned()),
-            });
+            (raw.trim(), Some(raw.trim().to_owned()))
         } else {
-            rows.push(Row {
-                id,
-                text: trimmed.to_owned(),
-                disposition: None,
-            });
-        }
+            continue;
+        };
+        pending = None;
+        rows.push(Row {
+            id,
+            text: text.to_owned(),
+            disposition,
+        });
     }
     rows
 }
@@ -153,5 +147,18 @@ mod tests {
         assert!(!disposition_ok("fixed by HEAD"));
         assert!(!disposition_ok("refused:"));
         assert!(!disposition_ok("done"));
+    }
+
+    #[test]
+    fn a_line_between_a_marker_and_its_row_is_not_a_finding() {
+        let text = "<!-- id aa11 -->\n\n- [x] fixed by abc1234\n\
+                    <!-- id bb22 -->\nnote while answering\n- [ ] still open\n";
+        let rows = rows_of(text);
+        assert_eq!(rows.len(), 2, "{rows:?}");
+        assert_eq!(rows[0].id, "aa11");
+        assert_eq!(rows[0].disposition.as_deref(), Some("fixed by abc1234"));
+        assert_eq!(rows[1].id, "bb22");
+        assert_eq!(rows[1].text, "still open");
+        assert!(rows[1].disposition.is_none());
     }
 }

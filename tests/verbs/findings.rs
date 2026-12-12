@@ -56,7 +56,7 @@ fn answer(scratch: &Scratch, disposition: &str) -> Result<(), Box<dyn std::error
     let mut out = String::new();
     for line in text.lines() {
         if line.starts_with("- [ ] ") {
-            out.push_str(&format!("- [x] {disposition}\n"));
+            out.push_str(&format!("\n- [x] {disposition}\n"));
         } else {
             out.push_str(line);
             out.push('\n');
@@ -267,5 +267,31 @@ fn a_pull_request_with_no_marked_comment_exits_4() -> TestResult {
         out.stderr
     );
     assert!(!file(&scratch).exists());
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn a_marker_on_a_later_page_is_found() -> TestResult {
+    let scratch = Scratch::new("findings-pages")?;
+    board(&scratch)?;
+    let bin = fake_gh(
+        &scratch.root.join("bin"),
+        json!([[{"body": "## Unrelated\n"}], [
+            {"body": "<!-- pr-agent:review:full -->\n\n- **b.rs:2** — two\n"}
+        ]]),
+    )?;
+    let out = with_path(
+        &scratch,
+        &bin,
+        &["findings", "old", "--project", "atlas", "--pr", "7"],
+    )?;
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let args = read(&bin.join("args"))?;
+    assert!(
+        args.contains("--paginate") && args.contains("--slurp"),
+        "{args}"
+    );
+    assert!(read(&file(&scratch))?.contains("- [ ] b.rs:2 — two\n"));
     Ok(())
 }
