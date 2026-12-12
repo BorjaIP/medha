@@ -1,4 +1,3 @@
 plugin/main.js	938	0
-src/verbs/loop.rs	1533	0
 src/verbs/queue.rs	1634	0
 tests/log-test.sh	236	1
