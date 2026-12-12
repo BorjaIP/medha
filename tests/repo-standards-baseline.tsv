@@ -19,7 +19,6 @@ src/verbs/queue.rs	1634	0
 src/verbs/start.rs	448	0
 src/verbs/status.rs	636	0
 src/verbs/verify.rs	506	0
-tests/atomic.rs	342	7
 tests/atomic_failpoints.rs	354	10
 tests/codec.rs	721	0
 tests/exit_codes.rs	377	8
