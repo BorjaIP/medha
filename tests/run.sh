@@ -195,6 +195,7 @@ suite "gate-test.sh" bash "$root/tests/gate-test.sh"
 suite "pr-template-test.sh" bash "$root/tests/pr-template-test.sh"
 
 suite "plugin-test.js" node "$root/tests/plugin-test.js"
+suite "plugin-board-test.js" node "$root/tests/plugin-board-test.js"
 suite "vault-e2e.js" node "$root/tests/vault-e2e.js"
 suite "blind-spot-test.sh" bash "$root/tests/blind-spot-test.sh"
 suite "pins-test.sh" bash "$root/tests/pins-test.sh"
