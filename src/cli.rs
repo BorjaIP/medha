@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use clap::{ArgGroup, Args, Parser, Subcommand};
 
 use crate::verbs::findings::FindingsArgs;
-use crate::verbs::status::STALE_AFTER_HOURS;
+use crate::verbs::{bench::BenchArgs, status::STALE_AFTER_HOURS};
 
 mod start;
 pub use start::StartArgs;
@@ -126,6 +126,8 @@ pub enum Command {
     Migrate(MigrateArgs),
     /// Open a pull request whose body is the repository template, filled in.
     Pr(PrArgs),
+    /// Copy a done task into one trial per configuration, or compare the trials.
+    Bench(BenchArgs),
     /// Write the findings of a pull request's review into `.medha/findings-<N>.md`.
     Findings(FindingsArgs),
 }

@@ -479,12 +479,16 @@ fetch and is judged on the refs it has.
 
 ### The harness: who ran it
 
-`harness:<name>` is written by the **runner** at `medha start`, never by the model that did the
-work: a model can name any harness, an environment variable cannot. The vocabulary is closed and
+`harness:<name>`, or the `harness <type>:<model>` spec, is written by the **runner** at
+`medha start`, never by the model that did the work: a model can name any harness, an environment
+variable cannot. The vocabulary is closed and
 `medha lint` rejects anything else: `claude-code`, `codex`, `hermes`, `opencode`, `cursor`,
 `human`, `unknown`. Detection is `MEDHA_HARNESS` when it names a known value, else the first
 signature in the environment (`CLAUDECODE`, `CODEX_HOME`, `HERMES_HOME`, `OPENCODE`,
-`CURSOR_TRACE_ID`), else `unknown`. `medha score <project> --by harness` prints runs, closes,
+`CURSOR_TRACE_ID`), else `unknown`. A run that must name its model too passes `medha start --harness
+<type>[:<model>]`, and the line then carries the spec verbatim as `harness <type>:<model>`; `lint`
+reads both forms and `score` counts both under the type. `medha score <project> --by harness` prints
+runs, closes,
 review, blocked, pass rate and median latency per harness, with `--json` for the same numbers.
 
 ### The confidence: what the receipt is worth
@@ -842,7 +846,7 @@ medha log archive <project-dir> <project.md> <slug>
 
 ### `medha archive`
 
-The batch verb moves every `- [x] status::done` task of a project off the working set without deleting it. Each block goes verbatim, under `## <slug>`, into `<project dir>/archived.md` (created with a `title: Tasks archived` frontmatter and header when missing). `project.md` keeps a stub where the task stood: the same task line, its `**Title:**`, `**Run:** finished <YYYY-MM-DD>` (plus ` · harness:<name>` when the block names one) and `**Trace:** the whole block, verbatim, is in [[archived#<slug>]]`, so `medha lint` still sees a `done` task that carries a trace. The month log gets one `archived` bullet and nothing else: no block, no `## … archived …` heading. `archived.md` and the bullet are written before `project.md`, so a crash leaves a duplicate, never a lost task; a slug already in `archived.md` is skipped and reported. `--dry-run` lists what it would move and writes nothing.
+The batch verb moves every `- [x] status::done` task of a project off the working set without deleting it. Each block goes verbatim, under `## <slug>`, into `<project dir>/archived.md` (created with a `title: Tasks archived` frontmatter and header when missing). `project.md` keeps a stub where the task stood: the same task line, its `**Title:**`, `**Run:** finished <YYYY-MM-DD>` (plus the harness the block names, ` · harness:<name>` or ` · harness <type>:<model>`) and `**Trace:** the whole block, verbatim, is in [[archived#<slug>]]`, so `medha lint` still sees a `done` task that carries a trace. The month log gets one `archived` bullet and nothing else: no block, no `## … archived …` heading. `archived.md` and the bullet are written before `project.md`, so a crash leaves a duplicate, never a lost task; a slug already in `archived.md` is skipped and reported. `--dry-run` lists what it would move and writes nothing.
 
 ### Secrets in logs
 

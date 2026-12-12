@@ -383,14 +383,14 @@ pub fn run(
         .map(|body| safe_text(&one_line(body, false)))
         .filter(|body| !body.is_empty())
         .unwrap_or_default();
-    let harness = crate::harness::detect(env);
+    let harness = crate::harness::token(args.harness.as_deref(), env)?;
     let checkout = checkout::checkout_token(project_dir, &doc);
     let run_body = if body.starts_with("started ") {
-        format!("{body} · harness:{harness}{checkout}")
+        format!("{body} · {harness}{checkout}")
     } else if body.is_empty() {
-        format!("started {now} · harness:{harness}{checkout}")
+        format!("started {now} · {harness}{checkout}")
     } else {
-        format!("started {now} · {body} · harness:{harness}{checkout}")
+        format!("started {now} · {body} · {harness}{checkout}")
     };
     let began = begin(
         &Begin {

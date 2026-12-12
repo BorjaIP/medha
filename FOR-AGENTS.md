@@ -106,3 +106,4 @@ the repository and it is idempotent.
 | `docs/guardrails.md` | every refusal and its exit code |
 | `docs/configuration.md` | every config key and its default |
 | `docs/loop.md`, `docs/nightly.md` | the unattended round |
+| `docs/bench.md` | a closed task copied into trials, and the report that compares them |

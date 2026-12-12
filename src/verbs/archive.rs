@@ -83,8 +83,8 @@ fn stub(block: &str, title: &str, slug: &str, now: &str) -> Vec<String> {
         .copied()
         .unwrap_or_else(|| now.get(..10).unwrap_or(now));
     let mut run = format!("  **Run:** finished {date}");
-    if let Some(name) = words.iter().find_map(|word| word.strip_prefix("harness:")) {
-        run.push_str(&format!(" · harness:{name}"));
+    if let Some(token) = crate::harness::field_in(run_value(block)) {
+        run.push_str(&format!(" · {token}"));
     }
     vec![
         format!("- [x] #task {tokens}"),

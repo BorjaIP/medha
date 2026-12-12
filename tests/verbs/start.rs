@@ -225,3 +225,46 @@ fn a_run_in_another_repository_records_no_checkout() -> TestResult {
     assert!(!line.contains("checkout:"), "{line}");
     Ok(())
 }
+
+#[test]
+fn a_harness_flag_writes_the_spec_verbatim() -> TestResult {
+    let scratch = Scratch::new("start-harness")?;
+    let tasks = task(WIRED, &["**Title:** Wire it"]);
+    let file = scratch.project("atlas", &note("atlas", "", &tasks))?;
+    let out = scratch.run(&[
+        "start",
+        "wire-it",
+        "--project",
+        "atlas",
+        "--harness",
+        "claude-code:deepseek-v4.1-flash",
+    ])?;
+    assert_eq!(out.code, 0, "{}{}", out.stdout, out.stderr);
+    let line = run_line(&read(&file)?).to_owned();
+    assert!(
+        line.contains(" · harness claude-code:deepseek-v4.1-flash"),
+        "{line}"
+    );
+    assert!(!line.contains(" · harness:"), "{line}");
+    Ok(())
+}
+
+#[test]
+fn an_unknown_harness_type_is_refused_and_writes_nothing() -> TestResult {
+    let scratch = Scratch::new("start-harness-bad")?;
+    let tasks = task(WIRED, &["**Title:** Wire it"]);
+    let file = scratch.project("atlas", &note("atlas", "", &tasks))?;
+    let before = read(&file)?;
+    let out = scratch.run(&[
+        "start",
+        "wire-it",
+        "--project",
+        "atlas",
+        "--harness",
+        "grok:fast",
+    ])?;
+    assert_eq!(out.code, 2, "{}{}", out.stdout, out.stderr);
+    assert!(out.stderr.contains("--harness takes"), "{}", out.stderr);
+    assert_eq!(read(&file)?, before);
+    Ok(())
+}

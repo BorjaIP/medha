@@ -77,6 +77,14 @@ The skills carry no `model:` hint: each harness runs them on the model the sessi
 They used to say `model: low` or `model: medium`: those words are effort levels, not model names,
 and no harness was found to read them as intended, so the hint is gone rather than kept unverified.
 
+## The harness in the Run line
+
+`medha start --harness <type>[:<model>]` writes `harness <type>:<model>` into the `**Run:**` line,
+verbatim, with `<type>` one of `claude-code`, `codex`, `hermes`, `opencode`, `cursor`, `human`; a
+flag the list does not know is a usage error and nothing is written. Without it the line keeps the
+detected `harness:<type>`. `medha lint` accepts both forms and rejects a `<type>` outside the list,
+and `medha bench report` groups trials by the spec, so the model is part of the variant.
+
 ## Checking the ledger
 
 ```bash

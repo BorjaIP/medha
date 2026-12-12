@@ -40,6 +40,9 @@ pub struct StartArgs {
     /// The worktree this run works in, written as a `**Worktree:**` line under the run.
     #[arg(long, value_name = "PATH")]
     pub worktree: Option<String>,
+    /// The harness and model this run uses, written as `harness <type>:<model>`.
+    #[arg(long, value_name = "TYPE[:MODEL]")]
+    pub harness: Option<String>,
     /// A question asked before the work, recorded as a `**Question:**` line (up to five).
     #[arg(long, value_name = "QUESTION")]
     pub ask: Vec<String>,

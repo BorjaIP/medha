@@ -31,11 +31,8 @@ fn tally(doc: &Document) -> BTreeMap<String, Row> {
         let mut latency = None;
         for block in task.blocks_of(&BlockKind::Run) {
             let value = block.value.as_str();
-            if let Some(named) = value
-                .split([' ', '\t', '·'])
-                .find_map(|token| token.strip_prefix("harness:"))
-            {
-                harness = named.trim().to_owned();
+            if let Some(named) = crate::harness::type_in(value) {
+                harness = named.to_owned();
             }
             let started = after(value, "started ");
             let ended = after(value, "ended ");
