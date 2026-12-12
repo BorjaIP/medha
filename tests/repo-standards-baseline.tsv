@@ -24,6 +24,5 @@ tests/plugin-test.js	430	0
 tests/review-test.sh	524	0
 tests/verbs/lint.rs	381	0
 tests/verbs/loop.rs	494	0
-tests/verbs/pr.rs	405	0
 tests/verbs/queue.rs	1221	0
 tests/verbs/verify.rs	422	0
