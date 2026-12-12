@@ -1,7 +1,6 @@
 plugin/main.js	938	0
 src/atomic/mod.rs	559	0
 src/cli.rs	787	0
-src/ledger/model.rs	323	0
 src/ledger/parser.rs	649	0
 src/ledger/splice.rs	629	0
 src/lock/acquire.rs	456	0
