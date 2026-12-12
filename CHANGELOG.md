@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **The loop tests split by what they drive.** `tests/verbs/loop.rs` had grown past the cap as one
+  flat suite; the contract validator now lives in `tests/verbs/loop/validation.rs`, the budget,
+  stall and regression stops in `loop/stops.rs`, and the failing count a round-end derives from the
+  suite in `loop/failing.rs`, while the fixtures and the round, kpi, plan and repository cases stay
+  in the root. All eleven tests unchanged.
 - **`medha start` reads in two files.** `src/verbs/start.rs` kept the transition and the
   acceptance baseline beside the command's own arguments; the command — targets, `--resume`,
   the questions and the receipt — now lives in `src/verbs/start/run.rs`, the baseline and its
