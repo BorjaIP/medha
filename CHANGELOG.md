@@ -607,12 +607,17 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   in the module root where the guardrail map reads it, all 14 tests stay unchanged and the baseline drops
   to 27 entries.
 
+- **The `verify` tests split by scenario.** `tests/verbs/verify.rs` becomes `tests/verbs/verify/`,
+  one module per scenario — the receipt of a run (`run.rs`), the refusals and their exit codes
+  (`refusals.rs`), the byte-stability case (`bytes.rs`) and the checkout boundary (`checkout.rs`) —
+  with `RUNNING`, `board`, `verify` and `running` shared in `mod.rs`, so `tests/verbs/main.rs` still
+  says `mod verify;`, all 12 tests stay unchanged and the baseline drops to 25 entries.
+
 - **The `loop` verb's budget, stall and digest tests leave one file.** `tests/loop-test.sh` splits
   by fixture group into `tests/loop-budget-test.sh` — the four budgets, the stall cases, the digest
   and the `--kpi` precedence — while the round, stop, plan and scaffold cases stay, so both files
   read under the cap, every test survives unchanged, `tests/run.sh` calls the new suite and the
   baseline drops to 26 entries.
-
 
 ## [0.6.3] - 2026-12-07
 
