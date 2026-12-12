@@ -11,7 +11,6 @@ src/verbs/migrate.rs	574	0
 src/verbs/mod.rs	928	0
 src/verbs/queue.rs	1634	0
 src/verbs/status.rs	636	0
-src/verbs/verify.rs	506	0
 tests/codec.rs	721	0
 tests/log-test.sh	236	1
 tests/review-test.sh	524	0

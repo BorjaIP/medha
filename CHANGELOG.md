@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **The verify command reads in four files.** `src/verbs/verify.rs` had grown past the cap as one
+  module; the tree it judges now lives in `src/verbs/verify/checkout.rs`, the changed files and the
+  diff token in `verify/diff.rs`, the receipt appended to the **Run:** line in `verify/receipt.rs`,
+  and the acceptance command's deadline and log in `verify/command.rs`, while `run` and its contract
+  checks stay in the root. Behaviour is unchanged.
 - **The exec command reads in three files.** `src/verbs/exec.rs` had grown past the cap as one
   module; the process watchdog (`Execution`, the log pump and the cap-killing loop) now lives in
   `src/verbs/exec/watch.rs`, the vault writes (`write_budget` and the re-locking close) in
