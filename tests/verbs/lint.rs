@@ -5,6 +5,8 @@ use serde_json::Value;
 use crate::common::{Scratch, TestResult, note, task};
 
 mod dependencies;
+mod frontmatter;
+mod receipts;
 
 const GOOD: &str = "owner::agent status::backlog priority::high type::chore slug::one";
 
@@ -22,7 +24,6 @@ fn a_clean_board_is_silent() -> TestResult {
     assert_eq!((code, out.as_str()), (0, ""));
     Ok(())
 }
-
 #[test]
 fn a_field_with_no_task_above_it_is_reported() -> TestResult {
     let scratch = Scratch::new("lint-orphan")?;
@@ -33,7 +34,6 @@ fn a_field_with_no_task_above_it_is_reported() -> TestResult {
     assert!(out.stdout.contains(want), "{}", out.stdout);
     Ok(())
 }
-
 #[test]
 fn every_error_names_its_line_and_fails() -> TestResult {
     let scratch = Scratch::new("lint-errors")?;
@@ -99,7 +99,6 @@ fn every_error_names_its_line_and_fails() -> TestResult {
     assert!(out.ends_with("not ok: 0 warning(s), 1 error(s)\n"), "{out}");
     Ok(())
 }
-
 #[test]
 fn warnings_never_change_the_exit_status() -> TestResult {
     let scratch = Scratch::new("lint-warnings")?;
@@ -126,7 +125,6 @@ fn warnings_never_change_the_exit_status() -> TestResult {
     assert!(out.contains("status done has no **Baseline:**"), "{out}");
     Ok(())
 }
-
 #[test]
 fn a_bare_tag_fails_unless_backticked_or_fenced() -> TestResult {
     let scratch = Scratch::new("lint-tags")?;
@@ -145,118 +143,6 @@ fn a_bare_tag_fails_unless_backticked_or_fenced() -> TestResult {
     assert_eq!((code, out.as_str()), (0, ""));
     Ok(())
 }
-
-#[test]
-fn the_frontmatter_is_checked() -> TestResult {
-    let scratch = Scratch::new("lint-frontmatter")?;
-    let file = scratch.project("atlas", "---\nproject: atlas\nstatus: sleeping\n---\n")?;
-    let out = scratch.run(&["lint", &file.display().to_string()])?;
-    assert_eq!(out.code, 1);
-    assert!(
-        out.stdout.contains(
-            ":3: error: invalid project status \"sleeping\" (active|paused|done|archived)"
-        ),
-        "{}",
-        out.stdout
-    );
-    let file = scratch.project("atlas", "---\nproject: atlas\n")?;
-    let out = scratch.run(&["lint", &file.display().to_string()])?;
-    assert!(
-        out.stdout.contains(":2: error: frontmatter is not closed"),
-        "{}",
-        out.stdout
-    );
-    Ok(())
-}
-
-#[test]
-fn a_project_without_notes_is_warned_about() -> TestResult {
-    let scratch = Scratch::new("lint-notes")?;
-    let file = scratch.project(
-        "atlas",
-        &note("atlas", "", &task(GOOD, &["**Title:** One"])),
-    )?;
-    let out = scratch.run(&["lint", &file.display().to_string()])?;
-    assert_eq!(out.code, 0);
-    assert!(
-        out.stdout
-            .contains("project.md:0: warning: project folder has no notes/"),
-        "{}",
-        out.stdout
-    );
-    Ok(())
-}
-
-#[test]
-fn a_kpi_needs_a_blind_spot_of_six_words() -> TestResult {
-    let scratch = Scratch::new("lint-loop")?;
-    let tasks = task(GOOD, &["**Title:** One"]);
-    let loop_md = scratch.project_dir("atlas").join("loop.md");
-    for (text, line, want) in [
-        (
-            "---\nproject: atlas\nkpi: \"bash k.sh --direction up\"\n---\n\n# Loop\n",
-            3,
-            "kpi bash k.sh has no blind:: line",
-        ),
-        (
-            "---\nproject: atlas\nkpi: \"bash k.sh --direction up\"\n---\n\n- blind:: none\n",
-            6,
-            "declares a blind:: of 1 words",
-        ),
-        (
-            "---\nproject: atlas\n---\n\n- blind:: it hides how long the suite takes overall\n",
-            1,
-            "no kpi: in the frontmatter",
-        ),
-    ] {
-        lint(&scratch, &tasks)?;
-        fs::write(&loop_md, text)?;
-        let (code, out) = lint(&scratch, &tasks)?;
-        assert!(
-            code == 1 && out.contains(&format!("loop.md:{line}: error: ")) && out.contains(want),
-            "{out}"
-        );
-    }
-    fs::write(
-        &loop_md,
-        "---\nproject: atlas\nkpi: \"bash k.sh --direction up\"\n---\n\n\
-         - blind:: it hides how long the suite takes overall\n",
-    )?;
-    assert_eq!(lint(&scratch, &tasks)?, (0, String::new()));
-    Ok(())
-}
-
-#[test]
-fn a_skill_is_linted_for_its_trigger_only() -> TestResult {
-    let scratch = Scratch::new("lint-skill")?;
-    let skill = scratch.root.join("SKILL.md");
-    for (text, code, want) in [
-        (
-            "---\nname: a\ndescription: Does things.\n---\n",
-            0,
-            "3: warning: description has no trigger",
-        ),
-        (
-            "---\nname: a\ndescription: >\n  Use when the user says \"go\".\n---\n",
-            0,
-            "",
-        ),
-        ("no frontmatter\n", 0, "1: warning: missing frontmatter"),
-        (
-            "---\nname: a\n---\n",
-            0,
-            "warning: frontmatter missing \"description\"",
-        ),
-        ("---\nname: a\n", 0, "warning: frontmatter is not closed"),
-    ] {
-        fs::write(&skill, text)?;
-        let out = scratch.run(&["lint", &skill.display().to_string()])?;
-        assert_eq!(out.code, code, "{text:?}: {}", out.stdout);
-        assert!(out.stdout.contains(want), "{text:?}: {}", out.stdout);
-    }
-    Ok(())
-}
-
 #[test]
 fn json_lists_every_file_and_lint_leaves_bytes_alone() -> TestResult {
     let scratch = Scratch::new("lint-json")?;
@@ -280,7 +166,6 @@ fn json_lists_every_file_and_lint_leaves_bytes_alone() -> TestResult {
     assert_eq!(fs::read(&file)?, before);
     Ok(())
 }
-
 #[test]
 fn usage_and_unreadable_files() -> TestResult {
     let scratch = Scratch::new("lint-usage")?;
@@ -300,82 +185,5 @@ fn usage_and_unreadable_files() -> TestResult {
             "nowhere.md:0: error: cannot read file\nnot ok: 0 warning(s), 1 error(s)\n"
         )
     );
-    Ok(())
-}
-
-#[test]
-fn a_trace_into_a_transcript_file_is_named() -> TestResult {
-    let scratch = Scratch::new("lint-sessions")?;
-    let (code, out) = lint(
-        &scratch,
-        &task(
-            "owner::agent status::backlog priority::high type::chore slug::a",
-            &["**Title:** A", "**Trace:** sessions/2026-12-07.md"],
-        ),
-    )?;
-    assert_eq!(code, 0, "{out}");
-    assert!(out.contains("traces to a session transcript"), "{out}");
-    Ok(())
-}
-
-#[test]
-fn a_malformed_outcome_word_is_not_a_receipt() -> TestResult {
-    let scratch = Scratch::new("lint-outcome-word")?;
-    let tasks = concat!(
-        "- [ ] #task owner::agent status::review priority::high type::chore slug::a\n",
-        "  **Title:** A\n",
-        "  **Trace:** commit abc1234\n",
-        "  **Baseline:** waived · x · 2026-12-08 11:20\n",
-        "  **Run:** outcome failed2\n\n",
-        "- [ ] #task owner::agent status::backlog priority::high type::chore slug::b blocked_by::a\n",
-        "  **Title:** B\n",
-    );
-    let (code, out) = lint(&scratch, tasks)?;
-    assert_eq!(code, 0, "{out}");
-    assert!(out.contains("a is in review with no outcome"), "{out}");
-    assert!(!out.contains("failed outcome"), "{out}");
-    Ok(())
-}
-
-#[test]
-fn a_worktree_line_is_not_a_warning() -> TestResult {
-    let scratch = Scratch::new("lint-worktree")?;
-    let tasks = task(
-        "owner::me status::in-progress priority::high type::chore slug::one",
-        &[
-            "**Title:** One",
-            "**Run:** started 2026-12-09 09:00",
-            "**Worktree:** /home/u/trees/one",
-        ],
-    );
-    let (code, out) = lint(&scratch, &tasks)?;
-    assert_eq!((code, out.as_str()), (0, ""), "{out}");
-    Ok(())
-}
-
-#[test]
-fn a_run_nobody_closed_is_stale_at_twelve_hours() -> TestResult {
-    let scratch = Scratch::new("lint-stale-run")?;
-    let stale = task(
-        "owner::me status::in-progress priority::high type::chore slug::old",
-        &["**Title:** Old", "**Run:** started 2026-12-08 21:00"],
-    );
-    let (code, out) = lint(&scratch, &stale)?;
-    assert_eq!(code, 0, "{out}");
-    assert!(
-        out.contains("warning: stale since 2026-12-08 21:00 with no outcome"),
-        "{out}"
-    );
-
-    for (slug, run) in [
-        ("eleven", "started 2026-12-08 23:00"),
-        ("ended", "started 2026-12-08 20:00 · ended 2026-12-08 21:30"),
-    ] {
-        let fields =
-            format!("owner::me status::in-progress priority::high type::chore slug::{slug}");
-        let line = format!("**Run:** {run}");
-        let (code, out) = lint(&scratch, &task(&fields, &["**Title:** x", line.as_str()]))?;
-        assert_eq!((code, out.as_str()), (0, ""), "{out}");
-    }
     Ok(())
 }
