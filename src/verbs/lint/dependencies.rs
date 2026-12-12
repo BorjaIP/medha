@@ -2,7 +2,8 @@
 
 use std::collections::HashSet;
 
-use super::{Finding, Kind, block_value, task_prefix};
+use super::report::{Finding, Kind};
+use super::text::{block_value, task_prefix};
 use crate::verbs::outcome_in;
 
 /// A task line as the dependency pass sees it: no fence or frontmatter awareness.
