@@ -9,7 +9,7 @@ use super::BenchArgs;
 use crate::cli::Cli;
 use crate::error::MedhaError;
 use crate::ledger::{BlockKind, Document};
-use crate::verbs::{VerbOutput, json_pretty, read_snapshot};
+use crate::verbs::{VerbOutput, dir_of, find_project_in_vault, json_pretty, read_snapshot};
 
 use super::part;
 
@@ -101,16 +101,18 @@ pub(super) fn run(
         .as_deref()
         .map(str::trim)
         .filter(|tag| !tag.is_empty());
-    let medha = vault.join("medha");
-    let mut dirs: Vec<PathBuf> = std::fs::read_dir(&medha)
-        .map(|entries| {
-            entries
-                .filter_map(Result::ok)
-                .map(|entry| entry.path())
-                .filter(|path| path.is_dir())
-                .collect()
-        })
-        .unwrap_or_default();
+    let mut dirs: Vec<PathBuf> = match args.project.as_deref() {
+        Some(project) => vec![dir_of(&find_project_in_vault(&vault, project)?)],
+        None => std::fs::read_dir(vault.join("medha"))
+            .map(|entries| {
+                entries
+                    .filter_map(Result::ok)
+                    .map(|entry| entry.path())
+                    .filter(|path| path.is_dir())
+                    .collect()
+            })
+            .unwrap_or_default(),
+    };
     dirs.sort();
     let mut groups: BTreeMap<String, Group> = BTreeMap::new();
     let mut skipped = 0usize;

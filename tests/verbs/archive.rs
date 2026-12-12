@@ -230,3 +230,21 @@ fn a_path_to_project_md_works_without_a_vault_lookup() -> TestResult {
     assert!(archived_of(&scratch)?.contains("## one"));
     Ok(())
 }
+
+#[test]
+fn a_run_note_that_names_harness_in_prose_still_carries_the_spec() -> TestResult {
+    let scratch = Scratch::new("archive-harness-prose")?;
+    let block = done(
+        "one",
+        &["**Run:** finished 2026-12-08 · harness restart mid-task · harness hermes:deepseek"],
+    );
+    let file = board(&scratch, &block)?;
+    let out = scratch.run(&["archive", "atlas", "one"])?;
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let board_text = read(&file)?;
+    assert!(
+        board_text.contains("**Run:** finished 2026-12-08 · harness hermes:deepseek\n"),
+        "{board_text}"
+    );
+    Ok(())
+}

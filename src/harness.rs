@@ -39,6 +39,12 @@ pub fn type_in(text: &str) -> Option<&str> {
     })
 }
 
+/// The whole ` · ` field [`type_in`] reads, prefix and model included.
+#[must_use]
+pub fn field_in(text: &str) -> Option<&str> {
+    text.split(" · ").find(|field| type_in(field).is_some())
+}
+
 /// The harness type a **Run:** line names when it is outside [`NAMES`], or `None` when the line
 /// names no type or a known one.
 #[must_use]

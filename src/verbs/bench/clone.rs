@@ -88,11 +88,17 @@ pub(super) fn run(
             )));
         }
         let base = part(run, "base ")
-            .map(|base| base.trim().to_owned())
+            .map(str::trim)
             .filter(|base| !base.is_empty())
             .ok_or_else(|| {
                 MedhaError::Contract(format!("{slug} has no `base <sha>` in its **Run:** line"))
             })?;
+        if base.contains([' ', '\t', '\n', '\r', '·']) {
+            return Err(MedhaError::Contract(format!(
+                "{slug} has a base that is not one commit-ish: {base}"
+            )));
+        }
+        let base = base.to_owned();
         let title = task
             .block(&BlockKind::Title)
             .map(|block| block.value.trim().to_owned())

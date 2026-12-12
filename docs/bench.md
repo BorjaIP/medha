@@ -46,7 +46,8 @@ board records what happened; the report reads it back.
 
 ## The report
 
-`medha bench report [--tag <tag>]` prints one row per variant:
+`medha bench report [--tag <tag>] [--project <slug>]` prints one row per variant, walking every
+project under the vault unless `--project` names one:
 
 ```
 variant | n | median hours | % passed | median confidence | median diff | rework

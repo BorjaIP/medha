@@ -83,19 +83,7 @@ fn stub(block: &str, title: &str, slug: &str, now: &str) -> Vec<String> {
         .copied()
         .unwrap_or_else(|| now.get(..10).unwrap_or(now));
     let mut run = format!("  **Run:** finished {date}");
-    let carried = words
-        .iter()
-        .position(|word| *word == "harness")
-        .and_then(|at| words.get(at + 1))
-        .and_then(|spec| crate::harness::spec(spec))
-        .map(|spec| format!("harness {spec}"))
-        .or_else(|| {
-            words.iter().find_map(|word| {
-                word.strip_prefix("harness:")
-                    .map(|name| format!("harness:{name}"))
-            })
-        });
-    if let Some(token) = carried {
+    if let Some(token) = crate::harness::field_in(run_value(block)) {
         run.push_str(&format!(" · {token}"));
     }
     vec![
