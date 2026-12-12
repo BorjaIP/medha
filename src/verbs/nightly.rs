@@ -1,17 +1,19 @@
 use std::ffi::OsString;
 use std::net::{TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use chrono::{NaiveDateTime, NaiveTime};
-use serde_json::Value;
 
 use crate::cli::{Cli, NightlyArgs};
 use crate::clock::Clock;
 use crate::error::MedhaError;
 use crate::lock::{self, LockOptions};
 use crate::verbs::VerbOutput;
+
+mod release;
+
+use release::{check, check_asset, curl, manifest_version, nightly_name};
 
 const USAGE: &str = "usage: medha nightly install <vault> [--repo owner/name]
        medha nightly check   <vault> [--repo owner/name]
@@ -26,62 +28,6 @@ const MIN_WINDOW: i64 = 30 * 60;
 
 fn usage() -> MedhaError {
     MedhaError::Usage(USAGE.to_owned())
-}
-
-fn curl(url: &str) -> Option<Vec<u8>> {
-    let output = Command::new("curl")
-        .args(["-fsSL", url])
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-        .ok()?;
-    output.status.success().then_some(output.stdout)
-}
-
-fn release_name(release: &str) -> String {
-    for line in release.lines() {
-        let Some((_, rest)) = line.split_once("\"name\":") else {
-            continue;
-        };
-        let Some(title) = rest.trim_start().strip_prefix("\"nightly (") else {
-            continue;
-        };
-        let cut = title.find([')', '"']).unwrap_or(title.len());
-        return title.get(..cut).unwrap_or(title).to_owned();
-    }
-    String::new()
-}
-
-fn nightly_name(repo: &str) -> String {
-    let url = format!("https://api.github.com/repos/{repo}/releases/tags/nightly");
-    release_name(&String::from_utf8_lossy(&curl(&url).unwrap_or_default()))
-}
-
-fn short_sha(name: &str) -> &str {
-    name.rsplit('+').next().unwrap_or_default()
-}
-
-fn manifest_version(manifest: &Path) -> Option<String> {
-    let bytes = std::fs::read(manifest).ok()?;
-    let value: Value = serde_json::from_slice(&bytes).ok()?;
-    value.get("version")?.as_str().map(str::to_owned)
-}
-
-fn check_asset(asset: &str, body: &[u8]) -> Result<(), MedhaError> {
-    if asset.ends_with(".json") {
-        return serde_json::from_slice::<Value>(body)
-            .map(|_| ())
-            .map_err(|_| MedhaError::Failure(format!("{asset} is not valid JSON")));
-    }
-    if body
-        .windows(5)
-        .any(|window| window.eq_ignore_ascii_case(b"<html"))
-    {
-        return Err(MedhaError::Failure(format!(
-            "{asset} looks like an error page"
-        )));
-    }
-    Ok(())
 }
 
 struct Workdir(PathBuf);
@@ -142,25 +88,6 @@ fn install(
         ),
         String::new(),
     ))
-}
-
-fn check(vault: &Path, repo: &str) -> VerbOutput {
-    let manifest = vault
-        .join(".obsidian")
-        .join("plugins")
-        .join("medha")
-        .join("manifest.json");
-    let have = manifest_version(&manifest);
-    let stdout = format!(
-        "vault:  {}\nnightly: {} ({repo})\n",
-        have.as_deref().unwrap_or("not installed"),
-        short_sha(&nightly_name(repo))
-    );
-    VerbOutput {
-        stdout,
-        stderr: String::new(),
-        exit_code: u8::from(have.is_none()),
-    }
 }
 
 /// A real connect, because the night that died had a healthy config and a suspended peer:
@@ -299,6 +226,7 @@ pub fn run(
 
 #[cfg(test)]
 mod tests {
+    use super::release::{check_asset, release_name, short_sha};
     use super::*;
 
     #[test]
