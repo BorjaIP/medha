@@ -16,7 +16,6 @@ src/verbs/start.rs	448	0
 src/verbs/status.rs	636	0
 src/verbs/verify.rs	506	0
 tests/codec.rs	721	0
-tests/lock.rs	451	3
 tests/log-test.sh	236	1
 tests/plugin-test.js	430	0
 tests/review-test.sh	524	0

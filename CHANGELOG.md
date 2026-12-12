@@ -626,6 +626,13 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   stale-run receipts move to `tests/verbs/lint/receipts.rs`, so `mod lint;` still resolves, all 15
   tests stay unchanged and the baseline drops to 24 entries.
 
+- **The lock tests split by what drives them.** `tests/lock.rs` held both the library cases and the
+  long-lived holders: the scratch fixtures and the thread, shape, stale, reclaim and half-acquire
+  cases stay, while `reentrancy_in_a_thread_and_in_a_child_process` and the SIGINT case move to
+  `tests/lock/process.rs`, and the `lock path` scoping, the `--wait` precedence and the seven exit
+  codes move to `tests/lock/cli.rs`, so the nine tests stay unchanged and the baseline drops to 23
+  entries.
+
 ## [0.6.3] - 2026-12-07
 
 ### Added
