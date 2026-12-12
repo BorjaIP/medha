@@ -537,6 +537,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   on — slug or title match, already running, and the blocked and done slugs — move to
   `tests/verbs/track/resolve.rs`, so `tests/verbs/track.rs` reads 228 lines and leaves the
   baseline's 40 entries.
+- **The `preflight` refusals live in a module of their own.** The six cases where a check stops the
+  verb — a dirty tree, a red baseline, a wrong host, a held lock, a repository no project claims, a
+  config without a vault — move to `tests/verbs/preflight/refusals.rs`, so `tests/verbs/preflight.rs`
+  reads 178 lines and leaves the baseline's 39 entries; the passing cases drop the two comments
+  they carried.
 
 ## [0.6.3] - 2026-12-07
 
