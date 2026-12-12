@@ -554,6 +554,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `windows_sharing_violation_retry_backoff_helper` move to `tests/atomic/errors.rs`, declared by
   `tests/atomic/main.rs`; the seven comments the file carried are gone and `tests/atomic.rs` reads
   214 lines, leaving the baseline at 35 entries.
+- **The kill-mid-write test leaves the failpoint suite.**
+  `kill_process_mid_write_leaves_original_intact_and_next_write_sweeps_orphan`, its child helper
+  and the `ChildGuard` and `temp_name_pid` helpers move to
+  `tests/atomic_failpoints/kill_mid_write.rs`, declared by `tests/atomic_failpoints/main.rs`; the ten
+  comments the file carried are gone and `tests/atomic_failpoints.rs` reads 234 lines as a module
+  root, leaving the baseline at 34 entries.
 
 ## [0.6.3] - 2026-12-07
 

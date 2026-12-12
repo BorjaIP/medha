@@ -37,7 +37,7 @@ xtask = []
 
 [[test]]
 name = "atomic_failpoints"
-path = "tests/atomic_failpoints.rs"
+path = "tests/atomic_failpoints/main.rs"
 required-features = ["test-failpoints"]
 
 [lints.clippy]

@@ -3,23 +3,19 @@
 
 use std::error::Error;
 use std::fs;
-use std::io::{self, BufRead, BufReader, Read, Write};
+use std::io;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Duration;
 
 use medha::atomic::failpoint::{self, FailpointAction, FailpointSite};
 use medha::atomic::{
-    AtomicWriteError, ExpectedTarget, TEMP_PREFIX, TEMP_SUFFIX, WriteOptions, WriteStage,
-    write_atomic, write_atomic_with_options,
+    AtomicWriteError, TEMP_PREFIX, TEMP_SUFFIX, WriteOptions, WriteStage, write_atomic,
+    write_atomic_with_options,
 };
 use medha::error::MedhaError;
 
+mod kill_mid_write;
 type TestResult = Result<(), Box<dyn Error>>;
-
-const KILL_TARGET_ENV: &str = "MEDHA_KILL_TARGET";
-const CHILD_PAYLOAD: &[u8] = b"child-replacement-payload-never-fully-renamed\n";
 
 static DIR_COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -102,7 +98,6 @@ fn failpoint_rename_cross_device_and_permission_denied_clean_temp() -> TestResul
     let target = dir.join("project.md");
     fs::write(&target, b"original")?;
 
-    // A: EXDEV at the rename.
     {
         let _guard = failpoint::install(|site| match site {
             FailpointSite::BeforeRename { .. } => FailpointAction::FailIo(io::Error::new(
@@ -124,7 +119,6 @@ fn failpoint_rename_cross_device_and_permission_denied_clean_temp() -> TestResul
         assert!(temp_leftovers(&dir.path)?.is_empty());
     }
 
-    // B: EACCES at the rename.
     {
         let _guard = failpoint::install(|site| match site {
             FailpointSite::BeforeRename { .. } => FailpointAction::FailIo(io::Error::new(
@@ -159,7 +153,6 @@ fn failpoint_target_replaced_underneath_us_detected_pre_rename() -> TestResult {
     let target = dir.join("project.md");
     fs::write(&target, b"version-1")?;
 
-    // An external writer replaces the file between our read and our rename.
     {
         let _guard = failpoint::install(|site| match site {
             FailpointSite::BeforeExpectedCheck { target, .. } => {
@@ -187,7 +180,6 @@ fn failpoint_target_replaced_underneath_us_detected_pre_rename() -> TestResult {
         assert!(temp_leftovers(&dir.path)?.is_empty());
     }
 
-    // A create-only write loses to a file that appears first.
     let fresh = dir.join("fresh.md");
     {
         let _guard = failpoint::install(|site| match site {
@@ -237,118 +229,5 @@ fn failpoint_post_rename_dir_sync_reports_target_updated() -> TestResult {
     assert!(err.target_was_updated());
     assert!(err.to_string().contains("was replaced"), "{err}");
     assert_eq!(fs::read(&target)?, b"after-rename-committed");
-    Ok(())
-}
-
-/// Child half of the kill test. Ignored so a plain run skips it; the parent
-/// test re-executes this binary to run it.
-#[test]
-#[ignore = "child process of kill_process_mid_write_*; run only by that test"]
-fn kill_mid_write_child_helper() -> TestResult {
-    let Some(target) = std::env::var_os(KILL_TARGET_ENV) else {
-        return Ok(());
-    };
-    let target = PathBuf::from(target);
-    let _guard = failpoint::install(|site| {
-        if let FailpointSite::MidWrite { tmp_path, .. } = site {
-            // Half the bytes are on disk. Announce it, then park on stdin
-            // until the parent kills us: no sleeps, no timer race.
-            println!("READY {}", tmp_path.display());
-            let _ = io::stdout().flush();
-            let mut byte = [0u8; 1];
-            let _ = io::stdin().read(&mut byte);
-        }
-        FailpointAction::Continue
-    });
-    write_atomic(&target, CHILD_PAYLOAD)?;
-    Ok(())
-}
-
-/// Kills and reaps the child on drop so a failed assertion never leaks it.
-struct ChildGuard(Child);
-
-impl Drop for ChildGuard {
-    fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
-    }
-}
-
-/// `~syncthing~medha-<digits>-<8 lowercase hex>.tmp`, returning the pid digits.
-fn temp_name_pid(path: &Path) -> Option<String> {
-    let name = path.file_name()?.to_str()?;
-    let middle = name.strip_prefix(TEMP_PREFIX)?.strip_suffix(TEMP_SUFFIX)?;
-    let (pid, rand) = middle.split_once('-')?;
-    let hex = rand.len() == 8 && rand.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
-    let digits = !pid.is_empty() && pid.bytes().all(|b| b.is_ascii_digit());
-    (hex && digits).then(|| pid.to_owned())
-}
-
-#[test]
-fn kill_process_mid_write_leaves_original_intact_and_next_write_sweeps_orphan() -> TestResult {
-    let dir = TestDir::new("kill")?;
-    let target = dir.join("project.md");
-    let original: &[u8] = b"original-before-sigkill\n";
-    fs::write(&target, original)?;
-
-    let mut child = Command::new(std::env::current_exe()?)
-        .args([
-            "--exact",
-            "kill_mid_write_child_helper",
-            "--ignored",
-            "--nocapture",
-        ])
-        .env(KILL_TARGET_ENV, &target)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()?;
-    let stdout = child.stdout.take().ok_or("child stdout was not piped")?;
-    let pid = child.id();
-    // Keep stdin open (inside the guard) so the child blocks on it.
-    let mut child = ChildGuard(child);
-
-    // Skip libtest's own banner lines until the child's barrier.
-    let mut tmp_path = None;
-    for line in BufReader::new(stdout).lines() {
-        if let Some(rest) = line?.strip_prefix("READY ") {
-            tmp_path = Some(PathBuf::from(rest.trim_end_matches(['\r', '\n'])));
-            break;
-        }
-    }
-    let tmp_path = tmp_path.ok_or("child exited before reaching the mid-write barrier")?;
-
-    // Deterministic from here: half the payload sits in the temp file and
-    // the rename has not happened.
-    assert_eq!(
-        temp_name_pid(&tmp_path),
-        Some(pid.to_string()),
-        "{tmp_path:?}"
-    );
-    let partial = fs::read(&tmp_path)?;
-    assert!(
-        !partial.is_empty() && partial.len() < CHILD_PAYLOAD.len(),
-        "expected a partial write, found {} bytes",
-        partial.len()
-    );
-
-    child.0.kill()?;
-    let status = child.0.wait()?;
-    assert!(!status.success());
-
-    assert_eq!(fs::read(&target)?, original, "original was touched");
-    assert!(tmp_path.exists(), "orphan should survive the kill");
-
-    let report = write_atomic_with_options(
-        &target,
-        b"recovered-after-crash\n",
-        &WriteOptions {
-            expected: ExpectedTarget::ExactBytes(original),
-            sweep_stale_age: Some(Duration::ZERO),
-        },
-    )?;
-    assert!(report.swept_temps >= 1, "{report:?}");
-    assert!(!tmp_path.exists());
-    assert_eq!(fs::read(&target)?, b"recovered-after-crash\n");
-    assert!(temp_leftovers(&dir.path)?.is_empty());
     Ok(())
 }
