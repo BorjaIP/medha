@@ -2,7 +2,8 @@ use std::path::Path;
 
 use chrono::{NaiveDate, TimeDelta};
 
-use super::{Ctx, load};
+use super::loading::load;
+use super::model::Ctx;
 use crate::error::MedhaError;
 use crate::loop_contract;
 use crate::verbs::done::normalize_words;
