@@ -103,6 +103,9 @@ pub enum MedhaError {
     /// Exit 9: a lesson is required or unusable when closing.
     #[error("{0}")]
     Lesson(String),
+    /// Exit 20: a review finding has no disposition.
+    #[error("{0}")]
+    Findings(String),
     /// Exit 10..=17: a loop round stopped for the given reason.
     #[error("{message}")]
     LoopStop { reason: LoopStop, message: String },
@@ -127,6 +130,7 @@ impl MedhaError {
             MedhaError::ReviewCap(_) => exit::REVIEW_CAP,
             MedhaError::Budget(_) => exit::BUDGET,
             MedhaError::Lesson(_) => exit::LESSON,
+            MedhaError::Findings(_) => exit::FINDINGS,
             MedhaError::LoopStop { reason, .. } => reason.code(),
             MedhaError::Untrusted(_) => exit::UNTRUSTED,
             MedhaError::Interrupted(_) => exit::INTERRUPTED,
@@ -146,6 +150,7 @@ impl MedhaError {
             MedhaError::ReviewCap(_) => "review-cap",
             MedhaError::Budget(_) => "budget",
             MedhaError::Lesson(_) => "lesson",
+            MedhaError::Findings(_) => "findings",
             MedhaError::LoopStop { reason, .. } => reason.as_str(),
             MedhaError::Untrusted(_) => "untrusted",
             MedhaError::Interrupted(_) => "interrupted",

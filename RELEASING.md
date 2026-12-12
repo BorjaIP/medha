@@ -108,6 +108,15 @@ come back. If it looks wrong, the nightly is the build to fix — no version was
    not on `main`, refuses mismatched manifests, runs the suite and the vault e2e and creates the
    release with `main.js`, `manifest.json` and `styles.css`. Do not upload assets by hand.
 
+   The same tag is what the binary ships with:
+   [`.github/workflows/release-cli.yml`](.github/workflows/release-cli.yml) builds the three
+   archives on that tag and attaches them plus `SHA256SUMS` to the release `release.yml` created —
+   whichever workflow gets there first creates it and the other attaches its assets. Before
+   uploading it installs the linux archive through the real `install.sh` from a `file://` base and
+   the windows zip through the real `install.ps1` from another, so an asset an installer cannot
+   consume never ships. `workflow_dispatch` with the `tag` input
+   re-runs the pipeline against a tag that already exists, without cutting a release.
+
 6. **Verify** rather than assume:
 
    ```bash
@@ -115,9 +124,11 @@ come back. If it looks wrong, the nightly is the build to fix — no version was
    gh release view X.Y.Z --json tagName,isDraft,assets
    ```
 
-   The tag must point at the merge commit, `isDraft` must be `false` and the three assets must be
-   listed. The workflow downloads them as its last step, so a green run is proof they are
-   reachable without a token.
+   The tag must point at the merge commit, `isDraft` must be `false` and the three plugin assets
+   plus the four CLI ones (`SHA256SUMS` and the three archives) must be listed. The workflows
+   download the plugin assets as their last step, so a green run is proof they are reachable
+   without a token; `sh install.sh` and `powershell -File install.ps1` are the same proof for the
+   binary.
 
 ## Versioning rules
 

@@ -18,8 +18,8 @@ use crate::lock::{self, LockOptions};
 use crate::text_safety::safe_text;
 use crate::verbs::log::{Prepared, append_event_locked, prepare_event};
 use crate::verbs::{
-    Target, VerbOutput, block_of, commit, frontmatter_value, git_output, io_failure, json_pretty,
-    one_line, project_name, read_snapshot, resolve_target, stamp,
+    Target, VerbOutput, block_of, commit, findings, frontmatter_value, git_output, io_failure,
+    json_pretty, one_line, project_name, read_snapshot, resolve_target, stamp,
 };
 
 /// Lower-case words between single spaces, so that case, punctuation and line
@@ -375,6 +375,11 @@ fn close_task(
             "{slug} cannot be closed from status {}",
             seen.status
         )));
+    }
+
+    let prs = findings::prs_in_task(doc.require_task(slug)?);
+    if let Some(open) = findings::open_in(project_dir, &prs)? {
+        return Err(MedhaError::Findings(open.sentence()));
     }
 
     let has_trace = trace_arg.is_some() || seen.trace.as_deref().is_some_and(|t| !t.is_empty());

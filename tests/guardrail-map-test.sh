@@ -19,6 +19,7 @@ done       3 1 task not found
 done       5 1 the refusal `medha queue` documents, on the one-task verb
 done       6 2 the refusal `medha queue` documents, on the one-task verb
 done       9 3 the refusal `medha queue` documents, on the one-task verb
+findings   4 2 no repository to ask about, or no comment carries the marker
 log        3 4 task not found, not done, or the vault is locked
 log        4 1 already in the month log
 loop       6 1 the plan gate, named in the blind spot of the contract row
@@ -66,7 +67,8 @@ codes() {
         s/^MedhaError::Failure$/1/; s/^MedhaError::Usage$/2/; s/^MedhaError::Conflict$/3/
         s/^MedhaError::Contract$/4/; s/^MedhaError::Verification$/5/; s/^MedhaError::Refusal$/6/
         s/^MedhaError::ReviewCap$/7/; s/^(MedhaError::Budget|.*exit::BUDGET)$/8/
-        s/^MedhaError::Lesson$/9/; s/^MedhaError::Untrusted$/18/; s/^.*[^0-9]([0-9]+)$/\1/' \
+        s/^MedhaError::Lesson$/9/; s/^MedhaError::Untrusted$/18/; s/^MedhaError::Findings$/20/;
+        s/^.*[^0-9]([0-9]+)$/\1/' \
     | grep -E '^[0-9]+$'
 }
 
