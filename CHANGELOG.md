@@ -599,6 +599,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   behind `mod.rs` — so `tests/verbs/main.rs` still says `mod pr;`, all 14 tests stay, and the
   baseline drops to 28 entries.
 
+- **The `pr` verb splits by what it judges.** The template shaping (`block`, `is_fence`, `Skip` and
+  `render`) moves to `src/verbs/pr/render.rs`, the body parser and `check_body` to
+  `src/verbs/pr/check.rs`, the three section files and the temp body to `src/verbs/pr/sections.rs`, and
+  the Conventional Commit title to `src/verbs/pr/title.rs`, so `src/verbs/pr.rs` reads 420 -> 145 lines.
+  `verbs::pr::check_body` still resolves through a `pub use`, the `Contract` for a drifted template stays
+  in the module root where the guardrail map reads it, all 14 tests stay unchanged and the baseline drops
+  to 27 entries.
+
 ## [0.6.3] - 2026-12-07
 
 ### Added
