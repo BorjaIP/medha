@@ -1,7 +1,6 @@
 use std::ffi::OsString;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::Duration;
 
 use serde_json::json;
@@ -11,19 +10,21 @@ use crate::clock::Clock;
 use crate::config;
 use crate::error::MedhaError;
 use crate::exit;
-use crate::ledger::Document;
-use crate::lock::{self, LockOptions};
 use crate::verbs::start::baseline_timeout;
-use crate::verbs::{
-    Ran, VerbOutput, dir_of, field_value, frontmatter_value, git_output, json_pretty, kpi_command,
-    one_line, project_entries, resolve_repo_dir, run_with_timeout, shell, stamp,
+use crate::verbs::{VerbOutput, field_value, json_pretty, kpi_command, one_line, stamp};
+
+mod checks;
+mod project;
+
+use checks::{
+    baseline, config_readable, failed_round, forge_warning, lock_free, machine, run_command,
+    tree_clean,
 };
+use project::project_for;
 
 const ENV_REPO: &str = "MEDHA_REPO";
-const ENV_BASELINE: &str = "MEDHA_BASELINE";
 const ENV_HOST: &str = "MEDHA_HOST";
 const ENV_LOG: &str = "MEDHA_PREFLIGHT_LOG";
-const DEFAULT_BASELINE: &str = "bash tests/run.sh";
 
 struct Report {
     json: bool,
@@ -136,151 +137,6 @@ fn repository(config_path: &Path, env: &dyn Fn(&str) -> Option<OsString>) -> Pat
         .filter(|value| !value.is_empty())
         .map(|value| config::expand_path(&value.to_string_lossy(), env))
         .or_else(|| config::read_config(config_path, env).ok()?.repo)
-        .unwrap_or_default()
-}
-
-fn tree_clean(repo: &Path) -> Result<(), String> {
-    match git_output(repo, &["status", "--porcelain", "--untracked-files=normal"]) {
-        None => Err(format!("git status failed in {}", repo.display())),
-        Some(dirty) if !dirty.is_empty() => Err(format!("{} has changes: {dirty}", repo.display())),
-        Some(_) => Ok(()),
-    }
-}
-
-/// Whether a forge is there to open or merge a pull request: a warning, never a failure.
-fn forge_warning() -> Option<&'static str> {
-    match Command::new("gh").args(["auth", "status"]).output() {
-        Err(_) => Some(
-            "no `gh` on PATH: `medha pr` and `land.transport: pr` are unavailable. Use `land.transport: push` or `none`, and have your reviewer write `.medha/review.json`.",
-        ),
-        Ok(out) if !out.status.success() => Some(
-            "`gh` is installed but not authenticated: run `gh auth login` for `medha pr` and `land.transport: pr`.",
-        ),
-        Ok(_) => None,
-    }
-}
-
-fn run_command(line: &str, repo: &Path, timeout: Duration) -> Result<(), String> {
-    let mut command = shell(line);
-    command.current_dir(repo);
-    match run_with_timeout(command, timeout, false) {
-        Ran::Exited { code: 0, .. } => Ok(()),
-        Ran::Exited { code, .. } => Err(format!("'{line}' exited {code}")),
-        Ran::TimedOut => Err(format!("'{line}' timed out after {}s", timeout.as_secs())),
-        Ran::SpawnFailed => Err(format!("'{line}' could not start")),
-    }
-}
-
-fn baseline(repo: &Path, env: &dyn Fn(&str) -> Option<OsString>) -> Result<(), String> {
-    let line = env(ENV_BASELINE)
-        .filter(|value| !value.is_empty())
-        .map_or_else(
-            || DEFAULT_BASELINE.to_owned(),
-            |value| value.to_string_lossy().into_owned(),
-        );
-    run_command(&line, repo, Duration::from_secs(baseline_timeout(env)))
-}
-
-fn config_readable(
-    config_path: &Path,
-    env: &dyn Fn(&str) -> Option<OsString>,
-) -> Result<(), String> {
-    match config::read_config(config_path, env) {
-        Ok(config) if config.default.is_some() => Ok(()),
-        Ok(_) => Err(format!("{} has no vault: line", config_path.display())),
-        Err(_) => Err(format!("cannot read {}", config_path.display())),
-    }
-}
-
-fn last_segment(raw: &str) -> String {
-    let text = raw.trim_end_matches('/');
-    let text = text.strip_suffix(".git").unwrap_or(text);
-    text.rsplit(['/', ':']).next().unwrap_or(text).to_owned()
-}
-
-fn project_for(
-    vault: &Path,
-    repo: &Path,
-    env: &dyn Fn(&str) -> Option<OsString>,
-) -> Result<PathBuf, String> {
-    let base = std::fs::canonicalize(repo).ok();
-    let name = base
-        .as_ref()
-        .and_then(|path| path.file_name())
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let mut found = Vec::new();
-    for (_, file) in project_entries(vault).map_err(|err| err.to_string())? {
-        let doc = Document::read_file(&file).map_err(|err| err.to_string())?;
-        let declared = frontmatter_value(&doc, "repo").unwrap_or("");
-        if declared.is_empty() {
-            continue;
-        }
-        let here =
-            resolve_repo_dir(&file, declared, env).and_then(|dir| std::fs::canonicalize(dir).ok());
-        let matched = match (&here, &base) {
-            (Some(here), Some(base)) => here == base,
-            _ => last_segment(declared) == name,
-        };
-        if matched {
-            found.push(dir_of(&file));
-        }
-    }
-    match found.len() {
-        1 => Ok(found.remove(0)),
-        0 => Err(format!(
-            "no project in {}/medha for {}",
-            vault.display(),
-            repo.display()
-        )),
-        _ => Err(format!(
-            "several projects claim {}: {}",
-            repo.display(),
-            found
-                .iter()
-                .map(|dir| dir.display().to_string())
-                .collect::<Vec<_>>()
-                .join(" ")
-        )),
-    }
-}
-
-fn lock_free(
-    project: &Path,
-    wait: Option<&str>,
-    env: &dyn Fn(&str) -> Option<OsString>,
-) -> Result<(), String> {
-    let lock = lock::lock_path(project, env).map_err(|err| err.to_string())?;
-    let grace = LockOptions::from_env(env, wait)
-        .map_err(|err| err.to_string())?
-        .grace_secs;
-    let exists = std::fs::symlink_metadata(&lock).is_ok();
-    if exists && lock::inspect(&lock, grace).is_none() {
-        let pid = std::fs::read_to_string(lock.join("pid"))
-            .map_or_else(|_| "unknown".to_owned(), |text| text.trim().to_owned());
-        return Err(format!("{} is held by pid {pid}", lock.display()));
-    }
-    Ok(())
-}
-
-fn failed_round(project: &Path) -> Option<String> {
-    let text = std::fs::read_to_string(project.join("loop.md")).ok()?;
-    let line = text
-        .lines()
-        .map(|line| line.trim_end_matches('\r'))
-        .rfind(|line| line.starts_with("**Round:**"))?;
-    line.split(" · ")
-        .any(|field| field == "e2e failed")
-        .then(|| format!("the last round failed its e2e: {line}"))
-}
-
-fn machine() -> String {
-    Command::new("hostname")
-        .arg("-s")
-        .output()
-        .ok()
-        .filter(|out| out.status.success())
-        .map(|out| String::from_utf8_lossy(&out.stdout).trim().to_owned())
         .unwrap_or_default()
 }
 

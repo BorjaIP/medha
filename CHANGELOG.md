@@ -587,6 +587,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `tests/run.sh` right after `tests/verify-test.sh`; all 50 checks stay, the expected `init` template
   is now built with `printf` so a quoted multi-line string is not read as a comment, and the baseline
   drops to 30 entries.
+- **The preflight checks split by what they prove.** `tree_clean`, `baseline`,
+  `config_readable`, `lock_free`, `failed_round`, `machine`, `forge_warning` and `run_command` move
+  to `src/verbs/preflight/checks.rs`, and the vault lookup (`project_for`, `last_segment`) to
+  `src/verbs/preflight/project.rs`, so `src/verbs/preflight.rs` reads 392 → 248 lines; the
+  `exit::BUDGET` verdict stays in the module root, where the guardrail map reads it, and the
+  baseline drops to 29 entries.
 
 ## [0.6.3] - 2026-12-07
 
