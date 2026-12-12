@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **The review tests read in two files.** `tests/review-test.sh` had grown past the cap as one
+  script; the merged-proof classes, `--accept-merged` and the digest groups now live in
+  `tests/review-digest-test.sh`, while the board ordering, accept, back and the attempt history stay
+  in the root. `tests/run.sh` runs the two suites in the same order. Every assertion unchanged.
 - **The verify command reads in four files.** `src/verbs/verify.rs` had grown past the cap as one
   module; the tree it judges now lives in `src/verbs/verify/checkout.rs`, the changed files and the
   diff token in `verify/diff.rs`, the receipt appended to the **Run:** line in `verify/receipt.rs`,
