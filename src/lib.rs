@@ -160,6 +160,7 @@ pub fn run(cli: &Cli, env: &dyn Fn(&str) -> Option<OsString>) -> Result<RunOutco
             verbs::migrate::run(cli, args, clock.as_ref(), env).map(Into::into)
         }
         Some(Command::Pr(args)) => verbs::pr::run(args).map(Into::into),
+        Some(Command::Findings(args)) => verbs::findings::run(cli, args, env).map(Into::into),
         Some(Command::Loop(args)) => {
             verbs::r#loop::run(cli, args, clock.as_ref(), env).map(Into::into)
         }

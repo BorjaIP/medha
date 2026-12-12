@@ -15,6 +15,7 @@ mod config;
 mod daily;
 mod done;
 mod exec;
+mod findings;
 mod harness;
 mod init;
 mod lint;

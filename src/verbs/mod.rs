@@ -1,11 +1,10 @@
 //! The first slice of ledger verbs: `start`, `done`, `trace`, `log`, `status`
 //! and `index`, and the helpers they share.
 //!
-//! Every mutating verb follows one pipeline: validate the arguments, take the
-//! vault lock, read the raw bytes, parse, apply byte splices through
-//! [`crate::ledger::Document`], and land the result with
-//! [`crate::atomic::write_atomic_with_options`], refusing the rename when the
-//! file changed underneath (`ExpectedTarget::ExactBytes`).
+//! Every mutating verb follows one pipeline: validate the arguments, take the vault
+//! lock, read the raw bytes, parse, apply byte splices through [`crate::ledger::Document`],
+//! and land the result with [`crate::atomic::write_atomic_with_options`], refusing the
+//! rename when the file changed underneath (`ExpectedTarget::ExactBytes`).
 
 use std::ffi::OsString;
 use std::io::Read;
@@ -31,6 +30,7 @@ pub mod cleanup;
 pub mod daily;
 pub mod done;
 pub mod exec;
+pub mod findings;
 pub mod harness;
 pub mod index;
 pub mod init;
