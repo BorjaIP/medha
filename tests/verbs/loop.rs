@@ -60,6 +60,10 @@ fn log(scratch: &Scratch) -> PathBuf {
         .join("loop-log.md")
 }
 
+mod failing;
+mod stops;
+mod validation;
+
 #[test]
 fn round_start_counts_the_round_and_records_the_baseline() -> TestResult {
     let (scratch, _) = world("loop-round-start")?;
@@ -91,134 +95,6 @@ fn round_start_counts_the_round_and_records_the_baseline() -> TestResult {
 }
 
 #[test]
-fn the_one_validator_refuses_every_contract_it_cannot_read() -> TestResult {
-    let (scratch, _) = world("loop-contract")?;
-    let file = scratch.project_dir("atlas").join("loop.md");
-    let base = contract("0", "up", "400k");
-    let cases: Vec<(String, &str)> = vec![
-        (
-            base.trim_start_matches("---\n").to_owned(),
-            "no frontmatter: loop.md must start with ---",
-        ),
-        (
-            base.replace("---\n\n# Loop\n\nProse for humans.\n", ""),
-            "the frontmatter is not closed",
-        ),
-        (
-            base.replace("milestone:", "milestones:"),
-            "unknown key milestones",
-        ),
-        (
-            base.replace("gates: [plan, review]\n", "gates: [plan, review]\ngates: [plan]\n"),
-            "gates is declared twice",
-        ),
-        (
-            base.replace("gates: [plan, review]\n", ""),
-            "missing key gates",
-        ),
-        (
-            base.replace("  calls: 400\n", ""),
-            "missing key budget.calls",
-        ),
-        (
-            base.replace("budget:", "budget: 400k"),
-            "budget: its entries go on the indented lines below",
-        ),
-        (
-            contract("0", "up", "80x"),
-            "budget.tokens: cannot read \"80x\"",
-        ),
-        (
-            base.replace("  wall: 3h", "  wall: 3x"),
-            "budget.wall: cannot read \"3x\"",
-        ),
-        (
-            base.replace("  calls: 400", "  calls: 400c"),
-            "budget.calls: cannot read \"400c\"",
-        ),
-        (
-            base.replace("round: 0", "round: one"),
-            "round: \"one\" is not a number",
-        ),
-        (
-            base.replace(" --direction up", ""),
-            "kpi: must end in --direction up|down|none",
-        ),
-        (
-            base.replace("--direction up", "--direction sideways"),
-            "kpi: --direction sideways is not up|down|none",
-        ),
-        (
-            base.replace("\"cat kpi.txt --direction up\"", "\"--direction up\""),
-            "kpi: no command before --direction",
-        ),
-        (
-            base.replace("\"cat kpi.txt --direction up\"", "\"\""),
-            "kpi is empty",
-        ),
-        (
-            base.replace("[plan, review]", "[plan, ship]"),
-            "gates: unknown gate \"ship\"",
-        ),
-        (
-            base.replace("[plan, review]", "plan, review"),
-            "gates: expected a list like [plan, review]",
-        ),
-        (
-            base.replace("stages:", "stages: here"),
-            "stages: its entries go on the indented lines below",
-        ),
-        (
-            base.replace(
-                "  plan:   {model: opus, tokens: 60k}\n  apply:  {model: sonnet, tokens: 300k}\n  verify: {model: none, tokens: 40k}\n",
-                "",
-            ),
-            "stages is empty",
-        ),
-        (
-            base.replace("  plan:", "  deploy:"),
-            "unknown key stages.deploy",
-        ),
-        (
-            base.replace("  plan:   {model: opus, tokens: 60k}", "  what is this"),
-            "cannot read \"  what is this\"",
-        ),
-        (
-            base.replace("{model: opus, tokens: 60k}", "opus"),
-            "stages.plan: expected {model: <name>, tokens: <cap>}",
-        ),
-        (
-            base.replace("{model: opus, tokens: 60k}", "{tokens: 60k}"),
-            "stages.plan: a stage needs a model",
-        ),
-        (
-            base.replace("{model: opus, tokens: 60k}", "{model: opus, tokens: 60k, wall: 3h}"),
-            "unknown key stages.plan.wall",
-        ),
-        (
-            base.replace(
-                "{model: sonnet, tokens: 300k}",
-                "{model: sonnet, model: opus, tokens: 300k}",
-            ),
-            "stages.apply.model is declared twice",
-        ),
-        (
-            base.replace("tokens: 60k", "tokens: 60x"),
-            "stages.plan.tokens: cannot read \"60x\"",
-        ),
-    ];
-    for (broken, want) in cases {
-        fs::write(&file, &broken)?;
-        let out = looped(&scratch, &["kpi", "--project", "atlas"])?;
-        assert_eq!(out.code, 4, "{want}: {}", out.stderr);
-        assert!(out.stderr.contains(want), "{want}: {}", out.stderr);
-        assert_eq!(read(&file)?, broken, "{want}");
-        assert!(!log(&scratch).exists(), "{want}");
-    }
-    Ok(())
-}
-
-#[test]
 fn kpi_prints_the_value_the_direction_and_the_delta() -> TestResult {
     let (scratch, repo) = world("loop-kpi")?;
 
@@ -242,103 +118,6 @@ fn kpi_prints_the_value_the_direction_and_the_delta() -> TestResult {
         rounds.contains("**Round-end:** 1 · ended 2026-12-09 11:00 · kpi 7 · delta +2"),
         "{rounds}"
     );
-    Ok(())
-}
-
-#[test]
-fn the_budget_stops_the_round_with_its_own_code() -> TestResult {
-    let (scratch, _) = world("loop-budget")?;
-    fs::write(
-        scratch.project_dir("atlas").join("loop.md"),
-        contract("0", "up", "1000"),
-    )?;
-    looped(&scratch, &["round-start", "--project", "atlas"])?;
-    fs::write(
-        log(&scratch),
-        format!(
-            "{}**Budget:** spent 1000 tokens, 2 calls, 3s · x · 2026-12-09 10:01\n",
-            read(&log(&scratch))?
-        ),
-    )?;
-
-    let out = at(
-        &scratch,
-        "2026-12-09 10:05",
-        &["check", "--project", "atlas"],
-    )?;
-    assert_eq!(out.code, 10, "{}", out.stderr);
-    assert_eq!(out.stdout, "stop budget-tokens · 1000/1000\n");
-
-    let out = at(
-        &scratch,
-        "2026-12-09 10:06",
-        &["stop", "budget-tokens", "--project", "atlas"],
-    )?;
-    assert_eq!(out.code, 0, "{}", out.stderr);
-    assert_eq!(out.stdout, "stopped: budget-tokens · 1000/1000\n");
-    assert!(
-        read(&scratch.project_dir("atlas").join("loop.md"))?
-            .contains("**Stop:** budget-tokens · 2026-12-09 10:06 · 1000/1000\n")
-    );
-    Ok(())
-}
-
-#[test]
-fn three_counts_that_do_not_shrink_are_a_stall() -> TestResult {
-    let (scratch, _) = world("loop-stall")?;
-    for _ in 0..3 {
-        looped(&scratch, &["round-start", "--project", "atlas"])?;
-        looped(
-            &scratch,
-            &[
-                "round-end",
-                "--kpi",
-                "5",
-                "--failing",
-                "4",
-                "--project",
-                "atlas",
-            ],
-        )?;
-    }
-
-    let out = at(
-        &scratch,
-        "2026-12-09 10:05",
-        &["check", "--project", "atlas"],
-    )?;
-    assert_eq!(out.code, 14, "{}", out.stderr);
-    assert_eq!(
-        out.stdout,
-        "stop stall · 4,4,4 · 2 rounds without shrinking\n"
-    );
-    Ok(())
-}
-
-#[test]
-fn a_kpi_that_moves_against_its_direction_is_a_regression() -> TestResult {
-    let (scratch, _) = world("loop-regression")?;
-    looped(&scratch, &["round-start", "--project", "atlas"])?;
-    looped(
-        &scratch,
-        &[
-            "round-end",
-            "--kpi",
-            "4",
-            "--failing",
-            "0",
-            "--project",
-            "atlas",
-        ],
-    )?;
-
-    let out = at(
-        &scratch,
-        "2026-12-09 10:02",
-        &["check", "--project", "atlas"],
-    )?;
-    assert_eq!(out.code, 15, "{}", out.stderr);
-    assert_eq!(out.stdout, "stop regression · 4/5\n");
     Ok(())
 }
 
@@ -391,25 +170,6 @@ fn the_plan_gate_stamps_the_proposal_and_refuses_a_changed_one() -> TestResult {
 }
 
 #[test]
-fn the_suite_is_counted_when_round_end_is_not_given_a_count() -> TestResult {
-    let (scratch, repo) = world("loop-suite")?;
-    looped(&scratch, &["round-start", "--project", "atlas"])?;
-    fs::write(
-        repo.join("tests").join("run.sh"),
-        "printf 'ok   a\\nFAIL b\\nnot ok 2 c\\nFAILED d\\n'; exit 1\n",
-    )?;
-
-    let out = looped(&scratch, &["round-end", "--kpi", "5", "--project", "atlas"])?;
-    assert_eq!(out.code, 0, "{}", out.stderr);
-    assert!(
-        read(&log(&scratch))?.contains("**Round:** 1 · failing 3 · sha "),
-        "{}",
-        read(&log(&scratch))?
-    );
-    Ok(())
-}
-
-#[test]
 fn a_flag_that_belongs_to_another_command_is_refused() -> TestResult {
     let (scratch, _) = world("loop-usage")?;
 
@@ -429,22 +189,6 @@ fn a_flag_that_belongs_to_another_command_is_refused() -> TestResult {
     let out = looped(&scratch, &["stop", "tired", "--project", "atlas"])?;
     assert_eq!(out.code, 2, "{}", out.stderr);
     assert!(out.stderr.contains("unknown condition"), "{}", out.stderr);
-    Ok(())
-}
-
-#[test]
-fn a_red_suite_that_names_nothing_still_counts_one() -> TestResult {
-    let (scratch, repo) = world("loop-red")?;
-    looped(&scratch, &["round-start", "--project", "atlas"])?;
-    fs::write(repo.join("tests").join("run.sh"), "echo boom; exit 2\n")?;
-
-    let out = looped(&scratch, &["round-end", "--kpi", "5", "--project", "atlas"])?;
-    assert_eq!(out.code, 0, "{}", out.stderr);
-    assert!(
-        read(&log(&scratch))?.contains("**Round:** 1 · failing 1 · sha "),
-        "{}",
-        read(&log(&scratch))?
-    );
     Ok(())
 }
 
