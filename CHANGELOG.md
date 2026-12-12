@@ -619,6 +619,13 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   read under the cap, every test survives unchanged, `tests/run.sh` calls the new suite and the
   baseline drops to 26 entries.
 
+- **The `lint` tests split by what they check.** The dependency pass had already left, and the rest
+  of `tests/verbs/lint.rs` now follows: the board, tag, JSON and usage cases stay with the `lint`
+  helper, while the frontmatter of `project.md`, the missing `notes/` warning and the `loop.md` kpi
+  and blind-spot rule move to `tests/verbs/lint/frontmatter.rs`, and the trace, outcome, worktree and
+  stale-run receipts move to `tests/verbs/lint/receipts.rs`, so `mod lint;` still resolves, all 15
+  tests stay unchanged and the baseline drops to 24 entries.
+
 ## [0.6.3] - 2026-12-07
 
 ### Added
