@@ -117,23 +117,24 @@ pub(super) fn run(
     };
     let mut planned: Vec<(&str, String)> = Vec::new();
     for config in configs.iter().copied() {
-        if config.contains([' ', '\t', '\n', '\r', '·']) {
-            return Err(MedhaError::Usage(format!(
-                "--configs entries take no whitespace or ·: {config}"
+        let Some(spec) = crate::harness::spec(config) else {
+            return Err(MedhaError::Contract(format!(
+                "--configs takes <type> or <type>:<model> with <type> one of {}: {config}",
+                crate::harness::NAMES.join(" ")
             )));
-        }
-        let config_slug = kebab(config);
+        };
+        let config_slug = kebab(spec);
         if config_slug.is_empty() {
             return Err(MedhaError::Usage(format!(
-                "--configs entry has no kebab characters: {config}"
+                "--configs entry has no kebab characters: {spec}"
             )));
         }
         if planned.iter().any(|(_, slug)| slug == &config_slug) {
             return Err(MedhaError::Usage(format!(
-                "--configs entries collide on the slug {config_slug}: {config}"
+                "--configs entries collide on the slug {config_slug}: {spec}"
             )));
         }
-        planned.push((config, config_slug));
+        planned.push((spec, config_slug));
     }
     let mut written = Vec::new();
     for (config, config_slug) in planned {

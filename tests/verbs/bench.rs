@@ -1,5 +1,8 @@
 use crate::common::{Scratch, TestResult, note, read, task};
 
+mod clone;
+mod report;
+
 const SRC: &str = "owner::agent status::done priority::high type::feature slug::src-task";
 const SOURCE_RUN: &str = "**Run:** started 2026-12-09 09:00 · ended 2026-12-09 11:00 · repo /r · branch main · base 76c7d63 · outcome passed · sha:abc1234 · diff:+10/-2,3f · confidence 80";
 
@@ -169,8 +172,13 @@ fn lint_rejects_an_unknown_harness_type() -> TestResult {
 }
 
 fn trial(slug: &str, variant: &str, run: &str, trace: &str) -> String {
+    let variant = if variant.is_empty() {
+        String::new()
+    } else {
+        format!(" variant::{variant}")
+    };
     let mut out = format!(
-        "- [ ] #task owner::agent status::done priority::high type::chore slug::{slug} bench::w variant::{variant}\n"
+        "- [ ] #task owner::agent status::done priority::high type::chore slug::{slug} bench::w{variant}\n"
     );
     out.push_str(&format!("  **Title:** {slug}\n"));
     out.push_str(&format!("  **Run:** {run}\n"));
@@ -211,7 +219,7 @@ fn report_groups_variants_and_counts_spread_and_skips() -> TestResult {
     ));
     tasks.push_str(&trial(
         "t-x-1",
-        "orphan",
+        "",
         "started 2026-12-09 10:00 · ended 2026-12-09 10:30 · outcome passed · sha:d · diff:+1/-0,1f · confidence 50",
         "PR #5",
     ));
@@ -249,30 +257,6 @@ fn report_groups_variants_and_counts_spread_and_skips() -> TestResult {
 }
 
 #[test]
-fn clone_refuses_a_config_with_whitespace() -> TestResult {
-    let scratch = Scratch::new("bench-config-space")?;
-    let blocks = source(&["**Title:** x", "**Acceptance:** y", SOURCE_RUN]);
-    let file = scratch.project("atlas", &note("atlas", "", &blocks))?;
-    let before = read(&file)?;
-    let out = scratch.run(&[
-        "bench",
-        "clone",
-        "src-task",
-        "--project",
-        "atlas",
-        "--configs",
-        "claude code",
-        "--runs",
-        "1",
-        "--tag",
-        "t",
-    ])?;
-    assert_eq!(out.code, 2, "{}{}", out.stdout, out.stderr);
-    assert_eq!(read(&file)?, before);
-    Ok(())
-}
-
-#[test]
 fn clone_refuses_two_configs_that_kebab_the_same() -> TestResult {
     let scratch = Scratch::new("bench-config-dupe")?;
     let blocks = source(&["**Title:** x", "**Acceptance:** y", SOURCE_RUN]);
@@ -285,7 +269,7 @@ fn clone_refuses_two_configs_that_kebab_the_same() -> TestResult {
         "--project",
         "atlas",
         "--configs",
-        "hermes:deepseek,hermes-deepseek",
+        "hermes:deepseek,hermes:DeepSeek",
         "--runs",
         "1",
         "--tag",

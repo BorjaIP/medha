@@ -18,9 +18,12 @@ bench::<tag>  variant::<config>  base::<sha>
 ```
 
 `bench::<tag>` groups one batch, `variant::<config>` is the configuration the trial was cloned for,
-and `base::<sha>` is the commit the source was verified at. The copy happens once: a later edit of
-the source does not rewrite the trials. `medha bench clone` refuses a source that is not done, has
-no acceptance, has no receipt, or has no `base`, with the usual contract error (exit 4).
+and `base::<sha>` is the commit the source was verified at. A configuration is a `<type>` or
+`<type>:<model>` with a type from the harness list, the same spec `--harness` takes; an entry that
+does not parse as one is refused (exit 4) rather than written as a variant nothing can be compared
+against. The copy happens once: a later edit of the source does not rewrite the trials.
+`medha bench clone` refuses a source that is not done, has no acceptance, has no receipt, or has no
+`base`, with the usual contract error (exit 4).
 
 A trial is run like any task. Give `medha start` the same configuration through `--harness
 <type>:<model>` and the `**Run:**` line records `harness <type>:<model>`; on a task started without
@@ -53,8 +56,10 @@ Hours come from `started` and `ended` in the `**Run:**` line, `% passed` is the 
 is `passed`, confidence is the `confidence N` the receipt wrote, and diff is the changed lines in
 `diff:+A/-D,Nf` (`A + D`). Rework counts trials whose `**Trace:**` names more than one PR. Below the
 table it prints the spread (minimum and maximum hours) per variant and how many tasks were skipped
-for having no receipt. A trial with no harness field groups under `unknown`, never dropped
-silently. `--json` prints the same numbers.
+for having no receipt. A trial groups under its `variant::<config>` when it carries one and under its
+`harness` field otherwise, so a mistyped configuration cannot hide in the row of the harness that
+actually ran; a trial with neither groups under `unknown`, never dropped silently. `--json` prints
+the same numbers.
 
 ## Three limits, stated up front
 

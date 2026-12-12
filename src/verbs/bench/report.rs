@@ -133,15 +133,18 @@ pub(super) fn run(
                 .block(&BlockKind::Run)
                 .map(|block| block.value.as_str())
                 .unwrap_or_default();
-            let harness = part(run, "harness ")
-                .map(str::to_owned)
-                .or_else(|| part(run, "harness:").map(str::to_owned))
-                .unwrap_or_else(|| "unknown".to_owned());
             let Some(outcome) = part(run, "outcome ") else {
                 skipped += 1;
                 continue;
             };
-            let group = groups.entry(harness).or_default();
+            let key = match task.field("variant") {
+                Some(field) => field.value.clone(),
+                None => part(run, "harness ")
+                    .map(str::to_owned)
+                    .or_else(|| part(run, "harness:").map(str::to_owned))
+                    .unwrap_or_else(|| "unknown".to_owned()),
+            };
+            let group = groups.entry(key).or_default();
             group.n += 1;
             if outcome.trim_start().starts_with("passed") {
                 group.passed += 1;

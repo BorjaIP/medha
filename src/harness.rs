@@ -26,21 +26,17 @@ pub fn known(name: &str) -> bool {
 }
 
 /// The harness type a **Run:** line names, in either form: the stamped `harness:<type>` or the
-/// `harness <type>[:<model>]` spec `start --harness` writes.
+/// `harness <type>[:<model>]` spec `start --harness` writes. Only a whole ` · ` field is read, so a
+/// run note that merely starts with `harness` stays prose.
 #[must_use]
 pub fn type_in(text: &str) -> Option<&str> {
-    let mut tokens = text.split([' ', '\t', '\n', '·']);
-    while let Some(token) = tokens.next() {
-        if let Some(named) = token.strip_prefix("harness:") {
-            return Some(named.trim());
-        }
-        if token == "harness" {
-            return tokens
-                .next()
-                .map(|spec| spec.split_once(':').map_or(spec, |(kind, _)| kind));
-        }
-    }
-    None
+    text.split(" · ").find_map(|field| {
+        let spec = field
+            .strip_prefix("harness ")
+            .or_else(|| field.strip_prefix("harness:"))?;
+        let kind = spec.split_once(':').map_or(spec, |(kind, _)| kind);
+        (!kind.contains(char::is_whitespace)).then_some(kind)
+    })
 }
 
 /// The harness type a **Run:** line names when it is outside [`NAMES`], or `None` when the line
@@ -142,6 +138,20 @@ mod tests {
         assert_eq!(unknown_in("harness claude-code:sonnet"), None);
         assert_eq!(unknown_in("harness grok:model"), Some("grok"));
         assert_eq!(unknown_in("started x · harness grok"), Some("grok"));
+    }
+
+    #[test]
+    fn a_run_note_that_starts_with_harness_is_not_a_spec() {
+        let line = "started 2026-12-09 10:00 · harness restart mid-task · harness:codex";
+        assert_eq!(type_in(line), Some("codex"));
+        assert_eq!(unknown_in(line), None);
+    }
+
+    #[test]
+    fn a_harness_field_inside_a_run_line_is_still_read() {
+        let line = "started 2026-12-09 10:00 · repo /r · harness grok:model · outcome passed";
+        assert_eq!(type_in(line), Some("grok"));
+        assert_eq!(unknown_in(line), Some("grok"));
     }
 
     #[test]
