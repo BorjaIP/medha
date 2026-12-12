@@ -633,6 +633,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   codes move to `tests/lock/cli.rs`, so the nine tests stay unchanged and the baseline drops to 23
   entries.
 
+- **The vault lock splits by what it holds.** `src/lock/acquire.rs` becomes `src/lock/acquire/`: the
+  in-process table that makes the lock re-entrant for its owning thread moves to `table.rs`, the
+  directory protocol — the `pid` / `started` / `owner` files, the sibling names and the reclaim of a
+  stale lock — to `dir.rs`, and the `medha lock run` child that inherits the claim to `child.rs`,
+  while `mod.rs` keeps the options, the guard and the acquire loop, so `lock::acquire_with` and
+  `lock::run_under_lock` still resolve through the same `pub use`, every test stays unchanged and the
+  baseline drops to 22 entries.
+
 ## [0.6.3] - 2026-12-07
 
 ### Added
