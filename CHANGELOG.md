@@ -545,6 +545,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **The log nodes leave the span table's file.** `LogEventLine`, `ArchivedLogSection` and `LogEntry`
   move to `src/ledger/model/log.rs` and stay re-exported from `crate::ledger::model`, so
   `src/ledger/model.rs` reads 295 lines and leaves the baseline's 38 entries.
+- **The nightly release readers leave the verb.** `curl`, `release_name`, `nightly_name`,
+  `short_sha`, `manifest_version` and `check_asset` move to `src/verbs/nightly/release.rs`, with
+  `medha nightly check` beside them; `src/verbs/nightly.rs` reads 269 lines and leaves the
+  baseline of 37 entries.
 
 ## [0.6.3] - 2026-12-07
 

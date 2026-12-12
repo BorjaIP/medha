@@ -13,7 +13,6 @@ src/verbs/log.rs	366	0
 src/verbs/loop.rs	1533	0
 src/verbs/migrate.rs	574	0
 src/verbs/mod.rs	928	0
-src/verbs/nightly.rs	341	0
 src/verbs/pr.rs	420	0
 src/verbs/preflight.rs	392	0
 src/verbs/queue.rs	1634	0
