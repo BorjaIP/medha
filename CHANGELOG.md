@@ -542,6 +542,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   config without a vault — move to `tests/verbs/preflight/refusals.rs`, so `tests/verbs/preflight.rs`
   reads 178 lines and leaves the baseline's 39 entries; the passing cases drop the two comments
   they carried.
+- **The log nodes leave the span table's file.** `LogEventLine`, `ArchivedLogSection` and `LogEntry`
+  move to `src/ledger/model/log.rs` and stay re-exported from `crate::ledger::model`, so
+  `src/ledger/model.rs` reads 295 lines and leaves the baseline's 38 entries.
 
 ## [0.6.3] - 2026-12-07
 
