@@ -8,245 +8,31 @@
 
 use std::ffi::OsString;
 use std::fs::File;
-use std::path::{Path, PathBuf};
-use std::process::Stdio;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use serde_json::json;
 
 use crate::atomic::write_atomic;
 use crate::cli::{Cli, VerifyArgs};
 use crate::clock::Clock;
-use crate::config;
 use crate::error::MedhaError;
-use crate::ledger::{BlockKind, Document, TaskBlock};
+use crate::ledger::{BlockKind, Document};
 use crate::lock::{self, LockOptions, sha256_hex_32};
 use crate::verbs::{
-    POLL, VerbOutput, acceptance_command, command_trust, commit, field_of, git_output, io_failure,
-    json_pretty, kill_tree, project_name, read_snapshot, resolve_target, run_dir, shell, stamp,
+    VerbOutput, acceptance_command, command_trust, commit, field_of, git_output, io_failure,
+    json_pretty, project_name, read_snapshot, resolve_target, run_dir, stamp,
 };
 
-const ENV_TIMEOUT: &str = "MEDHA_VERIFY_TIMEOUT";
-const DEFAULT_TIMEOUT_SECS: u64 = 1800;
-/// What `timeout` exits with when it kills the command.
-const TIMED_OUT: i32 = 124;
-/// The checkout the latest run of this task was started in, else `repo`. A worktree run judged
-/// in the project checkout would bless the wrong tree.
-fn checkout_of(
-    task: &TaskBlock,
-    repo: PathBuf,
-    env: &dyn Fn(&str) -> Option<OsString>,
-) -> Result<PathBuf, MedhaError> {
-    let Some(named) = task.last_block(&BlockKind::Run).and_then(|run| {
-        run.value
-            .split('\u{b7}')
-            .find_map(|part| part.trim().strip_prefix("checkout:"))
-    }) else {
-        return Ok(repo);
-    };
-    let path = PathBuf::from(named.trim());
-    let refuse = |why: &str| {
-        Err(MedhaError::Refusal(format!(
-            "refusing: checkout '{}' {why}",
-            path.display()
-        )))
-    };
-    let Some(real) = std::fs::canonicalize(&path)
-        .ok()
-        .filter(|_| path.is_absolute())
-    else {
-        return refuse("is not an absolute path that exists");
-    };
-    if git_output(&path, &["rev-parse", "--is-inside-work-tree"]).as_deref() != Some("true") {
-        return refuse("is not a git work tree");
-    }
-    let inside = git_output(&repo, &["rev-parse", "--show-toplevel"])
-        .and_then(|root| std::fs::canonicalize(root).ok())
-        .is_some_and(|root| real.starts_with(root));
-    if !inside && !registered_worktree(&repo, &real) && !config::read_land(env)?.allow_outside {
-        return refuse(
-            "is outside the repository root, is not a worktree of it, and land.allow_outside is not true",
-        );
-    }
-    Ok(path)
-}
+mod checkout;
+mod command;
+mod diff;
+mod receipt;
 
-/// A worktree this repository registered is a checkout it chose, wherever it lives on disk.
-fn registered_worktree(repo: &Path, real: &Path) -> bool {
-    git_output(repo, &["worktree", "list", "--porcelain"]).is_some_and(|list| {
-        list.lines()
-            .filter_map(|line| line.strip_prefix("worktree "))
-            .filter_map(|path| std::fs::canonicalize(path).ok())
-            .any(|path| path == real)
-    })
-}
-
-/// The empty tree of a SHA-1 repository: the first commit's change is the whole tree.
-const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbf2158";
-
-/// Whether `path` is matched by `glob`: `*` stays inside a path segment, `**` crosses them.
-pub(crate) fn glob_matches(glob: &[u8], path: &[u8]) -> bool {
-    match glob.split_first() {
-        None => path.is_empty(),
-        Some((b'*', rest)) => {
-            let (deep, rest) = match rest.split_first() {
-                Some((b'*', after)) => (true, after),
-                _ => (false, rest),
-            };
-            (0..=path.len())
-                .take_while(|&n| deep || n == 0 || path[n - 1] != b'/')
-                .any(|n| glob_matches(rest, &path[n..]))
-        }
-        Some((b'?', rest)) => path
-            .split_first()
-            .is_some_and(|(c, tail)| *c != b'/' && glob_matches(rest, tail)),
-        Some((c, rest)) => path
-            .split_first()
-            .is_some_and(|(p, tail)| p == c && glob_matches(rest, tail)),
-    }
-}
-
-/// Files changed in the working tree, tracked or not, sorted and unique.
-fn changed_files(dir: &Path) -> Vec<String> {
-    let mut files: Vec<String> = [
-        &["-c", "core.quotepath=off", "diff", "--name-only", "HEAD"][..],
-        &[
-            "-c",
-            "core.quotepath=off",
-            "ls-files",
-            "--others",
-            "--exclude-standard",
-        ],
-    ]
-    .iter()
-    .filter_map(|args| git_output(dir, args))
-    .flat_map(|text| text.lines().map(str::to_owned).collect::<Vec<_>>())
-    .filter(|line| !line.is_empty())
-    .collect();
-    files.sort();
-    files.dedup();
-    files
-}
-
-/// `diff:+A/-D,Nf` from `git diff --shortstat`, which words it ` 2 files changed, 3 insertions(+)`.
-fn diff_token(shortstat: &str) -> String {
-    let words: Vec<&str> = shortstat.split_whitespace().collect();
-    let count = |prefix: &str| {
-        words
-            .windows(2)
-            .find(|pair| pair[1].starts_with(prefix))
-            .and_then(|pair| pair[0].parse::<u64>().ok())
-            .unwrap_or(0)
-    };
-    format!(
-        "diff:+{}/-{},{}f",
-        count("insertion"),
-        count("deletion"),
-        count("file")
-    )
-}
-
-/// What was judged: `sha:<short>` and the size of the change, or `sha:none`.
-fn judged(dir: &Path) -> (String, Option<String>) {
-    let Some(short) = git_output(dir, &["rev-parse", "--short", "HEAD"]).filter(|s| !s.is_empty())
-    else {
-        return ("sha:none".to_owned(), None);
-    };
-    let shortstat = git_output(dir, &["diff", "--shortstat", "origin/main...HEAD"])
-        .or_else(|| git_output(dir, &["diff", "--shortstat", "HEAD~1..HEAD"]))
-        .or_else(|| git_output(dir, &["diff", "--shortstat", EMPTY_TREE, "HEAD"]))
-        .unwrap_or_default();
-    let dirty = git_output(dir, &["status", "--porcelain"]).is_some_and(|out| !out.is_empty());
-    let diff = format!(
-        "{}{}",
-        diff_token(&shortstat),
-        if dirty { "+dirty" } else { "" }
-    );
-    (format!("sha:{short}"), Some(diff))
-}
-
-/// The Run line without an earlier verification: its outcome, `sha:`, `diff:`, the
-/// confidence and the boundary.
-pub(crate) fn without_receipt(run: &str) -> String {
-    run.split(" · ")
-        .filter(|part| {
-            !(part.starts_with("outcome ")
-                || part.starts_with("sha:")
-                || part.starts_with("diff:")
-                || part.starts_with("confidence ")
-                || part.starts_with("boundary:"))
-        })
-        .collect::<Vec<_>>()
-        .join(" · ")
-}
-
-/// What a verification appends: `sha:`, `diff:`, `confidence N`, then the files that
-/// broke `touch::`. The confidence sits between the diff and the boundary, so a reader
-/// sees what was judged before the number and what it cost after it.
-pub(crate) fn receipt_of(
-    sha_token: &str,
-    diff: Option<&str>,
-    confidence: u8,
-    offending: &[String],
-) -> String {
-    let mut receipt = format!(" · {sha_token}");
-    if let Some(diff) = diff {
-        receipt.push_str(&format!(" · {diff}"));
-    }
-    receipt.push_str(&format!(" · confidence {confidence}"));
-    if !offending.is_empty() {
-        let boundary = offending
-            .iter()
-            .map(|path| format!(" {path}"))
-            .collect::<String>();
-        receipt.push_str(&format!(" · boundary:{boundary}"));
-    }
-    receipt
-}
-
-fn timeout_secs(env: &dyn Fn(&str) -> Option<OsString>) -> u64 {
-    env(ENV_TIMEOUT)
-        .and_then(|value| value.into_string().ok())
-        .and_then(|text| text.parse::<u64>().ok())
-        .filter(|secs| *secs > 0)
-        .unwrap_or(DEFAULT_TIMEOUT_SECS)
-}
-
-/// Run `line` in `dir` with both streams going to `log`, so their order is the command's own.
-fn run_command(line: &str, dir: &Path, log: File, secs: u64) -> Result<i32, MedhaError> {
-    let mut command = shell(line);
-    command
-        .current_dir(dir)
-        .stdin(Stdio::null())
-        .stdout(Stdio::from(
-            log.try_clone()
-                .map_err(|err| MedhaError::Failure(err.to_string()))?,
-        ))
-        .stderr(Stdio::from(log));
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        command.process_group(0);
-    }
-    let mut child = command.spawn().map_err(|err| {
-        MedhaError::Failure(format!("cannot start the acceptance command: {err}"))
-    })?;
-    let deadline = Instant::now() + Duration::from_secs(secs);
-    loop {
-        match child.try_wait() {
-            Ok(Some(status)) => return Ok(status.code().unwrap_or(1)),
-            Ok(None) if lock::is_interrupted() => {
-                kill_tree(&mut child);
-                return Err(MedhaError::Interrupted("interrupted".to_owned()));
-            }
-            Ok(None) if Instant::now() < deadline => std::thread::sleep(POLL),
-            Ok(None) | Err(_) => {
-                kill_tree(&mut child);
-                return Ok(TIMED_OUT);
-            }
-        }
-    }
-}
+use checkout::checkout_of;
+use command::{run_command, timeout_secs};
+pub(crate) use diff::glob_matches;
+use diff::{changed_files, judged};
+pub(crate) use receipt::{receipt_of, without_receipt};
 
 /// # Errors
 /// The [`MedhaError`] of whichever contract the call broke.
@@ -455,52 +241,4 @@ pub fn run(
         stderr,
         exit_code: if rc == 0 { 0 } else { 5 },
     })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn globs_stay_in_a_segment_unless_doubled() {
-        let cases = [
-            ("src/**", "src/app.py", true),
-            ("src/**", "src/a/b.py", true),
-            ("src/**", "README.md", false),
-            ("src/*", "src/a/b.py", false),
-            ("docs/*.md", "docs/a.md", true),
-            ("docs/*.md", "docs/a/b.md", false),
-            ("**/x.py", "a/b/x.py", true),
-            ("a?c", "abc", true),
-            ("a?c", "a/c", false),
-            ("exact.txt", "exact.txt", true),
-            ("exact.txt", "exact.txtx", false),
-        ];
-        for (glob, path, want) in cases {
-            assert_eq!(
-                glob_matches(glob.as_bytes(), path.as_bytes()),
-                want,
-                "{glob} {path}"
-            );
-        }
-    }
-
-    #[test]
-    fn the_diffstat_becomes_a_token() {
-        assert_eq!(
-            diff_token(" 2 files changed, 3 insertions(+), 1 deletion(-)"),
-            "diff:+3/-1,2f"
-        );
-        assert_eq!(
-            diff_token(" 1 file changed, 1 deletion(-)"),
-            "diff:+0/-1,1f"
-        );
-        assert_eq!(diff_token(""), "diff:+0/-0,0f");
-    }
-
-    #[test]
-    fn an_earlier_receipt_is_dropped() {
-        let run = "started 2026-12-07 09:00 · outcome failed · sha:abc1234 · diff:+1/-0,1f+dirty · confidence 40 · boundary: README.md · repo acme";
-        assert_eq!(without_receipt(run), "started 2026-12-07 09:00 · repo acme");
-    }
 }
