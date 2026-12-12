@@ -18,7 +18,6 @@ src/verbs/start.rs	448	0
 src/verbs/status.rs	636	0
 src/verbs/verify.rs	506	0
 tests/codec.rs	721	0
-tests/exit_codes.rs	377	8
 tests/lock.rs	451	3
 tests/log-test.sh	236	1
 tests/loop-test.sh	408	0
