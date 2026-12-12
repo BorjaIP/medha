@@ -581,6 +581,13 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   helpers in `tests/exit_codes/support.rs`; the eight comments the file carried are gone and the
   baseline drops to 31 entries.
 
+- **The verify suite splits by fixture.** The receipt half — the `sha:`/`diff:` line the Run stanza
+  carries, its `+dirty` marker, the `HEAD~1` fallback, the non-git case, the `init` template and the
+  lint warnings around `verify.md` — moves to `tests/verify-receipt-test.sh`, called from
+  `tests/run.sh` right after `tests/verify-test.sh`; all 50 checks stay, the expected `init` template
+  is now built with `printf` so a quoted multi-line string is not read as a comment, and the baseline
+  drops to 30 entries.
+
 ## [0.6.3] - 2026-12-07
 
 ### Added
