@@ -1,4 +1,3 @@
-integrations/night/run.sh	235	3
 plugin/main.js	938	0
 src/atomic/mod.rs	559	0
 src/cli.rs	787	0
@@ -10,7 +9,7 @@ src/lock/hash.rs	365	0
 src/secrets.rs	579	0
 src/verbs/done.rs	675	0
 src/verbs/exec.rs	460	0
-src/verbs/lint.rs	785	0
+src/verbs/lint.rs	783	0
 src/verbs/log.rs	366	0
 src/verbs/loop.rs	1533	0
 src/verbs/migrate.rs	574	0
@@ -26,19 +25,13 @@ src/verbs/track.rs	306	0
 src/verbs/verify.rs	506	0
 tests/atomic.rs	342	7
 tests/atomic_failpoints.rs	354	10
-tests/audit-test.sh	90	1
-tests/blind-spot-test.sh	107	5
 tests/codec.rs	721	0
 tests/exit_codes.rs	377	8
-tests/gate-test.sh	152	3
-tests/index-test.sh	135	3
-tests/lock-test.sh	143	2
 tests/lock.rs	451	3
-tests/log-test.sh	236	5
-tests/loop-test.sh	408	1
+tests/log-test.sh	236	1
+tests/loop-test.sh	408	0
 tests/plugin-test.js	430	0
-tests/review-test.sh	524	12
-tests/status-check-test.sh	129	7
+tests/review-test.sh	524	0
 tests/verbs/lint.rs	381	0
 tests/verbs/loop.rs	494	0
 tests/verbs/pr.rs	405	0
@@ -46,4 +39,4 @@ tests/verbs/preflight.rs	320	2
 tests/verbs/queue.rs	1221	0
 tests/verbs/track.rs	315	0
 tests/verbs/verify.rs	422	0
-tests/verify-test.sh	355	11
+tests/verify-test.sh	355	3
