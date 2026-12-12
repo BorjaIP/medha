@@ -186,6 +186,8 @@ if [ "$rc" -ne 0 ]; then
   printf '%s\n' "$loop_out" | grep -v '^ok   ' | sed 's/^/     | /'
 fi
 
+suite "loop-budget-test.sh" bash "$root/tests/loop-budget-test.sh"
+
 suite "skills-test.sh" bash "$root/tests/skills-test.sh"
 suite "skill-desc-test.sh" bash "$root/tests/skill-desc-test.sh"
 suite "gate-test.sh" bash "$root/tests/gate-test.sh"
