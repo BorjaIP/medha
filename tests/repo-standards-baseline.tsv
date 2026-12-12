@@ -18,7 +18,6 @@ src/verbs/nightly.rs	341	0
 src/verbs/pr.rs	420	0
 src/verbs/preflight.rs	392	0
 src/verbs/queue.rs	1634	0
-src/verbs/round.rs	314	0
 src/verbs/start.rs	448	0
 src/verbs/status.rs	636	0
 src/verbs/verify.rs	506	0

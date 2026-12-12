@@ -1,6 +1,5 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use crate::cli::{Cli, RoundArgs};
@@ -14,6 +13,10 @@ use crate::verbs::{
     self, Ran, VerbOutput, commit, dir_of, one_line, read_snapshot, run_dir, run_with_timeout,
     shell,
 };
+
+mod git;
+
+use git::{checkout, git, merge, ref_exists};
 
 struct Plan {
     project_dir: PathBuf,
@@ -30,57 +33,34 @@ fn last_line(text: &str) -> Option<&str> {
         .find(|line| !line.is_empty())
 }
 
-fn git(repo: &Path, args: &[&str]) -> Result<String, String> {
-    let output = Command::new("git")
-        .arg("-C")
-        .arg(repo)
-        .args(args)
-        .env("GIT_TERMINAL_PROMPT", "0")
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|err| format!("cannot run git: {err}"))?;
-    if output.status.success() {
-        return Ok(String::from_utf8_lossy(&output.stdout)
-            .trim_end()
-            .to_owned());
+fn refuse(plan: &Plan, args: &RoundArgs) -> Result<(), MedhaError> {
+    let dirty = git(
+        &plan.repo,
+        &["status", "--porcelain", "--untracked-files=normal"],
+    )
+    .map_err(|why| MedhaError::Contract(format!("{}: {why}", plan.repo.display())))?;
+    if !dirty.is_empty() {
+        return Err(MedhaError::Contract(format!(
+            "{}: the worktree is not clean: {}",
+            plan.repo.display(),
+            one_line(&dirty, false)
+        )));
     }
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let why = last_line(&stderr)
-        .or_else(|| last_line(&stdout))
-        .unwrap_or("git failed");
-    Err(why.to_owned())
-}
-
-fn ref_exists(repo: &Path, name: &str) -> bool {
-    verbs::git_output(repo, &["rev-parse", "--verify", "--quiet", name]).is_some()
-}
-
-fn merge(repo: &Path, branch: &str) -> Result<(), String> {
-    let mut args: Vec<&str> = Vec::new();
-    if verbs::git_output(repo, &["config", "user.email"])
-        .filter(|value| !value.is_empty())
-        .is_none()
-    {
-        args.extend([
-            "-c",
-            "user.name=medha",
-            "-c",
-            "user.email=medha@localhost",
-            "-c",
-            "commit.gpgsign=false",
-        ]);
+    if !ref_exists(&plan.repo, "origin/main") {
+        return Err(MedhaError::Contract(format!(
+            "{}: origin/main does not exist (unborn or not fetched)",
+            plan.repo.display()
+        )));
     }
-    args.extend(["merge", "--no-ff", "--no-edit", branch]);
-    git(repo, &args).map(|_| ())
-}
-
-fn checkout(repo: &Path, branch: &str, base: &str) -> Result<(), String> {
-    if ref_exists(repo, &format!("refs/heads/{branch}")) {
-        git(repo, &["checkout", branch]).map(|_| ())
-    } else {
-        git(repo, &["checkout", "-b", branch, base]).map(|_| ())
+    for branch in &args.branch {
+        if !ref_exists(&plan.repo, branch) {
+            return Err(MedhaError::Contract(format!(
+                "{}: branch '{branch}' does not exist",
+                plan.repo.display()
+            )));
+        }
     }
+    Ok(())
 }
 
 fn run_line(line: &str, dir: &Path, timeout: Duration) -> (i32, String) {
@@ -194,36 +174,6 @@ fn plan(
         round_branch,
         loop_text,
     })
-}
-
-fn refuse(plan: &Plan, args: &RoundArgs) -> Result<(), MedhaError> {
-    let dirty = git(
-        &plan.repo,
-        &["status", "--porcelain", "--untracked-files=normal"],
-    )
-    .map_err(|why| MedhaError::Contract(format!("{}: {why}", plan.repo.display())))?;
-    if !dirty.is_empty() {
-        return Err(MedhaError::Contract(format!(
-            "{}: the worktree is not clean: {}",
-            plan.repo.display(),
-            one_line(&dirty, false)
-        )));
-    }
-    if !ref_exists(&plan.repo, "origin/main") {
-        return Err(MedhaError::Contract(format!(
-            "{}: origin/main does not exist (unborn or not fetched)",
-            plan.repo.display()
-        )));
-    }
-    for branch in &args.branch {
-        if !ref_exists(&plan.repo, branch) {
-            return Err(MedhaError::Contract(format!(
-                "{}: branch '{branch}' does not exist",
-                plan.repo.display()
-            )));
-        }
-    }
-    Ok(())
 }
 
 fn dry_run(plan: &Plan, args: &RoundArgs, e2e: &str) -> VerbOutput {
