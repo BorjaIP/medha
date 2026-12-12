@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# medha-nightly.sh has to refuse the wrong vault and the wrong arguments without touching the
-# network. The download itself is exercised by hand, not here: a test that needs GitHub fails
-# for reasons the test cannot explain.
 set -u
 root="$(cd "$(dirname "$0")/.." && pwd)"
 MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/tests/shims}"

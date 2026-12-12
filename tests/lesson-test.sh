@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# The lesson: a task is not closed without one sentence worth keeping, the sentence is
-# appended to notes/lessons.md and the weekly view says which ones never became a rule.
 set -u
 root="$(cd "$(dirname "$0")/.." && pwd)"
 MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/tests/shims}"
@@ -29,7 +27,6 @@ lessons="$vault/medha/atlas/notes/lessons.md"
   done
 } > "$board"
 
-# 1. No lesson, no close.
 cp "$board" "$tmp/before.md"
 out="$(review --accept atlas add-export 2>&1)"; rc=$?
 want='closing a task needs a lesson: --lesson "<what you would want to know next time>"'
@@ -45,7 +42,6 @@ out="$(review --accept atlas add-export --lesson '  title of ADD-EXPORT. ' 2>&1)
 [ "$rc" = 9 ] && cmp -s "$board" "$tmp/before.md" && printf '%s' "$out" | grep -q "restates the title" \
   && ok "a lesson that restates the title is refused" || bad "the title passed as a lesson (rc=$rc): $out"
 
-# 2. Appended with date and slug; the second close leaves the first block alone.
 first='A fixture that asserts on the exit code must also assert on the message.'
 out="$(MDN_NOW="2026-12-05 10:00" review --accept atlas add-export --lesson "$first" 2>&1)"; rc=$?
 [ "$rc" = 0 ] && grep -qxF -- "- 2026-12-05 · \`add-export\` · $first" "$lessons" \
@@ -65,7 +61,6 @@ size="$(wc -c < "$tmp/lessons-before.md")"
   && ok "a second close appends a second block without touching the first" \
   || bad "the file was rewritten (rc=$rc): $(cat "$lessons")"
 
-# 3. The weekly view: this week first, then what is older and in no rule.
 forgotten='Never trust a cache that nobody can clear by hand.'
 ruled='Always pin the clock in a test that compares dates.'
 MDN_NOW="2026-11-27 10:00" review --accept atlas old-forgotten --lesson "$forgotten" >/dev/null 2>&1
@@ -81,8 +76,6 @@ rest="$(printf '%s\n' "$out" | sed -n '/^candidates for a rule:$/,$p')"
   && ok "a recent lesson is this week; an old one is a candidate for a rule" \
   || bad "wrong weekly view (rc=$rc): $out"
 
-# 4. A rule that quotes it takes it off the list: whole sentence or first six words, in
-# docs/ or loop.md, beside the note or in the repository.
 mkdir -p "$vault/medha/atlas/docs"
 printf '# Protocol\n\nAlways pin the clock in a\ntest that compares dates.\n' > "$vault/medha/atlas/docs/protocol.md"
 out="$(MDN_NOW="2026-12-07 12:00" review --weekly atlas 2>&1)"; rc=$?

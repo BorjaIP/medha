@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Every action is pinned to a commit SHA with its version in a comment.
 set -u
 cd "$(dirname "$0")/.." || exit 1
 

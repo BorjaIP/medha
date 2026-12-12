@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Tests medha index.
-# Usage: bash tests/index-test.sh
 set -u
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -96,10 +94,8 @@ has "$out" "stale=no-run${T}no-run"; check "no Run block is stale" "$?"
 has "$out" "done_count=2"; check "done_count" "$?"
 ! printf '%s\n' "$out" | grep -q '^archive_hint'; check "no archive hint under threshold" "$?"
 
-# Determinism.
 [ "$out" = "$("$idx" "$tmp/project.md" --now "$NOW")" ]; check "deterministic output" "$?"
 
-# Stale threshold option: 100h makes mine-wip irrelevant and no stale agent runs but no-run.
 o2="$("$idx" "$tmp/project.md" --now "$NOW" --stale-hours 100)"
 [ "$(printf '%s\n' "$o2" | grep -c '^stale=')" = 1 ] && has "$o2" "stale=no-run${T}no-run"; check "--stale-hours changes threshold" "$?"
 o3="$("$idx" "$tmp/project.md" --now "2026-10-10 14:59")"
@@ -107,37 +103,31 @@ o3="$("$idx" "$tmp/project.md" --now "2026-10-10 14:59")"
 o4="$("$idx" "$tmp/project.md" --now "2026-10-10 15:01")"
 has "$o4" "stale=boundary${T}2026-10-09 15:00"; check "one minute past 24h becomes stale" "$?"
 
-# Archive hint: strictly greater than the hint.
 o="$("$idx" "$tmp/project.md" --now "$NOW" --done-hint 2)"
 ! printf '%s\n' "$o" | grep -q '^archive_hint'; check "done_count == hint: no hint" "$?"
 o="$("$idx" "$tmp/project.md" --now "$NOW" --done-hint 1)"
 has "$o" "archive_hint=yes"; check "done_count > hint: hint yes" "$?"
 
-# Logs are never read: add a logs dir with task-like garbage, output must not change.
 mkdir -p "$tmp/logs"
 printf -- '- [x] #task owner::me status::done priority::low type::chore slug::ghost\n' > "$tmp/logs/2026-10.md"
 chmod 000 "$tmp/logs/2026-10.md" 2>/dev/null
 [ "$out" = "$("$idx" "$tmp/project.md" --now "$NOW")" ]; check "logs/ ignored" "$?"
 chmod 600 "$tmp/logs/2026-10.md" 2>/dev/null
 
-# Errors.
 "$idx" "$tmp/missing.md" >/dev/null 2>&1; [ $? = 2 ]; check "missing file exits 2" "$?"
 "$idx" >/dev/null 2>&1; [ $? = 2 ]; check "no args exits 2" "$?"
 "$idx" "$tmp/project.md" --bogus >/dev/null 2>&1; [ $? = 2 ]; check "unknown option exits 2" "$?"
 "$idx" "$tmp/project.md" --now garbage >/dev/null 2>&1; [ $? = 2 ]; check "bad --now exits 2" "$?"
 
-# Real clock default and paths with spaces.
 mkdir -p "$tmp/with space"; cp "$tmp/project.md" "$tmp/with space/project.md"
 o="$("$idx" "$tmp/with space/project.md")"; rc=$?
 check "spaces: works with real clock" "$rc"
 has "$o" "project=digest"; check "spaces: output ok" "$?"
 
-# Empty task list.
 printf -- '---\nproject: empty\nstatus: active\n---\n# E\n\n## Tasks\n' > "$tmp/empty.md"
 o="$("$idx" "$tmp/empty.md" --now "$NOW")"
 has "$o" "total=0" && has "$o" "counts backlog=0" && has "$o" "done_count=0"; check "empty project: zero counts" "$?"
 
-# Trace without a Markdown link (small task, no odd document): first segment is used.
 printf -- '---\nproject: nolink\nstatus: active\n---\n# N\n\n## Tasks\n\n- [ ] #task owner::agent status::review priority::medium type::feature slug::small-one\n  **Title:** Small one\n  **Run:** started 2026-10-10 16:30 \xc2\xb7 ended 2026-10-10 16:31 \xc2\xb7 repo /r \xc2\xb7 branch main\n  **Trace:** commits 5776c7b \xc2\xb7 diffstat 3 files changed, 29 insertions(+)\n' > "$tmp/nolink.md"
 o="$("$idx" "$tmp/nolink.md" --now "$NOW")"
 has "$o" "review=small-one${T}agent${T}medium${T}Small one${T}trace=commits 5776c7b"; check "trace without link uses first segment" "$?"

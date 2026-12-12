@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-# Structural checks on skills/*/SKILL.md (pure bash/grep).
-# NOTE: skills are markdown instructions for a model. This test checks that the
-# conditions a skill must state (verbs, exit codes, trace fields) are still there,
-# whatever the wording, headings or line wrapping; it does NOT check how a model
-# behaves when it follows them. Use `says` for a condition, `has` only for a literal.
-# Usage: bash tests/skills-test.sh
 set -u
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -20,7 +14,6 @@ skills=()
 for d in "$sk"/*/; do skills+=("$(basename "$d")"); done
 [ "${#skills[@]}" -gt 0 ] || { echo "no skills found in $sk"; exit 1; }
 
-# Every skill has name/description frontmatter, and name matches the folder.
 for s in "${skills[@]}"; do
   f="$sk/$s/SKILL.md"
   if [ -f "$f" ] && [ "$(sed -n 1p "$f")" = "---" ] \
@@ -32,7 +25,6 @@ for s in "${skills[@]}"; do
   fi
 done
 
-# Every skill except medha-init checks that Medha is initialized and falls back to /medha-init.
 for s in "${skills[@]}"; do
   [ "$s" = "medha-init" ] && continue
   f="$sk/$s/SKILL.md"
@@ -43,7 +35,6 @@ for s in "${skills[@]}"; do
   fi
 done
 
-# medha-init: description derivation, 140 limit, auto mode, never invent.
 f="$sk/medha-init/SKILL.md"
 says "$f" 'description' && says "$f" '140' && pass "medha-init: derives a description within 140 characters" || bad "medha-init: missing the 140 character description limit"
 says "$f" 'auto mode' && pass "medha-init: auto mode" || bad "medha-init: missing auto mode"
@@ -51,8 +42,6 @@ says "$f" 'never invent' && pass "medha-init: never invent rule" || bad "medha-i
 says "$f" 'already initialized' && pass "medha-init: idempotent re-run message" || bad "medha-init: missing 'already initialized'"
 says "$f" 'notes/' && says "$f" 'medha init' && pass "medha-init: creates notes/ through medha init" || bad "medha-init: missing the notes/ folder step"
 
-# The run skill: Medha asks three things (in-progress first, one board write at a time,
-# Run and Trace from the verbs), reports two exit codes and logs three events.
 run_skill="$sk/medha-run/SKILL.md"
 says "$run_skill" 'in-progress' && says "$run_skill" 'before the first write' && says "$run_skill" 'medha start' \
   && says "$run_skill" '\*\*Run:\*\*' && says "$run_skill" '\*\*Baseline:\*\*' \
@@ -82,13 +71,10 @@ done
 says "$run_skill" '/medha-note <topic>' && says "$run_skill" 'create' && says "$run_skill" 'append' \
   && pass "medha-run: durable decisions go to /medha-note, created or appended" || bad "medha-run: lost the /medha-note step"
 
-# Skills name verbs of the binary, never a script.
 if grep -nE 'medha-[a-z-]+\.sh|scripts/' "$sk"/*/SKILL.md >/dev/null; then
   bad "a skill names a script: $(grep -noE 'medha-[a-z-]+\.sh|scripts/[a-z./-]*' "$sk"/*/SKILL.md | head -3 | tr '\n' ' ')"
 else pass "no skill names a script"; fi
 
-# No skill references retired terms.
-# `medha-loop` was a skill; `medha-loop.sh` is the loop script and may be named.
 for s in "${skills[@]}"; do
   if grep -nEi 'planning|approved|medha-plan|medha-approve|medha-reviewer|medha-checkpoint|medha-generator|medha-loop($|[^.]|\.($|[^s]))|medha-load|medha-sync' "$sk/$s/SKILL.md" >/dev/null; then
     bad "$s: references a retired term: $(grep -noEi 'planning|approved|medha-plan|medha-approve|medha-reviewer|medha-checkpoint|medha-generator|medha-loop($|[^.]|\.($|[^s]))|medha-load|medha-sync' "$sk/$s/SKILL.md" | head -3 | tr '\n' ' ')"
@@ -97,12 +83,10 @@ for s in "${skills[@]}"; do
   fi
 done
 
-# Logs and digest wiring (structure only: checks phrases, not model behavior).
 has "$sk/medha-archive/SKILL.md" 'medha archive' && pass "medha-archive: uses medha archive" || bad "medha-archive: missing 'medha archive'"
 has "$sk/medha-note/SKILL.md" 'One subject, one file' && pass "medha-note: one note per subject" || bad "medha-note: missing the one-file rule"
 has "$sk/medha-note/SKILL.md" 'notes/' && pass "medha-note: writes under notes/" || bad "medha-note: does not name notes/"
 has "$sk/medha-note/SKILL.md" 'it belongs in `medha log event`, not here' && pass "medha-note: what happened goes to the log" || bad "medha-note: does not separate a note from a log line"
-# The verbs write their own log line; the two flows with no verb log through `medha log event`.
 for s in medha-run medha-init; do
   has "$sk/$s/SKILL.md" 'medha log event' && pass "$s: logs with medha log event" || bad "$s: missing 'medha log event'"
 done
@@ -123,18 +107,15 @@ done
 has "$sk/medha-status/SKILL.md" '/medha-archive' && has "$sk/medha-status/SKILL.md" 'archive_hint' && pass "medha-status: archive hint" || bad "medha-status: missing archive_hint"
 if grep -rqiE 'dashboard|dataview' "$sk" "$root/templates"; then bad "skills or templates still mention a dashboard"; else pass "no skill or template mentions a dashboard"; fi
 
-# Free text on a command line is one quoted argument, not raw interpolation.
 for s in medha-add medha-note medha-done medha-run medha-track; do
   has "$sk/$s/SKILL.md" 'one shell argument' && pass "$s: quotes the text it puts on a command line" || bad "$s: missing the shell-quoting rule"
 done
 
-# Text safety: skills that write free text carry the backtick rule.
 for s in medha-add medha-run medha-done medha-init; do
   has "$sk/$s/SKILL.md" 'Text safety' && has "$sk/$s/SKILL.md" 'backticks' \
     && pass "$s: carries the Text safety rule" || bad "$s: missing 'Text safety' rule about backticks"
 done
 
-# TASK_HISTORY is gone from skills, README and docs (protocol.md may keep a labeled historical row).
 if grep -rl 'TASK_HISTORY' "$sk" "$root/README.md" "$root/docs" --exclude=protocol.md 2>/dev/null | grep -q .; then
   bad "TASK_HISTORY still referenced: $(grep -rl 'TASK_HISTORY' "$sk" "$root/README.md" "$root/docs" --exclude=protocol.md | tr '\n' ' ')"
 else pass "no TASK_HISTORY outside protocol.md"; fi

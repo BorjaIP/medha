@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# The budget runner: a task declares its caps with `budget::`, medha exec enforces
-# them from outside the model, and a stop is `blocked`, never `review`. The harness here is a
-# shell script that sleeps or prints JSONL.
 set -u
 root="$(cd "$(dirname "$0")/.." && pwd)"
 MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/tests/shims}"
@@ -23,8 +20,6 @@ note="$dir/project.md"
 exec_sh="$MEDHA_SCRIPTS/medha-exec.sh"
 lint="$MEDHA_SCRIPTS/medha-lint.sh"
 
-# board <budget-field> [extra block lines...]: one in-progress task, `slug::x`, plus a
-# neighbour whose slug starts the same way and must never be touched.
 board() {
   local field="$1"; shift
   {
@@ -44,7 +39,6 @@ status_of() { grep -E "slug::$1( |$)" "$note" | grep -o 'status::[a-z-]*'; }
 budget_line() { grep '\*\*Budget:\*\*' "$note"; }
 alive() { local f; for f in "$@"; do kill -0 "$(cat "$f" 2>/dev/null)" 2>/dev/null && return 0; done; return 1; }
 
-# ── 1. inside every cap ──────────────────────────────────────────────────────
 harness <<'EOF'
 #!/usr/bin/env bash
 echo '{"type":"assistant","message":{"usage":{"input_tokens":100,"output_tokens":50},"content":[{"type":"tool_use","id":"t1"}]}}'
@@ -75,7 +69,6 @@ out="$(run x -- true 2>&1)"; rc=$?
 [ "$rc" = 0 ] && [ "$(budget_line)" = '  **Budget:** 40k tokens · 20 min · 2 attempts' ] \
   && ok "a task with no budget:: keeps a hand-written Budget line" || bad "rc=$rc line=$(budget_line)"
 
-# ── 2. tokens ────────────────────────────────────────────────────────────────
 harness <<EOF
 #!/usr/bin/env bash
 echo \$\$ > "$tmp/pid.main"
@@ -107,8 +100,6 @@ out="$(run x -- "$tmp/harness.sh" 2>&1)"; rc=$?
 [ "$rc" = 8 ] && [ "$SECONDS" -lt 20 ] && ! alive "$tmp/pid.main" \
   && ok "a command that ignores TERM is killed" || bad "rc=$rc after ${SECONDS}s"
 
-# The same message printed once per content block is one usage, and the closing
-# `result` event is the total of the run, not one more turn.
 harness <<'EOF'
 #!/usr/bin/env bash
 echo '{"type":"assistant","message":{"id":"m1","usage":{"input_tokens":400,"output_tokens":200}}}'
@@ -129,7 +120,6 @@ out="$(run x -- "$tmp/harness.sh" 2>&1)"; rc=$?
 [ "$rc" = 8 ] && budget_line | grep -q 'stop calls · 3/2' && [ "$(status_of x)" = "status::blocked" ] \
   && ok "tool calls over the cap stop the run, even after the command ended" || bad "rc=$rc line=$(budget_line)"
 
-# ── 3. wall ──────────────────────────────────────────────────────────────────
 harness <<EOF
 #!/usr/bin/env bash
 echo \$\$ > "$tmp/pid.main"
@@ -148,7 +138,6 @@ out="$(run x -- "sed -i '/slug::x /s/status::in-progress/status::review/' '$note
 [ "$rc" = 8 ] && [ "$(status_of x)" = "status::blocked" ] \
   && ok "a stop never leaves the task in review" || bad "rc=$rc $(grep 'slug::x ' "$note")"
 
-# ── 4. attempts ──────────────────────────────────────────────────────────────
 board 'budget::1a' '**Run:** started 2026-12-08 00:00 · ended · back: not yet'
 out="$(run x -- "touch '$tmp/launched'" 2>&1)"; rc=$?
 [ "$rc" = 8 ] && [ "$out" = 'refused: attempt 2 of 1' ] && ok "an exhausted task is refused" || bad "rc=$rc out=$out"
@@ -160,7 +149,6 @@ board 'budget::1a' '**Run:** started 2026-12-08 00:00 · ended' '**Rejected:** 1
 out="$(run x -- true 2>&1)"; rc=$?
 [ "$rc" = 8 ] && ok "a Rejected line is a spent attempt" || bad "rc=$rc out=$out"
 
-# ── 5. unparsable ────────────────────────────────────────────────────────────
 for field in 'budget::80x' 'budget::' 'budget::80k,' 'budget::1k,2k' 'budget::0s' 'budget::1.5h'; do
   board "$field"
   cp "$note" "$tmp/before.md"
@@ -177,7 +165,6 @@ for field in 'budget::80k,25m,3a,120c' 'budget::1.5m' 'budget::120c,2h' 'budget:
   printf '%s\n' "$out" | grep -q 'budget' && bad "lint $field: $out" || ok "medha-lint accepts $field"
 done
 
-# ── usage, missing task, wrong status ────────────────────────────────────────
 board 'budget::1m'
 out="$(bash "$exec_sh" "$note" x true 2>&1)"; rc=$?
 [ "$rc" = 2 ] && ok "no -- is a usage error" || bad "expected 2, got $rc: $out"
@@ -187,7 +174,6 @@ sed -i '/slug::x /s/status::in-progress/status::backlog/' "$note"
 out="$(run x -- true 2>&1)"; rc=$?
 [ "$rc" = 3 ] && ok "a task that is not in-progress exits 3" || bad "expected 3, got $rc: $out"
 
-# ── 7. the lock is free while the command runs ───────────────────────────────
 board 'budget::1.0m,2000s'
 run x -- "touch '$tmp/launched'; while [ -e '$tmp/launched' ]; do sleep 0.1; done" >"$tmp/run.out" 2>&1 &
 runner=$!
@@ -200,7 +186,6 @@ wait "$runner"; run_rc=$?
 [ "$run_rc" = 0 ] && grep -q 'written mid-run' "$note" && budget_line | grep -q ' spent ' \
   && ok "both writes survive" || bad "rc=$run_rc $(cat "$tmp/run.out")"
 
-# ── an interrupted runner takes its command with it ──────────────────────────
 board 'budget::1m'
 bash "$exec_sh" "$note" x -- "echo \$\$ > '$tmp/pid.main'; sleep 30" >/dev/null 2>&1 &
 runner=$!

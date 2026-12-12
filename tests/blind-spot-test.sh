@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# blind-spot-test.sh - a KPI must say what it makes invisible.
 set -u
 root="$(cd "$(dirname "$0")/.." && pwd)"
 MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/tests/shims}"
@@ -24,7 +23,6 @@ ok()  { printf 'ok   %s\n' "$1"; }
 bad() { printf 'FAIL %s\n' "$1"; fails=$((fails + 1)); }
 lint() { bash "$MEDHA_SCRIPTS/medha-lint.sh" "$note" 2>&1; }
 
-# 1. A KPI with no blind:: is an error that names the command.
 cat > "$MEDHA_VAULT/medha/atlas/loop.md" <<'EOF'
 ---
 project: atlas
@@ -39,7 +37,6 @@ out="$(lint)"; rc=$?
 printf '%s' "$out" | grep -q "bash tests/run.sh" \
   && ok "the error names the command" || bad "the error did not name the command: $out"
 
-# 2. A placeholder blind spot is the same error.
 cat > "$MEDHA_VAULT/medha/atlas/loop.md" <<'EOF'
 ---
 project: atlas
@@ -54,7 +51,6 @@ out="$(lint)"; rc=$?
 [ "$rc" != 0 ] && printf '%s' "$out" | grep -q "placeholder is not a blind spot" \
   && ok "a placeholder blind:: is an error too" || bad "a three-word blind:: passed (rc=$rc): $out"
 
-# 3. A full declaration passes, and a project with no loop.md is not affected.
 cat > "$MEDHA_VAULT/medha/atlas/loop.md" <<'EOF'
 ---
 project: atlas
@@ -71,7 +67,6 @@ rm -f "$MEDHA_VAULT/medha/atlas/loop.md"
 out="$(lint)"; rc=$?
 [ "$rc" = 0 ] && ok "no loop.md is not a problem" || bad "a missing loop.md failed lint (rc=$rc): $out"
 
-# 4. A loop.md that declares no KPI is named: the frontmatter is the one place it can live.
 cat > "$MEDHA_VAULT/medha/atlas/loop.md" <<'EOF'
 ---
 project: atlas
@@ -85,8 +80,6 @@ out="$(lint)"; rc=$?
 [ "$rc" != 0 ] && printf '%s' "$out" | grep -q "no kpi: in the frontmatter" \
   && ok "a loop.md without a KPI is an error" || bad "a missing KPI was accepted (rc=$rc): $out"
 
-# 5. The weekly view prints the blind spot beside the value the last round recorded, and says
-# unknown when no round recorded one.
 cat > "$MEDHA_VAULT/medha/atlas/loop.md" <<'EOF'
 ---
 project: atlas

@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Dependencies: a blocked_by that names nothing or points in a circle is a lint error rather
-# than a silent pass.
 set -u
 root="$(cd "$(dirname "$0")/.." && pwd)"
 MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/tests/shims}"
@@ -11,7 +9,6 @@ fails=0
 ok() { echo "ok   $1"; }
 bad() { echo "FAIL $1"; fails=$((fails + 1)); }
 
-# Lint: unknown slug, self reference and a cycle are errors; the happy chain is not.
 mk() {
   local dir="$tmp/$1"
   mkdir -p "$dir"

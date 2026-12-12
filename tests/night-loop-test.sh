@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Proves the board loop iterates until the board is empty, keeps a receipt per task, never merges,
-# and only opens a pull request when both suites are green.
-# Usage: bash tests/night-loop-test.sh
 set -u
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -14,7 +11,6 @@ tmp="$(mktemp -d)"
 trap '[ "${KEEP:-0}" = 1 ] || rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/bin" "$tmp/repo" "$tmp/vault/medha/atlas"
 
-# ── stubs ────────────────────────────────────────────────────────────────────
 cat > "$tmp/bin/medha" <<'STUB'
 #!/usr/bin/env bash
 d="${STUB_DIR:?}"; verb=${1:-}; shift || true
@@ -45,7 +41,6 @@ print(json.dumps([{"slug": rows[0], "description": "do it"}] if rows else []))'
 esac
 STUB
 
-# One task per call, in the order the stub board lists them.
 cat > "$tmp/bin/claude" <<'STUB'
 #!/usr/bin/env bash
 [ "${1:-}" = "--help" ] && { echo "  --permission-mode <MODE>"; exit 0; }
@@ -58,7 +53,6 @@ git add -A && git -c user.name=t -c user.email=t@t commit -qm "do the task"
 exit 0
 STUB
 
-# A codex on PATH is a fallback the loop must not reach after a clean exit, so the sentinel bites.
 cat > "$tmp/bin/codex" <<'STUB'
 #!/usr/bin/env bash
 [ "${2:-}" = "--help" ] && { echo "  --dangerously-bypass-approvals-and-sandbox"; exit 0; }
@@ -85,7 +79,6 @@ STUB
 
 chmod +x "$tmp/bin/medha" "$tmp/bin/claude" "$tmp/bin/codex" "$tmp/bin/cargo" "$tmp/bin/gh"
 
-# ── fixture repo and board ───────────────────────────────────────────────────
 git -C "$tmp/repo" init -q -b main
 mkdir -p "$tmp/repo/tests"
 printf '#!/usr/bin/env bash\necho "all tests passed"\n' > "$tmp/repo/tests/run.sh"
@@ -100,7 +93,6 @@ printf '# atlas\n' > "$tmp/vault/medha/atlas/project.md"
 printf 'first-task\nsecond-task\n' > "$tmp/queue.txt"
 : > "$tmp/gh-called"
 
-# ── the loop ─────────────────────────────────────────────────────────────────
 STUB_DIR="$tmp" PATH="$tmp/bin:$PATH" \
   MEDHA="$tmp/bin/medha" VAULT="$tmp/vault" PROJECT="atlas" REPO="$tmp/repo" \
   OUT="$tmp/out" MAX_TASKS=5 bash "$loop" > "$tmp/loop.out" 2>&1
@@ -134,7 +126,6 @@ grep -q '^work-first-task.txt$' "$tmp/tree" && ! grep -qi brief "$tmp/tree" \
   && pass "an agent that stages everything does not commit the brief" \
   || bad "the pushed branch holds: $(cat "$tmp/tree")"
 
-# A red suite must stop the pull request and keep the branch.
 printf '#!/usr/bin/env bash\necho "not ok 1 boom"; exit 1\n' > "$tmp/repo/tests/run.sh"
 git -C "$tmp/repo" -c user.name=t -c user.email=t@t commit -qam "break the suite"
 git -C "$tmp/repo" push -q origin main
@@ -151,7 +142,6 @@ grep -q "^suite_rc: 1" "$tmp/out2/logs/third-task.receipt" 2>/dev/null \
   && pass "the red is written down in its receipt" \
   || bad "the red task's receipt does not record suite_rc: 1"
 
-# A clean exit with no commit is a verdict, not a failure: no second harness, no repeat.
 printf 'fourth-task\n' > "$tmp/queue.txt"
 rm -f "$tmp/codex-called"
 STUB_DIR="$tmp" PATH="$tmp/bin:$PATH" STUB_KEEP=1 CLAUDE_MODE=nocommit \
@@ -167,9 +157,7 @@ grep -q "loop ended: 1 task" "$tmp/out3/logs/run.log" \
   && pass "a delivered task is not picked twice in the same run" \
   || bad "the loop span on a no-commit task: $(tail -3 "$tmp/out3/logs/run.log" 2>/dev/null)"
 
-# What the board hands over is untrusted. OUT is two levels deep so that even a regression that
-# deletes "$OUT/../../etc" only reaches this test's own canary.
-night() { # night <out>, with READY_RC or READY_JSON in the environment
+night() {
   rm -f "$tmp/started" "$tmp/claude-called"
   STUB_DIR="$tmp" PATH="$tmp/bin:$PATH" ORDER=claude \
     MEDHA="$tmp/bin/medha" VAULT="$tmp/vault" PROJECT="atlas" REPO="$tmp/repo" \

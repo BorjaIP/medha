@@ -26,7 +26,6 @@ fi
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 url="$(curl -fsSL -w '%{url_effective}' "$base/SHA256SUMS" -o "$tmp/SHA256SUMS")" || {
-  # latest/download redirects to download/<tag>/, so the URL curl ended on names the tag.
   tag="${url%/SHA256SUMS}"; tag="${tag%/download}"; tag="${tag##*/}"
   echo "release ${tag:-latest} could not fetch SHA256SUMS, so medha was not installed; see https://github.com/BorjaIP/medha/releases" >&2; exit 1
 }

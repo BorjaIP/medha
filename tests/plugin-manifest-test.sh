@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# The plugin is four JSON files and a folder of skills. A typo in any of them means the harness
-# loads nothing and says nothing, so each one is parsed and the pieces are checked against each
-# other. Usage: bash tests/plugin-manifest-test.sh
 set -u
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -64,10 +61,6 @@ skills = sorted(p.parent.name for p in (root / "skills").glob("*/SKILL.md"))
 if len(skills) != 9:
     bad(f"expected 9 skills, found {len(skills)}: {skills}")
 
-# The Hermes plugin is the nine skills and a manifest, and nothing else. This replaces what the
-# Python suite used to assert about tool names: every provided tool had a handler and a schema.
-# There are no tools now, so a tool declared here is a second implementation of the ledger — the
-# thing the binary replaced — and the check has to fail before one ships.
 OLD_TOOLS = ("medha_list", "medha_ready", "medha_add", "medha_start", "medha_done",
              "medha_status", "medha_review")
 if hermes is not None:
@@ -101,15 +94,10 @@ if hermes is not None:
     if sorted(listed) != skills:
         bad(f"hermes/plugin.json declares {sorted(listed)}, the repository ships {skills}")
 
-# No Python file left in the plugin directory: the old surface started as one file and a board.
 leftover = sorted(p.relative_to(root).as_posix() for p in (root / "hermes").rglob("*.py"))
 if leftover:
     bad(f"Python is back in the plugin directory: {leftover}")
 
-# A skill that names the old search path and never looks at the plugin root cannot find its
-# scripts once it is installed from the marketplace instead of run from a checkout. Checked per
-# line: the same file carrying the token somewhere else is how the logging rule stayed broken.
-# `config.md` is exempt — it is the person's file, never something the plugin ships.
 for path in sorted((root / "skills").glob("*/SKILL.md")):
     for number, line in enumerate(path.read_text().splitlines(), 1):
         ships = "~/.config/medha/scripts" in line or "~/.config/medha/templates" in line
