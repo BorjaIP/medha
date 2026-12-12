@@ -54,7 +54,20 @@ rows() {
   ' "$1"
 }
 
-code() { sed '/^#\[cfg(test)\]/,$d' "$1" | grep -vE '^[[:space:]]*(#|//)'; }
+sources() {
+  local path="$1"
+  printf '%s\n' "$path"
+  if [[ $path == *.rs && -d ${path%.rs} ]]; then
+    find "${path%.rs}" -maxdepth 1 -type f -name '*.rs' | sort
+  fi
+}
+
+code() {
+  local file
+  while IFS= read -r file; do
+    sed '/^#\[cfg(test)\]/,$d' "$file" | grep -vE '^[[:space:]]*(#|//)'
+  done < <(sources "$1")
+}
 
 codes() {
   if [[ $1 != *.rs ]]; then

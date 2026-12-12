@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **The done command reads in five files.** `src/verbs/done.rs` had grown past the cap as one
+  module; the `**Run:**` and `**Trace:**` token readers (`normalize_words`, `outcome_of`, `sha_of`,
+  `hexes_of`) now live in `src/verbs/done/runline.rs`, the repository and staleness checks
+  (`note_repo`, `on_main`, `has_origin_main`, `verdict_is_stale`) in `done/git.rs`, and the three
+  actions in `done/close.rs`, `done/reopen.rs` and `done/release.rs`, while `run`, the ledger
+  snapshot and the report stay in the root. The guardrail map reads a verb's module files alongside
+  its root, so a signal that moves into a submodule is still counted. Behaviour is unchanged.
 - **The migrate command reads in four files.** `src/verbs/migrate.rs` had grown past the cap as one
   module; the legacy `project.md` reader (`Task`, `Converter`, `convert` and `already_migrated`) now
   lives in `src/verbs/migrate/convert.rs`, the slug and the `#task` head in `migrate/slug.rs`, the
