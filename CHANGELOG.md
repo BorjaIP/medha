@@ -549,6 +549,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `short_sha`, `manifest_version` and `check_asset` move to `src/verbs/nightly/release.rs`, with
   `medha nightly check` beside them; `src/verbs/nightly.rs` reads 269 lines and leaves the
   baseline of 37 entries.
+- **The atomic writer keeps its failure cases in their own test module.**
+  `permission_denied_on_readonly_dir_leaves_original_intact`, `invalid_paths_map_to_exit_2` and
+  `windows_sharing_violation_retry_backoff_helper` move to `tests/atomic/errors.rs`, declared by
+  `tests/atomic/main.rs`; the seven comments the file carried are gone and `tests/atomic.rs` reads
+  214 lines, leaving the baseline at 35 entries.
 
 ## [0.6.3] - 2026-12-07
 
