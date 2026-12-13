@@ -12,6 +12,7 @@ mod cleanup;
 mod config;
 mod daily;
 mod done;
+mod done_blocked;
 mod exec;
 mod findings;
 mod harness;

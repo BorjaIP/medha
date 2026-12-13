@@ -144,6 +144,9 @@ pub struct DoneArgs {
     #[arg(help = "Release a task in progress back to the backlog, with a reason")]
     #[arg(long, value_name = "REASON", allow_hyphen_values = true)]
     pub release: Option<String>,
+    #[arg(help = "Close merged work with no receipt, on this merged pull request")]
+    #[arg(long, value_name = "N")]
+    pub merged: Option<u64>,
 }
 #[derive(Debug, Args)]
 pub struct ReviewArgs {

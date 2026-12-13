@@ -57,7 +57,7 @@ pub(super) fn push_pr(prs: &mut Vec<u64>, number: u64) {
 }
 
 #[derive(Clone)]
-pub(super) enum PrState {
+pub(crate) enum PrState {
     Merged(Option<String>),
     Open(String),
     Unasked(String),
@@ -78,7 +78,7 @@ pub(super) fn pr_state(repo: &Path, number: u64, cache: &mut Prs) -> PrState {
     state
 }
 
-pub(super) fn gh_pr(repo: &Path, number: u64) -> PrState {
+pub(crate) fn gh_pr(repo: &Path, number: u64) -> PrState {
     let out = Command::new("gh")
         .args([
             "pr",

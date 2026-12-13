@@ -13,16 +13,16 @@ mod merged;
 mod modes;
 mod rebase;
 
-const LESSON: &str = "Read the evidence before closing.";
+pub(super) const LESSON: &str = "Read the evidence before closing.";
 
-fn review(slug: &str, blocks: &[&str]) -> String {
+pub(super) fn review(slug: &str, blocks: &[&str]) -> String {
     task(
         &format!("owner::agent status::review priority::low type::chore slug::{slug}"),
         blocks,
     )
 }
 
-fn board(
+pub(super) fn board(
     scratch: &Scratch,
     repo: &str,
     tasks: &str,
@@ -49,7 +49,7 @@ fn commit(repo: &Path, text: &str) -> Result<String, Box<dyn std::error::Error>>
     git(repo, &["rev-parse", "--short", "HEAD"])
 }
 
-fn repo_on_a_branch(
+pub(super) fn repo_on_a_branch(
     scratch: &Scratch,
 ) -> Result<(PathBuf, String, String), Box<dyn std::error::Error>> {
     let repo = scratch.root.join("work");
@@ -97,7 +97,7 @@ fn repo_with_remote(
 }
 
 #[cfg(unix)]
-fn fake_gh_answers(
+pub(super) fn fake_gh_answers(
     dir: &Path,
     answers: &[(u64, &str)],
 ) -> Result<PathBuf, Box<dyn std::error::Error>> {
@@ -124,7 +124,7 @@ fn fake_gh_answers(
 }
 
 #[cfg(unix)]
-fn run_with_path(
+pub(super) fn run_with_path(
     scratch: &Scratch,
     bin: &Path,
     args: &[&str],

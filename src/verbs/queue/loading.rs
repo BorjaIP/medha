@@ -149,10 +149,19 @@ pub(super) fn in_progress_rows(doc: &Document) -> Vec<Row> {
         .collect()
 }
 
+pub(super) fn blocked_rows(doc: &Document) -> Vec<Row> {
+    doc.tasks()
+        .iter()
+        .filter(|task| task.status() == Some("blocked"))
+        .filter_map(row_of)
+        .collect()
+}
+
 pub(super) fn open_rows(doc: &Document) -> Vec<Row> {
     review_rows(doc)
         .into_iter()
         .chain(in_progress_rows(doc))
+        .chain(blocked_rows(doc))
         .collect()
 }
 

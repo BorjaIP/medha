@@ -11,6 +11,7 @@ use crate::verbs::{
 };
 
 use super::git::{note_repo, verdict_is_stale};
+use super::merged;
 use super::runline::{normalize_words, outcome_of, sha_of};
 use super::{Report, append_lessons, end_open_run, optional_text, snapshot};
 
@@ -60,7 +61,17 @@ pub(super) fn close_task(
     }
 
     let agent = seen.owner != "me";
-    if agent {
+    if args.merged.is_some() {
+        if !matches!(
+            seen.status.as_str(),
+            "backlog" | "in-progress" | "review" | "blocked"
+        ) {
+            return Err(MedhaError::Contract(format!(
+                "{slug} cannot be closed from status {}",
+                seen.status
+            )));
+        }
+    } else if agent {
         if seen.status != "review" {
             return Err(MedhaError::Contract(format!(
                 "{slug} is not in review (status is {})",
@@ -79,6 +90,15 @@ pub(super) fn close_task(
         return Err(MedhaError::Findings(open.sentence()));
     }
 
+    let landed = args
+        .merged
+        .map(|number| merged::proof(&doc, slug, project_dir, number, env))
+        .transpose()?;
+    let trace_arg = match (args.merged, &landed) {
+        (Some(number), Some(oid)) => Some(format!("PR #{number} merged as {oid}")),
+        _ => trace_arg,
+    };
+
     let has_trace = trace_arg.is_some() || seen.trace.as_deref().is_some_and(|t| !t.is_empty());
     if agent && !has_trace {
         return Err(MedhaError::Verification(format!(
@@ -88,6 +108,7 @@ pub(super) fn close_task(
 
     if agent
         && !args.force
+        && landed.is_none()
         && let Some(run) = seen.run.as_deref()
     {
         match outcome_of(run) {
@@ -143,6 +164,9 @@ pub(super) fn close_task(
         doc.upsert_last_block(slug, BlockKind::Run, &safe_text(run))?;
     }
     end_open_run(&mut doc, slug, &now)?;
+    if landed.is_some() {
+        merged::mark_run(&mut doc, slug, &now)?;
+    }
     if let Some(trace) = &trace_arg {
         let trace = safe_text(trace);
         let current = block_of(doc.require_task(slug)?, &BlockKind::Trace).to_owned();
@@ -188,11 +212,9 @@ pub(super) fn close_task(
             false
         }
     };
-    Ok(report(
-        format!("{slug}: done"),
-        true,
-        lesson.is_some(),
-        log_written,
-        stderr,
-    ))
+    let human = match args.merged {
+        Some(number) => format!("{slug}: done (PR #{number} merged, receipt none)"),
+        None => format!("{slug}: done"),
+    };
+    Ok(report(human, true, lesson.is_some(), log_written, stderr))
 }
