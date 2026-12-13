@@ -19,12 +19,14 @@ pub(crate) mod checkout;
 mod command;
 mod diff;
 mod receipt;
+mod trace;
 
 use checkout::{branch_note, checkout_of};
 use command::{run_command, timeout_secs};
 pub(crate) use diff::glob_matches;
 use diff::{changed_files, judged};
 pub(crate) use receipt::{receipt_of, run_is_open, with_ended, without_receipt};
+use trace::Run as TraceRun;
 
 #[allow(clippy::too_many_lines)]
 pub fn run(
@@ -179,13 +181,26 @@ pub fn run(
     let _guard = lock::acquire_with(project_dir, &options, env)?;
     let log_path = verify_dir.join(format!("{slug}.log"));
     write_atomic(&log_path, &log_bytes)?;
+    let ended = stamp(clock);
+    trace::append(
+        &verify_md,
+        &TraceRun {
+            ts: &ended,
+            slug,
+            command: &command_line,
+            rc,
+            seconds,
+            sha_token: &sha_token,
+            digest: &digest,
+            outcome,
+        },
+    )?;
     let before = read_snapshot(file)?;
     let mut doc = Document::from_bytes(&before)?;
     let run_value = doc
         .require_task(slug)?
         .last_block(&BlockKind::Run)
         .map(|block| without_receipt(&block.value));
-    let ended = stamp(clock);
     match run_value {
         Some(run) => {
             let line = with_ended(&format!("{run} · outcome {outcome}{receipt}"), &ended);

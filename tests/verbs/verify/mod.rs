@@ -7,6 +7,7 @@ mod bytes;
 mod checkout;
 mod refusals;
 mod run;
+mod trace;
 
 const RUNNING: &str = "owner::agent status::in-progress priority::high type::feature slug::wire-it";
 
