@@ -45,6 +45,15 @@ pub struct StartArgs {
     #[arg(long, value_name = "TYPE[:MODEL]")]
     pub harness: Option<String>,
     #[arg(
+        long,
+        help = "The tier this run is on: haiku|sonnet|opus|top (read from --harness MODEL when omitted)"
+    )]
+    #[arg(value_name = "TIER")]
+    pub tier: Option<String>,
+    #[arg(help = "Run above the tier the task allows, and say why; earned by two failed fixes")]
+    #[arg(long, value_name = "REASON", allow_hyphen_values = true)]
+    pub escalate: Option<String>,
+    #[arg(
         help = "A question asked before the work, recorded as a `**Question:**` line (up to five)"
     )]
     #[arg(long, value_name = "QUESTION")]

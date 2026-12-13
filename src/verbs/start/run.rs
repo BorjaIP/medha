@@ -3,6 +3,7 @@ use std::path::Path;
 
 use serde_json::json;
 
+use crate::budget::Tier;
 use crate::cli::{Cli, StartArgs};
 use crate::clock::Clock;
 use crate::error::MedhaError;
@@ -15,6 +16,7 @@ use crate::verbs::{
 
 use super::checkout;
 use super::questions;
+use super::tier;
 use super::{Begin, begin};
 
 pub(crate) fn required_reason(
@@ -44,6 +46,7 @@ pub fn run(
     let now = stamp(clock);
     let override_reason = required_reason(args.override_wip.as_ref(), "--override-wip", false)?;
     let waiver = required_reason(args.no_baseline.as_ref(), "--no-baseline", true)?;
+    let escalate = required_reason(args.escalate.as_ref(), "--escalate", false)?;
     let worktree = args.worktree.as_deref().map(str::trim);
     if let Some(path) = worktree
         && (!Path::new(path).is_absolute() || path.contains(['\n', '\r']))
@@ -82,13 +85,24 @@ pub fn run(
         .filter(|body| !body.is_empty())
         .unwrap_or_default();
     let harness = crate::harness::token(args.harness.as_deref(), env)?;
+    let placement = tier::place(
+        &doc,
+        slug,
+        project_dir,
+        args.tier.as_deref(),
+        escalate,
+        &harness,
+    )?;
     let checkout = checkout::checkout_token(project_dir, &doc);
     let run_body = if body.starts_with("started ") {
-        format!("{body} · {harness}{checkout}")
+        format!("{body} · {harness}{}{checkout}", placement.segment)
     } else if body.is_empty() {
-        format!("started {now} · {harness}{checkout}")
+        format!("started {now} · {harness}{}{checkout}", placement.segment)
     } else {
-        format!("started {now} · {body} · {harness}{checkout}")
+        format!(
+            "started {now} · {body} · {harness}{}{checkout}",
+            placement.segment
+        )
     };
     let began = begin(
         &Begin {
@@ -130,6 +144,8 @@ pub fn run(
             "run": run_value,
             "slug": slug,
             "status": "in-progress",
+            "tier_actual": placement.actual.map(Tier::as_str),
+            "tier_requested": placement.requested.map(Tier::as_str),
         }))
     } else {
         let mut out = String::new();
@@ -138,6 +154,9 @@ pub fn run(
         }
         for value in &rejected {
             out.push_str(&format!("rejected before: {value}\n"));
+        }
+        if let (Some(requested), Some(actual)) = (placement.requested, placement.actual) {
+            out.push_str(&format!("tier: {requested}>{actual}\n"));
         }
         out.push_str(&format!("started: {slug} ({})\n", file.display()));
         out

@@ -61,7 +61,15 @@ pub(super) fn contract(path: &Path, text: &str) -> Result<Contract, MedhaError> 
         if let Some((key, rest)) = key_at(body, false) {
             if !matches!(
                 key,
-                "project" | "milestone" | "round" | "kpi" | "gates" | "budget" | "stages" | "stop"
+                "project"
+                    | "milestone"
+                    | "round"
+                    | "kpi"
+                    | "gates"
+                    | "budget"
+                    | "stages"
+                    | "stop"
+                    | "model"
             ) {
                 return Err(fail(line, &format!("unknown key {key}")));
             }
@@ -101,6 +109,9 @@ pub(super) fn contract(path: &Path, text: &str) -> Result<Contract, MedhaError> 
                 }
                 "gates" => check_gates(&value).map_err(|why| fail(line, &why))?,
                 "stop" => stop = Some(value),
+                "model" => {
+                    crate::budget::parse_default(&value).map_err(|why| fail(line, &why))?;
+                }
                 _ => {}
             }
         } else if section != Section::Body {

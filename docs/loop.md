@@ -24,6 +24,7 @@ Prose for humans only.
 | Where | Field | What it is |
 |---|---|---|
 | frontmatter | `kpi: <command> --direction <up\|down\|none>` | the command whose last line is the number, and which way is better. A number without a direction has no meaning |
+| frontmatter | `model: haiku\|sonnet\|opus\|top` | optional: the tier every task of the project that declares no `model::` may run on. Left out, every tier is allowed |
 | body | `- blind:: <sentence>` | **what the number cannot see.** Six words minimum, because a placeholder is a decision not to answer |
 
 `medha loop`, `medha lint`, `medha queue --weekly` and `medha preflight` read the command from that

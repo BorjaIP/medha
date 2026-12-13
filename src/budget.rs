@@ -1,3 +1,7 @@
+mod model;
+
+pub use model::{TIERS, Tier, model_of_line, parse_default, project_default};
+
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Budget {
     pub tokens: Option<u64>,

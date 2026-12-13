@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use chrono::NaiveDateTime;
 
-use crate::budget::{budget_of_line, turn_caps_of_line};
+use crate::budget::{budget_of_line, model_of_line, turn_caps_of_line};
 use crate::text_safety::has_bare_tag;
 
 use super::report::{Finding, Kind};
@@ -125,6 +125,9 @@ pub(super) fn scan_board(
                 scan.err(number, message);
             }
             if let Err(message) = turn_caps_of_line(line) {
+                scan.err(number, message);
+            }
+            if let Err(message) = model_of_line(line) {
                 scan.err(number, message);
             }
             task = Some(Task {

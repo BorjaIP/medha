@@ -52,6 +52,7 @@ cases=(
   'invalid-no-trace.md|requires **Trace:**'
   'invalid-bad-value.md|invalid owner "robot"'
   'invalid-bad-value.md|invalid priority "urgent"'
+  'invalid-bad-model.md|model:: cannot read "turbo"'
 )
 for c in "${cases[@]}"; do
   file="${c%%|*}"; msg="${c#*|}"
