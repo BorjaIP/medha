@@ -16,7 +16,7 @@ use crate::verbs::{
 
 use super::{month_of, require_dir};
 
-pub const EVENTS: [&str; 11] = [
+pub const EVENTS: [&str; 12] = [
     "init",
     "created",
     "run-started",
@@ -28,6 +28,7 @@ pub const EVENTS: [&str; 11] = [
     "released",
     "archived",
     "migrated",
+    "audited",
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]

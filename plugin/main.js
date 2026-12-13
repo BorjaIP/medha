@@ -73,7 +73,8 @@ function parseProject(text, slug, path) {
     cur.note = (cur.fields.note || "").trim();
     cur.run = parseRun(cur.fields.run || "");
     const running = Boolean(cur.run.started) && !cur.run.ended;
-    if (running && (cur.status === "backlog" || !STATUSES.includes(cur.status))) cur.status = "in-progress";
+    if (running && cur.status === "backlog") cur.openRun = true;
+    else if (running && !STATUSES.includes(cur.status)) cur.status = "in-progress";
     else if (!STATUSES.includes(cur.status)) cur.status = "backlog";
     cur.trace = parseTrace(cur.fields.trace || "");
     delete cur.fields;
@@ -636,6 +637,7 @@ class BoardView extends ItemView {
       if (t.run.harness) line.createSpan({ cls: "medha-chip is-agent", text: t.run.harness });
       else if (!t.run.started || t.run.ended) line.createSpan({ cls: "medha-chip is-warn", text: "no run" });
     }
+    if (t.openRun) line.createSpan({ cls: "medha-chip is-warn", text: "open run" });
     if (said.claim) line.createSpan({ cls: "medha-chip", text: said.claim });
     const meta = line.createDiv({ cls: "medha-meta" });
     if (showProject) {

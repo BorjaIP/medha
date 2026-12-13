@@ -217,6 +217,7 @@ class BoardView extends ItemView {
       if (t.run.harness) line.createSpan({ cls: "medha-chip is-agent", text: t.run.harness });
       else if (!t.run.started || t.run.ended) line.createSpan({ cls: "medha-chip is-warn", text: "no run" });
     }
+    if (t.openRun) line.createSpan({ cls: "medha-chip is-warn", text: "open run" });
     if (said.claim) line.createSpan({ cls: "medha-chip", text: said.claim });
     const meta = line.createDiv({ cls: "medha-meta" });
     if (showProject) {

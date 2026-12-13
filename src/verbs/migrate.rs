@@ -165,6 +165,9 @@ pub fn run(
         &LintArgs {
             files: vec![project_md.clone()],
             all: false,
+            receipts: false,
+            annotate: false,
+            project: None,
         },
         clock,
         env,

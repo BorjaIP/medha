@@ -12,6 +12,19 @@ pub struct LintArgs {
     #[arg(help = "Lint every project of the vault")]
     #[arg(long)]
     pub all: bool,
+    #[arg(
+        help = "Report the receipts, runs and approvals that no longer say what happened, and the command that resolves each"
+    )]
+    #[arg(long, conflicts_with_all = ["files", "all"])]
+    pub receipts: bool,
+    #[arg(
+        help = "With --receipts, append an audit Note to each task whose receipt is not its own"
+    )]
+    #[arg(long, requires = "receipts")]
+    pub annotate: bool,
+    #[arg(help = "With --receipts, only this project")]
+    #[arg(long, value_name = "PROJECT", requires = "receipts")]
+    pub project: Option<String>,
 }
 #[derive(Debug, Args)]
 pub struct DailyArgs {
