@@ -11,6 +11,7 @@ mod land;
 mod listing;
 mod merged;
 mod modes;
+mod rebase;
 
 const LESSON: &str = "Read the evidence before closing.";
 

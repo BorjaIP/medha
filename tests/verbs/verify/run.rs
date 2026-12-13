@@ -2,7 +2,7 @@ use std::fs;
 
 use serde_json::Value;
 
-use crate::common::{Scratch, TestResult, read};
+use crate::common::{Scratch, TestResult, read, task};
 
 use super::{board, running, verify};
 
@@ -27,7 +27,7 @@ fn a_pass_is_stamped_logged_and_summarised() -> TestResult {
     let text = read(&file)?;
     assert!(
         text.contains(
-            "  **Run:** verified 2026-12-09 10:00 · outcome passed · sha:none · confidence 65\n"
+            "  **Run:** verified 2026-12-09 10:00 · ended 2026-12-09 10:00 · outcome passed · sha:none · confidence 65\n"
         ),
         "{text}"
     );
@@ -72,11 +72,47 @@ fn a_failure_exits_5_and_still_prints_the_receipt() -> TestResult {
     let text = read(&file)?;
     assert!(
         text.contains(
-            "**Run:** started 2026-12-01 09:00 · outcome failed · sha:none · confidence 0\n"
+            "**Run:** started 2026-12-01 09:00 · ended 2026-12-09 10:00 · outcome failed · sha:none · confidence 0\n"
         ),
         "{text}"
     );
     assert_eq!(text.matches("outcome").count(), 1);
+    Ok(())
+}
+
+#[test]
+fn a_pass_records_the_end_of_the_run_so_the_bench_reports_hours() -> TestResult {
+    let scratch = Scratch::new("verify-ended")?;
+    let file = board(
+        &scratch,
+        "true",
+        &task(
+            "owner::agent status::in-progress priority::high type::feature slug::wire-it bench::wave variant::sonnet",
+            &[
+                "**Title:** Wire it",
+                "**Run:** started 2026-12-09 08:00 · repo /r · branch main",
+            ],
+        ),
+    )?;
+    let out = verify(&scratch, &[])?;
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let text = read(&file)?;
+    assert!(
+        text.contains(
+            "**Run:** started 2026-12-09 08:00 · ended 2026-12-09 10:00 · repo /r · branch main · outcome passed"
+        ),
+        "{text}"
+    );
+    assert_eq!(text.matches("ended ").count(), 1, "{text}");
+    let report = scratch.run(&["bench", "report", "--tag", "wave", "--project", "atlas"])?;
+    assert_eq!(report.code, 0, "{}{}", report.stdout, report.stderr);
+    assert!(
+        report
+            .stdout
+            .contains("sonnet | 1 | 2.0 | 100% | 65 | - | 0"),
+        "{}",
+        report.stdout
+    );
     Ok(())
 }
 

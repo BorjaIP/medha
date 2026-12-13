@@ -13,6 +13,18 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   and measures the pass against that path, while a task with no `checkout:` still falls back to
   `repo:`. A checkout that is missing, relative or not a work tree is refused by name instead of
   being judged somewhere else.
+- **A receipt records the end of the run and survives the rebase.** `medha verify` writes `ended <ts>`
+  into the **Run:** line right after the start and replaces it on every later verify, so a trial that
+  was never marked done still has a duration and `medha bench report` prints hours for it instead of
+  `-`. `medha queue --accept-merged` also reads a pull request cited on the **Trace:** line as a
+  Markdown link or a `/pull/<n>` URL, not only as `PR #N`, so a receipt whose sha the rebase killed is
+  proven through the pull request that landed it instead of being refused with exit 9.
+- **The plugin suite parses a real vault, not only fixtures.** `tests/plugin-vault-test.js` sends
+  every `<project>/project.md` under `$MEDHA_VAULT/medha/` through the plugin's parser and its view
+  loader, prints the task count per project, and fails with the file's path when a project carries no
+  frontmatter, is empty, or holds a task line the board would drop; an unset `MEDHA_VAULT` skips the
+  vault half instead of failing, and the view pipeline is smoke-checked on every run. `tests/run.sh`
+  runs the suite beside the other two.
 - **The done command reads in five files.** `src/verbs/done.rs` had grown past the cap as one
   module; the `**Run:**` and `**Trace:**` token readers (`normalize_words`, `outcome_of`, `sha_of`,
   `hexes_of`) now live in `src/verbs/done/runline.rs`, the repository and staleness checks
