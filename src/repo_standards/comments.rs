@@ -7,7 +7,15 @@
 //! them alone. Tool directives (`#![...]`, `noqa`, `eslint-`, `//go:`, an SPDX line) are
 //! instructions to a machine, so they are not comments either.
 
+mod heredoc;
+mod strings;
+
 use std::path::Path;
+
+use heredoc::heredoc_opener;
+use strings::strip_line;
+
+pub use strings::strip_strings;
 
 /// The languages the ratchet reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -30,15 +38,23 @@ impl Language {
         }
     }
 
-    fn curly(self) -> bool {
+    pub(super) fn curly(self) -> bool {
         matches!(self, Self::Rust | Self::JavaScript)
     }
 
-    fn quotes(self) -> &'static [char] {
+    pub(super) fn quotes(self) -> &'static [char] {
         match self {
             Self::Rust => &['"'],
             Self::JavaScript => &['"', '\'', '`'],
             Self::Python | Self::Shell => &['"', '\''],
+        }
+    }
+
+    fn carry(self) -> &'static [char] {
+        match self {
+            Self::Shell => &['"'],
+            Self::JavaScript => self.quotes(),
+            _ => &[],
         }
     }
 }
@@ -63,105 +79,11 @@ fn allowed(text: &str) -> bool {
     ALLOWED.iter().any(|needle| lower.contains(needle))
 }
 
-/// The line with the contents of every string literal removed, quotes kept.
-pub fn strip_strings(line: &str, language: Language) -> String {
-    let quotes = language.quotes();
-    let mut out = String::with_capacity(line.len());
-    let mut open: Option<char> = None;
-    let mut escaped = false;
-    for ch in line.chars() {
-        if let Some(quote) = open {
-            if escaped {
-                escaped = false;
-            } else if ch == '\\' {
-                escaped = true;
-            } else if ch == quote {
-                open = None;
-                out.push(ch);
-            }
-            continue;
-        }
-        out.push(ch);
-        if quotes.contains(&ch) {
-            open = Some(ch);
-        }
-    }
-    out
-}
-
-fn heredoc_opener(line: &str) -> Option<String> {
-    let chars: Vec<char> = line.chars().collect();
-    let mut index = 0;
-    let mut quote: Option<char> = None;
-    while index < chars.len() {
-        let ch = chars[index];
-        if let Some(open) = quote {
-            if ch == open {
-                quote = None;
-            }
-            index += 1;
-            continue;
-        }
-        if ch == '\'' || ch == '"' {
-            quote = Some(ch);
-            index += 1;
-            continue;
-        }
-        if ch == '<' && chars.get(index + 1) == Some(&'<') {
-            if chars.get(index + 2) == Some(&'<') {
-                index += 3;
-                continue;
-            }
-            if let Some((delimiter, _)) = delimiter(&chars, index + 2) {
-                return Some(delimiter);
-            }
-        }
-        index += 1;
-    }
-    None
-}
-
-fn delimiter(chars: &[char], start: usize) -> Option<(String, usize)> {
-    let mut index = start;
-    if chars.get(index) == Some(&'-') {
-        index += 1;
-    }
-    while chars.get(index).is_some_and(|ch| ch.is_whitespace()) {
-        index += 1;
-    }
-    let mut name = String::new();
-    match chars.get(index).copied() {
-        Some(quote @ ('\'' | '"')) => {
-            index += 1;
-            while let Some(ch) = chars.get(index).copied() {
-                index += 1;
-                if ch == quote {
-                    break;
-                }
-                name.push(ch);
-            }
-        }
-        _ => {
-            while let Some(ch) = chars.get(index).copied() {
-                if ch.is_ascii_alphanumeric() || ch == '_' {
-                    name.push(ch);
-                    index += 1;
-                } else {
-                    break;
-                }
-            }
-        }
-    }
-    if name.is_empty() {
-        None
-    } else {
-        Some((name, index))
-    }
-}
-
 /// The 1-based numbers of the lines that are comments.
 pub fn comment_lines(text: &str, language: Language) -> Vec<usize> {
+    let carry = language.carry();
     let mut found = Vec::new();
+    let mut open: Option<char> = None;
     let mut block = false;
     let mut heredoc: Option<String> = None;
     for (index, raw) in text.lines().enumerate() {
@@ -181,7 +103,8 @@ pub fn comment_lines(text: &str, language: Language) -> Vec<usize> {
             block = !line.contains("*/");
             continue;
         }
-        let code = strip_strings(line, language);
+        let (code, next) = strip_line(line, language, open, carry);
+        open = next;
         if language.curly() {
             if let Some(rest) = code.strip_prefix("/*") {
                 let document = code.starts_with("/**") || code.starts_with("/*!");
@@ -194,6 +117,7 @@ pub fn comment_lines(text: &str, language: Language) -> Vec<usize> {
                     rest
                 };
                 block = !rest.contains("*/");
+                open = None;
                 continue;
             }
             if language == Language::Rust && (code.starts_with("///") || code.starts_with("//!")) {
@@ -203,6 +127,7 @@ pub fn comment_lines(text: &str, language: Language) -> Vec<usize> {
                 && !allowed(&code[offset..])
             {
                 found.push(number);
+                open = None;
             }
             continue;
         }
@@ -210,14 +135,16 @@ pub fn comment_lines(text: &str, language: Language) -> Vec<usize> {
             if !allowed(&code) {
                 found.push(number);
             }
+            open = None;
             continue;
         }
         if let Some(offset) = code.find(" #")
             && !allowed(&code[offset..])
         {
             found.push(number);
+            open = None;
         }
-        if language == Language::Shell {
+        if language == Language::Shell && open.is_none() {
             heredoc = heredoc_opener(line);
         }
     }
@@ -288,5 +215,35 @@ mod tests {
     fn a_heredoc_opener_inside_a_string_opens_nothing() {
         let text = "echo \"cat <<EOF\"\n# note\n";
         assert_eq!(comment_lines(text, Language::Shell), vec![2]);
+    }
+
+    #[test]
+    fn a_literal_left_open_hides_the_hash_below_it() {
+        let text = "same x \"# Log\n## heading\n- item\n\"; check y\n# note\n";
+        assert_eq!(comment_lines(text, Language::Shell), vec![5]);
+    }
+
+    #[test]
+    fn a_comment_after_the_closing_quote_counts() {
+        let text = "same x \"# Log\n## heading\n\" # note\n";
+        assert_eq!(comment_lines(text, Language::Shell), vec![3]);
+    }
+
+    #[test]
+    fn an_unterminated_literal_hides_the_rest_of_the_file() {
+        let text = "echo \"open\n# body\n\n# still body\n";
+        assert!(comment_lines(text, Language::Shell).is_empty());
+    }
+
+    #[test]
+    fn a_single_quote_does_not_carry_in_shell() {
+        let text = "echo don't\n# note\n";
+        assert_eq!(comment_lines(text, Language::Shell), vec![2]);
+    }
+
+    #[test]
+    fn a_javascript_template_literal_spans_lines() {
+        let text = "const t = `\n# body\n`;\n// note\n";
+        assert_eq!(comment_lines(text, Language::JavaScript), vec![4]);
     }
 }
