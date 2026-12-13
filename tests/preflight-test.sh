@@ -70,11 +70,12 @@ done
   || bad "clean environment (rc=$rc, missing:$missing): $out"
 
 setup kpi
-printf -- '---\nproject: atlas\nkpi: "sh -c '\''exit $#'\'' --direction up"\n---\n\n# Loop\n\n- blind:: the suite cannot see a bug it never covered\n' \
+marker="$tmp/kpi-ran"
+printf -- '---\nproject: atlas\nkpi: "sh -c '\''touch %s; exit 3'\'' --direction up"\n---\n\n# Loop\n\n- blind:: the suite cannot see a bug it never covered\n' "$marker" \
   > "$(dirname "$note")/loop.md"
 run
-[ "$rc" = 0 ] && printf '%s\n' "$out" | grep -qx 'ok KPI command' \
-  && ok "the frontmatter KPI runs the command, not the blind:: sentence" \
-  || bad "frontmatter KPI (rc=$rc): $out"
+[ "$rc" = 8 ] && [ -f "$marker" ] && printf '%s\n' "$out" | grep -q '^fail KPI command: ' \
+  && ok "a failing frontmatter KPI is refused (rc=8) after it runs" \
+  || bad "frontmatter KPI (rc=$rc, marker=$([ -f "$marker" ] && echo yes || echo no)): $out"
 
 if [ "$fails" -eq 0 ]; then echo "preflight: all passed"; else echo "preflight: $fails failed"; exit 1; fi

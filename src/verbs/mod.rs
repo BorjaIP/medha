@@ -43,10 +43,10 @@ mod process;
 mod tasks;
 mod vault;
 
+pub(crate) use command::field_value;
 pub use command::{
     CommandAuthor, acceptance_command, command_author, command_trust, command_trusted, run_dir,
 };
-pub(crate) use command::{field_value, kpi_command};
 pub use output::{VerbOutput, collapse, json_pretty, one_line, stamp, task_table};
 pub(crate) use process::{POLL, kill_tree, shell};
 pub use process::{Ran, git_output, run_with_timeout};

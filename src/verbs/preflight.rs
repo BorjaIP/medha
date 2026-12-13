@@ -10,8 +10,9 @@ use crate::clock::Clock;
 use crate::config;
 use crate::error::MedhaError;
 use crate::exit;
+use crate::loop_contract;
 use crate::verbs::start::baseline_timeout;
-use crate::verbs::{VerbOutput, field_value, json_pretty, kpi_command, one_line, stamp};
+use crate::verbs::{VerbOutput, field_value, json_pretty, one_line, stamp};
 
 mod checks;
 mod project;
@@ -232,9 +233,12 @@ pub fn run(
                 );
             }
             Ok(text) => {
-                if let Some(kpi) = kpi_command(&text)
-                    && let Err(why) =
-                        run_command(&kpi, &repo, Duration::from_secs(baseline_timeout(env)))
+                if let Some(kpi) = loop_contract::declare(&text)
+                    && let Err(why) = run_command(
+                        &kpi.command,
+                        &repo,
+                        Duration::from_secs(baseline_timeout(env)),
+                    )
                 {
                     return Ok(report.fail("KPI command", &why));
                 }

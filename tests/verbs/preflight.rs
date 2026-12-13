@@ -119,10 +119,14 @@ fn a_clean_environment_passes_every_check() -> TestResult {
 fn a_kpi_triple_runs_the_command_not_the_blind_spot() -> TestResult {
     let (scratch, repo) = world("preflight-kpi")?;
     let green = script(&scratch, "green.sh", "exit 0")?;
+    let marker = scratch.root.join("kpi-ran");
     fs::write(
         scratch.project_dir("atlas").join("loop.md"),
-        "---\nproject: atlas\nkpi: \"sh -c 'exit $#' --direction up\"\n---\n\n# Loop\n\n\
-         - blind:: the suite cannot see a bug it never covered\n",
+        format!(
+            "---\nproject: atlas\nkpi: \"sh -c 'touch {}' --direction up\"\n---\n\n# Loop\n\n\
+             - blind:: the suite cannot see a bug it never covered\n",
+            marker.display()
+        ),
     )?;
 
     let out = run(&scratch, &repo, &green, &[])?;
@@ -132,6 +136,7 @@ fn a_kpi_triple_runs_the_command_not_the_blind_spot() -> TestResult {
         "{}",
         out.stdout
     );
+    assert!(marker.is_file(), "the command did not run");
     Ok(())
 }
 
