@@ -54,12 +54,12 @@ lint "$note" >/dev/null 2>&1 && ok "a board with a baseline lints" || bad "the b
 
 board nofile
 start "$note" one >/dev/null 2>&1; rc=$?
-[ "$rc" = 0 ] && has_line '**Baseline:** skipped · no verify.md · 2026-12-08 11:20' \
+[ "$rc" = 0 ] && has_line '**Baseline:** skipped · no acceptance command · 2026-12-08 11:20' \
   && ok "no verify.md writes skipped and exits 0" || bad "no verify.md (rc=$rc): $(shows)"
 board nocommand
 printf 'written-by: me\n# command: nothing yet\n' > "$tmp/vault/medha/nocommand/verify.md"
 start "$note" one >/dev/null 2>&1; rc=$?
-[ "$rc" = 0 ] && has_line '**Baseline:** skipped · no command in verify.md · 2026-12-08 11:20' \
+[ "$rc" = 0 ] && has_line '**Baseline:** skipped · no acceptance command · 2026-12-08 11:20' \
   && ok "a verify.md with no command is skipped too" || bad "no command (rc=$rc): $(shows)"
 
 board waived "touch $tmp/ran"

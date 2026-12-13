@@ -116,6 +116,11 @@ fn the_command_must_come_from_a_person() -> TestResult {
         "{}",
         out.stderr
     );
+    assert!(
+        out.stderr.contains("medha acceptance atlas --propose"),
+        "{}",
+        out.stderr
+    );
     fs::write(&verify_md, "written-by: me\ncommand: true\n")?;
     fs::write(
         &file,
