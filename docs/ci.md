@@ -193,3 +193,49 @@ that is the only step no file can do for you.
 `docs-truth-test.sh` stops at the files it can read. The settings above are the reason
 [`guardrails.md`](guardrails.md) has an "Outside the table" section: a guardrail enforced by a
 GitHub setting is enforced by something this repository cannot test.
+
+## 8. Why the workflows read the way they do
+
+The rule in [`FOR-AGENTS.md`](../FOR-AGENTS.md) is no comments, and a workflow is not an exception, so
+every `#` line that used to explain these files moved here. The one `#` left in them is the version
+after a `uses:` line (`# v7.0.1`): `tests/pins-test.sh` matches that pattern, so it is data, not prose.
+
+- **`tests.yml`** — `suite` stays on Linux because `tests/run.sh` drives the built binary, node and a
+  POSIX shell harness, not the crate. The three-OS matrix runs the crate's own unit and integration
+  tests; on Windows it runs only the ones that do not shell out (`--lib --test atomic --test codec
+  --test exit_codes --test lock`), because the verbs suite asserts byte-exact output of `trap`,
+  `sed -i`, `sleep` and `echo >&2`.
+- **`pr-agent.yml`** — the reviewer is pinned to v0.51.0 by commit sha because the Scorecard job here
+  treats a floating ref as an unpinned dependency. `issue_comment` answers `/commands` only, and never
+  a bot's own comment. The wait step exists because `_ci_check` in `pr_agent/algo/merge_verdict.py`
+  fails when it cannot evaluate the head's CI: while `tests` is still running the verdict can only be
+  `needs_review`, so `no_concerns_found` would be unreachable and a clean pull request could never
+  satisfy the required check. Reviewing a finished head is the whole point, so the step polls every
+  check that is not PR-Agent's own. The `GITHUB_ACTION_CONFIG__*` entries are bootstrap:
+  `.pr_agent.toml` is read from the default branch, so on the pull request that introduces a key the
+  file is not there yet and the model falls back to its default. They can go once the file is on
+  `main`. `PR_REVIEWER__MAX_CHANGED_LINES` lives here and not in `.pr_agent.toml` because PR-Agent
+  classifies that key as host-only and drops it from a repository settings file, and the built-in 100
+  floors every pull request over 100 changed lines at `needs_review`;
+  `tests/docs-truth-test.sh` fails if the key comes back to the toml.
+- **`pr-template.yml`** — `gh pr create --body "…"` skips the template file, so the body is checked
+  here instead of trusted: four headings and the checklist ticked, or red. The body arrives through
+  the environment, never inside the script.
+- **`nightly.yml` and `release.yml`** — the nightly is a build of `main` published as a prerelease on
+  the fixed tag `nightly`, so a fix can be tried in a real vault before it becomes a version; nothing
+  in it publishes a version. `release.yml` tags the bare version with no `v` because Obsidian
+  downloads `releases/download/<version>/main.js` and never rewrites the tag. Its board-opens step is
+  the part unit tests cannot see: 0.5.1 shipped an empty board with a green suite. A missing changelog
+  section never blocks a fix release. Attestations are published so the plugin directory can verify
+  where the assets came from.
+- **`release-cli.yml`** — the same bare tag as the plugin, because the installers pull from
+  `releases/latest` and both halves have to sit on the release the tag names. macOS gets one binary
+  for both architectures (`lipo` merges the slices). Each platform proves its own archive: the zip
+  about to be uploaded, a `SHA256SUMS` holding its line, and a `file://` base for `install.sh`.
+  `workflow_dispatch` takes a tag so the pipeline can be proven without cutting a release.
+- **`scorecard.yml`** — copied from `examples/scorecard.yml` in `ossf/scorecard-action` and kept close
+  to it; everything in it is that action's own boilerplate.
+- **`.pr_agent.toml`** — every override has a reason, and the long-form policy is
+  [`review-contract.md`](review-contract.md). Five findings is what a person reads, six is where the
+  list stops being a review; one comment per push, edited in place, so a re-review does not stack
+  threads nobody closes; `/describe` is off because the body already follows the template.

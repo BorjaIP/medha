@@ -1,7 +1,5 @@
 name: nightly
 
-# A build of main, so a fix can be tried in a real vault before it becomes a version.
-# Nothing here publishes a version: the tag is `nightly` and the release is a prerelease.
 
 on:
   push:

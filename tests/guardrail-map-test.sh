@@ -94,8 +94,7 @@ enforcer_file() {
 
 has_check() {
   if [ "$2" = "PR Agent - Review" ]; then
-    grep -qF -- "$2" "$1/.github/workflows/pr-agent.yml" \
-      && code "$1/.github/workflows/pr-agent.yml" | grep -qF 'uses: the-pr-agent/pr-agent@' \
+    code "$1/.github/workflows/pr-agent.yml" | grep -qF 'uses: the-pr-agent/pr-agent@' \
       && grep -qE '^publish_merge_recommendation_status[[:space:]]*=[[:space:]]*true' "$1/.pr_agent.toml"
   else
     grep -qE "^  $2:[[:space:]]*$" "$1"/.github/workflows/*.yml

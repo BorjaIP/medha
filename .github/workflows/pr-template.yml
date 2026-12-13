@@ -1,8 +1,5 @@
 name: pr-template
 
-# `gh pr create --body "..."` skips .github/pull_request_template.md, so the template is
-# checked here instead of trusted: a body without its four headings, or with the checklist
-# unticked, is red. The body arrives through the environment, never inside the script.
 
 on:
   pull_request:
