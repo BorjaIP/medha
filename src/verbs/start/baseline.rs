@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use crate::error::MedhaError;
 use crate::ledger::{BlockKind, Document};
+use crate::verbs::verify::contract::approval_changed;
 use crate::verbs::{
     Ran, acceptance_command, command_trust, commit, git_output, read_snapshot, run_dir,
     run_with_timeout, shell,
@@ -32,15 +33,18 @@ pub(crate) fn measure_baseline(
 ) -> String {
     let verify_md = project_dir.join("verify.md");
     if !verify_md.is_file() {
-        return format!("skipped · no verify.md · {now}");
+        return format!("skipped · no acceptance command · {now}");
     }
     let text = std::fs::read(&verify_md)
         .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
         .unwrap_or_default();
     let Some(command_line) = acceptance_command(&text) else {
-        return format!("skipped · no command in verify.md · {now}");
+        return format!("skipped · no acceptance command · {now}");
     };
     if command_trust(&text).is_err() {
+        if approval_changed(&text) {
+            return format!("skipped · approval does not match the command · {now}");
+        }
         return format!("skipped · command not written by a person · {now}");
     }
     let dir = run_dir(project_dir, doc);

@@ -3,8 +3,10 @@ use std::ffi::OsString;
 use serde_json::json;
 
 use crate::cli::{AcceptanceArgs, Cli};
+use crate::clock::Clock;
 use crate::error::MedhaError;
 use crate::ledger::{BlockKind, Document};
+use crate::verbs::verify::contract::propose_hint;
 use crate::verbs::{
     VerbOutput, acceptance_command, block_of, io_failure, json_pretty, one_line, project_name,
     read_snapshot, resolve_target, run_dir,
@@ -54,11 +56,20 @@ fn check(slug: &str, baseline: &str, command: &str) -> Result<(), MedhaError> {
     )))
 }
 
+mod approval;
+
 pub fn run(
     cli: &Cli,
     args: &AcceptanceArgs,
+    clock: &dyn Clock,
     env: &dyn Fn(&str) -> Option<OsString>,
 ) -> Result<VerbOutput, MedhaError> {
+    if args.propose {
+        return approval::propose(cli, args, clock, env);
+    }
+    if args.approve {
+        return approval::approve(cli, args, clock, env);
+    }
     let target = resolve_target(
         cli.vault.as_deref(),
         args.project.as_deref(),
@@ -69,15 +80,17 @@ pub fn run(
     let verify_md = project_dir.join("verify.md");
     if !verify_md.is_file() {
         return Err(MedhaError::Usage(format!(
-            "no {}: the acceptance command is written by a person, not passed by the caller",
-            verify_md.display()
+            "no {}: the acceptance command is written by a person, not passed by the caller{}",
+            verify_md.display(),
+            propose_hint(project_dir)
         )));
     }
     let text = std::fs::read(&verify_md).map_err(|err| io_failure(&verify_md, &err))?;
     let Some(command_line) = acceptance_command(&String::from_utf8_lossy(&text)) else {
         return Err(MedhaError::Usage(format!(
-            "{} has no 'command:' line",
-            verify_md.display()
+            "{} has no 'command:' line{}",
+            verify_md.display(),
+            propose_hint(project_dir)
         )));
     };
 
