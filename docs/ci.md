@@ -196,7 +196,7 @@ GitHub setting is enforced by something this repository cannot test.
 
 ## 8. Why the workflows read the way they do
 
-The rule in [`FOR-AGENTS.md`](../FOR-AGENTS.md) is no comments, and a workflow is not an exception, so
+The rule in [`AGENTS.md`](../AGENTS.md) is no comments, and a workflow is not an exception, so
 every `#` line that used to explain these files moved here. The one `#` left in them is the version
 after a `uses:` line (`# v7.0.1`): `tests/pins-test.sh` matches that pattern, so it is data, not prose.
 
