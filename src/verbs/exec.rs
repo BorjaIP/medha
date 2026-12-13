@@ -166,10 +166,10 @@ pub fn run(
     let failed = result.reason.is_some() || result.code != 0;
     if failed
         && let Some(optimizing) = &args.optimizing
-        && write_optimizing(file, project_dir, slug, optimizing, cli, env).is_err()
+        && let Err(err) = write_optimizing(file, project_dir, slug, optimizing, cli, env)
     {
         stderr.push_str(&format!(
-            "could not record what {slug} was optimizing for in {}\n",
+            "could not record what {slug} was optimizing for in {}: {err}\n",
             file.display()
         ));
     }

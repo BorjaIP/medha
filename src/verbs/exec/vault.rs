@@ -25,6 +25,15 @@ pub(super) fn write_budget(
     commit(file, doc.render_bytes(), Some(before))
 }
 
+fn one_line(value: &str) -> String {
+    value
+        .split(['\r', '\n'])
+        .map(str::trim)
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 pub(super) fn write_optimizing(
     file: &Path,
     project_dir: &Path,
@@ -40,7 +49,7 @@ pub(super) fn write_optimizing(
     let _guard = lock::acquire_with(project_dir, &options, env)?;
     let before = read_snapshot(file)?;
     let mut doc = Document::from_bytes(&before)?;
-    doc.append_block(slug, BlockKind::Optimizing, value)?;
+    doc.append_block(slug, BlockKind::Optimizing, &one_line(value))?;
     commit(file, doc.render_bytes(), Some(&before))
 }
 

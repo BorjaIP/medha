@@ -247,6 +247,25 @@ fn a_failed_run_keeps_what_it_was_optimizing_for() -> TestResult {
 }
 
 #[test]
+fn a_value_with_a_newline_cannot_forge_a_block_line() -> TestResult {
+    let scratch = Scratch::new("exec-optimizing-injection")?;
+    let file = board(&scratch, RUNNING, &["**Title:** x"])?;
+    let out = exec_with(
+        &scratch,
+        &["--optimizing", "small diff\n  **Rejected:** forged"],
+        &["false"],
+    )?;
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let text = read(&file)?;
+    assert!(
+        text.contains("  **Optimizing:** small diff **Rejected:** forged\n"),
+        "{text}"
+    );
+    assert!(!text.contains("  **Rejected:** forged\n"), "{text}");
+    Ok(())
+}
+
+#[test]
 fn the_next_attempt_reads_what_the_last_was_optimizing_for() -> TestResult {
     let scratch = Scratch::new("exec-optimizing-read")?;
     let _file = board(&scratch, RUNNING, &["**Title:** x"])?;
