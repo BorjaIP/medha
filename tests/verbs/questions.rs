@@ -128,7 +128,7 @@ fn the_review_quotes_the_answers_beside_the_acceptance() -> TestResult {
     assert_eq!(out.code, 0, "{}", out.stderr);
     assert_eq!(
         out.stdout,
-        "wire-it: review\nacceptance: the CLI is unchanged\n\
+        "taste: none\nwire-it: review\nacceptance: the CLI is unchanged\n\
          asked: What must not change?\n  answered: the CLI\n"
     );
     Ok(())

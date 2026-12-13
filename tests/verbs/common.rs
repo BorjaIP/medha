@@ -108,6 +108,31 @@ pub fn anti_vision(dir: &Path) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+pub fn taste(dir: &Path) -> Result<(), Box<dyn Error>> {
+    let notes = dir.join("notes");
+    fs::create_dir_all(&notes)?;
+    fs::write(
+        notes.join("taste.md"),
+        "want: a diff a person can read without the description\n\
+         want: a receipt that names the commit it judged\n\
+         want: a board whose next move is obvious\n\
+         want: a test that fails before the fix\n\
+         want: a note a newcomer can follow\n\
+         never: a green board that hides a red build\n\
+         never: a comment that restates the code\n\
+         never: a branch nobody dares to delete\n\
+         never: a release without a reader\n\
+         never: a task that outlives its reason\n\
+         bar: one sentence a reviewer holds a diff against\n",
+    )?;
+    Ok(())
+}
+
+pub fn notes(dir: &Path) -> Result<(), Box<dyn Error>> {
+    anti_vision(dir)?;
+    taste(dir)
+}
+
 pub fn task(fields: &str, blocks: &[&str]) -> String {
     let mut out = format!("- [ ] #task {fields}\n");
     for block in blocks {

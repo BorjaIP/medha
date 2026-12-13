@@ -20,6 +20,7 @@ use crate::verbs::{
 };
 
 mod foreign;
+mod taste;
 
 pub use foreign::foreign_sha;
 
@@ -282,6 +283,7 @@ pub fn run(
         for sentence in vision.iter().flatten() {
             out.push_str(&format!("anti-vision: {}\n", sentence.text));
         }
+        out.push_str(&taste::line(project_dir));
         out.push_str(&format!("{slug}: review\n"));
         if !asked.is_empty() {
             out.push_str(&format!("acceptance: {acceptance}\n"));

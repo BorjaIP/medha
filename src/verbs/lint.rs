@@ -3,7 +3,6 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
-use crate::anti_vision;
 use crate::cli::{Cli, LintArgs};
 use crate::clock::Clock;
 use crate::config;
@@ -14,6 +13,7 @@ use crate::verbs::{
     VerbOutput, dir_of, folder_name, frontmatter_value, json_pretty, project_entries,
     resolve_repo_dir, verify::contract,
 };
+use crate::{anti_vision, taste};
 
 mod board;
 mod dependencies;
@@ -200,9 +200,19 @@ fn notes_diags(dir: &Path, project_md: &Path) -> Vec<Diag> {
             ),
         }];
     }
-    let Some(sentences) = anti_vision::read(dir) else {
-        return vec![Diag {
-            file: shown,
+    let mut diags = Vec::new();
+    match anti_vision::read(dir) {
+        Some(sentences) => {
+            let file = anti_vision::path_of(dir).display().to_string();
+            diags.extend(anti_vision::problems(&sentences).into_iter().map(
+                |(line, message)| Diag {
+                    file: file.clone(),
+                    finding: (line, message, Kind::Warning),
+                },
+            ));
+        }
+        None => diags.push(Diag {
+            file: shown.clone(),
             finding: (
                 0,
                 format!(
@@ -211,16 +221,31 @@ fn notes_diags(dir: &Path, project_md: &Path) -> Vec<Diag> {
                 ),
                 Kind::Warning,
             ),
-        }];
-    };
-    let file = anti_vision::path_of(dir).display().to_string();
-    anti_vision::problems(&sentences)
-        .into_iter()
-        .map(|(line, message)| Diag {
-            file: file.clone(),
-            finding: (line, message, Kind::Warning),
-        })
-        .collect()
+        }),
+    }
+    match taste::read(dir) {
+        Some(taste) => {
+            let file = taste::path_of(dir).display().to_string();
+            diags.extend(taste::problems(&taste).into_iter().map(
+                |(line, message)| Diag {
+                    file: file.clone(),
+                    finding: (line, message, Kind::Warning),
+                },
+            ));
+        }
+        None => diags.push(Diag {
+            file: shown,
+            finding: (
+                0,
+                format!(
+                    "project has no notes/{} (five want: and five never: lines under one bar: sentence)",
+                    taste::NAME
+                ),
+                Kind::Warning,
+            ),
+        }),
+    }
+    diags
 }
 
 fn blind_spots(text: &str) -> Vec<(usize, String)> {

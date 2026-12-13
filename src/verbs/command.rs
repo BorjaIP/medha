@@ -33,27 +33,6 @@ pub(crate) fn field_value(text: &str, key: &str) -> Option<String> {
     })
 }
 
-#[must_use]
-pub(crate) fn kpi_command(text: &str) -> Option<String> {
-    let raw = field_value(text, "kpi::")?;
-    let cut = ["direction::", "blind::", "value::"]
-        .iter()
-        .filter_map(|key| {
-            raw.match_indices(key)
-                .map(|(at, _)| at)
-                .find(|at| *at == 0 || raw[..*at].ends_with([' ', '\t']))
-        })
-        .min()
-        .unwrap_or(raw.len());
-    let command = raw[..cut].trim();
-    let command = if command.len() >= 2 && command.starts_with('`') && command.ends_with('`') {
-        &command[1..command.len() - 1]
-    } else {
-        command
-    };
-    (!command.is_empty()).then(|| command.to_owned())
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CommandAuthor {
     Me,

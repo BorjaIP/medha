@@ -149,7 +149,7 @@ fn a_row_that_names_no_pull_request_keeps_the_base_only_rule() -> TestResult {
     let out = scratch.run(&["review", "wire-it", "--project", "atlas"])?;
 
     assert_eq!(out.code, 0, "{}\n{}", out.stdout, out.stderr);
-    assert_eq!(out.stdout, "wire-it: review\n");
+    assert_eq!(out.stdout, "taste: none\nwire-it: review\n");
     assert!(read(&file)?.contains("status::review"));
 
     let scratch = Scratch::new("review-foreign-none-stale")?;
@@ -181,7 +181,7 @@ fn a_gh_that_cannot_answer_leaves_todays_checks_alone() -> TestResult {
     let out = review(&scratch, &bin, "wire-it")?;
 
     assert_eq!(out.code, 0, "{}\n{}", out.stdout, out.stderr);
-    assert_eq!(out.stdout, "wire-it: review\n");
+    assert_eq!(out.stdout, "taste: none\nwire-it: review\n");
     assert!(read(&file)?.contains("status::review"));
 
     let scratch = Scratch::new("review-foreign-unasked-stale")?;

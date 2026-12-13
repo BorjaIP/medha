@@ -253,6 +253,10 @@ t("the written note passes medha lint", () => {
       "- 2026-12-01 · a board of tasks nobody dares to delete\n" +
       "- 2026-12-01 · a release note for a feature nobody uses\n",
   );
+  fs.copyFileSync(
+    path.join(__dirname, "fixtures", "with-notes", "notes", "taste.md"),
+    path.join(tmp, "notes", "taste.md"),
+  );
   const f = path.join(tmp, "project.md");
   const doc = "---\ntitle: P\nproject: p\nstatus: active\nrepo: /x\ntags:\n  - project\n---\n# P\n\n> one line\n\n---\n\n## Tasks\n";
   const r = addTask(addTask(doc, { title: "First thing", priority: "low" }).text, { title: "Use <branch-name> now", description: "With <x>" });
