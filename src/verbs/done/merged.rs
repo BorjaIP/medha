@@ -27,12 +27,18 @@ pub(super) fn proof(
         ));
     };
     match gh_pr(&repo, number) {
-        PrState::Merged(Some(oid)) if on_main(&repo, &oid) => Ok(oid),
-        PrState::Merged(Some(oid)) => Err(refuse(format!(
+        PrState::Merged {
+            commit: Some(oid), ..
+        } if on_main(&repo, &oid) => Ok(oid),
+        PrState::Merged {
+            commit: Some(oid), ..
+        } => Err(refuse(format!(
             "PR #{number} merged as {oid}, which is not an ancestor of origin/main here (git fetch origin)"
         ))),
-        PrState::Merged(None) => Err(refuse(format!("PR #{number} names no merge commit"))),
-        PrState::Open(state) => Err(refuse(format!("PR #{number} is {state}, not MERGED"))),
+        PrState::Merged { commit: None, .. } => {
+            Err(refuse(format!("PR #{number} names no merge commit")))
+        }
+        PrState::Open { state, .. } => Err(refuse(format!("PR #{number} is {state}, not MERGED"))),
         PrState::Unasked(why) => Err(refuse(format!("cannot ask about PR #{number}: {why}"))),
     }
 }

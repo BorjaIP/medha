@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **`medha review` refuses a receipt whose sha belongs to another pull request.** A row whose
+  `**Trace:**` names `PR #N` had its `sha:` measured only against the branch, the base and the head,
+  so the merge commit of a different pull request read as evidence for this task and the receipt
+  stopped proving this one landed. The gate now asks `gh` for the named pull request's `state`,
+  `mergeCommit` and `headRefOid` through the same call `medha queue` makes, accepts a sha that is its
+  merge commit, its head or a commit the head still contains, and exits 6 naming the sha and the
+  number otherwise; a row that names no pull request, and a `gh` that is absent or unauthenticated,
+  leave the branch, base and stale-head rules deciding exactly as before.
 - **A task says which tier may run it.** `model::haiku|sonnet|opus|top` on the task line is the
   most expensive model the task may be routed to, `model:` in the frontmatter of `loop.md` is the
   project default for the tasks that declare none, and a project that declares neither leaves every
