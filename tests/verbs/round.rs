@@ -67,7 +67,7 @@ fn world(tag: &str) -> Result<(Scratch, PathBuf), Box<dyn Error>> {
     )?;
     fs::write(
         scratch.project_dir("atlas").join("loop.md"),
-        "---\nproject: atlas\n---\n# Loop\n\n- kpi:: cat kpi.txt direction:: up blind:: the kpi cannot see the e2e that never ran\n",
+        "---\nproject: atlas\nkpi: \"cat kpi.txt --direction up\"\n---\n# Loop\n\n- blind:: the kpi cannot see the e2e that never ran\n",
     )?;
     Ok((scratch, repo))
 }
@@ -235,6 +235,22 @@ fn a_dry_run_prints_the_plan_and_writes_nothing() -> TestResult {
         .is_err()
     );
     assert_eq!(read(&loop_md)?, before);
+    Ok(())
+}
+
+#[test]
+fn a_body_kpi_line_is_not_a_declaration() -> TestResult {
+    let (scratch, _repo) = world("round-bodykpi")?;
+    let loop_md = scratch.project_dir("atlas").join("loop.md");
+    fs::write(
+        &loop_md,
+        "---\nproject: atlas\n---\n# Loop\n\n- kpi:: cat kpi.txt direction:: up\n",
+    )?;
+
+    let out = round(&scratch, "true", &["--dry-run"])?;
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert!(out.stdout.contains("kpi not declared"), "{}", out.stdout);
+    assert!(!out.stdout.contains("kpi cat kpi.txt"), "{}", out.stdout);
     Ok(())
 }
 

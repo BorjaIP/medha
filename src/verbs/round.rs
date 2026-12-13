@@ -8,6 +8,7 @@ use crate::config;
 use crate::error::MedhaError;
 use crate::ledger::Document;
 use crate::lock::{self, LockOptions};
+use crate::loop_contract;
 use crate::verbs::start::baseline_timeout;
 use crate::verbs::{
     self, Ran, VerbOutput, commit, dir_of, one_line, read_snapshot, run_dir, run_with_timeout,
@@ -77,12 +78,12 @@ fn run_line(line: &str, dir: &Path, timeout: Duration) -> (i32, String) {
 }
 
 fn kpi_value(loop_text: &str, repo: &Path, timeout: Duration) -> String {
-    let Some(command) = verbs::kpi_command(loop_text) else {
+    let Some(kpi) = loop_contract::declare(loop_text) else {
         return "not declared".to_owned();
     };
-    let (_, last) = run_line(&command, repo, timeout);
+    let (_, last) = run_line(&kpi.command, repo, timeout);
     let value = if last.is_empty() { "unknown" } else { &last };
-    format!("{value} ({command})")
+    format!("{value} ({})", kpi.command)
 }
 
 fn branches_label(branches: &[String]) -> String {
@@ -182,8 +183,8 @@ fn dry_run(plan: &Plan, args: &RoundArgs, e2e: &str) -> VerbOutput {
         out.push_str(&format!("merge {branch}\n"));
     }
     out.push_str(&format!("e2e {e2e}\n"));
-    match verbs::kpi_command(&plan.loop_text) {
-        Some(command) => out.push_str(&format!("kpi {command}\n")),
+    match loop_contract::declare(&plan.loop_text) {
+        Some(kpi) => out.push_str(&format!("kpi {}\n", kpi.command)),
         None => out.push_str("kpi not declared\n"),
     }
     VerbOutput::new(out, String::new())
