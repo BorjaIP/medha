@@ -12,7 +12,7 @@ use crate::verbs::{
 
 use super::git::{note_repo, verdict_is_stale};
 use super::runline::{normalize_words, outcome_of, sha_of};
-use super::{Report, append_lessons, optional_text, snapshot};
+use super::{Report, append_lessons, end_open_run, optional_text, snapshot};
 
 #[allow(clippy::too_many_lines)]
 pub(super) fn close_task(
@@ -142,6 +142,7 @@ pub(super) fn close_task(
     if let Some(run) = &run_arg {
         doc.upsert_last_block(slug, BlockKind::Run, &safe_text(run))?;
     }
+    end_open_run(&mut doc, slug, &now)?;
     if let Some(trace) = &trace_arg {
         let trace = safe_text(trace);
         let current = block_of(doc.require_task(slug)?, &BlockKind::Trace).to_owned();

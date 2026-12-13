@@ -4,7 +4,7 @@ use crate::error::MedhaError;
 use crate::ledger::{BlockKind, Document};
 use crate::lock::{self, LockOptions};
 use crate::text_safety::safe_text;
-use crate::verbs::done::{append_lessons, normalize_words};
+use crate::verbs::done::{append_lessons, end_open_run, normalize_words};
 use crate::verbs::log::append_event_locked;
 use crate::verbs::{
     VerbOutput, block_of, commit, dir_of, find_project_in_vault, git_output, read_snapshot, stamp,
@@ -152,6 +152,7 @@ pub(super) fn accept(
     let closing: Vec<&str> = closing.into_iter().map(|(slug, _)| slug).collect();
     for slug in &closing {
         doc.set_status(slug, "done")?;
+        end_open_run(&mut doc, slug, &now)?;
         let link = format!("[[notes/lessons#{slug}]]");
         let current = block_of(doc.require_task(slug)?, &BlockKind::Trace).to_owned();
         if !current.contains(&link) {
@@ -220,6 +221,11 @@ pub(super) fn accept_merged(
         let class = classify(Some(&repo), &row, &mut prs);
         if class.name == Some("merged") {
             merged.push((row.slug, class.proof));
+        } else if !class.proof.is_empty() && row.outcome.is_none() {
+            say.out.push_str(&format!(
+                "{}: on origin/main ({}) but has no passing receipt; not closed\n",
+                row.slug, class.proof
+            ));
         } else if class.proof.is_empty() && class.refuted {
             say.refuse(
                 9,

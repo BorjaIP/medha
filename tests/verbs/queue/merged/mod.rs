@@ -2,6 +2,7 @@ use crate::common::{Scratch, TestResult, read};
 use crate::queue::{LESSON, board, fake_gh_answers, repo_on_a_branch, review, run_with_path};
 
 mod fetch;
+mod receipt;
 
 #[test]
 fn accept_merged_prints_a_plan_and_closes_only_what_main_holds() -> TestResult {
@@ -11,7 +12,13 @@ fn accept_merged_prints_a_plan_and_closes_only_what_main_holds() -> TestResult {
         &scratch,
         &format!("repo: {}\n", repo.display()),
         &[
-            review("landed", &[&format!("**Trace:** commit {base}")]),
+            review(
+                "landed",
+                &[
+                    &format!("**Run:** outcome passed · sha:{base}"),
+                    &format!("**Trace:** commit {base}"),
+                ],
+            ),
             review("open", &["**Trace:** branch feat"]),
             review(
                 "red",
@@ -66,7 +73,13 @@ fn a_merged_pull_request_proves_a_task_whose_squashed_sha_is_no_ancestor() -> Te
     let file = board(
         &scratch,
         &format!("repo: {}\n", repo.display()),
-        &review("squashed", &[&format!("**Trace:** commit {head} (PR #12)")]),
+        &review(
+            "squashed",
+            &[
+                &format!("**Run:** outcome passed · sha:{head}"),
+                &format!("**Trace:** commit {head} (PR #12)"),
+            ],
+        ),
     )?;
     let gh = fake_gh_answers(
         &scratch.root.join("gh-merged"),
@@ -120,7 +133,13 @@ fn a_merge_the_trace_proves_closes_with_the_trace_as_its_lesson() -> TestResult 
     let file = board(
         &scratch,
         &format!("repo: {}\n", repo.display()),
-        &review("proven", &[&format!("**Trace:** {trace}")]),
+        &review(
+            "proven",
+            &[
+                &format!("**Run:** outcome passed · sha:{head}"),
+                &format!("**Trace:** {trace}"),
+            ],
+        ),
     )?;
     let gh = fake_gh_answers(
         &scratch.root.join("gh-merged"),
@@ -157,7 +176,13 @@ fn an_open_pull_request_and_a_loose_sha_are_refused_with_exit_9() -> TestResult 
         &[
             review("open", &[&format!("**Trace:** commit {head} (PR #13)")]),
             review("loose", &["**Run:** outcome passed · sha:abc1234"]),
-            review("landed", &[&format!("**Trace:** commit {base}")]),
+            review(
+                "landed",
+                &[
+                    &format!("**Run:** outcome passed · sha:{base}"),
+                    &format!("**Trace:** commit {base}"),
+                ],
+            ),
         ]
         .concat(),
     )?;

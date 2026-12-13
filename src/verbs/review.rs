@@ -12,7 +12,7 @@ use crate::lock::{self, LockOptions};
 use crate::text_safety::safe_text;
 use crate::verbs::done::{normalize_words, sha_of, verdict_is_stale};
 use crate::verbs::start::questions;
-use crate::verbs::verify::checkout::checkout_of;
+use crate::verbs::verify::checkout::{checkout_of, receipt_on_branch};
 use crate::verbs::{
     VerbOutput, block_of, commit, frontmatter_value, json_pretty, one_line, outcome_in,
     project_name, read_snapshot, record_gate_refusal, resolve_repo_dir, resolve_target, run_dir,
@@ -189,6 +189,21 @@ pub fn run(
         );
     }
 
+    let mut note = String::new();
+    if let (Some(sha), Some(dir)) = (run.as_deref().and_then(sha_of), judged_in.as_deref()) {
+        match receipt_on_branch(doc.require_task(slug)?, dir, sha) {
+            Ok(said) => note = said.unwrap_or_default(),
+            Err(err) => {
+                recorded(project_dir, 6, slug, &now);
+                let body = format!(
+                    "{err}\n  run medha verify {} {slug} on the task's branch, then review it\n",
+                    file.display()
+                );
+                return refuse(cli, Refusal { err, body }, vision.as_deref());
+            }
+        }
+    }
+
     doc.set_status(slug, "review")?;
     if let Some(trace) = &trace {
         let trace = safe_text(trace);
@@ -240,5 +255,5 @@ pub fn run(
         }
         out
     };
-    Ok(VerbOutput::new(stdout, String::new()))
+    Ok(VerbOutput::new(stdout, note))
 }

@@ -14,6 +14,7 @@ use crate::clock::Clock;
 use crate::error::MedhaError;
 use crate::ledger::{BlockKind, Document};
 use crate::lock::{self, LockOptions};
+use crate::verbs::verify::{run_is_open, with_ended};
 use crate::verbs::{Target, VerbOutput, commit, io_failure, json_pretty, one_line, resolve_target};
 
 pub(crate) use git::{has_origin_main, on_main, verdict_is_stale};
@@ -170,4 +171,16 @@ pub(crate) fn append_lessons(project_dir: &Path, entries: &str) -> Result<(), Me
 pub(super) fn optional_text(raw: Option<&String>, tabs_too: bool) -> Option<String> {
     raw.map(|text| one_line(text, tabs_too))
         .filter(|text| !text.is_empty())
+}
+
+pub(crate) fn end_open_run(doc: &mut Document, slug: &str, now: &str) -> Result<(), MedhaError> {
+    let open = doc
+        .require_task(slug)?
+        .last_block(&BlockKind::Run)
+        .map(|block| block.value.clone())
+        .filter(|run| run_is_open(run));
+    if let Some(run) = open {
+        doc.upsert_last_block(slug, BlockKind::Run, &with_ended(&run, now))?;
+    }
+    Ok(())
 }

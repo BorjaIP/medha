@@ -260,3 +260,25 @@ fn release_refuses_a_task_already_done() -> TestResult {
     assert_eq!(read(&file)?, before);
     Ok(())
 }
+
+#[test]
+fn closing_a_task_ends_its_open_run() -> TestResult {
+    let scratch = Scratch::new("done-ends-run")?;
+    let file = board(
+        &scratch,
+        &[
+            "**Title:** Old",
+            "**Run:** started 2026-12-08 09:00 \u{b7} outcome passed",
+        ],
+    )?;
+    let out = scratch.run(&["done", "old", "--project", "atlas"])?;
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let text = read(&file)?;
+    assert!(
+        text.contains(
+            "  **Run:** started 2026-12-08 09:00 \u{b7} ended 2026-12-09 10:00 \u{b7} outcome passed\n"
+        ),
+        "{text}"
+    );
+    Ok(())
+}
