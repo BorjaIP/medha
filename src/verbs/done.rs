@@ -1,5 +1,6 @@
 mod close;
 mod git;
+mod merged;
 mod release;
 mod reopen;
 mod runline;
@@ -113,6 +114,14 @@ pub fn run(
         return Err(MedhaError::Usage(format!(
             "{flag} cannot be combined with --trace, --run, --note, --lesson or --force"
         )));
+    }
+    if args.merged.is_some()
+        && (flag.is_some() || args.trace.is_some() || args.run.is_some() || args.force)
+    {
+        return Err(MedhaError::Usage(
+            "--merged cannot be combined with --reopen, --release, --trace, --run or --force"
+                .to_owned(),
+        ));
     }
     let reopen = reopen_raw
         .map(|raw| required_reason(raw, "--reopen"))

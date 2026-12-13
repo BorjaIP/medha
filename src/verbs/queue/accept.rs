@@ -54,7 +54,7 @@ pub(super) fn accept(
                 continue;
             }
             Some("review") => {}
-            Some("in-progress") if only_merged => {}
+            Some("in-progress" | "blocked") if only_merged => {}
             _ => {
                 say.refuse(4, slug, &format!("{slug} is not in review"));
                 continue;

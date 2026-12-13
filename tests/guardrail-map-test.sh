@@ -17,7 +17,6 @@ archive    4 1 already in the month log
 block      4 2 the task line has no status field, or the task is done
 done       3 1 task not found
 done       5 1 the refusal `medha queue` documents, on the one-task verb
-done       6 2 the refusal `medha queue` documents, on the one-task verb
 done       9 3 the refusal `medha queue` documents, on the one-task verb
 findings   4 2 no repository to ask about, or no comment carries the marker
 log        3 4 task not found, not done, or the vault is locked

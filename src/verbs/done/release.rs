@@ -21,9 +21,12 @@ pub(super) fn release_task(
     let mut doc = Document::from_bytes(&before)?;
     let seen = snapshot(&doc, slug)?;
     let project = project_name(&doc, project_dir);
-    if seen.status != "in-progress" {
+    let open_run = seen.run.as_deref().is_some_and(run_is_open);
+    if !(matches!(seen.status.as_str(), "in-progress" | "blocked")
+        || seen.status == "backlog" && open_run)
+    {
         return Err(MedhaError::Contract(format!(
-            "{slug} cannot be released: it is {}, not in-progress (a task in review goes back with --reopen)",
+            "{slug} cannot be released: it is {}, not in-progress, blocked or backlog with an open run (a task in review goes back with --reopen)",
             seen.status
         )));
     }
