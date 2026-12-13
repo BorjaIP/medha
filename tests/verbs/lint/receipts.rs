@@ -76,6 +76,23 @@ fn a_run_nobody_closed_is_stale_at_twelve_hours() -> TestResult {
     Ok(())
 }
 #[test]
+fn two_runs_without_an_optimizing_line_warn_but_do_not_fail() -> TestResult {
+    let scratch = Scratch::new("lint-optimizing")?;
+    let tasks = task(
+        "owner::agent status::in-progress priority::high type::fix slug::a",
+        &[
+            "**Title:** A",
+            "**Run:** started 2026-12-09 09:00 · ended 2026-12-09 09:30",
+            "**Run:** started 2026-12-09 09:40 · ended 2026-12-09 10:00",
+            "**Rejected:** 1 · commit abc1234 · no",
+        ],
+    );
+    let (code, out) = lint(&scratch, &tasks)?;
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("2 runs and no **Optimizing:** line"), "{out}");
+    Ok(())
+}
+#[test]
 fn a_run_ended_with_no_date_is_still_open() -> TestResult {
     let scratch = Scratch::new("lint-bare-ended")?;
     let tasks = task(

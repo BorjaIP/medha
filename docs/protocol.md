@@ -122,9 +122,17 @@ A blank line does not close a task: a `**Field:**` below it is still that task's
   **Baseline:** <red|green> · exit <n> · <sha> · <YYYY-MM-DD HH:MM> · `<command>`
   **Trace:** [<label>](<link>) · engram <topic_key> · commits <sha, sha> · PR <#n or url>
   **Rejected:** <attempt> · <what was proposed> · <why it was refused>
+  **Optimizing:** <what a failed run was actually pursuing, in one sentence>
   **Budget:** opened <YYYY-MM-DD HH:MM> · <caps> · spent <tokens> tokens, <calls> calls, <seconds>s
   **Plan:** sha256:<64 hex> · <YYYY-MM-DD HH:MM>
 ```
+
+`**Optimizing:**` is the sentence a failed run gave when asked what it was actually
+pursuing. `medha exec --optimizing "<one line>"` writes it verbatim, with no stamp, when
+the command it launched exits non-zero or a budget stops it; a run without the flag writes
+no block at all. The next `medha exec` on that task prints the latest one as
+`optimizing: <line>` before it launches anything, and `medha lint` warns, without failing,
+on a task with more than one run and none.
 
 `**Scope:**` is what a person declared the change would touch, as a comma-separated list of
 globs: `*` stays inside one path segment, `**` crosses them. It is optional, and a task

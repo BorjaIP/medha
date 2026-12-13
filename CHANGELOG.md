@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **A failed run says what it was actually optimizing for.** `medha exec --optimizing "<one line>"`
+  records `**Optimizing:**` next to the failure when the command it launched exits non-zero or a
+  budget stops it, verbatim and with no stamp, and the next run on that task prints the latest one as
+  `optimizing: <line>` before it launches anything. A run without the flag writes no block, and
+  `medha lint` warns, without failing, on a task with more than one run and no **Optimizing:** line;
+  no exit code is added.
 - **A project writes the taste its review is measured against.** `medha init` scaffolds
   `notes/taste.md` with five `want:` lines, five `never:` lines and one `bar:` sentence, the written
   shape beside `notes/anti-vision.md`; `medha lint` warns, without failing, when a list holds fewer
