@@ -1,0 +1,3 @@
+- 2026-12-01 · a receipt that says failed and nobody re-reads the diff
+- 2026-12-01 · a board of tasks nobody dares to delete
+- 2026-12-01 · a release note for a feature nobody uses

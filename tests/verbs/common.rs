@@ -96,6 +96,18 @@ pub fn note(project: &str, extra_frontmatter: &str, tasks: &str) -> String {
     )
 }
 
+pub fn anti_vision(dir: &Path) -> Result<(), Box<dyn Error>> {
+    let notes = dir.join("notes");
+    fs::create_dir_all(&notes)?;
+    fs::write(
+        notes.join("anti-vision.md"),
+        "- 2026-12-01 · a receipt that says failed and nobody re-reads the diff\n\
+         - 2026-12-01 · a board of tasks nobody dares to delete\n\
+         - 2026-12-01 · a release note for a feature nobody uses\n",
+    )?;
+    Ok(())
+}
+
 pub fn task(fields: &str, blocks: &[&str]) -> String {
     let mut out = format!("- [ ] #task {fields}\n");
     for block in blocks {

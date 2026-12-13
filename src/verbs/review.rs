@@ -3,6 +3,7 @@ use std::path::Path;
 
 use serde_json::json;
 
+use crate::anti_vision::{self, Sentence};
 use crate::cli::{Cli, ReviewArgs};
 use crate::clock::Clock;
 use crate::error::MedhaError;
@@ -23,13 +24,22 @@ struct Refusal {
     body: String,
 }
 
-fn refuse(cli: &Cli, refusal: Refusal) -> Result<VerbOutput, MedhaError> {
+fn refuse(
+    cli: &Cli,
+    refusal: Refusal,
+    vision: Option<&[Sentence]>,
+) -> Result<VerbOutput, MedhaError> {
     if cli.json {
         return Err(refusal.err);
     }
+    let quoted = vision.and_then(|vision| anti_vision::quote(vision, &refusal.err.to_string()));
+    let mut body = refusal.body;
+    if let Some(sentence) = quoted {
+        body.push_str(&format!("anti-vision: {}\n", sentence.text));
+    }
     Ok(VerbOutput {
         stdout: String::new(),
-        stderr: refusal.body,
+        stderr: body,
         exit_code: u8::try_from(refusal.err.code()).unwrap_or(1),
     })
 }
@@ -115,6 +125,7 @@ pub fn run(
     let asked = questions::asked(task);
     let project = project_name(&doc, project_dir);
     let repo = frontmatter_value(&doc, "repo").and_then(|raw| resolve_repo_dir(file, raw, env));
+    let vision = anti_vision::read(project_dir);
 
     if status != "in-progress" {
         return refuse(
@@ -123,6 +134,7 @@ pub fn run(
                 err: MedhaError::Contract(format!("'{slug}' is {status}, not in-progress")),
                 body: format!("'{slug}' is {status}, not in-progress\n"),
             },
+            vision.as_deref(),
         );
     }
 
@@ -142,12 +154,13 @@ pub fn run(
                     file.display()
                 ),
             },
+            vision.as_deref(),
         );
     }
 
     if let Some(refusal) = baseline_refusal(file, slug, &baseline, run.as_deref()) {
         recorded(project_dir, refusal.err.code(), slug, &now);
-        return refuse(cli, refusal);
+        return refuse(cli, refusal, vision.as_deref());
     }
 
     let names_checkout = run.as_deref().is_some_and(|run| run.contains("checkout:"));
@@ -172,6 +185,7 @@ pub fn run(
                     file.display()
                 ),
             },
+            vision.as_deref(),
         );
     }
 
@@ -196,8 +210,14 @@ pub fn run(
             .iter()
             .map(|(question, answer)| json!({"answer": answer, "question": question}))
             .collect();
+        let kept: Vec<&str> = vision
+            .iter()
+            .flatten()
+            .map(|sentence| sentence.text.as_str())
+            .collect();
         json_pretty(&json!({
             "acceptance": acceptance,
+            "anti_vision": kept,
             "changed": true,
             "path": file.display().to_string(),
             "project": project,
@@ -206,7 +226,11 @@ pub fn run(
             "status": "review",
         }))
     } else {
-        let mut out = format!("{slug}: review\n");
+        let mut out = String::new();
+        for sentence in vision.iter().flatten() {
+            out.push_str(&format!("anti-vision: {}\n", sentence.text));
+        }
+        out.push_str(&format!("{slug}: review\n"));
         if !asked.is_empty() {
             out.push_str(&format!("acceptance: {acceptance}\n"));
         }

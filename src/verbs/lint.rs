@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
+use crate::anti_vision;
 use crate::cli::{Cli, LintArgs};
 use crate::clock::Clock;
 use crate::config;
@@ -129,20 +130,8 @@ fn lint_file(path: &Path, clock: &dyn Clock, env: &dyn Fn(&str) -> Option<OsStri
     }
     let dir = dir_of(path);
     let project_md = dir.join("project.md");
-    if project_md.is_file() && !dir.join("notes").is_dir() {
-        diags.push(Diag {
-            file: if dir == Path::new(".") {
-                "project.md".to_owned()
-            } else {
-                project_md.display().to_string()
-            },
-            finding: (
-                0,
-                "project folder has no notes/ (one note per subject; see docs/protocol.md section 9)"
-                    .to_owned(),
-                Kind::Warning,
-            ),
-        });
+    if project_md.is_file() {
+        diags.extend(notes_diags(&dir, &project_md));
     }
     let checkable =
         resolve_repo_dir(path, frontmatter_value(&doc, "repo").unwrap_or(""), env).is_some();
@@ -170,6 +159,46 @@ fn lint_file(path: &Path, clock: &dyn Clock, env: &dyn Fn(&str) -> Option<OsStri
         }));
     }
     diags
+}
+
+fn notes_diags(dir: &Path, project_md: &Path) -> Vec<Diag> {
+    let shown = if dir == Path::new(".") {
+        "project.md".to_owned()
+    } else {
+        project_md.display().to_string()
+    };
+    if !dir.join("notes").is_dir() {
+        return vec![Diag {
+            file: shown,
+            finding: (
+                0,
+                "project folder has no notes/ (one note per subject; see docs/protocol.md section 9)"
+                    .to_owned(),
+                Kind::Warning,
+            ),
+        }];
+    }
+    let Some(sentences) = anti_vision::read(dir) else {
+        return vec![Diag {
+            file: shown,
+            finding: (
+                0,
+                format!(
+                    "project has no notes/{} (three dated sentences naming the bad outcome it avoids)",
+                    anti_vision::NAME
+                ),
+                Kind::Warning,
+            ),
+        }];
+    };
+    let file = anti_vision::path_of(dir).display().to_string();
+    anti_vision::problems(&sentences)
+        .into_iter()
+        .map(|(line, message)| Diag {
+            file: file.clone(),
+            finding: (line, message, Kind::Warning),
+        })
+        .collect()
 }
 
 fn blind_spots(text: &str) -> Vec<(usize, String)> {

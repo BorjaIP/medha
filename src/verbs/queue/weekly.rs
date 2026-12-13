@@ -4,6 +4,7 @@ use chrono::{NaiveDate, TimeDelta};
 
 use super::loading::load;
 use super::model::Ctx;
+use crate::anti_vision;
 use crate::error::MedhaError;
 use crate::loop_contract;
 use crate::verbs::done::normalize_words;
@@ -89,9 +90,18 @@ pub(super) fn run(ctx: &Ctx, only: Option<&str>) -> Result<VerbOutput, MedhaErro
     let cutoff = (ctx.clock.now() - TimeDelta::days(7))
         .format("%Y-%m-%d")
         .to_string();
-    let (mut recent, mut old, mut blind) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut recent, mut old, mut blind, mut touched) =
+        (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     for project in load(&ctx.vault, only, ctx.env)? {
         let dir = dir_of(&project.file);
+        if let Some(sentences) = anti_vision::read(&dir) {
+            for sentence in anti_vision::since(&sentences, &cutoff) {
+                touched.push(format!(
+                    "{} · {} · {}",
+                    project.name, sentence.day, sentence.text
+                ));
+            }
+        }
         if let Ok(text) = std::fs::read_to_string(dir.join("notes").join("lessons.md")) {
             let mut roots = vec![dir.as_path()];
             roots.extend(project.repo.as_deref());
@@ -132,6 +142,14 @@ pub(super) fn run(ctx: &Ctx, only: Option<&str>) -> Result<VerbOutput, MedhaErro
     for line in &blind {
         out.push_str(line);
         out.push('\n');
+    }
+    if !touched.is_empty() {
+        touched.sort();
+        out.push_str("anti-vision touched this week:\n");
+        for line in &touched {
+            out.push_str(line);
+            out.push('\n');
+        }
     }
     Ok(VerbOutput::new(out, String::new()))
 }

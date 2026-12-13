@@ -180,8 +180,7 @@ A task that carries `**Before you start:**` is not claimed until it has at least
 `--ask` without its answer is still written, and the start then refuses with exit **3** and the count
 of open questions, before the status or the `**Run:**` line change. Asking the same question again
 with an answer rewrites its line instead of adding one. A task without the block starts as before.
-`medha review` prints the Acceptance and every question with its answer, so whoever checks the
-acceptance quotes what was decided before the work.
+`medha review` prints the anti-vision of the project, the Acceptance and every question with its answer, so whoever checks the acceptance reads what failure looks like and quotes what was decided before the work.
 
 ### Acceptance
 
@@ -625,7 +624,7 @@ a missing clone is not evidence of drift.
 | `medha queue --accept-merged atlas` | prints the tasks already on `origin/main`; writes nothing |
 | `medha queue --accept-merged atlas --yes --lesson "..."` | closes those and only those (`--dry-run` wins over `--yes`); a row whose cited sha is not in the clone or whose cited `PR #N` cannot be resolved, and that nothing else proves landed, is refused with exit 9, never closed on trust |
 | `medha queue --land atlas [slug...] --lesson "..."` | lands every named task (or every task in review) whose confidence is at or above `land.threshold` and whose pull request judges that commit with every check finished and green, then closes it through the same path as `--accept-merged`. A check that is still running is not a green check, and neither is a legacy commit status with `state: PENDING`. `--poll N` waits up to N seconds for a running check instead of refusing at once, with backoff capped at 30 s and a sleep that never runs past the deadline |
-| `medha queue --weekly [atlas]` | the lessons of the last seven days, then the older ones that are candidates for a rule |
+| `medha queue --weekly [atlas]` | the lessons of the last seven days, then the older ones that are candidates for a rule, then the projects whose anti-vision carries a sentence dated this week |
 | `medha queue --back atlas wire-it "reason"` | returns it to `in-progress` and appends `· back: reason` to the `**Run:**` |
 
 Accepting a task that has no `**Trace:**` is refused (exit 5). The queue exists to answer
@@ -885,6 +884,12 @@ Logs and notes answer different questions:
 
 Use a log when the question is "what happened and when"; use a note when it is "what do we know about this". A run that leaves nothing durable writes neither; `/medha-init` creates an empty `notes/` and `medha lint` warns, without failing, when a project folder has none.
 
+### The anti-vision
+
+`notes/anti-vision.md` is the one note with a shape a check can read: three lines, each `- YYYY-MM-DD · <sentence>`, naming the concrete bad Tuesday the project exists to avoid ("three weeks of green checks and nobody read a diff", "a board of tasks nobody dares to delete"). The date is the day the sentence was written or revised, so the file also says how old the fear is. A slogan is not a sentence: `medha lint` warns for each one under six words, warns when there are not exactly three, and warns when no line carries a date at all.
+
+A vision is a slogan; a bad Tuesday is a filter. The file is read at the three moments a claim is made or accepted: `medha review` prints the three sentences before the verdict and, when it refuses a task for a reason one of them names, quotes that sentence on stderr; `medha queue --weekly` lists the projects whose anti-vision carries a sentence dated in the last seven days; a task that only feeds the anti-vision is closed or cut, not re-proposed. `medha init` writes the file with a signed placeholder, and `medha lint` warns, without failing, when a project folder has none — a project without it is valid, it is only a project that has not written down what failure looks like.
+
 ---
 
 ## 10. Digest and warnings
@@ -903,7 +908,7 @@ Use a log when the question is "what happened and when"; use a note when it is "
 | `done_count=<n>` | Number of done tasks. |
 | `archive_hint=yes` | Printed only when `done_count` is greater than `--done-hint`; suggest archiving. |
 
-`medha lint` also prints **warnings**, as `file:line: warning: ...`, that never change the exit status. Among them: a task description over 600 characters (continuation lines included), a project folder with no `notes/` folder (section 9), and a task in `in-progress` whose `**Run:**` started more than `STALE_AFTER_HOURS` ago (12, the same number `medha status --check` marks a claim stale with) and carries no `ended`, printed as `stale since <ts> with no outcome`. Keep the description short and move the detail to the `odd/` task document.
+`medha lint` also prints **warnings**, as `file:line: warning: ...`, that never change the exit status. Among them: a task description over 600 characters (continuation lines included), a project folder with no `notes/` folder (section 9), a project folder with no `notes/anti-vision.md` or one whose sentences are not three dated, concrete lines (section 9), and a task in `in-progress` whose `**Run:**` started more than `STALE_AFTER_HOURS` ago (12, the same number `medha status --check` marks a claim stale with) and carries no `ended`, printed as `stale since <ts> with no outcome`. Keep the description short and move the detail to the `odd/` task document.
 
 ---
 
