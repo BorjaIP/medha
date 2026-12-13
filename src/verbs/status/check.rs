@@ -14,6 +14,7 @@ use crate::ledger::{BlockKind, Document};
 use crate::verbs::index::started_stamp;
 use crate::verbs::{
     Ran, frontmatter_value, json_pretty, project_entries, resolve_repo_dir, run_with_timeout,
+    verify::run_is_open,
 };
 
 const GH_TIMEOUT: Duration = Duration::from_secs(30);
@@ -24,14 +25,6 @@ const FAILED: [&str; 5] = [
     "TIMED_OUT",
     "ACTION_REQUIRED",
 ];
-
-fn is_open(run: &str) -> bool {
-    !run.split(" · ").any(|part| {
-        part.trim()
-            .strip_prefix("ended ")
-            .is_some_and(|when| when.trim_start().starts_with(|c: char| c.is_ascii_digit()))
-    })
-}
 
 fn pr_in(trace: &str) -> Option<u64> {
     trace.match_indices('#').find_map(|(at, _)| {
@@ -128,7 +121,7 @@ pub(super) fn write(
             };
             let minutes = task
                 .last_block(&BlockKind::Run)
-                .filter(|run| status != "done" && is_open(&run.value))
+                .filter(|run| status != "done" && run_is_open(&run.value))
                 .and_then(|run| started_stamp(&run.value))
                 .map(|(_, started)| (now - started).num_minutes());
             if minutes.is_none() && status != "review" {
@@ -164,19 +157,8 @@ pub(super) fn write(
 
 #[cfg(test)]
 mod tests {
-    use super::{failing, is_open, pr_in};
+    use super::{failing, pr_in};
     use serde_json::json;
-
-    #[test]
-    fn a_run_closes_on_a_date_or_a_bare_time() {
-        assert!(is_open("started 2026-12-10 02:10 · ended · branch main"));
-        assert!(!is_open(
-            "started 2026-12-10 02:10 · ended 2026-12-10 03:00"
-        ));
-        assert!(!is_open(
-            "started 2026-12-11 01:33 · ended 01:56 · outcome passed"
-        ));
-    }
 
     #[test]
     fn a_trace_names_a_pr_but_not_an_anchor() {

@@ -43,10 +43,34 @@ impl Document {
         kind: BlockKind,
         value: &str,
     ) -> Result<bool, CodecError> {
+        self.upsert_at(slug, kind, value, false)
+    }
+
+    pub fn upsert_last_block(
+        &mut self,
+        slug: &str,
+        kind: BlockKind,
+        value: &str,
+    ) -> Result<bool, CodecError> {
+        self.upsert_at(slug, kind, value, true)
+    }
+
+    fn upsert_at(
+        &mut self,
+        slug: &str,
+        kind: BlockKind,
+        value: &str,
+        last: bool,
+    ) -> Result<bool, CodecError> {
         check_block_kind(&kind)?;
         check_line(kind.canonical_name(), value)?;
         let task = self.require_task(slug)?;
-        let Some(block) = task.block(&kind) else {
+        let found = if last {
+            task.last_block(&kind)
+        } else {
+            task.block(&kind)
+        };
+        let Some(block) = found else {
             self.append_block(slug, kind, value)?;
             return Ok(true);
         };

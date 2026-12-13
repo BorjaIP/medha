@@ -77,7 +77,7 @@ same "$a/logs/2026-10.md" "# Log 2026-10
 "; check "archive: verbatim block under dated heading" "$?"
 ! grep -q 'compare-parsers' "$a/project.md"; check "archive: block removed from project.md" "$?"
 diff <(grep -v -e '^$' "$fx/valid.md" | grep -v -e 'compare-parsers' -e 'Compare parsers' -e 'Pick a parser' -e 'started 2026-10-09 10:00' -e '5d6e7f8' -e '\[notes\]') <(grep -v '^$' "$a/project.md") >/dev/null; check "archive: other tasks untouched" "$?"
-out="$($lint "$a/project.md" 2>&1)"; rc=$?
+out="$(MDN_NOW="2026-10-10 15:00" $lint "$a/project.md" 2>&1)"; rc=$?
 [ "$rc" = 0 ] && [ -z "$out" ]; check "archive: lint still OK on project.md" "$?"
 ! grep -Pzq '\n\n\n' "$a/project.md"; check "archive: no double blank lines" "$?"
 
@@ -206,7 +206,7 @@ v="$tmp/secretslint"; mkdir -p "$v/notes"; printf -- '- 2026-12-01 · a receipt 
 MDN_NOW="2026-10-14 12:00" "$log" event "$v" init -
 MDN_NOW="2026-10-14 12:01" "$log" event "$v" blocked fix-login "token 4f9aQ2wE7rT1yU6iO3pA8sD5 expired" 2>/dev/null
 MDN_NOW="2026-10-14 12:02" "$log" event "$v" review fix-login "read the .env" 2>/dev/null
-out="$($lint "$v/project.md" 2>&1)"; rc=$?
+out="$(MDN_NOW="2026-10-10 15:00" $lint "$v/project.md" 2>&1)"; rc=$?
 [ "$rc" = 0 ] && [ -z "$out" ]; check "secrets: medha-lint.sh still passes after redaction and refusal" "$?"
 ! grep -vE '^(# Log [0-9]{4}-[0-9]{2}$|$|- [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2} · (init|created|run-started|run-finished|blocked|review|done|reopened|released|archived|migrated) · )' "$v/logs/2026-10.md" >/dev/null
 check "secrets: log lines keep the documented shape" "$?"

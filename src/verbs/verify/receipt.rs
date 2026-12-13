@@ -28,6 +28,14 @@ pub(crate) fn with_ended(run: &str, ended: &str) -> String {
     parts.join(" · ")
 }
 
+pub(crate) fn run_is_open(run: &str) -> bool {
+    !run.split(" · ").any(|part| {
+        part.trim()
+            .strip_prefix("ended ")
+            .is_some_and(|when| when.trim_start().starts_with(|c: char| c.is_ascii_digit()))
+    })
+}
+
 pub(crate) fn receipt_of(
     sha_token: &str,
     diff: Option<&str>,
@@ -75,6 +83,19 @@ mod tests {
             with_ended(run, "2026-12-07 10:30"),
             "started 2026-12-07 09:00 · ended 2026-12-07 10:30 · repo acme"
         );
+    }
+
+    #[test]
+    fn a_run_closes_on_a_date_or_a_bare_time() {
+        assert!(run_is_open(
+            "started 2026-12-10 02:10 · ended · branch main"
+        ));
+        assert!(!run_is_open(
+            "started 2026-12-10 02:10 · ended 2026-12-10 03:00"
+        ));
+        assert!(!run_is_open(
+            "started 2026-12-11 01:33 · ended 01:56 · outcome passed"
+        ));
     }
 
     #[test]
