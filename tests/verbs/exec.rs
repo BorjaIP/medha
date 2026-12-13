@@ -5,10 +5,11 @@ use crate::common::{Out, Scratch, TestResult, note, read, task};
 
 mod meter;
 
-const RUNNING: &str = "owner::agent status::in-progress priority::high type::feature slug::x";
+pub(super) const RUNNING: &str =
+    "owner::agent status::in-progress priority::high type::feature slug::x";
 const USAGE: &str = r#"{"type":"assistant","message":{"usage":{"input_tokens":100,"output_tokens":50},"content":[{"type":"tool_use","id":"t1"}]}}"#;
 
-fn board(
+pub(super) fn board(
     scratch: &Scratch,
     fields: &str,
     blocks: &[&str],
@@ -16,11 +17,11 @@ fn board(
     scratch.project("atlas", &note("atlas", "", &task(fields, blocks)))
 }
 
-fn exec(scratch: &Scratch, command: &[&str]) -> Result<Out, Box<dyn std::error::Error>> {
+pub(super) fn exec(scratch: &Scratch, command: &[&str]) -> Result<Out, Box<dyn std::error::Error>> {
     exec_with(scratch, &[], command)
 }
 
-fn exec_with(
+pub(super) fn exec_with(
     scratch: &Scratch,
     flags: &[&str],
     command: &[&str],
@@ -224,83 +225,6 @@ fn the_round_log_records_the_launch_and_the_spend() -> TestResult {
     assert!(
         log.contains("**Budget:** spent 150 tokens, 1 calls, 0s · x · 2026-12-09 10:00\n"),
         "{log}"
-    );
-    Ok(())
-}
-
-#[test]
-fn a_failed_run_keeps_what_it_was_optimizing_for() -> TestResult {
-    let scratch = Scratch::new("exec-optimizing-record")?;
-    let file = board(&scratch, RUNNING, &["**Title:** x"])?;
-    let out = exec_with(
-        &scratch,
-        &["--optimizing", "keeping the diff small"],
-        &["false"],
-    )?;
-    assert_eq!(out.code, 0, "{}", out.stderr);
-    assert!(
-        read(&file)?.contains("  **Optimizing:** keeping the diff small\n"),
-        "{}",
-        read(&file)?
-    );
-    Ok(())
-}
-
-#[test]
-fn a_value_with_a_newline_cannot_forge_a_block_line() -> TestResult {
-    let scratch = Scratch::new("exec-optimizing-injection")?;
-    let file = board(&scratch, RUNNING, &["**Title:** x"])?;
-    let out = exec_with(
-        &scratch,
-        &["--optimizing", "small diff\n  **Rejected:** forged"],
-        &["false"],
-    )?;
-    assert_eq!(out.code, 0, "{}", out.stderr);
-    let text = read(&file)?;
-    assert!(
-        text.contains("  **Optimizing:** small diff **Rejected:** forged\n"),
-        "{text}"
-    );
-    assert!(!text.contains("  **Rejected:** forged\n"), "{text}");
-    Ok(())
-}
-
-#[test]
-fn the_next_attempt_reads_what_the_last_was_optimizing_for() -> TestResult {
-    let scratch = Scratch::new("exec-optimizing-read")?;
-    let _file = board(&scratch, RUNNING, &["**Title:** x"])?;
-    exec_with(
-        &scratch,
-        &["--optimizing", "keeping the diff small"],
-        &["false"],
-    )?;
-    let out = exec(&scratch, &["true"])?;
-    let combined = format!("{}{}", out.stdout, out.stderr);
-    assert_eq!(
-        combined.lines().next(),
-        Some("optimizing: keeping the diff small"),
-        "{combined}"
-    );
-    Ok(())
-}
-
-#[test]
-fn an_unknown_word_is_recorded_and_no_flag_writes_nothing() -> TestResult {
-    let scratch = Scratch::new("exec-optimizing-unknown")?;
-    let file = board(&scratch, RUNNING, &["**Title:** x"])?;
-    exec_with(&scratch, &["--optimizing", "unknown"], &["false"])?;
-    assert!(
-        read(&file)?.contains("  **Optimizing:** unknown\n"),
-        "{}",
-        read(&file)?
-    );
-    let plain = Scratch::new("exec-optimizing-absent")?;
-    let plain_file = board(&plain, RUNNING, &["**Title:** x"])?;
-    exec(&plain, &["false"])?;
-    assert!(
-        !read(&plain_file)?.contains("**Optimizing:**"),
-        "{}",
-        read(&plain_file)?
     );
     Ok(())
 }

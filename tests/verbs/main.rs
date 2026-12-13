@@ -15,6 +15,7 @@ mod daily;
 mod done;
 mod done_blocked;
 mod exec;
+mod exec_optimizing;
 mod findings;
 mod harness;
 mod init;
