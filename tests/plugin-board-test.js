@@ -32,7 +32,7 @@ t("noteRows only keeps the project the prefix belongs to", () => {
   assert.strictEqual(rows[1].folder, "deep");
 });
 
-t("an open run shows as in progress even when the token says backlog", () => {
+t("a backlog task with an open run stays in backlog and carries the open-run flag", () => {
   const text = [
     "---", "title: T", "project: t", "---", "",
     "## Tasks", "",
@@ -50,10 +50,12 @@ t("an open run shows as in progress even when the token says backlog", () => {
   ].join("\n");
   const p = parseProject(text, "t", "medha/t/project.md");
   const by = Object.fromEntries(p.tasks.map((x) => [x.slug, x.status]));
-  assert.strictEqual(by.lagging, "in-progress");
+  assert.strictEqual(by.lagging, "backlog");
+  assert.strictEqual(p.tasks.find((x) => x.slug === "lagging").openRun, true);
+  assert.strictEqual(p.tasks.find((x) => x.slug === "closed").openRun, undefined);
   assert.strictEqual(by.closed, "done");
   assert.strictEqual(by.unknown, "backlog", "a token outside STATUSES falls back instead of vanishing");
-  assert.strictEqual(summarize([p]).byStatus["in-progress"], 1);
+  assert.strictEqual(summarize([p]).byStatus["in-progress"], 0);
 });
 
 t("a review task says how long it has waited", () => {
@@ -139,7 +141,9 @@ const FACTS_NOTE = "## Tasks\n\n" +
   "- [ ] #task owner::agent status::in-progress priority::high type::feature slug::dateonly\n" +
   "  **Title:** Date only\n  **Run:** started 2026-12-10\n\n" +
   "- [ ] #task owner::agent status::backlog priority::high type::feature slug::plain\n" +
-  "  **Title:** Plain\n";
+  "  **Title:** Plain\n\n" +
+  "- [ ] #task owner::agent status::backlog priority::high type::feature slug::released\n" +
+  "  **Title:** Released\n  **Run:** started 2026-12-10 01:00 · agent codex\n";
 
 async function rows() {
   const file = { path: "medha/demo/project.md" };
@@ -170,6 +174,11 @@ async function rows() {
   t("the stale badge sits before the title", () => assert.ok(r.dead.indexOf("stale") < r.dead.indexOf("Dead")));
   t("a Trace that names PR #169 shows #169 and nothing more", () => assert.deepStrictEqual(said("pr"), ["#169"]));
   t("a Run with no parseable start shows no claim", () => assert.deepStrictEqual(said("dateonly"), []));
+  t("a backlog task with an open run wears the open-run chip and no claim", () => {
+    assert.ok(r.released.includes("open run"));
+    assert.ok(!r.released.includes("no run"));
+    assert.deepStrictEqual(said("released"), []);
+  });
   t("a task with neither a Run nor a PR adds no fact line", () => assert.deepStrictEqual(said("plain"), []));
   finish("plugin board tests passed");
 })().catch((err) => { console.error(err); process.exit(1); });

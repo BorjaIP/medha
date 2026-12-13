@@ -191,7 +191,7 @@ pub enum LogAction {
         #[arg(help = "The project folder")]
         project_dir: PathBuf,
         #[arg(
-            help = "init, created, run-started, run-finished, blocked, review, done, reopened, released, archived, migrated"
+            help = "init, created, run-started, run-finished, blocked, review, done, reopened, released, archived, migrated, audited"
         )]
         event: String,
         #[arg(help = "A task slug, or `-` for a project-level event")]
