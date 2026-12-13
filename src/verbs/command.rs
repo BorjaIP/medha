@@ -94,6 +94,9 @@ pub fn command_trusted(verify_md: &str) -> bool {
 }
 
 pub fn command_trust(verify_md: &str) -> Result<(), String> {
+    if let Some(decided) = super::verify::contract::decide(verify_md) {
+        return decided;
+    }
     match command_author(verify_md) {
         Some(CommandAuthor::Me) => Ok(()),
         Some(CommandAuthor::Agent) if command_trusted(verify_md) => Ok(()),

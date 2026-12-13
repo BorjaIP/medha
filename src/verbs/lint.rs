@@ -11,7 +11,8 @@ use crate::error::MedhaError;
 use crate::ledger::Document;
 use crate::loop_contract;
 use crate::verbs::{
-    VerbOutput, dir_of, frontmatter_value, json_pretty, project_entries, resolve_repo_dir,
+    VerbOutput, dir_of, folder_name, frontmatter_value, json_pretty, project_entries,
+    resolve_repo_dir, verify::contract,
 };
 
 mod board;
@@ -132,6 +133,7 @@ fn lint_file(path: &Path, clock: &dyn Clock, env: &dyn Fn(&str) -> Option<OsStri
     let project_md = dir.join("project.md");
     if project_md.is_file() {
         diags.extend(notes_diags(&dir, &project_md));
+        diags.extend(approval_diags(&dir));
     }
     let checkable =
         resolve_repo_dir(path, frontmatter_value(&doc, "repo").unwrap_or(""), env).is_some();
@@ -159,6 +161,22 @@ fn lint_file(path: &Path, clock: &dyn Clock, env: &dyn Fn(&str) -> Option<OsStri
         }));
     }
     diags
+}
+
+fn approval_diags(dir: &Path) -> Vec<Diag> {
+    let verify_md = dir.join("verify.md");
+    let legacy = std::fs::read_to_string(&verify_md).is_ok_and(|text| contract::is_legacy(&text));
+    let message = format!(
+        "legacy-approval: the command is approved by a declaration ('written-by: me' or 'trusted: true'), not by a hash; run: medha acceptance {} --approve",
+        folder_name(dir)
+    );
+    legacy
+        .then(|| Diag {
+            file: verify_md.display().to_string(),
+            finding: (0, message, Kind::Warning),
+        })
+        .into_iter()
+        .collect()
 }
 
 fn notes_diags(dir: &Path, project_md: &Path) -> Vec<Diag> {

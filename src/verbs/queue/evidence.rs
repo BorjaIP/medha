@@ -49,13 +49,13 @@ pub(super) fn evidence(repo: &Path, row: &Row, prs: &mut Prs) -> Evidence {
             break;
         }
         match pr_state(repo, *number, prs) {
-            PrState::Merged(commit) => match commit {
+            PrState::Merged { commit, .. } => match commit {
                 Some(oid) if at_hand(repo, &oid) && !on_main(repo, &oid) => tried.push(format!(
                     "PR #{number}: MERGED, but {oid} is not an ancestor of origin/main"
                 )),
                 _ => out.proof = format!("PR #{number}"),
             },
-            PrState::Open(why) => tried.push(format!("PR #{number}: {why}")),
+            PrState::Open { state, .. } => tried.push(format!("PR #{number}: {state}")),
             PrState::Unasked(why) => {
                 out.unasked_pr = true;
                 tried.push(format!("PR #{number}: {why}"));

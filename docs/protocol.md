@@ -475,6 +475,30 @@ that touches `verify.md`, neither of which the ledger controls. `medha start` re
 same line and records a `skipped` baseline instead of running an untrusted command, so the
 two places that execute `verify.md` agree.
 
+A command can instead be **approved**, which binds it to a hash:
+
+```markdown
+command: bash tests/run.sh
+source: ci .github/workflows/tests.yml job suite
+approved-by: me · 2026-12-13 14:05 · tty
+approved-sha256: <sha256 of "command\nsource">
+```
+
+`medha acceptance <project> --propose` scans the repository (a CI job named `test`, `tests`,
+`suite` or `ci`, then a `Makefile` `test` or `check` target, `Cargo.toml`, a `package.json` `test`
+script, pytest config) and writes `command:`, `source:` and `proposed-by:`. A proposal is never
+run. `medha acceptance <project> --approve` prints the command and its source, asks for a `y` on
+a terminal, and writes the two `approved-` lines; `--approve --command "<cmd>"` replaces the
+command first and writes `source: person`. With no terminal on stdin it refuses with exit **18**.
+Once `approved-sha256:` is there, `medha verify` recomputes the hash and refuses a changed
+command with exit **18**, and `medha start` records `skipped · approval does not match the
+command`. A file with only `written-by:` keeps working as a legacy approval, and `medha lint`
+warns `legacy-approval`. A terminal stops a careless agent, not one that fakes a terminal.
+
+A task may carry `verify::<script>`, one word of letters, digits and `_ . / -` because the task line
+splits on spaces and a shell character could end the project command early (anything else is exit
+**2**). It adds to the project command and never replaces it: both run, and both must pass.
+
 The command runs in the project's `repo:` when the note declares one, otherwise in the project
 folder; the output is kept in `.verify/<slug>.log` and the sha256 of that output is printed
 with the verdict, so the next person can re-check a pass instead of trusting it.
@@ -509,7 +533,7 @@ has configured cannot look verified.
 | 6 | The task is still `backlog`; verification is for work that exists. |
 | 3 | The task is already `done`. |
 | 2 | No `verify.md`, no `command:` line, or a bad invocation. |
-| 18 | The `command:` was not written by a person: `written-by: agent`, no `written-by:` line, or a value other than `me` or `agent`. |
+| 18 | The `command:` was not written by a person: `written-by: agent`, no `written-by:` line, or a value other than `me` or `agent`; or it was only proposed, or changed after its approval. `medha acceptance --approve` also exits 18 without a terminal. |
 
 ### Where the machine keeps what a run leaves behind
 
@@ -599,7 +623,7 @@ a new one replaces the old one.
 ```markdown
   **Baseline:** red · exit 1 · 4f3a2c1 · 2026-12-08 11:20 · `bash tests/run.sh`
   **Baseline:** green · exit 0 · 4f3a2c1 · 2026-12-08 11:20 · `bash tests/run.sh`
-  **Baseline:** skipped · no verify.md · 2026-12-08 11:20
+  **Baseline:** skipped · no acceptance command · 2026-12-08 11:20
   **Baseline:** waived · docs only · 2026-12-08 11:20
 ```
 
@@ -607,8 +631,8 @@ A green baseline is still worth writing: it tells the reviewer that the later pa
 of the change, so the evidence has to come from somewhere else.
 
 - The sha is the short `HEAD` at the moment of the run, `no-git` outside a repository.
-- `skipped` is a fact, not an error: there is no `verify.md`, it has no `command:` line, the
-  command is not written by a person, the `repo:` is not here, there is no `timeout` command,
+- `skipped` is a fact, not an error: there is no approved acceptance command, the
+  command is not written by a person or its approval does not match, the `repo:` is not here, there is no `timeout` command,
   or the command ran over 300 s.
 - `--no-baseline "<reason>"` writes `waived` without running anything. With `--resume` it also works on a
   task already `in-progress`, which is the way out for one started without a baseline (before this

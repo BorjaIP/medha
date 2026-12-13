@@ -17,12 +17,15 @@ use crate::verbs::{
 
 pub(crate) mod checkout;
 mod command;
+pub(crate) mod contract;
+pub(crate) mod detect;
 mod diff;
 mod receipt;
 mod trace;
 
 use checkout::{branch_note, checkout_of};
 use command::{run_command, timeout_secs};
+use contract::propose_hint;
 pub(crate) use diff::glob_matches;
 use diff::{changed_files, judged};
 pub(crate) use receipt::{receipt_of, run_is_open, with_ended, without_receipt};
@@ -45,16 +48,18 @@ pub fn run(
     let verify_md = project_dir.join("verify.md");
     if !verify_md.is_file() {
         return Err(MedhaError::Usage(format!(
-            "no {}: the acceptance command is written by a person, not passed by the caller",
-            verify_md.display()
+            "no {}: the acceptance command is written by a person, not passed by the caller{}",
+            verify_md.display(),
+            propose_hint(project_dir)
         )));
     }
     let text = std::fs::read(&verify_md).map_err(|err| io_failure(&verify_md, &err))?;
     let text = String::from_utf8_lossy(&text);
     let Some(command_line) = acceptance_command(&text) else {
         return Err(MedhaError::Usage(format!(
-            "{} has no 'command:' line",
-            verify_md.display()
+            "{} has no 'command:' line{}",
+            verify_md.display(),
+            propose_hint(project_dir)
         )));
     };
     if let Err(why) = command_trust(&text) {
@@ -100,6 +105,21 @@ pub fn run(
         Some(_) => {}
     }
     let touch = field_of(task, "touch").to_owned();
+    let command_line = match field_of(task, "verify") {
+        "" => command_line,
+        extra
+            if extra
+                .chars()
+                .all(|c| c.is_alphanumeric() || "_./-".contains(c)) =>
+        {
+            format!("({command_line}) && ({extra})")
+        }
+        extra => {
+            return Err(MedhaError::Usage(format!(
+                "verify:: must be one word naming a script (letters, digits and _ . / -): {extra}"
+            )));
+        }
+    };
     let dir = checkout_of(task, run_dir(project_dir, &doc), env)?;
     if !dir.is_dir() {
         return Err(MedhaError::Usage(format!(
