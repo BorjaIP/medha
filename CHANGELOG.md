@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **`medha review` judges a pass in the tree it ran in.** A receipt whose `sha:` belonged to the
+  `checkout:` named on its **Run:** line was compared against the project's `repo:`, so a run made in
+  a worktree read as stale and exited 6, and no agent could close its own row; the verdict now
+  resolves the checkout with the same reader `medha verify` uses (`src/verbs/verify/checkout.rs`)
+  and measures the pass against that path, while a task with no `checkout:` still falls back to
+  `repo:`. A checkout that is missing, relative or not a work tree is refused by name instead of
+  being judged somewhere else.
 - **The done command reads in five files.** `src/verbs/done.rs` had grown past the cap as one
   module; the `**Run:**` and `**Trace:**` token readers (`normalize_words`, `outcome_of`, `sha_of`,
   `hexes_of`) now live in `src/verbs/done/runline.rs`, the repository and staleness checks

@@ -15,7 +15,7 @@ use crate::verbs::{
     json_pretty, project_name, read_snapshot, resolve_target, run_dir, stamp,
 };
 
-mod checkout;
+pub(crate) mod checkout;
 mod command;
 mod diff;
 mod receipt;
