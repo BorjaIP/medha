@@ -19,6 +19,10 @@ use crate::verbs::{
     stamp,
 };
 
+mod foreign;
+
+pub use foreign::foreign_sha;
+
 struct Refusal {
     err: MedhaError,
     body: String,
@@ -202,6 +206,25 @@ pub fn run(
                 return refuse(cli, Refusal { err, body }, vision.as_deref());
             }
         }
+    }
+
+    if let (Some(sha), Some(dir)) = (run.as_deref().and_then(sha_of), judged_in.as_deref())
+        && let Some(why) = foreign_sha(dir, sha, &seen_trace)
+    {
+        recorded(project_dir, 6, slug, &now);
+        return refuse(
+            cli,
+            Refusal {
+                err: MedhaError::Refusal(format!("refusing to review '{slug}': {why}")),
+                body: format!(
+                    "refusing to review '{slug}': {why}\n  \
+                     a receipt whose sha belongs to another pull request proves nothing about this one.\n  \
+                     verify {} {slug} on its branch, then review it\n",
+                    file.display()
+                ),
+            },
+            vision.as_deref(),
+        );
     }
 
     doc.set_status(slug, "review")?;
