@@ -3,6 +3,8 @@
 use std::fs;
 use std::path::Path;
 
+use crate::plugin_bundle;
+
 use super::comments::{Language, comment_lines};
 
 const SKIPPED: [&str; 8] = [
@@ -54,18 +56,27 @@ fn collect(root: &Path, dir: &Path, files: &mut Vec<FileCounts>) {
         let Some(language) = Language::of(&path) else {
             continue;
         };
+        let name = relative(root, &path);
+        if generated(&name) {
+            continue;
+        }
         let Ok(bytes) = fs::read(&path) else {
             continue;
         };
         let text = String::from_utf8_lossy(&bytes);
         files.push(FileCounts {
-            path: relative(root, &path),
+            path: name,
             counts: Counts {
                 lines: text.lines().count(),
                 comments: comment_lines(&text, language).len(),
             },
         });
     }
+}
+
+/// Whether the repository generates this path, so the cap and the comment ban skip it.
+pub fn generated(path: &str) -> bool {
+    path == plugin_bundle::OUTPUT
 }
 
 fn relative(root: &Path, path: &Path) -> String {
@@ -78,6 +89,14 @@ fn relative(root: &Path, path: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_generated_bundle_is_out_of_scope_and_its_pieces_are_not() {
+        assert!(generated(plugin_bundle::OUTPUT));
+        assert!(generated("plugin/main.js"));
+        assert!(!generated("plugin/src/00-plugin.js"));
+        assert!(!generated("plugin/main.json"));
+    }
 
     #[test]
     fn a_path_is_named_relative_to_the_root_with_slashes() {

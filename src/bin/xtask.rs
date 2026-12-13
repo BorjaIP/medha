@@ -3,20 +3,25 @@
 //! - `cargo xtask check-versions`: fail when a file repeats another version than `Cargo.toml`'s.
 //! - `cargo xtask check-repo [--root DIR] [--max-lines N] [--write]`: the size and comment
 //!   ratchet. `--write` freezes the tree as it is; it is the only way to accept growth.
+//! - `cargo xtask plugin bundle [--check] [--root DIR]`: concatenate `plugin/src/*.js` into the
+//!   one file Obsidian loads; `--check` fails when the file on disk is stale.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use medha::plugin_bundle;
 use medha::repo_standards::{self, MAX_LINES};
 
 const USAGE: &str = "usage: cargo xtask check-versions\n       \
-                     cargo xtask check-repo [--root DIR] [--max-lines N] [--write]";
+                     cargo xtask check-repo [--root DIR] [--max-lines N] [--write]\n       \
+                     cargo xtask plugin bundle [--check] [--root DIR]";
 
 fn main() -> ExitCode {
     let mut args = std::env::args().skip(1);
     match args.next().as_deref() {
         Some("check-versions") => check_versions(),
         Some("check-repo") => check_repo(args.collect()),
+        Some("plugin") => plugin(args.collect()),
         _ => {
             eprintln!("{USAGE}");
             ExitCode::from(2)
@@ -116,6 +121,66 @@ fn check_repo(args: Vec<String>) -> ExitCode {
                 report.problems.len()
             );
             ExitCode::FAILURE
+        }
+        Err(error) => {
+            eprintln!("{error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn plugin(args: Vec<String>) -> ExitCode {
+    let mut root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let mut check = false;
+    let mut rest = args.into_iter();
+    while let Some(arg) = rest.next() {
+        match arg.as_str() {
+            "bundle" => {}
+            "--check" => check = true,
+            "--root" => match rest.next() {
+                Some(dir) => root = PathBuf::from(dir),
+                None => {
+                    eprintln!("--root needs a directory\n{USAGE}");
+                    return ExitCode::from(2);
+                }
+            },
+            other => {
+                eprintln!("unknown argument: {other}\n{USAGE}");
+                return ExitCode::from(2);
+            }
+        }
+    }
+    if check {
+        return match plugin_bundle::current(&root) {
+            Ok(true) => {
+                println!(
+                    "{} is what {} renders to",
+                    plugin_bundle::OUTPUT,
+                    plugin_bundle::SOURCE_DIR
+                );
+                ExitCode::SUCCESS
+            }
+            Ok(false) => {
+                eprintln!(
+                    "{} is stale: run `cargo xtask plugin bundle`",
+                    plugin_bundle::OUTPUT
+                );
+                ExitCode::FAILURE
+            }
+            Err(error) => {
+                eprintln!("{error}");
+                ExitCode::FAILURE
+            }
+        };
+    }
+    match plugin_bundle::write(&root) {
+        Ok(true) => {
+            println!("wrote {}", plugin_bundle::OUTPUT);
+            ExitCode::SUCCESS
+        }
+        Ok(false) => {
+            println!("{} was already current", plugin_bundle::OUTPUT);
+            ExitCode::SUCCESS
         }
         Err(error) => {
             eprintln!("{error}");
