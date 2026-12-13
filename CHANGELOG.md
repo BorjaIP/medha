@@ -12,6 +12,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   than five lines or the bar is absent or shorter than a sentence, and `medha review` prints the bar
   before the verdict (`taste: none` when the project has no file). The reviewer reads the file as
   findings and never as a block, and the reading is a new crate module, `src/taste.rs`.
+- **One declaration and one validator per contract.** `medha preflight` and `medha round` read the KPI
+  from a body `- kpi::` line while `medha lint`, `medha loop` and `medha queue --weekly` read the
+  frontmatter `kpi:`, so `preflight` could pass without the command ever running and a round could
+  stamp a value the rest of the tooling did not see. Both now read `loop_contract::declare`, the body
+  parser is gone, and the suites fail when the declared command exits non-zero or when a body-only
+  `kpi::` line pretends to declare one.
 - **The night loop names the base it cuts from and the driver that runs.** `integrations/night/run.sh`
   now reads the `base::<sha>` token from the task block: the worktree is added at that commit instead
   of `origin/main`, and the commit count behind the `no-commit` verdict is measured from it, while a
