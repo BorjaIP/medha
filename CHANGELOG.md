@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **The plugin suite parses a real vault, not only fixtures.** `tests/plugin-vault-test.js` sends
+  every `<project>/project.md` under `$MEDHA_VAULT/medha/` through the plugin's parser and its view
+  loader, prints the task count per project, and fails with the file's path when a project carries no
+  frontmatter, is empty, or holds a task line the board would drop; an unset `MEDHA_VAULT` skips the
+  vault half instead of failing, and the view pipeline is smoke-checked on every run. `tests/run.sh`
+  runs the suite beside the other two.
 - **The done command reads in five files.** `src/verbs/done.rs` had grown past the cap as one
   module; the `**Run:**` and `**Trace:**` token readers (`normalize_words`, `outcome_of`, `sha_of`,
   `hexes_of`) now live in `src/verbs/done/runline.rs`, the repository and staleness checks
