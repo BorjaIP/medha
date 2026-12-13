@@ -53,3 +53,29 @@ fn registered_worktree(repo: &Path, real: &Path) -> bool {
             .any(|path| path == real)
     })
 }
+
+pub(crate) fn branch_note(task: &TaskBlock, dir: &Path) -> Result<Option<String>, MedhaError> {
+    let Some(named) = task.last_block(&BlockKind::Run).and_then(|run| {
+        run.value
+            .split('\u{b7}')
+            .find_map(|part| part.trim().strip_prefix("branch "))
+    }) else {
+        return Ok(None);
+    };
+    let named = named.trim();
+    let ref_name = format!("refs/heads/{named}");
+    if git_output(dir, &["rev-parse", "--verify", "-q", &ref_name]).is_none() {
+        return Ok(Some(format!(
+            "note: branch {named} no longer exists; judging {} without the branch check\n",
+            dir.display()
+        )));
+    }
+    match git_output(dir, &["rev-parse", "--abbrev-ref", "HEAD"]) {
+        Some(head) if head == named => Ok(None),
+        head => Err(MedhaError::Refusal(format!(
+            "refusing: checkout '{}' is on {}, not on {named}",
+            dir.display(),
+            head.as_deref().unwrap_or("no branch")
+        ))),
+    }
+}

@@ -20,7 +20,7 @@ mod command;
 mod diff;
 mod receipt;
 
-use checkout::checkout_of;
+use checkout::{branch_note, checkout_of};
 use command::{run_command, timeout_secs};
 pub(crate) use diff::glob_matches;
 use diff::{changed_files, judged};
@@ -106,6 +106,8 @@ pub fn run(
         )));
     }
 
+    let branch_note = branch_note(task, &dir)?;
+
     if args.dry_run {
         let stdout = if cli.json {
             json_pretty(&json!({
@@ -132,7 +134,7 @@ pub fn run(
     let (mut rc, log_bytes) = (ran?, log_bytes?);
     let digest: String = sha256_hex_32(&log_bytes).chars().take(12).collect();
 
-    let mut stderr = String::new();
+    let mut stderr = branch_note.unwrap_or_default();
     let mut offending: Vec<String> = Vec::new();
     if rc == 0 && !touch.is_empty() {
         if git_output(&dir, &["rev-parse", "--git-dir"]).is_none() {
