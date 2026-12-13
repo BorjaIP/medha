@@ -15,8 +15,8 @@ pub(super) struct Logged {
     pub(super) start_kpi: String,
     pub(super) baseline: String,
     pub(super) gates: i64,
-    pub(super) tokens: f64,
-    pub(super) calls: f64,
+    pub(super) tokens: Option<f64>,
+    pub(super) calls: Option<f64>,
     pub(super) attempts: i64,
     pub(super) end: String,
     pub(super) end_kpi: String,
@@ -31,18 +31,19 @@ fn after(text: &str, word: &str) -> String {
         .to_owned()
 }
 
-fn calls_in(first: &str) -> f64 {
-    first
-        .split(", ")
-        .skip(1)
-        .find_map(|part| {
-            let digits = part.strip_suffix(" calls")?;
-            digits
-                .bytes()
-                .all(|b| b.is_ascii_digit())
-                .then(|| digits.parse::<f64>().unwrap_or(0.0))
-        })
-        .unwrap_or(0.0)
+fn amount(text: &str) -> Option<f64> {
+    text.parse::<f64>().ok()
+}
+
+fn calls_in(first: &str) -> Option<f64> {
+    first.split(", ").skip(1).find_map(|part| {
+        let digits = part.strip_suffix(" calls")?;
+        digits
+            .bytes()
+            .all(|b| b.is_ascii_digit())
+            .then_some(digits)
+            .and_then(|digits| digits.parse::<f64>().ok())
+    })
 }
 
 #[allow(clippy::too_many_lines)]
@@ -54,8 +55,8 @@ pub(super) fn read_log(path: &Path, want: u64) -> Option<Logged> {
     let mut gates: HashMap<u64, i64> = HashMap::new();
     let mut ended: HashMap<u64, String> = HashMap::new();
     let mut closing: HashMap<u64, String> = HashMap::new();
-    let mut spent: HashMap<u64, f64> = HashMap::new();
-    let mut calls: HashMap<u64, f64> = HashMap::new();
+    let mut spent: HashMap<u64, Option<f64>> = HashMap::new();
+    let mut calls: HashMap<u64, Option<f64>> = HashMap::new();
     let mut attempts: HashMap<u64, i64> = HashMap::new();
     let mut failing: HashMap<u64, String> = HashMap::new();
     let mut current = 0u64;
@@ -115,12 +116,12 @@ pub(super) fn read_log(path: &Path, want: u64) -> Option<Logged> {
             "**Budget:**" => {
                 let open = ended.get(&current).is_none_or(String::is_empty);
                 if head.get(1).copied() == Some("spent") && open {
-                    let tokens = head
-                        .get(2)
-                        .and_then(|text| text.parse::<f64>().ok())
-                        .unwrap_or(0.0);
-                    *spent.entry(current).or_insert(0.0) += tokens;
-                    *calls.entry(current).or_insert(0.0) += calls_in(first);
+                    let token_value = head.get(2).and_then(|text| amount(text));
+                    let call_value = calls_in(first);
+                    let token_sum = spent.entry(current).or_insert(Some(0.0));
+                    *token_sum = token_sum.and_then(|sum| token_value.map(|value| sum + value));
+                    let call_sum = calls.entry(current).or_insert(Some(0.0));
+                    *call_sum = call_sum.and_then(|sum| call_value.map(|value| sum + value));
                 }
             }
             "**Round-end:**" => {
@@ -158,8 +159,8 @@ pub(super) fn read_log(path: &Path, want: u64) -> Option<Logged> {
         start_kpi: values.get(&want).cloned().unwrap_or_default(),
         baseline: baseline.get(&want).cloned().unwrap_or_default(),
         gates: gates.get(&want).copied().unwrap_or(0),
-        tokens: spent.get(&want).copied().unwrap_or(0.0),
-        calls: calls.get(&want).copied().unwrap_or(0.0),
+        tokens: spent.get(&want).copied().unwrap_or(Some(0.0)),
+        calls: calls.get(&want).copied().unwrap_or(Some(0.0)),
         attempts: attempts.get(&want).copied().unwrap_or(0),
         end: ended.get(&want).cloned().unwrap_or_default(),
         end_kpi: closing.get(&want).cloned().unwrap_or_default(),

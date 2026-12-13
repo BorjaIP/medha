@@ -85,7 +85,7 @@ fn a_command_inside_every_cap_is_metered_and_left_alone() -> TestResult {
     }
     assert_eq!(
         budget_line(&file)?,
-        "  **Budget:** opened 2026-12-09 10:00 · wall 25m · tokens 80k · attempts 1/3 · calls 120 · spent 150 tokens, 1 calls, 0s"
+        "  **Budget:** opened 2026-12-09 10:00 · wall 25m · tokens 80k · attempts 1/3 · calls 120 · spent 150 tokens, 1 calls, 1 turns, peak 100, 0s"
     );
     assert_eq!(status_of(&file, "x")?, "status::in-progress");
     let log = read(&scratch.project_dir("atlas").join(".verify/x.runs.log"))?;
@@ -103,7 +103,7 @@ fn repeated_and_cumulative_usage_is_counted_once() -> TestResult {
     );
     assert_eq!(exec(&scratch, &[&script])?.code, 0);
     assert!(
-        budget_line(&file)?.ends_with("spent 600 tokens, 0 calls, 0s"),
+        budget_line(&file)?.ends_with("spent 600 tokens, 0 calls, 1 turns, peak 400, 0s"),
         "{}",
         budget_line(&file)?
     );
@@ -263,7 +263,7 @@ fn a_project_with_a_round_gets_an_attempt_and_a_spent_line() -> TestResult {
     assert_eq!(exec(&scratch, &["true"])?.code, 0);
     assert_eq!(
         read(&medha.join("loop-log.md"))?,
-        "**Attempt:** x · 2026-12-09 10:00\n**Budget:** spent unknown tokens, unknown calls, 0s · x · 2026-12-09 10:00\n"
+        "**Attempt:** x · 2026-12-09 10:00\n**Budget:** spent unknown tokens, unknown calls, 0 turns, peak unknown, 0s · x · 2026-12-09 10:00\n"
     );
     Ok(())
 }

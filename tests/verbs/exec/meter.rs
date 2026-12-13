@@ -14,7 +14,7 @@ fn a_harness_that_reports_no_usage_is_unknown_not_zero() -> TestResult {
     let out = exec(&scratch, &["echo hi"])?;
     assert_eq!(out.code, 0, "{}", out.stderr);
     assert!(
-        read(&file)?.contains("· spent unknown tokens, unknown calls, 0s\n"),
+        read(&file)?.contains("· spent unknown tokens, unknown calls, 0 turns, peak unknown, 0s\n"),
         "{}",
         read(&file)?
     );

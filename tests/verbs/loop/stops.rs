@@ -78,7 +78,7 @@ fn the_budget_stops_the_round_with_its_own_code() -> TestResult {
     fs::write(
         log(&scratch),
         format!(
-            "{}**Budget:** spent 1000 tokens, 2 calls, 3s · x · 2026-12-09 10:01\n",
+            "{}**Budget:** spent 1000 tokens, 2 calls, 1 turns, peak 900, 3s · x · 2026-12-09 10:01\n",
             read(&log(&scratch))?
         ),
     )?;
