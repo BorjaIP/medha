@@ -56,11 +56,11 @@ harness_name() {
 }
 
 base_of() {
-  python3 - "$OUT/next.json" <<'PY'
+  python3 - "$OUT/next.json" <<'PY' 2>>"$LOG/run.log"
 import json, re, sys
 row = json.load(open(sys.argv[1]))
-text = "\n".join(row.get(key, "") for key in ("description", "acceptance"))
-found = re.findall(r"base::([0-9a-f]{7,40})", text)
+text = "\n".join(row.get(key) or "" for key in ("description", "acceptance"))
+found = re.findall(r"base::([^\s,;]+)", text)
 print(found[-1] if found else "")
 PY
 }
@@ -177,7 +177,13 @@ one() {
     say "$slug: the brief is empty, skipped"
     return 0
   fi
-  if ! base=$(pin "$(base_of)"); then
+  if ! token=$(base_of); then
+    printf 'task: %s\nverdict: bad-base\n' "$slug" >"$LOG/$slug.receipt"
+    printf '%s\n' "$slug" >> "$SKIP"
+    say "$slug: its row could not be read, so its base is unknown; skipped"
+    return 0
+  fi
+  if ! base=$(pin "$token"); then
     printf 'task: %s\nverdict: bad-base\n' "$slug" >"$LOG/$slug.receipt"
     printf '%s\n' "$slug" >> "$SKIP"
     say "$slug: its base:: is not a commit in $REPO, skipped"
