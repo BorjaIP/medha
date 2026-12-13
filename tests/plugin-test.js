@@ -247,6 +247,12 @@ t("the written note passes medha lint", () => {
   const medha = process.env.MEDHA_BIN || path.join(__dirname, "../target/release/medha");
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "medha-plugin-"));
   fs.mkdirSync(path.join(tmp, "notes"));
+  fs.writeFileSync(
+    path.join(tmp, "notes", "anti-vision.md"),
+    "- 2026-12-01 · a receipt that says failed and nobody re-reads the diff\n" +
+      "- 2026-12-01 · a board of tasks nobody dares to delete\n" +
+      "- 2026-12-01 · a release note for a feature nobody uses\n",
+  );
   const f = path.join(tmp, "project.md");
   const doc = "---\ntitle: P\nproject: p\nstatus: active\nrepo: /x\ntags:\n  - project\n---\n# P\n\n> one line\n\n---\n\n## Tasks\n";
   const r = addTask(addTask(doc, { title: "First thing", priority: "low" }).text, { title: "Use <branch-name> now", description: "With <x>" });

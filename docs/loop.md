@@ -67,12 +67,20 @@ six words. Two examples from the rule, both of them real habits:
 A metric without a blind spot is either trivial or misunderstood. Writing the line forces the second
 case into the open, where the weekly review can act on it instead of trusting the graph.
 
+The blind spot says what the number cannot see. `notes/anti-vision.md` says the opposite thing: which
+Tuesday the number is not allowed to bring — three dated sentences such as "three weeks of green
+checks and nobody read a diff". A KPI makes a project move; the anti-vision says which way it must
+not move, and `medha review` prints it before the verdict so the person forming one reads it first.
+`medha queue --weekly` lists the projects whose file gained a sentence that week, and `medha lint`
+warns, without failing, when a project folder has none.
+
 ## Where it is read
 
 - `medha loop` — the frontmatter, as the round's contract.
 - `medha lint` — errors on a KPI with no `blind::` or a placeholder one.
 - `medha queue --weekly` — prints the KPI beside its blind spot, with the value the last round
-  recorded or `unknown`. **It never runs the command**: a weekly report that executes project code
+  recorded or `unknown`, and lists the projects whose `notes/anti-vision.md` carries a sentence dated
+  that week. **It never runs the command**: a weekly report that executes project code
   is a report nobody can run on a laptop they do not trust.
 - `medha preflight` — runs the KPI command before an unattended round, because there the command's
   exit code decides whether the round starts at all.

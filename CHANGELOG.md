@@ -16,6 +16,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   records the pair as `· tier:sonnet>opus` (and `· escalate <reason>` when it was overruled), so the
   receipt says what the task allowed against what the run actually was, and `medha lint` rejects a
   tier it cannot read like any other cap.
+- **Every project writes the bad outcome it is trying to avoid.** `medha init` scaffolds
+  `notes/anti-vision.md`, three dated sentences in the shape `- YYYY-MM-DD · <the bad Tuesday>`
+  naming the failure the project exists to avoid; `medha lint` warns, without failing, when a project
+  folder has none and when the file is a slogan (fewer than three lines, one under six words, no
+  date), and a project without the file stays valid. `medha review` prints the three sentences before
+  the verdict and, when it refuses a task for a reason the file names, quotes that sentence on stderr;
+  `medha queue --weekly` lists the projects whose anti-vision carries a sentence dated in the last
+  seven days. The reading of the file is a new crate module, `src/anti_vision.rs`.
 - **`medha review` judges a pass in the tree it ran in.** A receipt whose `sha:` belonged to the
   `checkout:` named on its **Run:** line was compared against the project's `repo:`, so a run made in
   a worktree read as stale and exited 6, and no agent could close its own row; the verdict now

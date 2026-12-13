@@ -1,5 +1,6 @@
 use std::path::Path;
 
+use crate::anti_vision;
 use crate::cli::InitArgs;
 use crate::error::MedhaError;
 use crate::verbs::{VerbOutput, commit, io_failure, is_kebab_slug};
@@ -35,6 +36,8 @@ Prose for humans only. Everything the loop runs is in the frontmatter above.
 
 - blind:: write what this number cannot see, in six words or more
 "#;
+
+const ANTI: &str = "# anti-vision\n\nThe bad outcome this project exists to avoid, in three dated sentences: the Tuesday that would mean it failed, spelled out rather than named in an adjective.\n\n- YYYY-MM-DD · write the failure in concrete terms; three lines like this one\n";
 
 fn title_of(slug: &str) -> String {
     slug.split('-')
@@ -134,6 +137,13 @@ pub fn run(args: &InitArgs) -> Result<VerbOutput, MedhaError> {
     let title = title_of(&slug);
 
     let mut out = format!("notes: {dir}/notes\n");
+    let anti = notes.join(anti_vision::NAME);
+    if scaffold(&anti, ANTI)? {
+        out.push_str(&format!(
+            "anti-vision: {} (three dated sentences; a person writes them)\n",
+            anti.display()
+        ));
+    }
     let board = root.join("project.md");
     if scaffold(&board, &fill(PROJECT, &slug, &title))? {
         out.push_str(&format!(

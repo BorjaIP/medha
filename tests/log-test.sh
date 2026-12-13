@@ -61,7 +61,7 @@ r="$tmp/clock"; mkdir -p "$r"
 env -u MDN_NOW "$log" event "$r" init - 
 grep -qE "^- [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}${SEP}init${SEP}-$" "$r"/logs/*.md; check "event: real clock timestamp format" "$?"
 
-a="$tmp/arch"; mkdir -p "$a/notes"; cp "$fx/valid.md" "$a/project.md"
+a="$tmp/arch"; mkdir -p "$a/notes"; printf -- '- 2026-12-01 · a receipt that says failed and nobody re-reads the diff\n- 2026-12-01 · a board of tasks nobody dares to delete\n- 2026-12-01 · a release note for a feature nobody uses\n' > "$a/notes/anti-vision.md"; cp "$fx/valid.md" "$a/project.md"
 MDN_NOW="2026-10-12 08:15" "$log" archive "$a" "$a/project.md" compare-parsers; rc=$?
 check "archive: exit 0" "$rc"
 same "$a/logs/2026-10.md" "# Log 2026-10
@@ -94,7 +94,7 @@ sum="$(cksum < "$a/project.md")"; lsum="$(cksum < "$a/logs/2026-10.md")"
 MDN_NOW="2026-10-20 09:00" "$log" archive "$a" "$a/project.md" compare-parsers >/dev/null 2>&1; rc=$?
 [ "$rc" = 4 ] && [ "$sum" = "$(cksum < "$a/project.md")" ] && [ "$lsum" = "$(cksum < "$a/logs/2026-10.md")" ]; check "archive: duplicate slug exits 4, unchanged" "$?"
 
-b="$tmp/mixed"; mkdir -p "$b/notes"
+b="$tmp/mixed"; mkdir -p "$b/notes"; printf -- '- 2026-12-01 · a receipt that says failed and nobody re-reads the diff\n- 2026-12-01 · a board of tasks nobody dares to delete\n- 2026-12-01 · a release note for a feature nobody uses\n' > "$b/notes/anti-vision.md"
 cat > "$b/project.md" <<'MD'
 ---
 title: T
@@ -202,7 +202,7 @@ MDN_NOW="2026-10-14 11:00" "$log" event "$z" created x "see .env" >/dev/null 2>"
 [ "$rc" = 0 ] && [ ! -e "$z/logs" ] && [ -s "$tmp/refnew.err" ]
 check "secrets: refusal creates no logs/ and no file" "$?"
 
-v="$tmp/secretslint"; mkdir -p "$v/notes"; cp "$fx/valid.md" "$v/project.md"
+v="$tmp/secretslint"; mkdir -p "$v/notes"; printf -- '- 2026-12-01 · a receipt that says failed and nobody re-reads the diff\n- 2026-12-01 · a board of tasks nobody dares to delete\n- 2026-12-01 · a release note for a feature nobody uses\n' > "$v/notes/anti-vision.md"; cp "$fx/valid.md" "$v/project.md"
 MDN_NOW="2026-10-14 12:00" "$log" event "$v" init -
 MDN_NOW="2026-10-14 12:01" "$log" event "$v" blocked fix-login "token 4f9aQ2wE7rT1yU6iO3pA8sD5 expired" 2>/dev/null
 MDN_NOW="2026-10-14 12:02" "$log" event "$v" review fix-login "read the .env" 2>/dev/null
