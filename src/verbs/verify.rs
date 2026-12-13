@@ -24,7 +24,7 @@ use checkout::checkout_of;
 use command::{run_command, timeout_secs};
 pub(crate) use diff::glob_matches;
 use diff::{changed_files, judged};
-pub(crate) use receipt::{receipt_of, without_receipt};
+pub(crate) use receipt::{receipt_of, with_ended, without_receipt};
 
 #[allow(clippy::too_many_lines)]
 pub fn run(
@@ -183,13 +183,17 @@ pub fn run(
         .require_task(slug)?
         .block(&BlockKind::Run)
         .map(|block| without_receipt(&block.value));
+    let ended = stamp(clock);
     match run_value {
         Some(run) => {
-            let updated = format!("{run} · outcome {outcome}{receipt}");
-            doc.upsert_block(slug, BlockKind::Run, &updated)?;
+            let line = with_ended(&format!("{run} · outcome {outcome}{receipt}"), &ended);
+            doc.upsert_block(slug, BlockKind::Run, &line)?;
         }
         None => {
-            let line = format!("verified {} · outcome {outcome}{receipt}", stamp(clock));
+            let line = with_ended(
+                &format!("verified {ended} · outcome {outcome}{receipt}"),
+                &ended,
+            );
             doc.append_block(slug, BlockKind::Run, &line)?;
         }
     }

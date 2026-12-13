@@ -31,6 +31,22 @@ pub(super) fn prs_of(text: &str) -> Vec<u64> {
         }
         at = end;
     }
+    let mut at = 0;
+    while let Some(found) = text[at..].find("/pull/") {
+        let start = at + found + "/pull/".len();
+        let digits = &text[start..];
+        let end = digits
+            .find(|c: char| !c.is_ascii_digit())
+            .unwrap_or(digits.len());
+        let closed = digits[end..]
+            .chars()
+            .next()
+            .is_none_or(|next| !next.is_alphanumeric() && next != '.' && next != '_');
+        if closed && let Ok(number) = digits[..end].parse::<u64>() {
+            push_pr(&mut prs, number);
+        }
+        at = start + end;
+    }
     prs
 }
 
@@ -105,4 +121,24 @@ pub(super) fn gh_pr(repo: &Path, number: u64) -> PrState {
         .filter(|oid| !oid.is_empty())
         .map(str::to_owned);
     PrState::Merged(commit)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_trace_names_a_pr_as_a_number_a_link_or_a_url() {
+        assert_eq!(prs_of("commits a1b2c3d · PR #12"), vec![12]);
+        assert_eq!(
+            prs_of("PR [#77](https://github.com/o/r/pull/77) · closed"),
+            vec![77]
+        );
+        assert_eq!(prs_of("https://github.com/o/r/pull/9 · merged"), vec![9]);
+        assert!(prs_of("docs/pull/request.md explains it").is_empty());
+        assert!(prs_of("consulted docs/pull/3.md for the shape").is_empty());
+        assert!(prs_of("https://github.com/o/r/pull/ · nothing").is_empty());
+        assert!(prs_of("https://github.com/o/r/pull/").is_empty());
+        assert!(prs_of("PR [#22](https://github.com/o/r/pull/").is_empty());
+    }
 }

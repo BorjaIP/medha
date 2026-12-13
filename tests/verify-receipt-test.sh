@@ -80,8 +80,8 @@ out="$(bash "$MEDHA_SCRIPTS/medha-verify.sh" "$stamp/project.md" judged 2>&1)"; 
 [ "$rc" = 0 ] && run_line "$stamp/project.md" | grep -qE "outcome passed · sha:$head_sha · diff:\+3/-0,2f( · confidence [0-9]+)?\$" \
   && ok "the receipt carries sha: and diff: beside the outcome" \
   || bad "no sha/diff in the receipt (rc=$rc): $(run_line "$stamp/project.md")"
-run_line "$stamp/project.md" | grep -q "^  \*\*Run:\*\* started 2026-12-07 09:00 · repo acme/work · outcome passed" \
-  && ok "the rest of the Run line is kept" || bad "the Run line lost its body: $(run_line "$stamp/project.md")"
+run_line "$stamp/project.md" | grep -qE "^  \*\*Run:\*\* started 2026-12-07 09:00 · ended [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2} · repo acme/work · outcome passed" \
+  && ok "the rest of the Run line is kept, and the end is recorded after the start" || bad "the Run line lost its body: $(run_line "$stamp/project.md")"
 
 printf 'one\ntwo\nthree\n' > "$work/a.txt"
 git -C "$work" add -A && commit "$work" more
@@ -90,8 +90,9 @@ out="$(bash "$MEDHA_SCRIPTS/medha-verify.sh" "$stamp/project.md" judged 2>&1)"; 
 line="$(run_line "$stamp/project.md")"
 if [ "$rc" = 0 ] && [ "$(printf '%s\n' "$line" | grep -o 'sha:' | wc -l)" = 1 ] \
   && [ "$(printf '%s\n' "$line" | grep -o 'diff:' | wc -l)" = 1 ] \
+  && [ "$(printf '%s\n' "$line" | grep -o 'ended ' | wc -l)" = 1 ] \
   && printf '%s\n' "$line" | grep -qE "sha:$new_sha · diff:\+4/-0,2f( · confidence [0-9]+)?\$"; then
-  ok "verifying again replaces sha: and diff: instead of adding them"
+  ok "verifying again replaces sha:, diff: and the end instead of adding them"
 else
   bad "the receipt accumulated (rc=$rc): $line"
 fi

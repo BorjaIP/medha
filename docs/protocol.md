@@ -206,6 +206,11 @@ Written when execution starts and completed when it ends.
 - `base` (optional) is the short sha of `HEAD` when the run started; commits in `**Trace:**` are those after it. Resuming a run keeps the original `started` and `base`.
 - Values come from deterministic commands (`date`, `git rev-parse --abbrev-ref HEAD`), not from model self-report.
 
+`medha verify` writes `ended <ts>` into the receipt, right after the start, every time it judges a
+run, and a later verify replaces it instead of adding a second one. A task left in review therefore
+carries the duration of the run that produced its receipt, which is the number `medha bench report`
+reads; nothing has to close the task for the span to exist.
+
 `medha start --worktree <path>` records the worktree the run works in on the `**Worktree:**` line right after the run. Without the flag no line is written, and `medha cleanup` reads the `checkout:` of the run instead.
 
 ### Trace
@@ -631,7 +636,10 @@ head"); `--force` is how a person says they looked and are closing it anyway.
 A `**Trace:**`, or the `**Run:**` line, may cite `PR #N`, and `--accept-merged` resolves it with
 `gh pr view <N> --json state,mergeCommit`. A pull request the forge calls `MERGED` is proof when its
 squash commit is an ancestor of `origin/main` or is not in this clone at all: every pull request here
-is squash-merged, so the branch's own commit is never an ancestor.
+is squash-merged, so the branch's own commit is never an ancestor. The number is read in the three
+shapes a trace is written in — `PR #12`, a Markdown link whose target is the pull request, and a
+bare `/pull/12` URL — so a receipt whose sha a rebase killed is still proven by the pull request that
+landed it.
 
 A commit that is simply not on `origin/main` yet is pending, not a lie: the row stays in review and
 the verb leaves it alone. What is refused is a row whose own evidence disproves itself — a sha this
