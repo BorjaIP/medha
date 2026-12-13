@@ -140,7 +140,7 @@ pub(super) fn close_task(
 
     doc.set_status(slug, "done")?;
     if let Some(run) = &run_arg {
-        doc.upsert_block(slug, BlockKind::Run, &safe_text(run))?;
+        doc.upsert_last_block(slug, BlockKind::Run, &safe_text(run))?;
     }
     if let Some(trace) = &trace_arg {
         let trace = safe_text(trace);

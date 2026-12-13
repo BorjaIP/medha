@@ -79,7 +79,7 @@ pub(super) fn run(
                 MedhaError::Contract(format!("{slug} has no **Acceptance:** to replay"))
             })?;
         let run = task
-            .block(&BlockKind::Run)
+            .last_block(&BlockKind::Run)
             .map(|block| block.value.as_str())
             .ok_or_else(|| MedhaError::Contract(format!("{slug} has no **Run:** receipt")))?;
         if !run.contains("outcome ") {
