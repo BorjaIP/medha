@@ -94,7 +94,7 @@ mod tests {
     fn the_generated_bundle_is_out_of_scope_and_its_pieces_are_not() {
         assert!(generated(plugin_bundle::OUTPUT));
         assert!(generated("plugin/main.js"));
-        assert!(!generated("plugin/src/00-plugin.js"));
+        assert!(!generated("plugin/src/10-parse.js"));
         assert!(!generated("plugin/main.json"));
     }
 
