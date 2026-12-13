@@ -30,7 +30,7 @@ pub(super) fn board(
     scratch.project("atlas", &note("atlas", repo, tasks))
 }
 
-fn git(repo: &Path, args: &[&str]) -> Result<String, Box<dyn std::error::Error>> {
+pub(super) fn git(repo: &Path, args: &[&str]) -> Result<String, Box<dyn std::error::Error>> {
     let out = collect(
         Command::new("git")
             .args(["-c", "user.name=t", "-c", "user.email=t@t"])
@@ -42,7 +42,7 @@ fn git(repo: &Path, args: &[&str]) -> Result<String, Box<dyn std::error::Error>>
     Ok(out.stdout.trim().to_owned())
 }
 
-fn commit(repo: &Path, text: &str) -> Result<String, Box<dyn std::error::Error>> {
+pub(super) fn commit(repo: &Path, text: &str) -> Result<String, Box<dyn std::error::Error>> {
     fs::write(repo.join("a.txt"), text)?;
     git(repo, &["add", "-A"])?;
     git(repo, &["commit", "-q", "-m", text])?;
