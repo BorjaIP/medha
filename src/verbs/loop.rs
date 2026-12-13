@@ -13,6 +13,7 @@ mod frontmatter;
 mod log;
 mod measure;
 mod plan;
+mod stop_line;
 mod world;
 
 use world::{World, find_project, project_setting};
@@ -127,8 +128,14 @@ mod tests {
 
     #[test]
     fn the_stop_line_decides_when_the_loop_is_done() {
-        assert!(measure(LoopStop::Goal, &logged(), 0, &contract(Some("true"))).1);
-        assert!(!measure(LoopStop::Goal, &logged(), 0, &contract(Some("false"))).1);
-        assert!(!measure(LoopStop::Goal, &logged(), 0, &contract(None)).1);
+        let mut stderr = String::new();
+        let cap = 300;
+        let measure_goal = |stop, stderr: &mut String| {
+            measure(LoopStop::Goal, &logged(), 0, &contract(stop), cap, stderr).1
+        };
+        assert!(measure_goal(Some("true"), &mut stderr));
+        assert!(!measure_goal(Some("false"), &mut stderr));
+        assert!(!measure_goal(None, &mut stderr));
+        assert!(stderr.is_empty(), "{stderr}");
     }
 }

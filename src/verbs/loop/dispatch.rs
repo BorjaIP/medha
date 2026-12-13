@@ -13,6 +13,7 @@ use super::measure::{
     SUITE, append_log, bump_round, failing_count, head_sha, measure, run_kpi, run_suite,
 };
 use super::plan;
+use super::stop_line;
 use super::usage;
 use super::world::World;
 
@@ -173,9 +174,11 @@ pub(super) fn dispatch(
         "check" => {
             let logged = current_round(world)?;
             let wall = round_wall(&logged, now)?;
+            let cap = stop_line::stop_timeout(env);
             let out = "go\n".to_owned();
             for reason in LoopStop::ALL {
-                let (detail, stop) = measure(reason, &logged, wall, &world.contract);
+                let (detail, stop) =
+                    measure(reason, &logged, wall, &world.contract, cap, &mut stderr);
                 if stop {
                     let note = if reason == LoopStop::Stall {
                         STALL_NOTE
@@ -211,7 +214,8 @@ pub(super) fn dispatch(
             let guard = lock::acquire_with(&world.dir, &options, env)?;
             let logged = current_round(world)?;
             let wall = round_wall(&logged, now)?;
-            let (detail, _) = measure(reason, &logged, wall, &world.contract);
+            let cap = stop_line::stop_timeout(env);
+            let (detail, _) = measure(reason, &logged, wall, &world.contract, cap, &mut stderr);
             let before = read_snapshot(&world.loop_md)?;
             let mut after = before.clone();
             if !after.ends_with(b"\n") {

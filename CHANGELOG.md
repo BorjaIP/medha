@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **The loop's `stop:` line runs under a cap.** `medha loop check` ran the `stop:` line of `loop.md`
+  through `shell(line).output()`, which has no deadline, so a line that hung blocked the check — and
+  `integrations/night/run.sh` calls it between tasks — for ever. The goal now goes through
+  `run_with_timeout` like every other command `medha` starts, capped by `MEDHA_LOOP_TIMEOUT`
+  seconds (300 by default; empty, `0` and unreadable values fall back to it) and read in a new
+  `src/verbs/loop/stop_line.rs`. A line still running at the cap is killed and counts as the goal
+  not being met, never as a refusal: `check` prints the stop the round has reached — `go` when no
+  other condition holds — plus one stderr line naming the cap, and neither an exit code nor a row
+  in `docs/guardrails.md` is added for it.
 - **`medha review` refuses a receipt whose sha belongs to another pull request.** A row whose
   `**Trace:**` names `PR #N` had its `sha:` measured only against the branch, the base and the head,
   so the merge commit of a different pull request read as evidence for this task and the receipt
