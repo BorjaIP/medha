@@ -227,6 +227,15 @@ out="$(bash "$script" "$looped/project.md" unset --tier haiku 2>&1)"; rc=$?
 [ "$rc" = 2 ] && printf '%s\n' "$out" | grep -qF 'model: cannot read "turbo"'
 check "an unreadable default in loop.md stops the launch" "$?"
 
+out="$(bash "$script" "$tiers/project.md" sonnet-model --tier sonnet --harness claude-code:opus 2>&1)"; rc=$?
+[ "$rc" = 6 ] && printf '%s\n' "$out" | grep -qF -- '--tier says sonnet and --harness names opus'
+check "a --tier that contradicts the model --harness names is refused" "$?"
+
+printf -- '---\nproject: looped\nmodel: \xff\n---\n\n# Loop\n\n- blind:: no\n' > "$looped/loop.md"
+out="$(bash "$script" "$looped/project.md" unset --tier haiku 2>&1)"; rc=$?
+[ "$rc" = 6 ] && printf '%s\n' "$out" | grep -qF 'cannot read'
+check "a loop.md that cannot be decoded stops the launch instead of dropping the ceiling" "$?"
+
 echo
 if [ "$fails" -ne 0 ]; then
   echo "$fails check(s) failed"

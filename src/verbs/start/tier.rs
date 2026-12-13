@@ -35,13 +35,25 @@ pub(super) fn place(
         Some(tier) => Some(tier),
         None => default_of(project_dir)?,
     };
+    let named_by_harness = harness
+        .split_once(':')
+        .and_then(|(_, model)| Tier::parse(model.trim()));
     let actual = match stated.map(str::trim).filter(|tier| !tier.is_empty()) {
-        Some(value) => Some(Tier::parse(value).ok_or_else(|| {
-            MedhaError::Usage(format!("--tier takes {}: {value}", TIERS.join("|")))
-        })?),
-        None => harness
-            .split_once(':')
-            .and_then(|(_, model)| Tier::parse(model.trim())),
+        Some(value) => {
+            let tier = Tier::parse(value).ok_or_else(|| {
+                MedhaError::Usage(format!("--tier takes {}: {value}", TIERS.join("|")))
+            })?;
+            if let Some(named) = named_by_harness
+                && named != tier
+            {
+                return Err(MedhaError::Refusal(format!(
+                    "refusing {slug}: --tier says {tier} and --harness names {named}; the tier is \
+                     measured from the run, not declared over it"
+                )));
+            }
+            Some(tier)
+        }
+        None => named_by_harness,
     };
     match requested {
         Some(requested) => compare(doc, slug, requested, actual, escalate),
@@ -111,8 +123,15 @@ fn compare(
 
 fn default_of(project_dir: &Path) -> Result<Option<Tier>, MedhaError> {
     let path = project_dir.join("loop.md");
-    let Ok(text) = std::fs::read_to_string(&path) else {
-        return Ok(None);
+    let text = match std::fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(err) => {
+            return Err(MedhaError::Refusal(format!(
+                "refusing: cannot read {}: {err}",
+                path.display()
+            )));
+        }
     };
     project_default(&text).map_err(|err| MedhaError::Usage(format!("{}: {err}", path.display())))
 }

@@ -1,6 +1,6 @@
 mod model;
 
-pub use model::{TIERS, Tier, model_of_line, project_default};
+pub use model::{TIERS, Tier, model_of_line, parse_default, project_default};
 
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Budget {

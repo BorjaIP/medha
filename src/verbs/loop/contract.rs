@@ -109,11 +109,8 @@ pub(super) fn contract(path: &Path, text: &str) -> Result<Contract, MedhaError> 
                 }
                 "gates" => check_gates(&value).map_err(|why| fail(line, &why))?,
                 "stop" => stop = Some(value),
-                "model" if crate::budget::Tier::parse(&value).is_none() => {
-                    return Err(fail(
-                        line,
-                        &format!("model: cannot read \"{value}\" (haiku|sonnet|opus|top)"),
-                    ));
+                "model" => {
+                    crate::budget::parse_default(&value).map_err(|why| fail(line, &why))?;
                 }
                 _ => {}
             }

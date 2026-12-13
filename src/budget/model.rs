@@ -56,6 +56,10 @@ pub fn model_of_line(line: &str) -> Result<Option<Tier>, String> {
         .ok_or_else(|| format!("model:: cannot read \"{value}\" ({UNREADABLE})"))
 }
 
+pub fn parse_default(value: &str) -> Result<Tier, String> {
+    Tier::parse(value).ok_or_else(|| format!("model: cannot read \"{value}\" ({UNREADABLE})"))
+}
+
 pub fn project_default(text: &str) -> Result<Option<Tier>, String> {
     let mut lines = text.lines();
     if lines.next().map(str::trim_end) != Some("---") {
@@ -78,10 +82,7 @@ pub fn project_default(text: &str) -> Result<Option<Tier>, String> {
             Some((head, _)) => head.trim_end(),
             None => value,
         };
-        found = Some(
-            Tier::parse(value)
-                .ok_or_else(|| format!("model: cannot read \"{value}\" ({UNREADABLE})"))?,
-        );
+        found = Some(parse_default(value)?);
     }
     Ok(found)
 }
