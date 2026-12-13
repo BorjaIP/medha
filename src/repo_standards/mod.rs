@@ -1,9 +1,9 @@
 //! The repository's own size-and-comment ratchet: `cargo xtask check-repo`.
 //!
 //! A code file may not pass [`MAX_LINES`], and a file that carried no comments may not
-//! gain one. Everything already over either line is frozen in `tests/repo-standards-baseline.tsv`
-//! at the size it had, so the check can only ratchet down: a frozen file that grows fails,
-//! a new offender fails, and a frozen line whose file shrank fails until it is dropped.
+//! gain one. No baseline is kept: the tree is clean, so every file answers for itself.
+//! A baseline written with `--write` is still read, and then a frozen file that grows
+//! fails, a new offender fails, and a frozen line whose file shrank fails until it is dropped.
 
 mod baseline;
 mod comments;
