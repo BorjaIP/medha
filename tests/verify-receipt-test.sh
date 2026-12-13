@@ -174,6 +174,7 @@ command: make check" ] \
 
 lintp="$tmp/vault/medha/lintp"
 mkdir -p "$lintp/notes"
+printf -- '- 2026-12-01 · a receipt that says failed and nobody re-reads the diff\n- 2026-12-01 · a board of tasks nobody dares to delete\n- 2026-12-01 · a release note for a feature nobody uses\n' > "$lintp/notes/anti-vision.md"
 cat > "$lintp/project.md" <<EOF
 ---
 title: lintp

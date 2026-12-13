@@ -2,6 +2,7 @@ mod common;
 
 mod acceptance;
 mod add;
+mod anti_vision;
 mod archive;
 mod audit;
 mod bench;

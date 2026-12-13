@@ -26,13 +26,15 @@ fn init_writes_the_board_that_add_needs() -> TestResult {
         "{}",
         add.stderr
     );
+    let anti = read(&dir.join("notes").join("anti-vision.md"))?;
     let lint = scratch.run(&["lint", &board.display().to_string()])?;
-    assert_eq!(
-        (lint.code, lint.stdout.as_str()),
-        (0, ""),
+    assert_eq!(lint.code, 0, "{}", lint.stderr);
+    assert!(
+        lint.stdout.contains("anti-vision.md has no dated sentence"),
         "{}",
-        lint.stderr
+        lint.stdout
     );
+    assert_eq!(anti, read(&dir.join("notes").join("anti-vision.md"))?);
     Ok(())
 }
 
@@ -46,12 +48,14 @@ fn a_second_init_changes_nothing() -> TestResult {
     let board = read(&dir.join("project.md"))?;
     let verify = read(&dir.join("verify.md"))?;
     let loop_md = read(&dir.join("loop.md"))?;
+    let anti = read(&dir.join("notes").join("anti-vision.md"))?;
     let second = scratch.run(&["init", &path])?;
     assert_eq!(second.code, 0, "{}", second.stderr);
     assert_eq!(second.stdout, format!("notes: {path}/notes\n"));
     assert_eq!(read(&dir.join("project.md"))?, board);
     assert_eq!(read(&dir.join("verify.md"))?, verify);
     assert_eq!(read(&dir.join("loop.md"))?, loop_md);
+    assert_eq!(read(&dir.join("notes").join("anti-vision.md"))?, anti);
     Ok(())
 }
 

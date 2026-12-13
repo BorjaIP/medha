@@ -2,12 +2,12 @@ use std::fs;
 
 use serde_json::Value;
 
-use crate::common::{Scratch, TestResult, note, read, task};
+use crate::common::{Scratch, TestResult, anti_vision, note, read, task};
 
 const EXISTING: &str = "owner::me status::backlog priority::low type::chore slug::old";
 
 fn board(scratch: &Scratch) -> Result<std::path::PathBuf, Box<dyn std::error::Error>> {
-    fs::create_dir_all(scratch.project_dir("atlas").join("notes"))?;
+    anti_vision(&scratch.project_dir("atlas"))?;
     scratch.project(
         "atlas",
         &note("atlas", "", &task(EXISTING, &["**Title:** Old"])),

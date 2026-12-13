@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **Every project writes the bad outcome it is trying to avoid.** `medha init` scaffolds
+  `notes/anti-vision.md`, three dated sentences in the shape `- YYYY-MM-DD · <the bad Tuesday>`
+  naming the failure the project exists to avoid; `medha lint` warns, without failing, when a project
+  folder has none and when the file is a slogan (fewer than three lines, one under six words, no
+  date), and a project without the file stays valid. `medha review` prints the three sentences before
+  the verdict and, when it refuses a task for a reason the file names, quotes that sentence on stderr;
+  `medha queue --weekly` lists the projects whose anti-vision carries a sentence dated in the last
+  seven days. The reading of the file is a new crate module, `src/anti_vision.rs`.
 - **A receipt records the end of the run and survives the rebase.** `medha verify` writes `ended <ts>`
   into the **Run:** line right after the start and replaces it on every later verify, so a trial that
   was never marked done still has a duration and `medha bench report` prints hours for it instead of
