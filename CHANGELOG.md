@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **A task says which tier may run it.** `model::haiku|sonnet|opus|top` on the task line is the
+  most expensive model the task may be routed to, `model:` in the frontmatter of `loop.md` is the
+  project default for the tasks that declare none, and a project that declares neither leaves every
+  tier allowed. `medha start` compares the ceiling with `--tier` when it is passed and otherwise with
+  the model of `--harness <type>:<model>`, refuses a run above it with exit 6 before writing
+  anything, and lets `--escalate "<reason>"` overrule it only once the task carries two
+  `**Rejected:**` lines: a tier is earned by two failed fixes on the one below. The **Run:** line
+  records the pair as `· tier:sonnet>opus` (and `· escalate <reason>` when it was overruled), so the
+  receipt says what the task allowed against what the run actually was, and `medha lint` rejects a
+  tier it cannot read like any other cap.
 - **A receipt records the end of the run and survives the rebase.** `medha verify` writes `ended <ts>`
   into the **Run:** line right after the start and replaces it on every later verify, so a trial that
   was never marked done still has a duration and `medha bench report` prints hours for it instead of

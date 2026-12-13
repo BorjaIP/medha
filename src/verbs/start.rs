@@ -14,6 +14,7 @@ mod baseline;
 mod checkout;
 pub(crate) mod questions;
 mod run;
+mod tier;
 
 pub(crate) use baseline::baseline_timeout;
 use baseline::{measure_baseline, write_baseline};

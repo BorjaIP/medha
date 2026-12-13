@@ -32,7 +32,7 @@ queue      3 3 task not found in the queue loop and in the land loop, or origin 
 review     4 2 the task is not in progress
 round      4 8 no loop.md or repository to close a round in
 round      5 2 the end-to-end command failed
-start      4 2 the task line has no status field, or its budget:: cannot be read (lint names both)
+start      4 3 the task line has no status field, or its budget:: or model:: cannot be read (lint names them)
 track      4 1 the task waits on another one
 verify     4 1 the task line has no status field (lint names it)
 '

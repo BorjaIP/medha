@@ -156,6 +156,31 @@ case "$out" in
   *) bad "the refusal does not name the boundary: $out" ;;
 esac
 
+receipt="$tmp/vault/medha/receipt"
+mkdir -p "$receipt"
+cat > "$receipt/project.md" <<EOF
+---
+title: receipt
+project: receipt
+status: active
+repo: $repo
+---
+
+# receipt
+
+- [ ] #task owner::agent status::in-progress priority::high type::feature slug::tiered model::sonnet
+  **Title:** tiered
+  **Run:** started 2026-12-09 09:00 · repo $repo · harness claude-code:opus · tier:sonnet>opus · escalate two fixes failed on sonnet
+EOF
+printf 'written-by: me\ncommand: true\n' > "$receipt/verify.md"
+out="$(bash "$MEDHA_SCRIPTS/medha-verify.sh" "$receipt/project.md" tiered 2>&1)"; rc=$?
+if [ "$rc" = 0 ] \
+  && grep -qE '^\s+\*\*Run:\*\* started .*tier:sonnet>opus · escalate two fixes failed on sonnet.*outcome passed' "$receipt/project.md"; then
+  ok "the receipt keeps the requested and actual tier start recorded"
+else
+  bad "the tier pair did not survive verification (rc=$rc): $(grep Run: "$receipt/project.md")"
+fi
+
 if [ "$fails" -gt 0 ]; then
   echo "$fails check(s) failed"
   exit 1

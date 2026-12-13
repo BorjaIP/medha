@@ -3,7 +3,7 @@
 - A guardrail here is a refusal that a file produces, an exit code or a check, never an instruction in a prompt.
 - The scope says what it protects: `repository` (the code and what reaches `main`), `vault` (the ledger across tasks) or `task` (one task's own run and receipt), so a run that proposes to skip one can say what it would put at risk.
 - A guardrail is named in this table and enforced by a file, or it is a wish.
-- An override is written down only for `--override-wip` (in `logs/<YYYY-MM>.md`) and `--no-baseline` (in the task's `**Baseline:**` line); the other override paths below leave no line of their own.
+- An override is written down only for `--override-wip` (in `logs/<YYYY-MM>.md`), `--no-baseline` (in the task's `**Baseline:**` line) and `--escalate` (in the task's `**Run:**` line); the other override paths below leave no line of their own.
 - One case has no override: `main` never takes an unpinned action, not even by the human's decision; the line is edited in a PR, although GitHub itself would not stop an administrator.
 
 | Guardrail | Scope | Enforced by | Signals | May be overridden by | Does not cover |
@@ -40,6 +40,8 @@
 | A blocked task is not claimed | task | `medha start` | `exit 3` | a person editing `blocked_by::` on the task line | A blocker in `review` with a passing receipt counts as settled, and a status edited by hand goes around it. |
 | A task that asks first is not claimed with a question open | task | `src/verbs/start/questions.rs` | `exit 3` | a person answering the `**Question:**` line in the vault | Only `medha start` and `medha track` check it; whether an answer is true, or the questions were the right ones, is for the reviewer who reads them. |
 | An over-budget task is not claimed | task | `medha start` | `exit 8` | a person raising `budget::` on the task line | Only the attempts cap is compared, by counting `· back:` and `**Rejected:**`: tokens, wall and calls are metered by `medha exec` alone. |
+| A run stays at or below the tier its task allows | task | `medha start` | `exit 6` | `--escalate "<reason>"`, after two rejected attempts | A run whose harness names no tier and that gets no `--tier` is not compared, and `medha track` continues a task without asking its tier. |
+| An escalation is earned by two failed fixes | task | `medha start` | `exit 6` | nobody | It counts `**Rejected:**` lines only, so a send-back written by hand without one does not count, and the record does not say which tier each refused attempt ran on. |
 | A person writes the acceptance command | task | `medha verify` | `exit 2`, `exit 18` | nobody | `written-by: me` is a declaration, not a credential: an agent with write access to the vault can write it. `written-by: agent` or no line is refused with `exit 18`. |
 | Only started work is verified | task | `medha verify` | `exit 3`, `exit 6` | nobody | It reads the status, not whether any work was done. |
 | A run is judged inside its repository | task | `medha verify` | `exit 6` | `land.allow_outside: true` in `config.md` | `repo:` itself is taken as written, and once outside paths are allowed any git work tree is accepted. |

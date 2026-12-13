@@ -153,6 +153,80 @@ bash "$script" "$guard/project.md" waits >/dev/null 2>&1; rc=$?
 [ "$rc" = 0 ] && grep -q 'status::in-progress slug::waits' "$guard/project.md"
 check "a task starts once its blocker is done" "$?"
 
+tiers="$tmp/tiers"
+mkdir -p "$tiers"
+{
+  printf -- '---\ntitle: tiers\nproject: tiers\nstatus: active\n---\n\n# tiers\n\n'
+  t='- [ ] #task owner::agent priority::high type::feature'
+  printf -- '%s status::backlog slug::sonnet-model model::sonnet\n  **Title:** sonnet ceiling\n' "$t"
+  printf -- '%s status::backlog slug::sonnet-own model::sonnet\n  **Title:** sonnet own\n' "$t"
+  printf -- '%s status::backlog slug::sonnet-blind model::sonnet\n  **Title:** sonnet blind\n' "$t"
+  printf -- '%s status::backlog slug::earned model::sonnet\n  **Title:** earned\n  **Rejected:** 1 · commit abc1234 · resolved the conflict by deleting the test\n  **Rejected:** 2 · commit def5678 · edited the acceptance command\n' "$t"
+  printf -- '%s status::backlog slug::garbled model::turbo\n  **Title:** garbled\n' "$t"
+} > "$tiers/project.md"
+
+out="$(bash "$script" "$tiers/project.md" sonnet-model --tier top 2>&1)"; rc=$?
+[ "$rc" = 6 ] && printf '%s\n' "$out" | grep -qF 'the task allows model::sonnet and this run is top' \
+  && printf '%s\n' "$out" | grep -qF 'pass --escalate'
+check "a task with model::sonnet run on top is refused with exit 6" "$?"
+grep -q 'status::backlog slug::sonnet-model' "$tiers/project.md"
+check "the refused tier run writes nothing" "$?"
+
+out="$(bash "$script" "$tiers/project.md" sonnet-model --tier opus --escalate "" 2>&1)"; rc=$?
+[ "$rc" = 2 ] && printf '%s\n' "$out" | grep -qF -- '--escalate needs a reason'
+check "--escalate without a one-line reason is a usage error" "$?"
+
+out="$(bash "$script" "$tiers/project.md" sonnet-model --tier opus --escalate "just try it" 2>&1)"; rc=$?
+[ "$rc" = 6 ] && printf '%s\n' "$out" | grep -qF '0 rejected attempt(s)'
+check "an escalation with no failed fix behind it is refused" "$?"
+
+out="$(bash "$script" "$tiers/project.md" sonnet-model --harness claude-code:opus 2>&1)"; rc=$?
+[ "$rc" = 6 ] && printf '%s\n' "$out" | grep -qF 'this run is opus'
+check "the model of --harness is the tier the run is on" "$?"
+
+bash "$script" "$tiers/project.md" sonnet-own --tier sonnet >/dev/null 2>&1; rc=$?
+[ "$rc" = 0 ] && grep -qF 'tier:sonnet>sonnet' "$tiers/project.md"
+check "a run on the tier the task allows is written as a pair" "$?"
+
+bash "$script" "$tiers/project.md" sonnet-blind >/dev/null 2>&1; rc=$?
+[ "$rc" = 0 ] && grep -qF 'tier:sonnet>unknown' "$tiers/project.md"
+check "a run whose tier nobody named records unknown, not a guess" "$?"
+
+out="$(bash "$script" "$tiers/project.md" earned --tier opus --escalate "two fixes failed on sonnet" 2>&1)"; rc=$?
+[ "$rc" = 0 ] && grep -qF 'tier:sonnet>opus' "$tiers/project.md" \
+  && grep -qF 'escalate two fixes failed on sonnet' "$tiers/project.md"
+check "two rejected attempts earn the escalation and its reason is recorded" "$?"
+
+out="$(bash "$script" "$tiers/project.md" sonnet-model --tier turbo 2>&1)"; rc=$?
+[ "$rc" = 2 ] && printf '%s\n' "$out" | grep -qF -- '--tier takes haiku|sonnet|opus|top'
+check "a --tier that is not one of the four is a usage error" "$?"
+
+out="$(bash "$script" "$tiers/project.md" garbled 2>&1)"; rc=$?
+[ "$rc" = 4 ] && printf '%s\n' "$out" | grep -qF 'model:: cannot read "turbo"'
+check "a model:: lint cannot read stops the launch with exit 4" "$?"
+
+looped="$tmp/looped"
+mkdir -p "$looped"
+printf -- '---\ntitle: looped\nproject: looped\nstatus: active\n---\n\n# looped\n\n- [ ] #task owner::agent status::backlog priority::high type::chore slug::chore\n  **Title:** chore\n- [ ] #task owner::agent status::backlog priority::high type::chore slug::unset\n  **Title:** unset\n- [ ] #task owner::agent status::backlog priority::high type::chore slug::cheap model::haiku\n  **Title:** cheap\n' > "$looped/project.md"
+printf -- '---\nproject: looped\nmodel: haiku\n---\n\n# Loop\n\n- blind:: it cannot see a bug the suite never covered\n' > "$looped/loop.md"
+out="$(bash "$script" "$looped/project.md" chore --tier opus 2>&1)"; rc=$?
+[ "$rc" = 6 ] && printf '%s\n' "$out" | grep -qF 'the task allows model::haiku'
+check "a task with no model:: inherits the project default from loop.md" "$?"
+
+printf -- '---\nproject: looped\nmodel: opus\n---\n\n# Loop\n\n- blind:: it cannot see a bug the suite never covered\n' > "$looped/loop.md"
+bash "$script" "$looped/project.md" chore --tier opus >/dev/null 2>&1; rc=$?
+[ "$rc" = 0 ] && grep -qF 'tier:opus>opus' "$looped/project.md"
+check "the loop.md default is the ceiling a task without model:: is held to" "$?"
+
+out="$(bash "$script" "$looped/project.md" cheap --tier sonnet 2>&1)"; rc=$?
+[ "$rc" = 6 ] && printf '%s\n' "$out" | grep -qF 'the task allows model::haiku'
+check "a task's own model:: wins over the project default" "$?"
+
+printf -- '---\nproject: looped\nmodel: turbo\n---\n\n# Loop\n\n- blind:: it cannot see a bug the suite never covered\n' > "$looped/loop.md"
+out="$(bash "$script" "$looped/project.md" unset --tier haiku 2>&1)"; rc=$?
+[ "$rc" = 2 ] && printf '%s\n' "$out" | grep -qF 'model: cannot read "turbo"'
+check "an unreadable default in loop.md stops the launch" "$?"
+
 echo
 if [ "$fails" -ne 0 ]; then
   echo "$fails check(s) failed"

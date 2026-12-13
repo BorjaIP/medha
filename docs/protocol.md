@@ -96,6 +96,7 @@ Fields use `key::value` syntax. Order is not significant. All five are required.
 | `blocked_by` | `slug[,slug...]`, optional | Tasks in the same project that must be settled first, or `external:<name>` for something only the owner can change (a credential, a decision, a third party). An unknown slug or a cycle is a lint error; an `external:` entry is not and keeps the task out of `ready` for ever, because no run can make it true. |
 | `milestone` | kebab-case, optional | The milestone this task belongs to, declared in `loop.md`. |
 | `budget` | `80k,25m,3a,120c`, optional | The caps `medha exec` enforces. See [The budget](#the-budget-budget). |
+| `model` | `haiku`, `sonnet`, `opus` or `top`, optional | The most expensive tier that may run it. `medha start` refuses a run above it unless `--escalate "<reason>"` is passed, and that only after two failed fixes. The project default is `model:` in `loop.md`. See [The tier](#the-tier-model). |
 
 The checkbox mirrors the status: `- [x]` if and only if `status::done`; every other status uses `- [ ]`.
 
@@ -133,6 +134,10 @@ exists is never rewritten to add one.
 All dates use ISO format `YYYY-MM-DD HH:MM` (24 hour, local time). Segments are separated by ` · `.
 
 A `start` given a body keeps it in the `**Run:**` line after the start time: `started <YYYY-MM-DD HH:MM> · <body>`. A body that already begins with `started ` is written as it is, so a caller that composes the whole line is not stamped twice.
+
+A run that had a tier to compare carries ` · tier:<requested>><actual>` after the harness, and
+` · escalate <reason>` when the ceiling was overruled; a run that had none carries neither. See
+[The tier](#the-tier-model).
 
 ### The gate: in-progress to review
 
@@ -305,6 +310,66 @@ one line per chunk rather than per message counts each chunk as a turn, so `turn
 on what the stream says, not on the model's own count. An OpenAI-compatible stream already
 counts the cached prefix in `input_tokens`, so summing the cache fields with it doubles the
 load and `maxturn::` trips at half the context.
+
+### The tier: `model::`
+
+A run is billed as price × tokens per turn × turns, and the turn caps have nothing to say about the
+first factor: the price of the model. Routing is the first term of the equation, and a task that
+does not name one is routed by whatever the harness happens to be on. One field puts a ceiling on it:
+
+```
+- [ ] #task owner::agent status::in-progress priority::high type::feature slug::x model::sonnet
+```
+
+| Written as | Means |
+|---|---|
+| `model::haiku` | only the cheapest tier may run it |
+| `model::sonnet` | a run on `sonnet`, `haiku` or below is fine; `opus` and `top` are refused |
+| `model::opus` | `top` is refused |
+| `model::top` | any tier may run it, which is the same as declaring nothing |
+
+The four names are ordered by price, `haiku < sonnet < opus < top`, and a value that is not one of
+them is a `medha lint` error, never a default. A task overrides the project default in both
+directions.
+
+**The default tier is `model:` in the frontmatter of `loop.md`**, for every task of the project that
+declares none of its own:
+
+```
+---
+project: medha
+model: sonnet
+---
+```
+
+A project that declares neither leaves every tier allowed: the default is no ceiling, and that is
+deliberate, because a project that never thought about its tier should not be given one by a
+command. A task may set a tier the project does not allow downward (a chore at `model::haiku` in a
+project at `model::opus`); the ceiling is the task's own first.
+
+```bash
+medha start <project.md> <slug> [--tier haiku|sonnet|opus|top] [--escalate "<reason>"]
+```
+
+The tier a run is **on** is `--tier` when it is passed, and otherwise the model of `--harness
+<type>:<model>` when that model is one of the four names (`--harness claude-code:opus`). A run above
+the ceiling is refused with exit **6** before anything is written, and `--escalate "<reason>"`
+overrules it. The reason is one line and it is recorded: an escalation nobody had to justify is a
+routing mistake with a receipt.
+
+Escalation has a rule: **only after two failed fixes on the tier below.** `--escalate` is refused
+with exit **6** until the task carries two `**Rejected:**` lines, one per refused round, and the
+refusal says how many it counted. Below the ceiling, or with no tier to compare, `--escalate` is a
+usage error (exit **2**): there is nothing to overrule.
+
+The **Run:** line records both halves of the comparison, ` · tier:<requested>><actual>`, so the
+receipt says what the task allowed and what the run actually was. When neither `--tier` nor the
+harness names a tier the pair reads `tier:sonnet>unknown`: the launcher does not guess what it
+cannot see. ` · escalate <reason>` follows the pair when the ceiling was overruled.
+
+What the pair cannot see: a harness whose model is not one of the four names and a caller that
+passes no `--tier` are not compared at all, `medha track` continues a task without asking its tier,
+and the `**Rejected:**` lines do not say which tier each refused attempt ran on.
 
 ---
 
@@ -1014,6 +1079,7 @@ only line a verb reads there is `- blind:: <sentence>`, the blind spot `medha li
 ---
 project: medha
 milestone: m2
+model: sonnet
 round: 0
 kpi: "bash tools/kpi.sh --direction up"
 gates: [plan, review]
@@ -1035,9 +1101,11 @@ stages:
 
 Nothing is defaulted. An unknown key, a missing key (all seven, and all four budgets), a cap
 that cannot be read, a `--direction` that is not `up|down|none`, or a stage without `model` is
-**exit 4**. Token and wall caps use the grammar of [`budget::`](#the-budget-budget); `calls` and
-`attempts` are plain integers. `gates` and `stages` are validated and are for whoever drives the
-loop: `medha loop` does not pick a model or meter a stage.
+**exit 4**. The one key that may be left out is `model:`, the project's [tier](#the-tier-model) for
+every task that declares none: without it every tier is allowed. Token and wall caps use the grammar
+of [`budget::`](#the-budget-budget); `calls` and `attempts` are plain integers. `gates` and `stages`
+are validated and are for whoever drives the loop: `medha loop` does not pick a model or meter a
+stage.
 
 The `--direction` at the end of `kpi` is read by `medha loop` and **not passed** to the command.
 The command runs in the project's `repo:`, must exit 0 and print one number.
