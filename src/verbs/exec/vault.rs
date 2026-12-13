@@ -25,6 +25,34 @@ pub(super) fn write_budget(
     commit(file, doc.render_bytes(), Some(before))
 }
 
+fn one_line(value: &str) -> String {
+    value
+        .split(['\r', '\n'])
+        .map(str::trim)
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+pub(super) fn write_optimizing(
+    file: &Path,
+    project_dir: &Path,
+    slug: &str,
+    value: &str,
+    cli: &Cli,
+    env: &dyn Fn(&str) -> Option<OsString>,
+) -> Result<(), MedhaError> {
+    let mut options = LockOptions::from_env(env, cli.wait.as_deref())?;
+    if cli.wait.is_none() && env(lock::ENV_LOCK_TIMEOUT).is_none() {
+        options.timeout = Duration::from_secs(CLOSE_LOCK_SECS);
+    }
+    let _guard = lock::acquire_with(project_dir, &options, env)?;
+    let before = read_snapshot(file)?;
+    let mut doc = Document::from_bytes(&before)?;
+    doc.append_block(slug, BlockKind::Optimizing, &one_line(value))?;
+    commit(file, doc.render_bytes(), Some(&before))
+}
+
 pub(super) fn close(
     file: &Path,
     project_dir: &Path,

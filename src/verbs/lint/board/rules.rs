@@ -114,6 +114,9 @@ impl Scan {
         if task.runs > 1 && !task.has_rejected {
             self.warn(at, format!("{slug} has {} runs and no **Rejected:** line; the next attempt cannot know what was already refused", task.runs));
         }
+        if task.runs > 1 && !task.has_optimizing {
+            self.warn(at, format!("{slug} has {} runs and no **Optimizing:** line; the next attempt cannot know what the last one was pursuing", task.runs));
+        }
         if task.field("status") == Some("in-progress")
             && let Some((line, started)) = &task.run_started
             && !task.run_ended

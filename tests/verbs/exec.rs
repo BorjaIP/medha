@@ -5,10 +5,11 @@ use crate::common::{Out, Scratch, TestResult, note, read, task};
 
 mod meter;
 
-const RUNNING: &str = "owner::agent status::in-progress priority::high type::feature slug::x";
+pub(super) const RUNNING: &str =
+    "owner::agent status::in-progress priority::high type::feature slug::x";
 const USAGE: &str = r#"{"type":"assistant","message":{"usage":{"input_tokens":100,"output_tokens":50},"content":[{"type":"tool_use","id":"t1"}]}}"#;
 
-fn board(
+pub(super) fn board(
     scratch: &Scratch,
     fields: &str,
     blocks: &[&str],
@@ -16,13 +17,23 @@ fn board(
     scratch.project("atlas", &note("atlas", "", &task(fields, blocks)))
 }
 
-fn exec(scratch: &Scratch, command: &[&str]) -> Result<Out, Box<dyn std::error::Error>> {
+pub(super) fn exec(scratch: &Scratch, command: &[&str]) -> Result<Out, Box<dyn std::error::Error>> {
+    exec_with(scratch, &[], command)
+}
+
+pub(super) fn exec_with(
+    scratch: &Scratch,
+    flags: &[&str],
+    command: &[&str],
+) -> Result<Out, Box<dyn std::error::Error>> {
     let file = scratch
         .project_dir("atlas")
         .join("project.md")
         .display()
         .to_string();
-    let mut args = vec!["exec", file.as_str(), "x", "--"];
+    let mut args = vec!["exec", file.as_str(), "x"];
+    args.extend(flags);
+    args.push("--");
     args.extend(command);
     scratch.run(&args)
 }
