@@ -24,7 +24,7 @@ jobs:
       - run: |
           cargo build --release --bin medha
           tar -czf medha-x86_64-unknown-linux-gnu.tar.gz -C target/release medha
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: medha-linux
           path: medha-x86_64-unknown-linux-gnu.tar.gz
@@ -43,7 +43,7 @@ jobs:
             target/x86_64-apple-darwin/release/medha \
             target/aarch64-apple-darwin/release/medha
           tar -czf medha-universal-apple-darwin.tar.gz medha
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: medha-macos
           path: medha-universal-apple-darwin.tar.gz
@@ -74,7 +74,7 @@ jobs:
           $version = & (Join-Path $bin 'medha.exe') --version
           if ($LASTEXITCODE) { throw "medha.exe --version exited $LASTEXITCODE" }
           $version
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: medha-windows
           path: medha-x86_64-pc-windows-msvc.zip
