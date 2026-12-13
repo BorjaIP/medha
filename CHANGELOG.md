@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **A project writes the taste its review is measured against.** `medha init` scaffolds
+  `notes/taste.md` with five `want:` lines, five `never:` lines and one `bar:` sentence, the written
+  shape beside `notes/anti-vision.md`; `medha lint` warns, without failing, when a list holds fewer
+  than five lines or the bar is absent or shorter than a sentence, and `medha review` prints the bar
+  before the verdict (`taste: none` when the project has no file). The reviewer reads the file as
+  findings and never as a block, and the reading is a new crate module, `src/taste.rs`.
 - **The night loop names the base it cuts from and the driver that runs.** `integrations/night/run.sh`
   now reads the `base::<sha>` token from the task block: the worktree is added at that commit instead
   of `origin/main`, and the commit count behind the `no-commit` verdict is measured from it, while a

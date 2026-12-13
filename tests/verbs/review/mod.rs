@@ -58,7 +58,7 @@ fn an_in_progress_task_moves_to_review_and_nothing_else() -> TestResult {
     let before = read(&file)?;
     let out = review(&scratch, "wire-it")?;
     assert_eq!(out.code, 0, "{}", out.stderr);
-    assert_eq!(out.stdout, "wire-it: review\n");
+    assert_eq!(out.stdout, "taste: none\nwire-it: review\n");
     assert_eq!(
         read(&file)?,
         before.replace("status::in-progress", "status::review")
@@ -220,7 +220,7 @@ fn a_trace_extends_the_one_already_there() -> TestResult {
         "def5678 fixes it",
     ])?;
     assert_eq!(out.code, 0, "{}", out.stderr);
-    assert_eq!(out.stdout, "wire-it: review\n");
+    assert_eq!(out.stdout, "taste: none\nwire-it: review\n");
     let text = read(&file)?;
     assert!(text.contains("status::review"), "{text}");
     assert!(

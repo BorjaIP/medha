@@ -4,7 +4,7 @@ use std::process::Command;
 
 use serde_json::Value;
 
-use crate::common::{Scratch, TestResult, anti_vision, collect, note, read, task};
+use crate::common::{Scratch, TestResult, collect, note, notes, read, task};
 
 mod resolve;
 
@@ -20,7 +20,7 @@ fn board(
     extra_frontmatter: &str,
     tasks: &str,
 ) -> Result<PathBuf, Box<dyn std::error::Error>> {
-    anti_vision(&scratch.project_dir("atlas"))?;
+    notes(&scratch.project_dir("atlas"))?;
     scratch.project("atlas", &note("atlas", extra_frontmatter, tasks))
 }
 
@@ -136,7 +136,7 @@ fn a_full_review_queue_refuses_before_anything_is_created() -> TestResult {
 #[test]
 fn a_crlf_bom_board_keeps_its_bytes() -> TestResult {
     let scratch = Scratch::new("track-crlf")?;
-    anti_vision(&scratch.project_dir("atlas"))?;
+    notes(&scratch.project_dir("atlas"))?;
     let text = format!(
         "\u{feff}{}",
         note("atlas", "", &agent("status::backlog slug::other", "Other")).replace('\n', "\r\n")

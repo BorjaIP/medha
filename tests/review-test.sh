@@ -1,21 +1,19 @@
 #!/usr/bin/env bash
 set -u
 root="$(cd "$(dirname "$0")/.." && pwd)"
+export MEDHA_BIN="${MEDHA_BIN:-$root/target/release/medha}"
 MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/tests/shims}"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-
 export XDG_CONFIG_HOME="$tmp/config"
 export XDG_STATE_HOME="$tmp/state"
 export NO_COLOR=1
 export MEDHA_REPOS="$tmp/repos"
 mkdir -p "$XDG_CONFIG_HOME/medha" "$tmp/vault/medha/atlas" "$tmp/vault/medha/mail"
 printf -- '---\nvault: %s\ndelivery:\n---\n' "$tmp/vault" > "$XDG_CONFIG_HOME/medha/config.md"
-
 fails=0
 ok() { echo "ok   $1"; }
 bad() { echo "FAIL $1"; fails=$((fails + 1)); }
-
 atlas="$tmp/vault/medha/atlas/project.md"
 cat > "$atlas" <<'EOF'
 ---
@@ -62,10 +60,8 @@ status: active
   **Run:** verified 2026-12-07 07:00 · outcome passed
   **Trace:** commit ddd4444
 EOF
-
 review() { bash "$MEDHA_SCRIPTS/medha-review.sh" "$@"; }
 lesson="Read the evidence before closing."
-
 out="$(review)"; rc=$?
 [ "$rc" = 0 ] || bad "the queue exited $rc: $out"
 order="$(printf '%s\n' "$out" | grep -E '^(atlas|mail) ' | awk '{print $2}' | paste -sd, -)"
@@ -76,10 +72,8 @@ case "$order" in
 esac
 printf '%s\n' "$out" | grep -q "no verdict" && ok "a review without a verdict says so" || bad "the missing verdict is not visible"
 printf '%s\n' "$out" | grep -q "commit aa11bb2" && ok "the evidence travels with the line" || bad "the trace is not shown"
-
 out="$(review atlas)"; rc=$?
 printf '%s\n' "$out" | grep -q "other-project" && bad "--project did not filter: $out" || ok "one project can be asked for on its own"
-
 out="$(review --accept atlas passed-one --lesson "$lesson")"; rc=$?
 [ "$rc" = 0 ] && grep -q "^- \[x\] #task .*status::done .*slug::passed-one" "$atlas" \
   && ok "accept closes the task" || bad "accept did not close it (rc=$rc): $(grep passed-one "$atlas")"
@@ -281,6 +275,23 @@ n="$(grep -cF '**Rejected:**' "$prefix")"
 grep -A4 'slug::p-one-two' "$prefix" | grep -q 'Rejected' \
   && bad "the rejected line landed on the sibling slug" \
   || ok "the longer slug keeps no rejected line"
+
+gate_board() {
+  local dir="$tmp/vault/medha/$1"
+  mkdir -p "$dir/notes"
+  printf -- '---\ntitle: %s\nproject: %s\nstatus: active\n---\n\n- [ ] #task owner::agent status::in-progress priority::high type::feature slug::gate\n  **Title:** gate\n  **Baseline:** waived · fixture · 2026-12-08 11:20\n  **Run:** started 2026-12-08 11:20 · outcome passed · sha:abc1234\n' "$1" "$1" > "$dir/project.md"
+}
+
+gate_board tasted
+printf 'bar: one sentence a reviewer holds a diff against\n' > "$tmp/vault/medha/tasted/notes/taste.md"
+out="$(MEDHA_BIN="$root/target/release/medha" review --review tasted gate 2>&1)"; rc=$?
+[ "$rc" = 0 ] && printf '%s\n' "$out" | grep -qx 'taste: one sentence a reviewer holds a diff against' \
+  && printf '%s\n' "$out" | grep -qx 'gate: review' \
+  && ok "the review prints the bar before the verdict" || bad "bar missing (rc=$rc): $out"
+gate_board untasted
+out="$(MEDHA_BIN="$root/target/release/medha" review --review untasted gate 2>&1)"; rc=$?
+[ "$rc" = 0 ] && printf '%s\n' "$out" | grep -qx 'taste: none' \
+  && ok "a project without taste prints none" || bad "taste none missing (rc=$rc): $out"
 
 if [ "$fails" -gt 0 ]; then
   echo "$fails check(s) failed"

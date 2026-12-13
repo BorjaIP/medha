@@ -17,8 +17,9 @@ and nothing else.
 | Data loss | A destructive migration, a delete without a guard, an overwrite of user data |
 | Trust boundary | Data from outside (webhook, file, transcript, network) used without validation |
 
-Any of these → `block`. Nothing else may block: a reviewer that reddens on taste gets tuned until
-it reddens on nothing.
+Any of these → `block`. Nothing else may block: taste produces findings and never a `block`,
+because the project's `notes/taste.md` is the written bar and a finding is the only thing it can
+produce; a reviewer that reddens on taste gets tuned until it reddens on nothing.
 
 ## 2. Architecture — the thermo-nuclear bar
 

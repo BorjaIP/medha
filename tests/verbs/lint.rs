@@ -2,7 +2,7 @@ use std::fs;
 
 use serde_json::Value;
 
-use crate::common::{Scratch, TestResult, anti_vision, note, task};
+use crate::common::{Scratch, TestResult, note, notes, task};
 
 mod dependencies;
 mod frontmatter;
@@ -12,7 +12,7 @@ const GOOD: &str = "owner::agent status::backlog priority::high type::chore slug
 
 fn lint(scratch: &Scratch, tasks: &str) -> Result<(i32, String), Box<dyn std::error::Error>> {
     let file = scratch.project("atlas", &note("atlas", "", tasks))?;
-    anti_vision(&scratch.project_dir("atlas"))?;
+    notes(&scratch.project_dir("atlas"))?;
     let out = scratch.run(&["lint", &file.display().to_string()])?;
     Ok((out.code, out.stdout))
 }

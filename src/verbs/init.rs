@@ -1,9 +1,9 @@
 use std::path::Path;
 
-use crate::anti_vision;
 use crate::cli::InitArgs;
 use crate::error::MedhaError;
 use crate::verbs::{VerbOutput, commit, io_failure, is_kebab_slug};
+use crate::{anti_vision, taste};
 
 const PROJECT: &str = "---\ntitle: {title}\nproject: {name}\nstatus: active\ntags:\n  - project\n---\n# {title}\n\n> TODO: add a one-line description of this project.\n\n---\n\n## Notes\n\n## Tasks\n";
 
@@ -142,6 +142,13 @@ pub fn run(args: &InitArgs) -> Result<VerbOutput, MedhaError> {
         out.push_str(&format!(
             "anti-vision: {} (three dated sentences; a person writes them)\n",
             anti.display()
+        ));
+    }
+    let taste_md = notes.join(taste::NAME);
+    if scaffold(&taste_md, taste::TEMPLATE)? {
+        out.push_str(&format!(
+            "taste: {} (five want:, five never: and one bar:; a person writes them)\n",
+            taste_md.display()
         ));
     }
     let board = root.join("project.md");
