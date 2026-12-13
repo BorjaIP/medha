@@ -133,7 +133,6 @@ function filterTasks(tasks, f) {
       (!q || (t.title + " " + t.slug + " " + t.type).toLowerCase().includes(q))
   );
 }
-
 const SORTS = {
   priority: (a, b) => (PRIORITY_RANK[a.priority] ?? 1) - (PRIORITY_RANK[b.priority] ?? 1) || a.line - b.line,
   newest: (a, b) => b.line - a.line,
@@ -247,8 +246,6 @@ function hue(slug) {
   for (const c of slug) h = (h * 31 + c.charCodeAt(0)) % 360;
   return h;
 }
-
-
 const PRIORITIES = ["high", "medium", "low"];
 const TYPES = ["feature", "fix", "research", "chore"];
 const TAG_LIKE = /<\/?[A-Za-z][A-Za-z0-9._:-]*(?:\s[^<>`]*)?\/?>/g;
@@ -331,8 +328,6 @@ function removeTask(text, slug) {
   if (start > 0 && !lines[start - 1].trim() && (start >= lines.length || !lines[start].trim())) lines.splice(start, 1);
   return lines.join(eol);
 }
-
-
 class MedhaPlugin extends Plugin {
   async onload() {
     this.settings = Object.assign({}, DEFAULTS, await this.loadData());
@@ -422,8 +417,6 @@ function describeError(err) {
   const where = (err.stack || "").split("\n").find((l) => /main\.js:/.test(l));
   return where ? message + "\n" + where.trim() : message;
 }
-
-
 class BoardView extends ItemView {
   constructor(leaf, plugin) {
     super(leaf);
@@ -709,7 +702,8 @@ class BoardView extends ItemView {
       };
     }
   }
-
+}
+Object.assign(BoardView.prototype, {
   progressCard(parent) {
     const s = this.plugin.settings;
     const card = parent.createDiv({ cls: "medha-card" });
@@ -738,8 +732,7 @@ class BoardView extends ItemView {
       tr.onclick = () => this.set("project", s.project === p.slug ? "all" : p.slug);
     }
     if (!this.projects.length) table.createDiv({ cls: "medha-empty", text: "No project.md found under “" + s.root + "/”." });
-  }
-
+  },
   reviewCard(parent, tasks) {
     const card = parent.createDiv({ cls: "medha-card" });
     const head = card.createDiv({ cls: "medha-card-head" });
@@ -761,8 +754,7 @@ class BoardView extends ItemView {
         if (file) await this.app.workspace.getLeaf("tab").openFile(file, { eState: { line: t.line } });
       };
     }, 8)
-  }
-
+  },
   notesCard(parent, project) {
     if (!project) return;
     const rows = project.notes || [];
@@ -786,8 +778,7 @@ class BoardView extends ItemView {
         if (file) await this.app.workspace.getLeaf("tab").openFile(file);
       };
     }, 6);
-  }
-
+  },
   activityCard(parent, tasks, now) {
     const card = parent.createDiv({ cls: "medha-card" });
     card.createDiv({ cls: "medha-card-head" }).createEl("h2", { text: "Recent activity" });
@@ -807,9 +798,7 @@ class BoardView extends ItemView {
       r.createSpan({ cls: "medha-when", text: ago(e.at, now) });
     }
   }
-}
-
-
+});
 class AddTaskModal extends Modal {
   constructor(app, projects, startSlug, onSubmit) {
     super(app);
