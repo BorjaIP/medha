@@ -32,13 +32,25 @@ fn verify_in(
     repo: &Path,
     checkout: &Path,
 ) -> Result<Out, Box<dyn std::error::Error>> {
+    verify_with(
+        scratch,
+        repo,
+        &format!(
+            "started 2026-12-10 09:00 \u{b7} checkout:{}",
+            checkout.display()
+        ),
+    )
+}
+
+fn verify_with(
+    scratch: &Scratch,
+    repo: &Path,
+    run: &str,
+) -> Result<Out, Box<dyn std::error::Error>> {
     board(
         scratch,
         "test -f passed.txt",
-        &running(&[&format!(
-            "**Run:** started 2026-12-10 09:00 \u{b7} checkout:{}",
-            checkout.display()
-        )]),
+        &running(&[&format!("**Run:** {run}")]),
     )?;
     let file = scratch.project_dir("atlas").join("project.md");
     let text = read(&file)?.replace(
@@ -127,5 +139,55 @@ fn a_checkout_that_is_missing_relative_or_not_a_work_tree_is_refused() -> TestRe
         let want = format!("checkout '{}' {why}", path.display());
         assert!(out.stderr.contains(&want), "{}", out.stderr);
     }
+    Ok(())
+}
+
+fn on_branch(
+    scratch: &Scratch,
+    repo: &Path,
+    branch: &str,
+) -> Result<Out, Box<dyn std::error::Error>> {
+    verify_with(
+        scratch,
+        repo,
+        &format!(
+            "started 2026-12-10 09:00 \u{b7} branch {branch} \u{b7} checkout:{}",
+            repo.display()
+        ),
+    )
+}
+
+#[test]
+fn a_checkout_on_another_branch_than_the_run_names_is_refused() -> TestResult {
+    let scratch = Scratch::new("verify-branch")?;
+    let repo = repo_that_passes(&scratch)?;
+    git(&repo, &["branch", "task/x"])?;
+    let out = on_branch(&scratch, &repo, "task/x")?;
+    assert_eq!(out.code, 6, "{}\n{}", out.stdout, out.stderr);
+    assert!(
+        out.stderr.contains("is on main, not on task/x"),
+        "{}",
+        out.stderr
+    );
+    assert!(
+        !scratch.project_dir("atlas").join(".verify").exists(),
+        "the command ran"
+    );
+    git(&repo, &["checkout", "-q", "task/x"])?;
+    assert_eq!(on_branch(&scratch, &repo, "task/x")?.code, 0);
+    Ok(())
+}
+
+#[test]
+fn a_branch_that_no_longer_exists_falls_back_and_says_so() -> TestResult {
+    let scratch = Scratch::new("verify-branch-gone")?;
+    let repo = repo_that_passes(&scratch)?;
+    let out = on_branch(&scratch, &repo, "task/gone")?;
+    assert_eq!(out.code, 0, "{}\n{}", out.stdout, out.stderr);
+    assert!(
+        out.stderr.contains("branch task/gone no longer exists"),
+        "{}",
+        out.stderr
+    );
     Ok(())
 }

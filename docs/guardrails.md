@@ -45,6 +45,7 @@
 | A person writes the acceptance command | task | `medha verify` | `exit 2`, `exit 18` | nobody | `written-by: me` is a declaration, not a credential: an agent with write access to the vault can write it. `written-by: agent` or no line is refused with `exit 18`. |
 | Only started work is verified | task | `medha verify` | `exit 3`, `exit 6` | nobody | It reads the status, not whether any work was done. |
 | A run is judged inside its repository | task | `medha verify` | `exit 6` | `land.allow_outside: true` in `config.md` | `repo:` itself is taken as written, and once outside paths are allowed any git work tree is accepted. |
+| A run is judged on the branch it names | task | `medha verify` | `exit 6` | nobody | It reads the `branch` segment of the last `**Run:**`, which `medha track` and `medha-run` write and `medha start` does not, so a Run without one is not checked. When that branch no longer exists locally it judges the checkout anyway and prints a note. `medha review` does not repeat the check. |
 | A transcript is not evidence | task | `medha verify` | `exit 7` | nobody | It recognises only a `sessions/` path on the `**Trace:**` line itself. |
 | The acceptance command passes | task | `medha verify` | `exit 5` | nobody | It is only as strong as the one command in `verify.md`. |
 | Work stays inside its declared files | task | `medha verify` | `exit 5` | a person editing `touch::` on the task line | It compares uncommitted and untracked files with `HEAD`, so a change committed before verifying is invisible. |
