@@ -38,6 +38,9 @@ jobs:
       - name: Clippy
         run: cargo clippy --all-targets --all-features -- -D warnings
 
+      - name: The plugin bundle is current
+        run: cargo xtask plugin bundle --check
+
   # tests/run.sh drives the built binary plus node and the shell harness; that is
   # not the Rust crate, so it stays on Linux instead of the three-OS matrix.
   suite:
