@@ -19,7 +19,7 @@ fn a_crlf_bom_board_keeps_its_bytes() -> TestResult {
     assert_eq!(verify(&scratch, &[])?.code, 0);
     let after = fs::read_to_string(&file)?;
     assert!(after.starts_with("\u{feff}---\r\n"), "{after:?}");
-    assert!(after.contains("  **Title:** Wire it\r\n  **Run:** verified 2026-12-09 10:00 · outcome passed · sha:none · confidence 65\r\n"), "{after:?}");
+    assert!(after.contains("  **Title:** Wire it\r\n  **Run:** verified 2026-12-09 10:00 · ended 2026-12-09 10:00 · outcome passed · sha:none · confidence 65\r\n"), "{after:?}");
     assert!(
         !after.replace("\r\n", "").contains('\n'),
         "a bare LF crept in: {after:?}"

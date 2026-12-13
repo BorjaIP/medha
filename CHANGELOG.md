@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **A receipt records the end of the run and survives the rebase.** `medha verify` writes `ended <ts>`
+  into the **Run:** line right after the start and replaces it on every later verify, so a trial that
+  was never marked done still has a duration and `medha bench report` prints hours for it instead of
+  `-`. `medha queue --accept-merged` also reads a pull request cited on the **Trace:** line as a
+  Markdown link or a `/pull/<n>` URL, not only as `PR #N`, so a receipt whose sha the rebase killed is
+  proven through the pull request that landed it instead of being refused with exit 9.
 - **The plugin suite parses a real vault, not only fixtures.** `tests/plugin-vault-test.js` sends
   every `<project>/project.md` under `$MEDHA_VAULT/medha/` through the plugin's parser and its view
   loader, prints the task count per project, and fails with the file's path when a project carries no

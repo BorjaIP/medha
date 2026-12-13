@@ -11,6 +11,23 @@ pub(crate) fn without_receipt(run: &str) -> String {
         .join(" · ")
 }
 
+pub(crate) fn with_ended(run: &str, ended: &str) -> String {
+    let mut parts: Vec<String> = run
+        .split(" · ")
+        .filter(|part| !part.trim_start().starts_with("ended"))
+        .map(str::to_owned)
+        .collect();
+    let open = parts
+        .iter()
+        .position(|part| part.starts_with("started ") || part.starts_with("verified "));
+    let segment = format!("ended {ended}");
+    match open {
+        Some(at) => parts.insert(at + 1, segment),
+        None => parts.push(segment),
+    }
+    parts.join(" · ")
+}
+
 pub(crate) fn receipt_of(
     sha_token: &str,
     diff: Option<&str>,
@@ -40,5 +57,31 @@ mod tests {
     fn an_earlier_receipt_is_dropped() {
         let run = "started 2026-12-07 09:00 · outcome failed · sha:abc1234 · diff:+1/-0,1f+dirty · confidence 40 · boundary: README.md · repo acme";
         assert_eq!(without_receipt(run), "started 2026-12-07 09:00 · repo acme");
+    }
+
+    #[test]
+    fn the_end_goes_right_after_the_start() {
+        let run = "started 2026-12-07 09:00 · repo acme · outcome passed";
+        assert_eq!(
+            with_ended(run, "2026-12-07 10:30"),
+            "started 2026-12-07 09:00 · ended 2026-12-07 10:30 · repo acme · outcome passed"
+        );
+    }
+
+    #[test]
+    fn an_earlier_end_is_replaced_not_repeated() {
+        let run = "started 2026-12-07 09:00 · ended 2026-12-07 09:40 · repo acme";
+        assert_eq!(
+            with_ended(run, "2026-12-07 10:30"),
+            "started 2026-12-07 09:00 · ended 2026-12-07 10:30 · repo acme"
+        );
+    }
+
+    #[test]
+    fn a_line_with_no_start_keeps_its_shape() {
+        assert_eq!(
+            with_ended("outcome passed · sha:none", "2026-12-07 10:30"),
+            "outcome passed · sha:none · ended 2026-12-07 10:30"
+        );
     }
 }
