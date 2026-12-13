@@ -135,6 +135,8 @@ All dates use ISO format `YYYY-MM-DD HH:MM` (24 hour, local time). Segments are 
 
 A `start` given a body keeps it in the `**Run:**` line after the start time: `started <YYYY-MM-DD HH:MM> · <body>`. A body that already begins with `started ` is written as it is, so a caller that composes the whole line is not stamped twice.
 
+`medha trace start` opens the run's snapshot and takes the repository from the directory it is called in, so a harness inside the worktree it just made passes no argument; `medha trace start <dir>` names another directory inside a repository. A directory that is not inside a git work tree is refused with `not a git repository: <path>` and exit 2, as before.
+
 A run that had a tier to compare carries ` · tier:<requested>><actual>` after the harness, and
 ` · escalate <reason>` when the ceiling was overruled; a run that had none carries neither. See
 [The tier](#the-tier-model).

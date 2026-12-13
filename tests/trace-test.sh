@@ -108,7 +108,11 @@ check "pr: finish --pr succeeds without gh" "$rc"
 mkdir -p "$tmp/plain"
 msg="$("$trace" start "$tmp/plain" 2>&1)"; rc=$?
 [ "$rc" -ne 0 ] && printf '%s' "$msg" | grep -qi 'not a git'; check "error: non-git dir" "$?"
-"$trace" start >/dev/null 2>&1; [ $? -ne 0 ]; check "error: start without args" "$?"
+out="$(cd "$r" && "$trace" start 2>&1)"; rc=$?
+check "no argument: start succeeds in the current repository" "$rc"
+[ "$(val "$out" repo)" = "$(cd "$r" && pwd -P)" ]; check "no argument: repo names the current repository" "$?"
+msg="$(cd "$tmp/plain" && "$trace" start 2>&1)"; rc=$?
+[ "$rc" -eq 2 ] && printf '%s' "$msg" | grep -q 'not a git repository: \.'; check "no argument: outside a repository exits 2" "$?"
 "$trace" finish "$r" >/dev/null 2>&1; [ $? -ne 0 ]; check "error: finish missing args" "$?"
 "$trace" bogus >/dev/null 2>&1; [ $? -ne 0 ]; check "error: unknown subcommand" "$?"
 

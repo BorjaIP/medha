@@ -163,7 +163,8 @@ pub enum Command {
 pub enum TraceAction {
     #[command(about = "Print repo, branch, base, start time and the odd/tasks snapshot")]
     Start {
-        #[arg(help = "A directory inside the git repository")]
+        #[arg(help = "A directory inside the git repository (default: the current one)")]
+        #[arg(default_value = ".")]
         repo: PathBuf,
     },
     #[command(about = "Print commits, diffstats and the odd docs changed since `start`")]
