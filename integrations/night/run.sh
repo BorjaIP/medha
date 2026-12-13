@@ -48,6 +48,33 @@ drivers() {
   printf '%s\n' $names | grep -xE 'claude|codex'
 }
 
+harness_name() {
+  case "$1" in
+    claude) printf '%s\n' claude-code ;;
+    codex) printf '%s\n' codex ;;
+  esac
+}
+
+base_of() {
+  python3 - "$OUT/next.json" <<'PY'
+import json, re, sys
+row = json.load(open(sys.argv[1]))
+text = "\n".join(row.get(key, "") for key in ("description", "acceptance"))
+found = re.findall(r"base::([0-9a-f]{7,40})", text)
+print(found[-1] if found else "")
+PY
+}
+
+pin() {
+  local want=$1 sha
+  if [ -z "$want" ]; then
+    printf '%s\n' origin/main
+    return 0
+  fi
+  sha=$(git -C "$REPO" rev-parse --verify -q "$want^{commit}" 2>>"$LOG/run.log") || return 1
+  printf '%s\n' "$sha"
+}
+
 first_ready() {
   local rows slug
   rows=$("$MEDHA" ready --project "$PROJECT" --vault "$VAULT" --json 2>>"$LOG/run.log") \
@@ -140,7 +167,9 @@ push_branch() {
 
 one() {
   local slug=$1 wt="$OUT/wt/$1" br="task/$1" brief="$LOG/$1.brief.md" started ended cargo_rc suite_rc
-  local commits rc=1 pr="" verdict=""
+  local commits rc=1 pr="" verdict="" base drv
+  local start_args=(start --project "$PROJECT" "$slug" --vault "$VAULT" --no-baseline --worktree "$wt")
+  DRIVER_USED=""
   started=$(date +%s)
   if ! brief_for "$slug" "$brief" 2>>"$LOG/$slug.log"; then
     printf 'task: %s\nverdict: no-brief\n' "$slug" >"$LOG/$slug.receipt"
@@ -148,17 +177,24 @@ one() {
     say "$slug: the brief is empty, skipped"
     return 0
   fi
-  "$MEDHA" start --project "$PROJECT" "$slug" --vault "$VAULT" --no-baseline \
-    --worktree "$wt" "unattended board loop, no human awake" >>"$LOG/$slug.log" 2>&1 || true
+  if ! base=$(pin "$(base_of)"); then
+    printf 'task: %s\nverdict: bad-base\n' "$slug" >"$LOG/$slug.receipt"
+    printf '%s\n' "$slug" >> "$SKIP"
+    say "$slug: its base:: is not a commit in $REPO, skipped"
+    return 0
+  fi
+  drv=$(drivers | head -1)
+  [ -n "$drv" ] && start_args+=(--harness "$(harness_name "$drv")")
+  "$MEDHA" "${start_args[@]}" "unattended board loop, no human awake" >>"$LOG/$slug.log" 2>&1 || true
 
   rm -rf "$wt"
   git -C "$REPO" worktree prune 2>/dev/null || true
-  if ! git -C "$REPO" worktree add -q -B "$br" "$wt" origin/main >>"$LOG/$slug.log" 2>&1; then
+  if ! git -C "$REPO" worktree add -q -B "$br" "$wt" "$base" >>"$LOG/$slug.log" 2>&1; then
     say "$slug: no worktree"; return 1
   fi
   drive "$wt" "$brief" "$slug"
   rc=$?
-  commits=$(git -C "$wt" log --oneline origin/main..HEAD 2>/dev/null | wc -l)
+  commits=$(git -C "$wt" log --oneline "$base"..HEAD 2>/dev/null | wc -l)
 
   if [ "$rc" -eq 0 ] && [ "$commits" -eq 0 ]; then
     verdict="no-commit"

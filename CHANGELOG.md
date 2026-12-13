@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **The night loop names the base it cuts from and the driver that runs.** `integrations/night/run.sh`
+  now reads the `base::<sha>` token from the task block: the worktree is added at that commit instead
+  of `origin/main`, and the commit count behind the `no-commit` verdict is measured from it, while a
+  task without the token still cuts from `origin/main` and a token that names no commit in the
+  checkout is written down as `bad-base` and skipped. The first driver in `ORDER` is handed to
+  `medha start` as `--harness` (`claude` written as `claude-code`), so the **Run:** line names the
+  driver the loop launched rather than whatever the checkout detected; a driver that fails leaves a
+  log line naming it, and `driver:` in the receipt names the fallback that actually ran.
 - **A task says which tier may run it.** `model::haiku|sonnet|opus|top` on the task line is the
   most expensive model the task may be routed to, `model:` in the frontmatter of `loop.md` is the
   project default for the tasks that declare none, and a project that declares neither leaves every
