@@ -1,6 +1,6 @@
 use std::fs;
 
-use crate::common::{Scratch, TestResult, note, read, task};
+use crate::common::{Scratch, TestResult, note, read, task, taste};
 
 const RUNNING: &str = "owner::agent status::in-progress priority::high type::feature slug::wire-it";
 const BASELINE: &str = "**Baseline:** waived · docs only · 2026-12-09 09:00";
@@ -87,7 +87,7 @@ fn a_project_without_the_file_is_allowed_and_lints_a_warning() -> TestResult {
         out.stdout
     );
     assert!(
-        out.stdout.ends_with("ok: 1 warning(s), 0 error(s)\n"),
+        out.stdout.ends_with("ok: 2 warning(s), 0 error(s)\n"),
         "{}",
         out.stdout
     );
@@ -109,6 +109,7 @@ fn three_dated_sentences_are_silent_and_a_slogan_is_not() -> TestResult {
         ),
     )?;
     write_vision(&scratch, "atlas", &vision("2026-12-01"))?;
+    taste(&scratch.project_dir("atlas"))?;
     let out = scratch.run(&["lint", &file.display().to_string()])?;
     assert_eq!((out.code, out.stdout.as_str()), (0, ""), "{}", out.stderr);
 
@@ -135,12 +136,13 @@ fn the_review_prints_the_sentences_before_the_verdict() -> TestResult {
     let scratch = Scratch::new("vision-review")?;
     running_board(&scratch, PASSED)?;
     write_vision(&scratch, "atlas", &vision("2026-12-01"))?;
+    taste(&scratch.project_dir("atlas"))?;
     let out = scratch.run(&["review", "wire-it", "--project", "atlas"])?;
     assert_eq!(out.code, 0, "{}", out.stderr);
     assert_eq!(
         out.stdout,
         format!(
-            "anti-vision: {RECEIPT}\nanti-vision: {DELETE}\nanti-vision: {RELEASE}\nwire-it: review\n"
+            "anti-vision: {RECEIPT}\nanti-vision: {DELETE}\nanti-vision: {RELEASE}\ntaste: one sentence a reviewer holds a diff against\nwire-it: review\n"
         )
     );
     Ok(())

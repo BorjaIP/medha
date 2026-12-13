@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use crate::common::{Scratch, TestResult, anti_vision, note, read, task};
+use crate::common::{Scratch, TestResult, note, notes, read, task};
 
 const BACKLOG: &str = "owner::agent status::backlog priority::high type::feature slug::wire-it";
 const RUNNING: &str = "owner::agent status::in-progress priority::high type::feature slug::wire-it";
@@ -160,7 +160,7 @@ fn a_task_command_adds_to_the_project_command_and_never_replaces_it() -> TestRes
 fn a_declaration_is_a_legacy_approval_and_a_hash_is_not() -> TestResult {
     let scratch = Scratch::new("approval-lint")?;
     let file = board(&scratch, BACKLOG, "written-by: me\ncommand: true\n")?;
-    anti_vision(&scratch.project_dir("atlas"))?;
+    notes(&scratch.project_dir("atlas"))?;
     let path = file.display().to_string();
     let out = scratch.run(&["lint", &path])?;
     assert_eq!(out.code, 0, "{}{}", out.stdout, out.stderr);

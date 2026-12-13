@@ -37,5 +37,6 @@ mod skills;
 mod start;
 mod start_reclaim;
 mod status;
+mod taste;
 mod track;
 mod verify;

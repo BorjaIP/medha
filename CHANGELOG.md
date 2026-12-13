@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **A project writes the taste its review is measured against.** `medha init` scaffolds
+  `notes/taste.md` with five `want:` lines, five `never:` lines and one `bar:` sentence, the written
+  shape beside `notes/anti-vision.md`; `medha lint` warns, without failing, when a list holds fewer
+  than five lines or the bar is absent or shorter than a sentence, and `medha review` prints the bar
+  before the verdict (`taste: none` when the project has no file). The reviewer reads the file as
+  findings and never as a block, and the reading is a new crate module, `src/taste.rs`.
 - **One declaration and one validator per contract.** `medha preflight` and `medha round` read the KPI
   from a body `- kpi::` line while `medha lint`, `medha loop` and `medha queue --weekly` read the
   frontmatter `kpi:`, so `preflight` could pass without the command ever running and a round could

@@ -16,6 +16,7 @@ pub mod repo_standards;
 pub mod score;
 pub mod secrets;
 pub mod skills;
+pub mod taste;
 pub mod text_safety;
 pub mod verbs;
 pub mod versions;

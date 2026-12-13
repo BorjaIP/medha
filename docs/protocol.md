@@ -979,6 +979,10 @@ Use a log when the question is "what happened and when"; use a note when it is "
 
 A vision is a slogan; a bad Tuesday is a filter. The file is read at the three moments a claim is made or accepted: `medha review` prints the three sentences before the verdict and, when it refuses a task for a reason one of them names, quotes that sentence on stderr; `medha queue --weekly` lists the projects whose anti-vision carries a sentence dated in the last seven days; a task that only feeds the anti-vision is closed or cut, not re-proposed. `medha init` writes the file with a signed placeholder, and `medha lint` warns, without failing, when a project folder has none — a project without it is valid, it is only a project that has not written down what failure looks like.
 
+### The taste
+
+`notes/taste.md` sits beside the anti-vision: five `want:` lines, five `never:` lines and one `bar:` sentence. `medha init` scaffolds it; `medha lint` warns, without failing, when either list holds fewer than five lines or the `bar:` line is absent or shorter than a sentence; `medha review` prints the bar before the verdict, and `taste: none` when the project has no file. The bar is what a reviewer measures a diff against: it produces findings and never a block.
+
 ---
 
 ## 10. Digest and warnings

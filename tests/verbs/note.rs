@@ -2,7 +2,7 @@ use std::fs;
 
 use serde_json::Value;
 
-use crate::common::{Scratch, TestResult, anti_vision, note, read, task};
+use crate::common::{Scratch, TestResult, note, notes, read, task};
 
 const FIELDS: &str = "owner::me status::backlog priority::low type::chore slug::old";
 
@@ -10,7 +10,7 @@ fn board(
     scratch: &Scratch,
     blocks: &[&str],
 ) -> Result<std::path::PathBuf, Box<dyn std::error::Error>> {
-    anti_vision(&scratch.project_dir("atlas"))?;
+    notes(&scratch.project_dir("atlas"))?;
     scratch.project("atlas", &note("atlas", "", &task(FIELDS, blocks)))
 }
 
@@ -79,7 +79,7 @@ fn append_adds_a_dated_section_and_keeps_crlf() -> TestResult {
     let scratch = Scratch::new("note-append")?;
     board(&scratch, &["**Title:** Old"])?;
     let path = scratch.project_dir("atlas").join("notes/why.md");
-    anti_vision(&scratch.project_dir("atlas"))?;
+    notes(&scratch.project_dir("atlas"))?;
     fs::write(&path, "# Why\r\n\r\nfirst")?;
 
     let refused = scratch.run(&["note", "why", "--project", "atlas", "--body", "x"])?;
