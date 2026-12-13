@@ -197,3 +197,25 @@ fn a_skipped_baseline_is_a_tool_failure_and_not_a_decision() -> TestResult {
     assert_eq!(fs::read(&file)?, before);
     Ok(())
 }
+
+#[test]
+fn a_task_command_cannot_break_out_of_the_project_command() -> TestResult {
+    let scratch = Scratch::new("approval-task-injection")?;
+    for extra in ["x)||true", "x);true", "x;true", "$(true)", "a|b"] {
+        let file = board(
+            &scratch,
+            &format!("{RUNNING} verify::{extra}"),
+            "written-by: me\ncommand: false\n",
+        )?;
+        let before = fs::read(&file)?;
+        let out = scratch.run(&["verify", "wire-it", "--project", "atlas"])?;
+        assert_eq!(out.code, 2, "{extra}: {}", out.stderr);
+        assert!(
+            out.stderr.contains("verify:: must be one word"),
+            "{}",
+            out.stderr
+        );
+        assert_eq!(fs::read(&file)?, before);
+    }
+    Ok(())
+}

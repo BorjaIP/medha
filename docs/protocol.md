@@ -495,8 +495,9 @@ command with exit **18**, and `medha start` records `skipped · approval does no
 command`. A file with only `written-by:` keeps working as a legacy approval, and `medha lint`
 warns `legacy-approval`. A terminal stops a careless agent, not one that fakes a terminal.
 
-A task may carry `verify::<script>`, one word because the task line splits on spaces. It adds to
-the project command and never replaces it: both run, and both must pass.
+A task may carry `verify::<script>`, one word of letters, digits and `_ . / -` because the task line
+splits on spaces and a shell character could end the project command early (anything else is exit
+**2**). It adds to the project command and never replaces it: both run, and both must pass.
 
 The command runs in the project's `repo:` when the note declares one, otherwise in the project
 folder; the output is kept in `.verify/<slug>.log` and the sha256 of that output is printed
