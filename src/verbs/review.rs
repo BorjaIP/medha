@@ -62,6 +62,20 @@ fn baseline_refusal(file: &Path, slug: &str, baseline: &str, run: Option<&str>) 
             ),
         });
     }
+    if let Some(why) = baseline.strip_prefix("skipped · ") {
+        let why = why.split(" · ").next().unwrap_or(why);
+        return Some(Refusal {
+            err: MedhaError::Verification(format!(
+                "checks-fail-first: {slug}'s baseline was skipped ({why})"
+            )),
+            body: format!(
+                "checks-fail-first: {slug}'s baseline was skipped ({why}): that is a tool failure, not a decision\n  \
+                 fix it and start again with --resume, or a person waives it:\n  \
+                 medha start {} {slug} --resume --no-baseline \"<reason>\"\n",
+                file.display()
+            ),
+        });
+    }
     let base_sha = baseline
         .strip_prefix("red · ")
         .and_then(|rest| rest.split(" · ").nth(1))?;

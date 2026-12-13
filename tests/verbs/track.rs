@@ -72,7 +72,7 @@ fn a_new_task_is_created_and_started_in_one_write() -> TestResult {
     );
     let text = read(&file)?;
     assert!(text.contains(
-        "- [ ] #task owner::agent status::in-progress priority::medium type::fix slug::fix-the-login-form\n  **Title:** Fix the login `<form>`\n  **Run:** started 2026-12-09 10:00\n  **Baseline:** skipped · no verify.md · 2026-12-09 10:00\n"
+        "- [ ] #task owner::agent status::in-progress priority::medium type::fix slug::fix-the-login-form\n  **Title:** Fix the login `<form>`\n  **Run:** started 2026-12-09 10:00\n  **Baseline:** skipped · no acceptance command · 2026-12-09 10:00\n"
     ), "{text}");
     let log = read(&scratch.project_dir("atlas").join("logs").join("2026-12.md"))?;
     assert!(
