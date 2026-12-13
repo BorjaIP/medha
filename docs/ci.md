@@ -239,3 +239,8 @@ after a `uses:` line (`# v7.0.1`): `tests/pins-test.sh` matches that pattern, so
   [`review-contract.md`](review-contract.md). Five findings is what a person reads, six is where the
   list stops being a review; one comment per push, edited in place, so a re-review does not stack
   threads nobody closes; `/describe` is off because the body already follows the template.
+
+The two Cargo features are the only other prose this repository keeps out of comments. `test-failpoints`
+compiles the fault-injection hooks in `src/atomic/failpoint.rs`, and a release build omits them.
+`xtask` is what `cargo xtask <command>` needs; the alias in `.cargo/config.toml` switches it on, so a
+plain `cargo build` does not ship a second binary.
