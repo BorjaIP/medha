@@ -30,7 +30,8 @@ if source not in json.loads((root / "versions.json").read_text()):
 
 skills = len(list((root / "skills").glob("*/SKILL.md")))
 words = {"five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11}
-prose = [root / "README.md", root / "hermes/README.md", root / "CONTRIBUTING.md"]
+prose = [root / "README.md", root / "AGENTS.md", root / "hermes/README.md",
+          root / "CONTRIBUTING.md"]
 prose += sorted((root / "docs").glob("*.md"))
 prose += [root / n for n in ("plugin.json", "hermes/plugin.json", ".claude-plugin/plugin.json",
                              ".claude-plugin/marketplace.json")]
