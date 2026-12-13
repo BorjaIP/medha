@@ -25,6 +25,7 @@ struct Task {
     trace_ok: bool,
     has_baseline: bool,
     has_rejected: bool,
+    has_optimizing: bool,
 }
 
 impl Task {
@@ -145,6 +146,7 @@ pub(super) fn scan_board(
                 trace_ok: false,
                 has_baseline: false,
                 has_rejected: false,
+                has_optimizing: false,
             });
             continue;
         }
@@ -168,6 +170,8 @@ pub(super) fn scan_board(
                 current.acceptance = Some((number, text.to_owned()));
             } else if block_value(line, "Rejected").is_some() {
                 current.has_rejected = true;
+            } else if block_value(line, "Optimizing").is_some() {
+                current.has_optimizing = true;
             } else if block_value(line, "Baseline")
                 .is_some_and(|text| !text.trim_start_matches(WS).is_empty())
             {

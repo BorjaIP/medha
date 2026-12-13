@@ -103,6 +103,9 @@ pub struct ExecArgs {
     #[arg(help = "Project folder under `<vault>/medha/`")]
     #[arg(long, value_name = "SLUG")]
     pub project: Option<String>,
+    #[arg(help = "In one sentence, what this run was actually optimizing for")]
+    #[arg(long, value_name = "ONE_LINE", allow_hyphen_values = true)]
+    pub optimizing: Option<String>,
     #[arg(help = "The command and its arguments; one word is a whole shell line")]
     #[arg(
         last = true,

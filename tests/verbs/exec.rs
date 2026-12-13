@@ -17,12 +17,22 @@ fn board(
 }
 
 fn exec(scratch: &Scratch, command: &[&str]) -> Result<Out, Box<dyn std::error::Error>> {
+    exec_with(scratch, &[], command)
+}
+
+fn exec_with(
+    scratch: &Scratch,
+    flags: &[&str],
+    command: &[&str],
+) -> Result<Out, Box<dyn std::error::Error>> {
     let file = scratch
         .project_dir("atlas")
         .join("project.md")
         .display()
         .to_string();
-    let mut args = vec!["exec", file.as_str(), "x", "--"];
+    let mut args = vec!["exec", file.as_str(), "x"];
+    args.extend(flags);
+    args.push("--");
     args.extend(command);
     scratch.run(&args)
 }
@@ -214,6 +224,64 @@ fn the_round_log_records_the_launch_and_the_spend() -> TestResult {
     assert!(
         log.contains("**Budget:** spent 150 tokens, 1 calls, 0s · x · 2026-12-09 10:00\n"),
         "{log}"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_failed_run_keeps_what_it_was_optimizing_for() -> TestResult {
+    let scratch = Scratch::new("exec-optimizing-record")?;
+    let file = board(&scratch, RUNNING, &["**Title:** x"])?;
+    let out = exec_with(
+        &scratch,
+        &["--optimizing", "keeping the diff small"],
+        &["false"],
+    )?;
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert!(
+        read(&file)?.contains("  **Optimizing:** keeping the diff small\n"),
+        "{}",
+        read(&file)?
+    );
+    Ok(())
+}
+
+#[test]
+fn the_next_attempt_reads_what_the_last_was_optimizing_for() -> TestResult {
+    let scratch = Scratch::new("exec-optimizing-read")?;
+    let _file = board(&scratch, RUNNING, &["**Title:** x"])?;
+    exec_with(
+        &scratch,
+        &["--optimizing", "keeping the diff small"],
+        &["false"],
+    )?;
+    let out = exec(&scratch, &["true"])?;
+    let combined = format!("{}{}", out.stdout, out.stderr);
+    assert_eq!(
+        combined.lines().next(),
+        Some("optimizing: keeping the diff small"),
+        "{combined}"
+    );
+    Ok(())
+}
+
+#[test]
+fn an_unknown_word_is_recorded_and_no_flag_writes_nothing() -> TestResult {
+    let scratch = Scratch::new("exec-optimizing-unknown")?;
+    let file = board(&scratch, RUNNING, &["**Title:** x"])?;
+    exec_with(&scratch, &["--optimizing", "unknown"], &["false"])?;
+    assert!(
+        read(&file)?.contains("  **Optimizing:** unknown\n"),
+        "{}",
+        read(&file)?
+    );
+    let plain = Scratch::new("exec-optimizing-absent")?;
+    let plain_file = board(&plain, RUNNING, &["**Title:** x"])?;
+    exec(&plain, &["false"])?;
+    assert!(
+        !read(&plain_file)?.contains("**Optimizing:**"),
+        "{}",
+        read(&plain_file)?
     );
     Ok(())
 }

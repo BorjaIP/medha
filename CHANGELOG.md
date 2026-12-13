@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **A failed run says what it was actually optimizing for.** `medha exec --optimizing "<one line>"`
+  records `**Optimizing:**` next to the failure when the command it launched exits non-zero or a
+  budget stops it, verbatim and with no stamp, and the next run on that task prints the latest one as
+  `optimizing: <line>` before it launches anything. A run without the flag writes no block, and
+  `medha lint` warns, without failing, on a task with more than one run and no **Optimizing:** line;
+  no exit code is added.
 - **The night loop names the base it cuts from and the driver that runs.** `integrations/night/run.sh`
   now reads the `base::<sha>` token from the task block: the worktree is added at that commit instead
   of `origin/main`, and the commit count behind the `no-commit` verdict is measured from it, while a

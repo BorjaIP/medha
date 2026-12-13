@@ -6,7 +6,7 @@ use crate::budget::{budget_of_line, parse_budget, turn_caps_of_line};
 use crate::cli::{Cli, ExecArgs};
 use crate::clock::Clock;
 use crate::error::MedhaError;
-use crate::ledger::Document;
+use crate::ledger::{BlockKind, Document};
 use crate::lock::{self, LockOptions};
 use crate::verbs::{
     VerbOutput, header_of, loop_record, next_attempt, read_snapshot, resolve_target, stamp,
@@ -16,7 +16,7 @@ mod meter;
 mod vault;
 mod watch;
 
-use vault::{close, write_budget};
+use vault::{close, write_budget, write_optimizing};
 use watch::execute;
 
 fn raw_caps(line: &str) -> (Option<String>, Option<String>) {
@@ -86,6 +86,9 @@ pub fn run(
         .map_err(|err| MedhaError::Contract(format!("{slug}: {err}")))?
         .unwrap_or_default();
     let attempt = next_attempt(&doc, task);
+    let carried = task
+        .last_block(&BlockKind::Optimizing)
+        .map(|block| block.value.clone());
 
     if let Some(cap) = caps.attempts
         && attempt > cap
@@ -156,7 +159,20 @@ pub fn run(
     }
     drop(guard);
 
+    if let Some(prior) = &carried {
+        eprintln!("optimizing: {prior}");
+    }
     let result = execute(&args.command, &log, header_len, &caps, &turn_caps)?;
+    let failed = result.reason.is_some() || result.code != 0;
+    if failed
+        && let Some(optimizing) = &args.optimizing
+        && write_optimizing(file, project_dir, slug, optimizing, cli, env).is_err()
+    {
+        stderr.push_str(&format!(
+            "could not record what {slug} was optimizing for in {}\n",
+            file.display()
+        ));
+    }
     let seconds = result.millis / 1000;
     let used_tokens = result
         .tokens
