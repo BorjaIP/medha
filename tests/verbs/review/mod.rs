@@ -4,6 +4,7 @@ use std::process::Command;
 
 use crate::common::{Out, Scratch, TestResult, collect, note, read, task};
 
+mod branch;
 mod checkout;
 
 const RUNNING: &str = "owner::agent status::in-progress priority::high type::feature slug::wire-it";

@@ -10,7 +10,13 @@ fn accept_merged_fetches_origin_so_a_moved_main_proves_the_task() -> TestResult 
     let file = board(
         &scratch,
         &format!("repo: {}\n", repo.display()),
-        &review("pushed", &[&format!("**Trace:** commit {head}")]),
+        &review(
+            "pushed",
+            &[
+                &format!("**Run:** outcome passed · sha:{head}"),
+                &format!("**Trace:** commit {head}"),
+            ],
+        ),
     )?;
 
     let out = scratch.run(&[
@@ -70,7 +76,10 @@ fn accept_merged_closes_an_in_progress_task_only_when_main_holds_its_commit() ->
         &[
             task(
                 "owner::agent status::in-progress priority::low type::chore slug::claimed",
-                &[&format!("**Trace:** commit {base}")],
+                &[
+                    &format!("**Run:** outcome passed · sha:{base}"),
+                    &format!("**Trace:** commit {base}"),
+                ],
             ),
             task(
                 "owner::agent status::in-progress priority::low type::chore slug::busy",

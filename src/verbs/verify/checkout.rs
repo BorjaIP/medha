@@ -54,15 +54,19 @@ fn registered_worktree(repo: &Path, real: &Path) -> bool {
     })
 }
 
-pub(crate) fn branch_note(task: &TaskBlock, dir: &Path) -> Result<Option<String>, MedhaError> {
-    let Some(named) = task.last_block(&BlockKind::Run).and_then(|run| {
+fn run_segment<'a>(task: &'a TaskBlock, prefix: &str) -> Option<&'a str> {
+    task.last_block(&BlockKind::Run).and_then(|run| {
         run.value
             .split('\u{b7}')
-            .find_map(|part| part.trim().strip_prefix("branch "))
-    }) else {
+            .find_map(|part| part.trim().strip_prefix(prefix))
+            .map(str::trim)
+    })
+}
+
+pub(crate) fn branch_note(task: &TaskBlock, dir: &Path) -> Result<Option<String>, MedhaError> {
+    let Some(named) = run_segment(task, "branch ") else {
         return Ok(None);
     };
-    let named = named.trim();
     let ref_name = format!("refs/heads/{named}");
     if git_output(dir, &["rev-parse", "--verify", "-q", &ref_name]).is_none() {
         return Ok(Some(format!(
@@ -78,4 +82,43 @@ pub(crate) fn branch_note(task: &TaskBlock, dir: &Path) -> Result<Option<String>
             head.as_deref().unwrap_or("no branch")
         ))),
     }
+}
+
+pub(crate) fn receipt_on_branch(
+    task: &TaskBlock,
+    dir: &Path,
+    sha: &str,
+) -> Result<Option<String>, MedhaError> {
+    let Some(named) = run_segment(task, "branch ") else {
+        return Ok(None);
+    };
+    let has = |name: &str| {
+        git_output(
+            dir,
+            &["rev-parse", "--verify", "-q", &format!("{name}^{{commit}}")],
+        )
+        .is_some()
+    };
+    if !has(&format!("refs/heads/{named}")) {
+        return Ok(Some(format!(
+            "note: branch {named} no longer exists; reviewing without the branch check\n"
+        )));
+    }
+    let within = |ancestor: &str, of: &str| {
+        git_output(dir, &["merge-base", "--is-ancestor", ancestor, of]).is_some()
+    };
+    if has(sha) && !within(sha, &format!("refs/heads/{named}")) {
+        return Err(MedhaError::Refusal(format!(
+            "refusing to review: the pass at {sha} is not on {named}"
+        )));
+    }
+    if let Some(base) = run_segment(task, "base ").filter(|base| has(base))
+        && has(sha)
+        && within(sha, base)
+    {
+        return Err(MedhaError::Refusal(format!(
+            "refusing to review: the pass at {sha} predates the work ({named} was cut at {base})"
+        )));
+    }
+    Ok(None)
 }

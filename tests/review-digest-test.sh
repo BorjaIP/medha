@@ -63,7 +63,8 @@ repo: $paper
   **Trace:** branch main
 - [ ] #task owner::agent status::review priority::low type::chore slug::dd-bytrace
   **Title:** merged, known only by its trace
-  **Trace:** commit $paper_base · PR #7
+  **Run:** outcome passed
+  **Trace:** commit $paper_base
 - [ ] #task owner::agent status::review priority::low type::chore slug::ee-unmerged
   **Title:** not on main
   **Trace:** commit $paper_head
@@ -87,7 +88,7 @@ classes="$(for t in aa-nosha bb-docs cc-landed dd-bytrace ee-unmerged ff-failed-
 [ "$(class_of paper zz-failed)" = "inspect" ] && [ "$(class_of paper ff-failed-on-main)" = "inspect" ] \
   && ok "a failed verdict is never reversible, nor merged" || bad "a failure was given a cheap class: $classes"
 order="$(slugs_of paper)"
-[ "$order" = "ff-failed-on-main,zz-failed,dd-bytrace,ee-unmerged,gg-no-trace,cc-landed,bb-docs,aa-nosha" ] \
+[ "$order" = "ff-failed-on-main,zz-failed,ee-unmerged,gg-no-trace,cc-landed,dd-bytrace,bb-docs,aa-nosha" ] \
   && ok "urgency first, then merged, reversible, inspect" || bad "unexpected order: $order"
 
 cp "$docs" "$tmp/paper-before.md"
@@ -216,7 +217,7 @@ repo: $paper
   **Trace:** branch docs/more
 - [ ] #task owner::agent status::review priority::low type::chore slug::main-one
   **Title:** merged long ago
-  **Run:** started 2026-12-01 09:00 · ended 2026-12-01 10:00
+  **Run:** started 2026-12-01 09:00 · ended 2026-12-01 10:00 · outcome passed
   **Trace:** commit $paper_base
 - [ ] #task owner::agent status::review priority::low type::chore slug::red-one
   **Title:** red since yesterday

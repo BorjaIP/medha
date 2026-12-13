@@ -32,7 +32,9 @@ pub(super) fn evidence(repo: &Path, row: &Row, prs: &mut Prs) -> Evidence {
     let mut tried: Vec<String> = Vec::new();
     for sha in &shas {
         if out.proof.is_empty() && on_main(repo, sha) {
-            out.proof = format!("sha {sha}");
+            if row.prs.is_empty() {
+                out.proof = format!("sha {sha}");
+            }
         } else if out.proof.is_empty() {
             if at_hand(repo, sha) {
                 tried.push(format!("sha {sha}: not an ancestor of origin/main"));
@@ -186,11 +188,11 @@ pub(super) fn classify(repo: Option<&Path>, row: &Row, prs: &mut Prs) -> Class {
     if matches!(row.outcome, Some("failed" | "budget-stop" | "aborted")) {
         return class;
     }
-    if !class.proof.is_empty() {
-        class.name = Some("merged");
+    if row.outcome != Some("passed") {
         return class;
     }
-    if row.outcome != Some("passed") {
+    if !class.proof.is_empty() {
+        class.name = Some("merged");
         return class;
     }
     if verdict_is_stale(repo, &row.sha, &row.trace) {
