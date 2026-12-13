@@ -106,7 +106,9 @@ fn merged_prs(repo: &Path, task: &TaskBlock) -> Vec<(u64, String)> {
     prs_in_task(task)
         .into_iter()
         .filter_map(|number| match gh_pr(repo, number) {
-            PrState::Merged(Some(oid)) => Some((number, oid)),
+            PrState::Merged {
+                commit: Some(oid), ..
+            } => Some((number, oid)),
             _ => None,
         })
         .collect()
