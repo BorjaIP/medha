@@ -132,7 +132,7 @@ pub(super) fn run(
                 continue;
             }
             let run = task
-                .block(&BlockKind::Run)
+                .last_block(&BlockKind::Run)
                 .map(|block| block.value.as_str())
                 .unwrap_or_default();
             let Some(outcome) = part(run, "outcome ") else {

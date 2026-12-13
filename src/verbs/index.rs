@@ -108,7 +108,7 @@ pub fn digest(doc: &Document, now: NaiveDateTime, stale_hours: u32, done_hint: u
         }
         if status == "in-progress" && owner == "agent" {
             let started = task
-                .block(&BlockKind::Run)
+                .last_block(&BlockKind::Run)
                 .and_then(|run| started_stamp(&run.value));
             match started {
                 Some((text, at)) if (now - at).num_minutes() > limit => {

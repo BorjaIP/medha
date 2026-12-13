@@ -7,7 +7,8 @@ use crate::ledger::{BlockKind, Document};
 use crate::lock::{self, LockOptions, VaultLockGuard};
 use crate::text_safety::safe_text;
 use crate::verbs::{
-    self, commit, frontmatter_value, header_of, next_attempt, record_gate_refusal, waiting_on,
+    self, commit, frontmatter_value, header_of, next_attempt, record_gate_refusal,
+    verify::run_is_open, waiting_on,
 };
 
 mod baseline;
@@ -156,7 +157,11 @@ pub(crate) fn begin(
 
     let from_backlog = status == "backlog";
     let mut changed = doc.set_status(slug, "in-progress")? || doc.render_bytes() != before;
-    if doc.require_task(slug)?.block(&BlockKind::Run).is_none() {
+    let reclaim = doc
+        .require_task(slug)?
+        .last_block(&BlockKind::Run)
+        .is_none_or(|run| status == "blocked" || !run_is_open(&run.value));
+    if reclaim {
         doc.append_block(slug, BlockKind::Run, run_body)?;
         changed = true;
     }

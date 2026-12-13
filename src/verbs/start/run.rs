@@ -129,7 +129,7 @@ pub fn run(
         .map(|block| block.value.clone())
         .collect();
     let run_value = task
-        .block(&BlockKind::Run)
+        .last_block(&BlockKind::Run)
         .map(|block| block.value.clone())
         .unwrap_or_default();
 

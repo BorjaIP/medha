@@ -35,7 +35,7 @@
 | An unattended round starts on a free project and the right host | vault | `medha preflight` | `exit 8` | `MEDHA_HOST` | Without a `host::` line any host passes with a warning. |
 | The night does not start on a peer that cannot answer or on a window under 30m | vault | `medha nightly` | `exit 1`, `exit 6` | nobody | The connect happens once, at launch, so a peer that dies halfway through the night is not caught; with no `--until` no window is measured at all. |
 | A done task is not restarted | task | `medha start` | `exit 3` | nobody | Editing the status by hand reopens the task. |
-| A running task is not started twice | task | `medha start` | `exit 3` | `--resume` | `medha track` still continues a task already `in-progress`. |
+| A running task is not started twice | task | `medha start` | `exit 3` | `--resume` | `medha track` still continues a task already `in-progress`. A claim taken after a block or on a closed `**Run:**` appends a new Run instead of reusing the old one; `--resume` on an open Run keeps it. |
 | A claim is released, not closed | task | `medha done` | `exit 4` | nobody | It reads the status and nothing else: a task in `review` goes back with `--reopen`. It closes the open last `**Run:**` with `ended <ts>` and `released`, so the card is not drawn as running; a `backlog` or `blocked` row with an open Run is not reachable yet. |
 | A blocked task is not claimed | task | `medha start` | `exit 3` | a person editing `blocked_by::` on the task line | A blocker in `review` with a passing receipt counts as settled, and a status edited by hand goes around it. |
 | A task that asks first is not claimed with a question open | task | `src/verbs/start/questions.rs` | `exit 3` | a person answering the `**Question:**` line in the vault | Only `medha start` and `medha track` check it; whether an answer is true, or the questions were the right ones, is for the reviewer who reads them. |
@@ -48,7 +48,7 @@
 | A transcript is not evidence | task | `medha verify` | `exit 7` | nobody | It recognises only a `sessions/` path on the `**Trace:**` line itself. |
 | The acceptance command passes | task | `medha verify` | `exit 5` | nobody | It is only as strong as the one command in `verify.md`. |
 | Work stays inside its declared files | task | `medha verify` | `exit 5` | a person editing `touch::` on the task line | It compares uncommitted and untracked files with `HEAD`, so a change committed before verifying is invisible. |
-| Review needs a passing receipt | task | `medha review` | `exit 6` | nobody | `medha verify` stamps the first `**Run:**` line and `medha review` reads the last, so with two of them an old pass outlives a new failure. |
+| Review needs a passing receipt | task | `medha review` | `exit 6` | nobody | `medha verify` and `medha review` both read the last `**Run:**`, so an old pass does not outlive a new failure; neither checks that the receipt's sha belongs to the task's work. |
 | Review needs a baseline | task | `medha review` | `exit 5` | `--no-baseline "<reason>"` | A task started outside `medha start` may have none, and a skipped or waived one satisfies it. |
 | A red baseline needs a pass on a new commit | task | `medha review` | `exit 6` | `--no-baseline "<reason>"` | Any other commit satisfies it, including one that changes nothing relevant. |
 | The runner takes only a task in progress | task | `medha exec` | `exit 3` | nobody | Work launched without the runner is never asked. |

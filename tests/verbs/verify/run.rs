@@ -153,3 +153,36 @@ fn a_command_that_outlives_the_cap_is_killed_and_fails() -> TestResult {
     assert!(read(&file)?.contains("outcome failed"));
     Ok(())
 }
+
+#[test]
+fn the_receipt_goes_on_the_last_run_and_the_first_is_left_alone() -> TestResult {
+    let scratch = Scratch::new("verify-last-run")?;
+    let first =
+        "**Run:** started 2026-12-01 09:00 · ended 2026-12-01 10:00 · outcome failed · sha:abc1234";
+    let file = board(
+        &scratch,
+        "echo hi",
+        &running(&[
+            "**Title:** Wire it",
+            first,
+            "**Run:** started 2026-12-09 09:30 · checkout-free",
+        ]),
+    )?;
+    let out = verify(&scratch, &[])?;
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let text = read(&file)?;
+    let runs: Vec<&str> = text
+        .lines()
+        .map(str::trim_start)
+        .filter(|line| line.starts_with("**Run:**"))
+        .collect();
+    assert_eq!(runs.len(), 2, "{text}");
+    assert_eq!(runs[0], first, "{text}");
+    assert!(
+        runs[1].starts_with(
+            "**Run:** started 2026-12-09 09:30 · ended 2026-12-09 10:00 · checkout-free · outcome passed"
+        ),
+        "{text}"
+    );
+    Ok(())
+}

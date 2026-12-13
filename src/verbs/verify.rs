@@ -181,13 +181,13 @@ pub fn run(
     let mut doc = Document::from_bytes(&before)?;
     let run_value = doc
         .require_task(slug)?
-        .block(&BlockKind::Run)
+        .last_block(&BlockKind::Run)
         .map(|block| without_receipt(&block.value));
     let ended = stamp(clock);
     match run_value {
         Some(run) => {
             let line = with_ended(&format!("{run} · outcome {outcome}{receipt}"), &ended);
-            doc.upsert_block(slug, BlockKind::Run, &line)?;
+            doc.upsert_last_block(slug, BlockKind::Run, &line)?;
         }
         None => {
             let line = with_ended(
