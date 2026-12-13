@@ -92,6 +92,9 @@ git -C "$tmp/repo" push -q origin main
 printf '# atlas\n' > "$tmp/vault/medha/atlas/project.md"
 printf 'first-task\nsecond-task\n' > "$tmp/queue.txt"
 : > "$tmp/gh-called"
+git -C "$tmp/repo" -c user.name=t -c user.email=t@t commit -q --allow-empty -m "ahead of origin"
+side=$(git -C "$tmp/repo" rev-parse HEAD)
+git -C "$tmp/repo" reset -q --hard origin/main
 
 STUB_DIR="$tmp" PATH="$tmp/bin:$PATH" \
   MEDHA="$tmp/bin/medha" VAULT="$tmp/vault" PROJECT="atlas" REPO="$tmp/repo" \
@@ -190,6 +193,67 @@ READY_JSON='[{"slug": "logs", "description": "x"}]' night "$tmp/out8"
 [ -s "$tmp/out8/logs/logs.brief.md" ] && [ -s "$tmp/out8/logs/logs.receipt" ] \
   && pass "a task called logs does not delete the logs" \
   || bad "a task called logs: $(ls "$tmp/out8/logs")"
+
+night_order() {
+  local order=$1 out=$2
+  rm -f "$tmp/started" "$tmp/claude-called" "$tmp/codex-called"
+  STUB_DIR="$tmp" PATH="$tmp/bin:$PATH" ORDER="$order" \
+    MEDHA="$tmp/bin/medha" VAULT="$tmp/vault" PROJECT="atlas" REPO="$tmp/repo" \
+    OUT="$out" MAX_TASKS=1 bash "$loop" > "$tmp/night.out" 2>&1
+}
+
+READY_JSON="[{\"slug\": \"pinned-task\", \"description\": \"pin it\", \"acceptance\": \"base::$side\"}]" \
+  night_order codex "$tmp/out9"
+want=$(git -C "$tmp/repo" rev-parse --short "$side")
+got=$(git -C "$tmp/out9/wt/pinned-task" rev-parse --short HEAD 2>/dev/null)
+[ "$got" = "$want" ] \
+  && pass "a task carrying base:: gets a worktree whose HEAD is that commit" \
+  || bad "pinned-task HEAD is '$got', expected '$want'"
+grep -q "^commits: 0" "$tmp/out9/logs/pinned-task.receipt" 2>/dev/null \
+  && pass "the commit count is measured from the pinned base" \
+  || bad "the pinned receipt: $(cat "$tmp/out9/logs/pinned-task.receipt" 2>/dev/null)"
+grep -q -- '--harness codex' "$tmp/started" \
+  && pass "ORDER=codex hands medha start --harness codex" \
+  || bad "start was called with: $(cat "$tmp/started" 2>/dev/null)"
+
+READY_JSON='[{"slug": "free-task", "description": "no pin"}]' night_order codex "$tmp/out10"
+want=$(git -C "$tmp/repo" rev-parse --short origin/main)
+got=$(git -C "$tmp/out10/wt/free-task" rev-parse --short HEAD 2>/dev/null)
+[ "$got" = "$want" ] \
+  && pass "a task without the token still cuts from origin/main" \
+  || bad "free-task HEAD is '$got', expected origin/main '$want'"
+
+READY_JSON='[{"slug": "lost-base", "description": "pin", "acceptance": "base::1111111111111111"}]' night_order codex "$tmp/out13"
+grep -q '^verdict: bad-base' "$tmp/out13/logs/lost-base.receipt" 2>/dev/null \
+  && grep -q 'lost-base: its base:: is not a commit' "$tmp/out13/logs/run.log" \
+  && [ ! -e "$tmp/out13/wt/lost-base" ] \
+  && pass "a base:: that names no commit is skipped, never run on origin/main" \
+  || bad "a base:: that names no commit: $(cat "$tmp/out13/logs/lost-base.receipt" 2>/dev/null)"
+
+git -C "$tmp/repo" branch -q -f pinned-alias "$side"
+READY_JSON='[{"slug": "named-base", "description": "pin", "acceptance": "base::pinned-alias"}]' night_order codex "$tmp/out14"
+want=$(git -C "$tmp/repo" rev-parse --short pinned-alias)
+got=$(git -C "$tmp/out14/wt/named-base" rev-parse --short HEAD 2>/dev/null)
+[ "$got" = "$want" ] \
+  && pass "a base:: that names a branch is resolved, not silently dropped" \
+  || bad "named-base HEAD is '$got', expected '$want'"
+
+READY_JSON='[{"slug": "broken-row", "description": {"x": 1}}]' night_order codex "$tmp/out15"
+grep -q '^verdict: no-brief' "$tmp/out15/logs/broken-row.receipt" 2>/dev/null \
+  && [ ! -e "$tmp/out15/wt/broken-row" ] \
+  && pass "a row whose fields are not text is skipped, never run on origin/main" \
+  || bad "a row whose fields are not text: $(cat "$tmp/out15/logs/broken-row.receipt" 2>/dev/null), $(tail -2 "$tmp/out15/logs/run.log" 2>/dev/null)"
+
+READY_JSON='[{"slug": "labelled-task", "description": "no pin"}]' night_order claude "$tmp/out11"
+grep -q -- '--harness claude-code' "$tmp/started" \
+  && pass "ORDER=claude hands medha start --harness claude-code" \
+  || bad "start was called with: $(cat "$tmp/started" 2>/dev/null)"
+
+READY_JSON='[{"slug": "fallback-task", "description": "codex first"}]' night_order codex,claude "$tmp/out12"
+grep -q "fallback-task: codex exited 1" "$tmp/out12/logs/run.log" \
+  && grep -q "^driver: claude$" "$tmp/out12/logs/fallback-task.receipt" \
+  && pass "the driver that failed and the driver that ran are both recorded" \
+  || bad "the fallback: $(cat "$tmp/out12/logs/fallback-task.receipt" 2>/dev/null)"
 
 if [ "$fail" -gt 0 ]; then
   printf '%s failure(s)\n' "$fail" >&2
