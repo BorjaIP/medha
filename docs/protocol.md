@@ -1178,7 +1178,16 @@ Nothing is normalised: a changed blank line is a changed plan.
 | 15 | `regression` | The round's KPI moved against `--direction` from the previous round's (for the first round, from its own start). |
 | 16 | `red-baseline` | `bash tests/run.sh` exited non-zero at `round-start`. |
 | 17 | `gate` | During the round `medha queue` refused a close (5 or 6), or `medha start` refused on the review WIP cap (7). |
-| 19 | `goal` | The `stop:` line of `loop.md` exited 0: the objective the loop was declared for is met. |
+| 19 | `goal` | The `stop:` line of `loop.md` exited 0: the objective the loop was declared for is met. It runs capped by `MEDHA_LOOP_TIMEOUT` seconds (300 by default), and a line still running at the cap is not the goal. |
+
+The `goal` line is the only stop decided by a command the project writes, so it runs under the
+same watchdog as every other command `medha` starts: `MEDHA_LOOP_TIMEOUT` sets its cap in
+seconds, and 300 is used when it is unset, empty, `0` or unreadable. A line that ignores the
+signal is killed at the cap and `check` prints one line on stderr,
+`medha: the stop line was still running at <cap>s, so goal is not met`, then carries on: the goal
+did not hold, so `check` prints `go` unless an earlier stop already holds. A timeout is a
+condition not met, never a refusal, so it spends no exit code and adds no row to
+[guardrails.md](guardrails.md).
 
 `medha exec` writes the spend and the launches into the log as they happen, so every run
 counts, with or without `budget::`, and the note's own `**Budget:**` line being replaced loses

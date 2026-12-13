@@ -6,7 +6,7 @@ use serde_json::Value;
 
 use crate::verbs::one_line;
 
-pub(super) fn prs_of(text: &str) -> Vec<u64> {
+pub(crate) fn prs_of(text: &str) -> Vec<u64> {
     let mut prs = Vec::new();
     let bytes = text.as_bytes();
     let mut at = 0;
@@ -58,8 +58,14 @@ pub(super) fn push_pr(prs: &mut Vec<u64>, number: u64) {
 
 #[derive(Clone)]
 pub(crate) enum PrState {
-    Merged(Option<String>),
-    Open(String),
+    Merged {
+        commit: Option<String>,
+        head: Option<String>,
+    },
+    Open {
+        state: String,
+        head: Option<String>,
+    },
     Unasked(String),
 }
 
@@ -85,7 +91,7 @@ pub(crate) fn gh_pr(repo: &Path, number: u64) -> PrState {
             "view",
             &number.to_string(),
             "--json",
-            "state,mergeCommit",
+            "state,mergeCommit,headRefOid",
         ])
         .current_dir(repo)
         .env("GIT_TERMINAL_PROMPT", "0")
@@ -107,12 +113,20 @@ pub(crate) fn gh_pr(repo: &Path, number: u64) -> PrState {
         return PrState::Unasked(format!("gh pr view {number} answered nothing usable"));
     };
     let state = view.get("state").and_then(Value::as_str).unwrap_or("");
+    let head = view
+        .get("headRefOid")
+        .and_then(Value::as_str)
+        .filter(|oid| !oid.is_empty())
+        .map(str::to_owned);
     if state != "MERGED" {
-        return PrState::Open(if state.is_empty() {
-            "no state".to_owned()
-        } else {
-            state.to_owned()
-        });
+        return PrState::Open {
+            state: if state.is_empty() {
+                "no state".to_owned()
+            } else {
+                state.to_owned()
+            },
+            head,
+        };
     }
     let commit = view
         .get("mergeCommit")
@@ -120,7 +134,7 @@ pub(crate) fn gh_pr(repo: &Path, number: u64) -> PrState {
         .and_then(Value::as_str)
         .filter(|oid| !oid.is_empty())
         .map(str::to_owned);
-    PrState::Merged(commit)
+    PrState::Merged { commit, head }
 }
 
 #[cfg(test)]

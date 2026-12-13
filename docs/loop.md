@@ -36,7 +36,9 @@ or says `unknown`.
 
 `stop:` is one shell line in the frontmatter. `medha loop check` runs it at every check and stops
 with `19 goal` when it exits 0, so a loop ends because the work it was declared for is done, not
-because a clock ran out or a budget did.
+because a clock ran out or a budget did. It runs under a cap of `MEDHA_LOOP_TIMEOUT` seconds (300
+by default), because a check sits between tasks: a line that hangs is killed at the cap, and a
+timed-out line is the goal not met, never a refusal.
 
 ```yaml
 stop: bash tests/goal.sh          # exits 0 when the objective is met
@@ -103,10 +105,13 @@ done
 
 `integrations/night/run.sh` is that loop written down for an unattended night: `queue
 --accept-merged` first so a pull request somebody else merged is absorbed instead of lingering in
-review, one worktree per task recorded on the task with `start --worktree`, one receipt per task
+review, one worktree per task cut from `origin/main` — or from the `base::<sha>` token the task
+carries, so a trial runs at the commit it names and its commit count is measured from there —
+recorded on the task with `start --worktree`, one receipt per task
 carrying both exit codes, a pull request only after the loop re-runs both suites itself, and a stop
 when the board empties, a cap is reached, `MAX_FAILS` tasks in a row come out red, or `<out>/stop`
-exists. It never merges.
+exists. A `base::` that names no commit in the checkout is written down as `bad-base` and skipped
+instead of running somewhere else. It never merges.
 
 Four things are the binary's and are calls to it: `preflight` before the first task, `harness` for
 the driver order, `cleanup` for the trees a finished task no longer needs, and `pr` for the pull
@@ -124,7 +129,11 @@ already delivered) is written down as `no-commit` and is never handed to the nex
 slug is skipped for the rest of the run so the loop does not pick it again. The drivers come from
 `medha harness` — the one `harnesses:` line in `config.md` — with `codex` appended when it is
 installed but unlisted and a name the loop cannot drive dropped; `ORDER` overrides the order for one
-run, and only a non-zero exit moves down the chain.
+run, and only a non-zero exit moves down the chain. The first of them is handed to `medha start` as
+`--harness`, so the **Run:** line names the driver the loop launched and not whatever the checkout
+happened to detect; `claude` in `ORDER` is written `claude-code`. When that driver fails and the
+next one runs, the `say` line names the failed one and `driver:` in the receipt names the one that
+ran.
 
 A task may produce another task, or a bug worth its own line. The loop does not need to know: it
 reads the board again on every round, so whatever the agent added is simply the next one.
