@@ -4,6 +4,7 @@ use crate::error::MedhaError;
 use crate::ledger::{BlockKind, Document};
 use crate::text_safety::safe_text;
 use crate::verbs::log::{Prepared, append_event_locked, prepare_event};
+use crate::verbs::verify::{run_is_open, with_ended};
 use crate::verbs::{Target, VerbOutput, commit, project_name, read_snapshot, stamp};
 
 use super::{Report, snapshot};
@@ -29,6 +30,15 @@ pub(super) fn release_task(
 
     let note = format!("Released: {}", safe_text(reason));
     doc.set_status(slug, "backlog")?;
+    let open_run = doc
+        .require_task(slug)?
+        .last_block(&BlockKind::Run)
+        .map(|block| block.value.clone())
+        .filter(|run| run_is_open(run));
+    if let Some(run) = open_run {
+        let closed = format!("{} · released", with_ended(&run, &now));
+        doc.upsert_last_block(slug, BlockKind::Run, &closed)?;
+    }
     doc.append_block(slug, BlockKind::Note, &note)?;
     commit(file, doc.render_bytes(), Some(&before))?;
 

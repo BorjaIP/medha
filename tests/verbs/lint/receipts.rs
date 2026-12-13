@@ -75,3 +75,21 @@ fn a_run_nobody_closed_is_stale_at_twelve_hours() -> TestResult {
     }
     Ok(())
 }
+#[test]
+fn a_run_ended_with_no_date_is_still_open() -> TestResult {
+    let scratch = Scratch::new("lint-bare-ended")?;
+    let tasks = task(
+        "owner::me status::in-progress priority::high type::chore slug::old",
+        &[
+            "**Title:** Old",
+            "**Run:** started 2026-12-08 21:00 · ended · branch main",
+        ],
+    );
+    let (code, out) = lint(&scratch, &tasks)?;
+    assert_eq!(code, 0, "{out}");
+    assert!(
+        out.contains("warning: stale since 2026-12-08 21:00 with no outcome"),
+        "{out}"
+    );
+    Ok(())
+}

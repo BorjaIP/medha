@@ -177,9 +177,7 @@ pub(super) fn scan_board(
                 current.run_started = text
                     .strip_prefix("started ")
                     .map(|rest| (number, rest.chars().take(16).collect::<String>()));
-                current.run_ended = text
-                    .split(|c: char| !c.is_ascii_alphanumeric())
-                    .any(|word| word == "ended");
+                current.run_ended = !crate::verbs::verify::run_is_open(text);
                 if let Some(named) = crate::harness::type_in(text)
                     && !crate::harness::known(named)
                 {

@@ -24,7 +24,7 @@ use checkout::checkout_of;
 use command::{run_command, timeout_secs};
 pub(crate) use diff::glob_matches;
 use diff::{changed_files, judged};
-pub(crate) use receipt::{receipt_of, with_ended, without_receipt};
+pub(crate) use receipt::{receipt_of, run_is_open, with_ended, without_receipt};
 
 #[allow(clippy::too_many_lines)]
 pub fn run(

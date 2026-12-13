@@ -35,7 +35,7 @@ suite() {
   fi
 }
 
-if out="$(bash "$lint" "$fx/valid.md" 2>&1)" && [ -z "$out" ]; then
+if out="$(MDN_NOW="2026-10-10 15:00" bash "$lint" "$fx/valid.md" 2>&1)" && [ -z "$out" ]; then
   pass "valid.md passes"
 else
   bad "valid.md should pass; got: $out"
@@ -65,7 +65,7 @@ for c in "${cases[@]}"; do
   fi
 done
 
-if out="$(bash "$lint" "$fx/valid-run.md" 2>&1)" && [ -z "$out" ]; then
+if out="$(MDN_NOW="2026-10-10 16:00" bash "$lint" "$fx/valid-run.md" 2>&1)" && [ -z "$out" ]; then
   pass "valid-run.md passes"
 else
   bad "valid-run.md should pass; got: $out"

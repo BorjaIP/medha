@@ -117,13 +117,43 @@ fn release_sends_an_in_progress_task_back_to_the_backlog() -> TestResult {
         "{text}"
     );
     assert!(
-        text.contains("  **Run:** started 2026-12-08 09:00 · sha:abc1234\n"),
+        text.contains(
+            "  **Run:** started 2026-12-08 09:00 · ended 2026-12-09 10:00 · sha:abc1234 · released\n"
+        ),
         "{text}"
     );
     let log = read(&scratch.project_dir("atlas").join("logs/2026-12.md"))?;
     assert!(
         log.contains("- 2026-12-09 10:00 · released · old · the run died\n"),
         "{log}"
+    );
+    Ok(())
+}
+
+#[test]
+fn release_closes_the_last_run_and_leaves_the_earlier_one() -> TestResult {
+    let scratch = Scratch::new("done-release-last-run")?;
+    let file = board_with(
+        &scratch,
+        IN_PROGRESS,
+        &[
+            "**Title:** Old",
+            "**Run:** started 2026-12-07 09:00 · ended 2026-12-07 10:00 · outcome failed",
+            "**Run:** started 2026-12-08 09:00",
+        ],
+    )?;
+    let out = scratch.run(&["done", "old", "--project", "atlas", "--release", "died"])?;
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let text = read(&file)?;
+    assert!(
+        text.contains(
+            "  **Run:** started 2026-12-07 09:00 · ended 2026-12-07 10:00 · outcome failed\n"
+        ),
+        "{text}"
+    );
+    assert!(
+        text.contains("  **Run:** started 2026-12-08 09:00 · ended 2026-12-09 10:00 · released\n"),
+        "{text}"
     );
     Ok(())
 }
