@@ -1,22 +1,3 @@
-//! `config.md` and the vault allow-list.
-//!
-//! The file is read line by line, with or without `---` fences:
-//!
-//! ```text
-//! vault: ~/vault            # the vault used when a call names none
-//! vaults: [/a, /b]          # or one `  - /path` per line: the other vaults a call may name
-//! harnesses: hermes, codex  # the order `medha harness` reports and `harness set` rewrites
-//! review: pr-agent:review:full  # the marker that says which comment is a pull request's review
-//! repo: ~/projects/app      # the repository `medha preflight` checks when MEDHA_REPO is unset
-//! ```
-//!
-//! plus the `land.*` lines of [`land`].
-//!
-//! A call may name only the default vault, a vault listed under `vaults:`, one
-//! named in `MEDHA_VAULTS`, or a folder inside any of them; a verb that can be
-//! driven by a model must not be able to name an arbitrary folder and have
-//! `medha/*/project.md` written there.
-
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
@@ -26,21 +7,14 @@ use crate::paths;
 mod land;
 pub use land::{LandPolicy, Transport, parse_land, read_land};
 
-/// The marker `medha findings` reads when `config.md` names none.
 pub const DEFAULT_REVIEW_MARKER: &str = "pr-agent:review:full";
 
-/// What `config.md` says outside `land.*`, with `~` already expanded.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct VaultConfig {
-    /// `vault:`
     pub default: Option<PathBuf>,
-    /// `vaults:`
     pub extra: Vec<PathBuf>,
-    /// `harnesses:`; empty means the default order.
     pub harnesses: Vec<String>,
-    /// `review:`
     pub review: Option<String>,
-    /// `repo:`
     pub repo: Option<PathBuf>,
 }
 
@@ -48,7 +22,6 @@ fn home_var() -> &'static str {
     if cfg!(windows) { "USERPROFILE" } else { "HOME" }
 }
 
-/// Strip spaces, a trailing ` # comment` and one pair of matching quotes.
 fn clean_value(raw: &str) -> String {
     let mut value = raw.trim();
     if let Some(at) = value.find(" #") {
@@ -61,8 +34,6 @@ fn clean_value(raw: &str) -> String {
     value.trim().to_string()
 }
 
-/// Expand a leading `~` or `~/` with the home directory, and drop a trailing
-/// `/` (the root excepted).
 #[must_use]
 pub fn expand_path(value: &str, env: &dyn Fn(&str) -> Option<OsString>) -> PathBuf {
     let home = env(home_var()).filter(|home| !home.is_empty());
@@ -81,7 +52,6 @@ pub fn expand_path(value: &str, env: &dyn Fn(&str) -> Option<OsString>) -> PathB
     PathBuf::from(text)
 }
 
-/// Parse the text of a `config.md`.
 #[must_use]
 pub fn parse_config(text: &str, env: &dyn Fn(&str) -> Option<OsString>) -> VaultConfig {
     let mut default = String::new();
@@ -148,10 +118,6 @@ pub fn parse_config(text: &str, env: &dyn Fn(&str) -> Option<OsString>) -> Vault
     }
 }
 
-/// Read and parse the config file.
-///
-/// # Errors
-/// [`MedhaError::Usage`] when the file cannot be read.
 pub fn read_config(
     path: &Path,
     env: &dyn Fn(&str) -> Option<OsString>,
@@ -161,15 +127,10 @@ pub fn read_config(
     Ok(parse_config(&String::from_utf8_lossy(&bytes), env))
 }
 
-/// The config file path for this environment.
-///
-/// # Errors
-/// [`MedhaError::Usage`] when no base directory can be found.
 pub fn config_file(env: &dyn Fn(&str) -> Option<OsString>) -> Result<PathBuf, MedhaError> {
     paths::config_path(env, cfg!(windows))
 }
 
-/// The paths `MEDHA_VAULTS` names, one per entry (`:`-separated, `;` on Windows).
 fn env_vaults(env: &dyn Fn(&str) -> Option<OsString>) -> Vec<PathBuf> {
     let Some(value) = env(paths::ENV_VAULTS).filter(|value| !value.is_empty()) else {
         return Vec::new();
@@ -179,12 +140,6 @@ fn env_vaults(env: &dyn Fn(&str) -> Option<OsString>) -> Vec<PathBuf> {
         .collect()
 }
 
-/// The vault a verb works in: `explicit` (`--vault`) when the owner allowed it,
-/// else the configured default.
-///
-/// # Errors
-/// [`MedhaError::Usage`] (exit 2): no config or no `vault:` when none is named,
-/// a vault that does not exist, or one that is not allowed.
 pub fn resolve_vault(
     explicit: Option<&Path>,
     env: &dyn Fn(&str) -> Option<OsString>,
@@ -255,11 +210,6 @@ pub fn resolve_vault(
     )))
 }
 
-/// `<vault>/medha/<project>/project.md`.
-///
-/// # Errors
-/// [`MedhaError::Usage`] when `project` is not a kebab-case slug (it names a
-/// folder, so it must not climb out of `medha/`).
 pub fn project_file(vault: &Path, project: &str) -> Result<PathBuf, MedhaError> {
     if !crate::verbs::is_kebab_slug(project) {
         return Err(MedhaError::Usage(format!(

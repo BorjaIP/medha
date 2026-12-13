@@ -83,13 +83,26 @@ the repository and it is idempotent.
 
 ## 7. Rules for a change here
 
+- **No comments. None, in any language**: not `//`, not `///`, not `//!`, not `/* */`, not a trailing
+  note at the end of a line. `cargo xtask check-repo` fails on a comment line and there is no baseline
+  to freeze one in. The names carry the meaning; anything a person needs to read is a paragraph in
+  `docs/`, next to the code that it explains.
+- **Help text is data, never a comment.** `clap` renders `#[command(about = "…")]` and
+  `#[arg(help = "…")]`; a doc comment above the same item is the same thing written in the one place
+  this repository does not allow. Same for every other macro that reads attributes.
+- **300 lines per file, with no exception list.** `cargo xtask check-repo` fails a file over the cap,
+  a file that gains a comment, and a file that shrinks the frozen list unless the line is removed
+  with it. Above the cap, split by responsibility and re-export the moved names (`pub use`) so every
+  importer keeps resolving; never split by line number and never change a signature to fit.
+- **Folders by the product's vocabulary**, one module per file: a verb that grows becomes
+  `src/verbs/<verb>/` with its parts beside it, not a second flat file next to the first.
 - One subject per commit, Conventional Commit subject, no attribution trailers.
 - The pull request body has four headings: What changed, Why, How it was verified, Checklist. `medha pr`
   renders it.
-- `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test --locked` and
-  `bash tests/run.sh` before pushing. The suite includes the guardrail map: every exit code in `src`
-  has a row in `docs/guardrails.md` or is allowlisted and it fails when a new one appears without a
-  row.
+- `cargo fmt --all --check`, `cargo clippy --all-targets --all-features -- -D warnings`,
+  `cargo test --locked`, `cargo xtask check-repo` and `bash tests/run.sh` before pushing. The suite
+  includes the guardrail map: every exit code in `src` has a row in `docs/guardrails.md` or is
+  allowlisted and it fails when a new one appears without a row.
 - Prose is English, no em dashes and never a comma before "and".
 - Claim before the first write. Release with `medha done --release` when the work moves elsewhere,
   instead of closing a task that did not finish.

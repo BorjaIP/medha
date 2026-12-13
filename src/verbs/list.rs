@@ -1,7 +1,3 @@
-//! `medha list`: every task of one project or of the whole vault (read-only).
-//!
-//! No lock, nothing written.
-
 use std::ffi::OsString;
 use std::path::PathBuf;
 
@@ -16,7 +12,6 @@ use crate::verbs::{
     project_for_repo, read_snapshot, slug_in_vault, task_table,
 };
 
-/// The `project.md` files the filters narrow the vault to, with their folder names.
 fn selected(
     vault: &std::path::Path,
     args: &ListArgs,
@@ -51,9 +46,6 @@ fn selected(
     Ok(vec![(folder, file)])
 }
 
-/// # Errors
-/// [`MedhaError::Usage`] for an unknown project or repo, an unlisted vault or a
-/// symlink escape; [`MedhaError::Contract`] for a ledger that is not UTF-8 text.
 pub fn run(
     cli: &Cli,
     args: &ListArgs,

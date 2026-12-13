@@ -1,12 +1,3 @@
-//! The grammar of `budget::`, `turns::` and `maxturn::`.
-//!
-//! A dimension is tokens (`80k`, `1.5m`, `80000`), wall (`90s`, `25m`, `2h`), attempts (`3a`)
-//! or calls (`120c`). `m` is minutes and millions: the decimal point decides, so `25m` is
-//! minutes and `1.5m` is tokens. Zero, a repeated dimension and anything else is an error: a
-//! cap that cannot be read is never replaced by a default. The two turn caps are their own
-//! fields: `turns::` counts model turns and `maxturn::` caps the tokens one turn may load.
-
-/// The caps a `budget::` declares; wall is in seconds.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Budget {
     pub tokens: Option<u64>,
@@ -31,7 +22,6 @@ fn digits(text: &str) -> bool {
     !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit())
 }
 
-/// `[0-9]+` or `[0-9]+.[0-9]+`.
 fn decimal(text: &str) -> bool {
     text.split_once('.').map_or_else(
         || digits(text),
@@ -65,10 +55,6 @@ fn classify(item: &str) -> Option<(Dim, f64)> {
     }
 }
 
-/// The `budget::` value of a task line: `None` when there is none.
-///
-/// # Errors
-/// The reason the field cannot be read, as `medha lint` words it.
 pub fn budget_of_line(line: &str) -> Result<Option<Budget>, String> {
     let mut declared = line
         .split([' ', '\t', '\r'])
@@ -82,9 +68,6 @@ pub fn budget_of_line(line: &str) -> Result<Option<Budget>, String> {
     parse_budget(value).map(Some)
 }
 
-/// The two caps `budget::` has no word for: the model turns of a run, and the tokens (the
-/// context) a single turn may load. The runner writes both fields and counts them; an agent
-/// never types a turn count into the board.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct TurnCaps {
     pub turns: Option<u64>,
@@ -107,10 +90,6 @@ fn one_turn(text: &str) -> Option<u64> {
     parse_budget(text).ok().and_then(|budget| budget.tokens)
 }
 
-/// The `turns::` and `maxturn::` of a task line: `None` when neither is declared.
-///
-/// # Errors
-/// The reason a declared cap cannot be read, as `medha lint` words it.
 pub fn turn_caps_of_line(line: &str) -> Result<Option<TurnCaps>, String> {
     let mut caps = TurnCaps::default();
     for token in line.split([' ', '\t', '\r']) {
@@ -135,10 +114,6 @@ pub fn turn_caps_of_line(line: &str) -> Result<Option<TurnCaps>, String> {
     Ok((caps.turns.is_some() || caps.size.is_some()).then_some(caps))
 }
 
-/// Parse the comma-separated dimensions of one `budget::` value.
-///
-/// # Errors
-/// The reason the value cannot be read.
 pub fn parse_budget(value: &str) -> Result<Budget, String> {
     if value.is_empty() {
         return Err("budget:: is empty".to_owned());

@@ -1,6 +1,3 @@
-//! The write pipeline: options, the report, and the ordered steps that land a
-//! buffer atomically.
-
 use std::path::Path;
 use std::time::Duration;
 
@@ -17,27 +14,17 @@ use super::temp::{
 };
 use super::validate::{check_expected, validate_target};
 
-/// Pre-rename expectation on the target, to catch an external replacement
-/// (Syncthing or Obsidian committing over the file between read and write).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ExpectedTarget<'a> {
-    /// Skip the check (`--force`, or a caller with no prior snapshot).
     #[default]
     Any,
-    /// Refuse the rename if a file exists at the path right before it.
     MustNotExist,
-    /// Refuse the rename if the path is missing or its bytes differ from these.
     ExactBytes(&'a [u8]),
 }
 
-/// Options for [`write_atomic_with_options`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WriteOptions<'a> {
-    /// Pre-rename external-change guard.
     pub expected: ExpectedTarget<'a>,
-    /// After the rename, delete orphaned temp files in the same directory at
-    /// least this old. `None` disables the sweep; `Some(Duration::ZERO)`
-    /// removes every temp file, including another live writer's.
     pub sweep_stale_age: Option<Duration>,
 }
 
@@ -51,7 +38,6 @@ impl Default for WriteOptions<'_> {
 }
 
 impl<'a> WriteOptions<'a> {
-    /// For read-modify-write callers holding the exact bytes they read.
     #[must_use]
     pub fn expect_bytes(before: &'a [u8]) -> Self {
         Self {
@@ -60,7 +46,6 @@ impl<'a> WriteOptions<'a> {
         }
     }
 
-    /// For create-only writes.
     #[must_use]
     pub fn must_not_exist() -> Self {
         Self {
@@ -70,7 +55,6 @@ impl<'a> WriteOptions<'a> {
     }
 }
 
-/// What a committed write did.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WriteReport {
     pub bytes_written: usize,
@@ -78,22 +62,10 @@ pub struct WriteReport {
     pub swept_temps: usize,
 }
 
-/// Land `bytes` durably and atomically at `path` with [`WriteOptions::default`].
-///
-/// # Errors
-/// See [`write_atomic_with_options`].
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<WriteReport, AtomicWriteError> {
     write_atomic_with_options(path, bytes, &WriteOptions::default())
 }
 
-/// Land `bytes` durably and atomically at `path`.
-///
-/// Readers see either the complete old bytes or the complete new bytes. On any
-/// error but [`AtomicWriteError::PostRenameSync`] the target is as it was.
-///
-/// # Errors
-/// An [`AtomicWriteError`]; its `exit_code` and `MedhaError` conversion carry
-/// the exit-code mapping.
 pub fn write_atomic_with_options(
     path: &Path,
     bytes: &[u8],

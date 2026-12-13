@@ -1,7 +1,3 @@
-//! `medha init <dir>`: the project folder, its board, `notes/`, `verify.md` and `loop.md`.
-//!
-//! Idempotent: nothing that exists is rewritten.
-
 use std::path::Path;
 
 use crate::cli::InitArgs;
@@ -40,7 +36,6 @@ Prose for humans only. Everything the loop runs is in the frontmatter above.
 - blind:: write what this number cannot see, in six words or more
 "#;
 
-/// `my-app` -> `My App`, the title the other projects carry.
 fn title_of(slug: &str) -> String {
     slug.split('-')
         .map(|word| {
@@ -57,7 +52,6 @@ fn fill(template: &str, name: &str, title: &str) -> String {
     template.replace("{title}", title).replace("{name}", name)
 }
 
-/// The kebab-case slug of `dir`: its name, or the resolved folder's for `.`.
 fn slug_of(dir: &str) -> Result<String, MedhaError> {
     let name = dir.rsplit('/').next().unwrap_or(dir);
     if is_kebab_slug(name) {
@@ -76,7 +70,6 @@ fn slug_of(dir: &str) -> Result<String, MedhaError> {
     )))
 }
 
-/// Write `body` unless `path` exists; `false` when it did.
 fn scaffold(path: &Path, body: &str) -> Result<bool, MedhaError> {
     if path.exists() {
         return Ok(false);
@@ -85,7 +78,6 @@ fn scaffold(path: &Path, body: &str) -> Result<bool, MedhaError> {
     Ok(true)
 }
 
-/// Write the nine skills into an existing directory, printing each path written.
 fn install_skills(dir: &Path) -> Result<VerbOutput, MedhaError> {
     if !dir.exists() {
         return Err(MedhaError::Usage(format!(
@@ -106,9 +98,6 @@ fn install_skills(dir: &Path) -> Result<VerbOutput, MedhaError> {
     Ok(VerbOutput::new(out, String::new()))
 }
 
-/// # Errors
-/// [`MedhaError::Usage`] for a slug that is not kebab-case or a skills directory that does not
-/// exist, [`MedhaError::Failure`] when a folder or file cannot be created.
 pub fn run(args: &InitArgs) -> Result<VerbOutput, MedhaError> {
     if let Some(dir) = &args.skills {
         return install_skills(dir);

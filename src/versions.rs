@@ -1,10 +1,5 @@
-//! The one version: `Cargo.toml` declares it and five files repeat it. The release
-//! workflow tags a commit only when all of them agree, so a stale manifest is a
-//! release that installs something other than the binary it was built from.
-
 use std::path::Path;
 
-/// Every file besides `Cargo.toml` that declares the version.
 pub const DECLARED: [&str; 5] = [
     "manifest.json",
     "plugin/manifest.json",
@@ -27,8 +22,6 @@ fn declared_version(rel: &str, text: &str) -> Option<String> {
     })
 }
 
-/// The files whose version is not `expected`, one `<file>: <what it says>` per file.
-/// `versions.json` has to list the version as a key or Obsidian cannot install it.
 pub fn drifted(root: &Path, expected: &str) -> Vec<String> {
     let mut out = Vec::new();
     for rel in DECLARED {
@@ -86,8 +79,6 @@ mod tests {
         );
     }
 
-    /// A different `Cargo.toml` version names every file that still says the old one,
-    /// which is what makes the command fail instead of warning.
     #[test]
     fn another_version_names_every_file_that_declares_it() {
         let drift = drifted(root(), "0.0.1");

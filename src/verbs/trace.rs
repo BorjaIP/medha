@@ -1,9 +1,3 @@
-//! `medha trace start` and `medha trace finish`: deterministic git metadata
-//! for a task run.
-//!
-//! Read-only: no lock, no file written.
-//! Every `git` call passes `-C <repo>` and `GIT_TERMINAL_PROMPT=0`.
-
 use std::collections::HashSet;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -17,12 +11,9 @@ use crate::clock::Clock;
 use crate::error::MedhaError;
 use crate::verbs::{Ran, VerbOutput, git_output, json_pretty, run_with_timeout, stamp};
 
-/// The empty tree, the base of a diff when the repository had no commits at the start.
 const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbf2158";
-/// How long `gh` gets to answer.
 const GH_TIMEOUT: Duration = Duration::from_secs(15);
 
-/// The top level of the repository that holds `path`.
 fn resolve_repo(path: &Path) -> Result<PathBuf, MedhaError> {
     if !path.is_dir() {
         return Err(MedhaError::Usage(format!(
@@ -36,7 +27,6 @@ fn resolve_repo(path: &Path) -> Result<PathBuf, MedhaError> {
         .ok_or_else(|| MedhaError::Usage(format!("not a git repository: {}", path.display())))
 }
 
-/// The branch, `detached@<sha>` or `(no commits)`.
 fn branch_of(repo: &Path) -> String {
     let named = git_output(repo, &["rev-parse", "--abbrev-ref", "HEAD"]).unwrap_or_default();
     if !named.is_empty() && named != "HEAD" {
@@ -52,8 +42,6 @@ fn branch_of(repo: &Path) -> String {
     }
 }
 
-/// `(odd/tasks/<name>.md, blob hash)` for every markdown file directly in
-/// `odd/tasks`, in byte order of the path (`LC_ALL=C sort`).
 fn snapshot(repo: &Path) -> Vec<(String, String)> {
     let dir = repo.join("odd").join("tasks");
     let Ok(entries) = std::fs::read_dir(&dir) else {
@@ -85,7 +73,6 @@ fn shortstat(repo: &Path, args: &[&str]) -> String {
         .to_owned()
 }
 
-/// The link to open a document from Windows: `wslpath -w` when it exists, else the plain path.
 fn unc_link(full: &str) -> String {
     Command::new("wslpath")
         .arg("-w")
@@ -100,7 +87,6 @@ fn unc_link(full: &str) -> String {
         .unwrap_or_else(|| full.to_owned())
 }
 
-/// `#<n> <url>` of the pull request of the branch, or nothing. Never fails.
 fn pull_request(repo: &Path, branch: &str) -> String {
     if branch.starts_with("detached@") || branch == "(no commits)" {
         return String::new();
@@ -124,8 +110,6 @@ fn pull_request(repo: &Path, branch: &str) -> String {
     }
 }
 
-/// # Errors
-/// [`MedhaError::Usage`] for a path that is not a git repository or an unreadable snapshot file.
 pub fn run(
     cli: &Cli,
     action: &TraceAction,

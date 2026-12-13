@@ -8,10 +8,8 @@ use crate::ledger::{BlockKind, Document};
 use crate::lock::{self, LockOptions};
 use crate::verbs::{commit, read_snapshot};
 
-/// The command is over, so waiting longer for a busy vault costs nothing.
 const CLOSE_LOCK_SECS: u64 = 60;
 
-/// Replace the task's **Budget:** line and, for a stop, move it to `blocked`.
 pub(super) fn write_budget(
     file: &Path,
     before: &[u8],
@@ -27,8 +25,6 @@ pub(super) fn write_budget(
     commit(file, doc.render_bytes(), Some(before))
 }
 
-/// Take the lock again, read the file as it is now, and write the Budget line: a note edited
-/// while the command ran keeps that edit.
 pub(super) fn close(
     file: &Path,
     project_dir: &Path,

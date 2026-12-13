@@ -1,5 +1,3 @@
-//! The refusal rules: text that names a credential is not worth logging.
-
 use super::scan::{
     Matcher, clean, find, is_dotted_word_char, is_ident_char, is_word_char, lead, run_end,
     starts_with_at, trail,
@@ -30,7 +28,6 @@ fn credentials_json(text: &str, at: usize) -> Option<usize> {
     })
 }
 
-/// `[A-Za-z0-9._/-]*\.(pem|key|p12|pfx)([^A-Za-z0-9_-]|$)`
 fn key_file(text: &str, at: usize) -> Option<usize> {
     fn path_char(byte: u8) -> bool {
         is_dotted_word_char(byte) || byte == b'/'
@@ -63,7 +60,6 @@ fn dot_rc(text: &str, at: usize) -> Option<usize> {
     })
 }
 
-/// `secrets?\.(ya?ml|json|toml)` after a boundary.
 fn secrets_file(text: &str, at: usize) -> Option<usize> {
     lead(text, at, is_word_char, |t, p| {
         if !starts_with_at(t, p, "secret") {
@@ -84,7 +80,6 @@ fn secrets_file(text: &str, at: usize) -> Option<usize> {
     })
 }
 
-/// `[Bb]earer[ \t]+[A-Za-z0-9._~+/-]{8,}`
 fn bearer(text: &str, at: usize) -> Option<usize> {
     let bytes = text.as_bytes();
     if !matches!(bytes.get(at), Some(b'B' | b'b')) || !starts_with_at(text, at + 1, "earer") {
@@ -100,7 +95,6 @@ fn bearer(text: &str, at: usize) -> Option<usize> {
     (end - spaces >= 8).then_some(end)
 }
 
-/// `prefix` then at least `min` bytes of `in_class`; the longest run.
 fn prefixed_run(
     text: &str,
     at: usize,
@@ -161,7 +155,6 @@ fn aws_key(text: &str, at: usize) -> Option<usize> {
         .then_some(at + 20)
 }
 
-/// `-----BEGIN[A-Z ]*PRIVATE KEY-----`
 fn private_key(text: &str, at: usize) -> Option<usize> {
     const BEGIN: &str = "-----BEGIN";
     if !starts_with_at(text, at, BEGIN) {
@@ -173,7 +166,6 @@ fn private_key(text: &str, at: usize) -> Option<usize> {
         .then_some(end + 5)
 }
 
-/// `eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}`
 fn jwt(text: &str, at: usize) -> Option<usize> {
     if !starts_with_at(text, at, "eyJ") {
         return None;
@@ -188,7 +180,6 @@ fn jwt(text: &str, at: usize) -> Option<usize> {
     (second_end - second_start >= 8).then_some(second_end)
 }
 
-/// `[A-Z][A-Z0-9_]*(TOKEN|SECRET|...)=[^ \t`]+` after a boundary.
 fn secret_assignment(text: &str, at: usize) -> Option<usize> {
     lead(text, at, is_ident_char, |t, p| {
         const SUFFIXES: [&str; 7] = [
@@ -220,7 +211,6 @@ fn secret_assignment(text: &str, at: usize) -> Option<usize> {
     })
 }
 
-/// The first rule, in the order of the awk program, that matches somewhere.
 const REFUSAL_RULES: [Matcher; 15] = [
     dot_env,
     ssh_key,
@@ -239,8 +229,6 @@ const REFUSAL_RULES: [Matcher; 15] = [
     secret_assignment,
 ];
 
-/// `Some(offending text)` when `text` names a credential file or carries a
-/// secret-bearing value; the text is then not worth logging.
 #[must_use]
 pub fn check_refusal(text: &str) -> Option<String> {
     REFUSAL_RULES

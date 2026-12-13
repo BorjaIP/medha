@@ -1,5 +1,3 @@
-/// Lower-case words between single spaces, so that case, punctuation and line
-/// wrapping never decide whether two sentences are the same one.
 #[must_use]
 pub fn normalize_words(text: &str) -> String {
     text.chars()
@@ -16,7 +14,6 @@ pub fn normalize_words(text: &str) -> String {
         .join(" ")
 }
 
-/// The word after `outcome ` in a Run line: `passed`, `failed`, `budget-stop` or `aborted`.
 pub(super) fn outcome_of(run: &str) -> Option<&str> {
     const WORDS: [&str; 4] = ["passed", "failed", "budget-stop", "aborted"];
     run.match_indices("outcome").find_map(|(at, word)| {
@@ -29,7 +26,6 @@ pub(super) fn outcome_of(run: &str) -> Option<&str> {
     })
 }
 
-/// `sha:<hex>` token of a Run line.
 pub(crate) fn sha_of(run: &str) -> Option<&str> {
     run.split([' ', '\t'])
         .find_map(|token| token.strip_prefix("sha:"))
@@ -43,7 +39,6 @@ pub(crate) fn sha_of(run: &str) -> Option<&str> {
         .filter(|hex| !hex.is_empty())
 }
 
-/// Commit-looking tokens (7 to 40 lower-case hex digits) of a Trace value.
 pub(crate) fn hexes_of(trace: &str) -> Vec<&str> {
     trace
         .split(|c: char| !c.is_ascii_alphanumeric())

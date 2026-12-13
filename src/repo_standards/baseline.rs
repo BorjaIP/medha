@@ -1,5 +1,3 @@
-//! The frozen offenders: `<path>\t<lines>\t<comments>`, one file per line.
-
 use std::collections::BTreeMap;
 use std::fs;
 use std::io;
@@ -7,7 +5,6 @@ use std::path::Path;
 
 use super::walk::{Counts, FileCounts};
 
-/// Read the baseline, empty when the file does not exist yet.
 pub fn read(path: &Path) -> io::Result<BTreeMap<String, Counts>> {
     let text = match fs::read_to_string(path) {
         Ok(text) => text,
@@ -34,7 +31,6 @@ pub fn read(path: &Path) -> io::Result<BTreeMap<String, Counts>> {
     Ok(frozen)
 }
 
-/// Write every file that is over the cap or carries a comment, and count them.
 pub fn write(path: &Path, files: &[FileCounts], max_lines: usize) -> io::Result<usize> {
     let rows: Vec<String> = files
         .iter()

@@ -21,11 +21,6 @@ fn usage(message: String) -> MedhaError {
     MedhaError::Usage(message)
 }
 
-/// `medha pr`: render the template, then hand it to `gh pr create`.
-///
-/// # Errors
-/// [`MedhaError::Usage`] for a refused input, [`MedhaError::Contract`] when the
-/// template lost a part this verb fills, [`MedhaError::Failure`] when `gh` fails.
 pub fn run(args: &PrArgs) -> Result<VerbOutput, MedhaError> {
     if !is_conventional(&args.title) {
         return Err(usage(

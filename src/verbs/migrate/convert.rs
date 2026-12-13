@@ -1,5 +1,3 @@
-//! The legacy `project.md` reader: `#task` lines become slugged blocks.
-
 use std::collections::HashSet;
 use std::path::Path;
 

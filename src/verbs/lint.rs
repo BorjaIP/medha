@@ -1,8 +1,3 @@
-//! `medha lint`: validate project notes against `docs/protocol.md` (read-only).
-//!
-//! A line scanner, not the CST: a lint must report every problem of a malformed file, so it
-//! walks the lines one by one, and nothing is written.
-
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
@@ -28,8 +23,6 @@ use board::scan_board;
 use report::{Diag, Finding, Kind, file_entries};
 use skill::lint_skill;
 
-/// # Errors
-/// [`MedhaError::Usage`] for no files, `--all` together with files, or an unlisted vault.
 pub fn run(
     cli: &Cli,
     args: &LintArgs,
@@ -179,8 +172,6 @@ fn lint_file(path: &Path, clock: &dyn Clock, env: &dyn Fn(&str) -> Option<OsStri
     diags
 }
 
-/// A KPI is a lens, and every lens hides something: one with no blind spot, or a placeholder
-/// of fewer than six words, is a metric whose cost is invisible.
 fn blind_spots(text: &str) -> Vec<(usize, String)> {
     let Some(kpi) = loop_contract::declare(text) else {
         return vec![(

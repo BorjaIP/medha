@@ -1,5 +1,3 @@
-//! The YAML frontmatter block and the scalar cleaning its values get.
-
 use crate::ledger::line_index::{LineMeta, Span};
 use crate::ledger::model::{FrontmatterBlock, FrontmatterField};
 

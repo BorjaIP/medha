@@ -27,7 +27,6 @@ const BINS: [&str; 25] = [
 ];
 
 pub(super) const WS: [char; 2] = [' ', '\t'];
-/// The text between pairs of `quote`, leftmost first, empty pairs skipped.
 pub(super) fn spans(text: &str, quote: char) -> Vec<&str> {
     let mut found = Vec::new();
     let mut rest = text;
@@ -45,12 +44,10 @@ pub(super) fn spans(text: &str, quote: char) -> Vec<&str> {
     found
 }
 
-/// What follows the leading blanks of an indented line; `None` for a line that is not indented.
 pub(super) fn indented(line: &str) -> Option<&str> {
     line.starts_with(WS).then(|| line.trim_start_matches(WS))
 }
 
-/// The value of `**<name>:**` on an indented line, leading spaces dropped.
 pub(super) fn block_value<'a>(line: &'a str, name: &str) -> Option<&'a str> {
     let rest = indented(line)?
         .strip_prefix("**")?
@@ -59,7 +56,6 @@ pub(super) fn block_value<'a>(line: &'a str, name: &str) -> Option<&'a str> {
     Some(rest.trim_start_matches(' '))
 }
 
-/// `- [ ] #task` and its checkbox; what follows it is left for the caller.
 pub(super) fn task_prefix(line: &str) -> Option<(bool, &str)> {
     let rest = line.strip_prefix("- [")?;
     let mark = rest
@@ -74,8 +70,6 @@ pub(super) fn one_of(value: &str, list: &[&str]) -> bool {
     list.contains(&value)
 }
 
-/// A **Trace:** line names something a person can check: a commit sha (7 to 40 hex digits),
-/// an issue or PR number, an https:// URL or a log under `.verify/`.
 pub(super) fn verifiable(line: &str) -> bool {
     let bytes = line.as_bytes();
     let numbered = line
@@ -103,12 +97,10 @@ pub(super) fn verifiable(line: &str) -> bool {
             })
 }
 
-/// A **Trace:** that points into `sessions/` is quoted material, not evidence.
 pub(super) fn cites_session(line: &str) -> bool {
     line.contains("sessions/")
 }
 
-/// A command in backticks decides an acceptance item; a noun phrase does not.
 pub(super) fn names_command(item: &str) -> bool {
     spans(item, '`').into_iter().any(|inner| {
         let first = inner
@@ -125,7 +117,6 @@ pub(super) fn names_command(item: &str) -> bool {
     })
 }
 
-/// Items `1. ` .. `30. ` of an acceptance line: item N ends where ` N+1. ` starts.
 pub(super) fn acceptance_items(text: &str) -> Vec<&str> {
     let mut items = Vec::new();
     let mut rest = text;

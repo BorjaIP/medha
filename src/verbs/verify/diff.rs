@@ -1,13 +1,9 @@
-//! What the judged tree holds: the files it changed and the token that sizes them.
-
 use std::path::Path;
 
 use crate::verbs::git_output;
 
-/// The empty tree of a SHA-1 repository: the first commit's change is the whole tree.
 const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbf2158";
 
-/// Whether `path` is matched by `glob`: `*` stays inside a path segment, `**` crosses them.
 pub(crate) fn glob_matches(glob: &[u8], path: &[u8]) -> bool {
     match glob.split_first() {
         None => path.is_empty(),
@@ -29,7 +25,6 @@ pub(crate) fn glob_matches(glob: &[u8], path: &[u8]) -> bool {
     }
 }
 
-/// Files changed in the working tree, tracked or not, sorted and unique.
 pub(super) fn changed_files(dir: &Path) -> Vec<String> {
     let mut files: Vec<String> = [
         &["-c", "core.quotepath=off", "diff", "--name-only", "HEAD"][..],
@@ -51,7 +46,6 @@ pub(super) fn changed_files(dir: &Path) -> Vec<String> {
     files
 }
 
-/// `diff:+A/-D,Nf` from `git diff --shortstat`, which words it ` 2 files changed, 3 insertions(+)`.
 fn diff_token(shortstat: &str) -> String {
     let words: Vec<&str> = shortstat.split_whitespace().collect();
     let count = |prefix: &str| {
@@ -69,7 +63,6 @@ fn diff_token(shortstat: &str) -> String {
     )
 }
 
-/// What was judged: `sha:<short>` and the size of the change, or `sha:none`.
 pub(super) fn judged(dir: &Path) -> (String, Option<String>) {
     let Some(short) = git_output(dir, &["rev-parse", "--short", "HEAD"]).filter(|s| !s.is_empty())
     else {

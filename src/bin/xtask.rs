@@ -1,11 +1,3 @@
-//! The repository's own commands, none of them shipped in the binary.
-//!
-//! - `cargo xtask check-versions`: fail when a file repeats another version than `Cargo.toml`'s.
-//! - `cargo xtask check-repo [--root DIR] [--max-lines N] [--write]`: the size and comment
-//!   ratchet. `--write` freezes the tree as it is; it is the only way to accept growth.
-//! - `cargo xtask plugin bundle [--check] [--root DIR]`: concatenate `plugin/src/*.js` into the
-//!   one file Obsidian loads; `--check` fails when the file on disk is stale.
-
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 

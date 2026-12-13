@@ -1,4 +1,3 @@
-//! A scratch vault, a config that allows it, and the binary with a clean environment.
 #![allow(dead_code)]
 
 use std::error::Error;
@@ -11,14 +10,12 @@ pub type TestResult = Result<(), Box<dyn Error>>;
 
 pub const NOW: &str = "2026-12-09 10:00";
 
-/// What a run of the binary left behind.
 pub struct Out {
     pub code: i32,
     pub stdout: String,
     pub stderr: String,
 }
 
-/// A unique scratch directory holding `vault/` and `config/`, removed on drop.
 pub struct Scratch {
     pub root: PathBuf,
     pub vault: PathBuf,
@@ -40,12 +37,10 @@ impl Scratch {
         Ok(Self { root, vault })
     }
 
-    /// `<vault>/medha/<folder>/`.
     pub fn project_dir(&self, folder: &str) -> PathBuf {
         self.vault.join("medha").join(folder)
     }
 
-    /// Write `<vault>/medha/<folder>/project.md` and return its path.
     pub fn project(&self, folder: &str, text: &str) -> Result<PathBuf, Box<dyn Error>> {
         let dir = self.project_dir(folder);
         fs::create_dir_all(&dir)?;
@@ -95,14 +90,12 @@ pub fn read(path: &Path) -> Result<String, Box<dyn Error>> {
     Ok(fs::read_to_string(path)?)
 }
 
-/// A project note with the given frontmatter lines and task text.
 pub fn note(project: &str, extra_frontmatter: &str, tasks: &str) -> String {
     format!(
         "---\nproject: {project}\nstatus: active\n{extra_frontmatter}---\n# {project}\n\n## Tasks\n\n{tasks}"
     )
 }
 
-/// One task block; `fields` is what follows `#task`, `blocks` the indented lines.
 pub fn task(fields: &str, blocks: &[&str]) -> String {
     let mut out = format!("- [ ] #task {fields}\n");
     for block in blocks {

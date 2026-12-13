@@ -1,12 +1,3 @@
-//! Fault injection for the write pipeline.
-//!
-//! This module exists only under `cfg(test)` or `--features test-failpoints`.
-//! In every other build the pipeline's `failpoint!` macro expands to `Ok(())`,
-//! so nothing of this machinery reaches a release binary.
-//!
-//! The hook is thread-local: libtest runs tests on separate threads and each
-//! installs its own without seeing the others'.
-
 use std::cell::{Cell, RefCell};
 use std::io;
 use std::path::Path;
@@ -14,14 +5,12 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::{AtomicWriteError, WriteStage, classify_io_error};
 
-/// Where in the pipeline the hook is being consulted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FailpointSite<'a> {
     BeforeWrite {
         tmp_path: &'a Path,
         target: &'a Path,
     },
-    /// Half of the buffer is written and flushed into `tmp_path`.
     MidWrite {
         tmp_path: &'a Path,
         target: &'a Path,
@@ -41,13 +30,10 @@ pub enum FailpointSite<'a> {
     },
 }
 
-/// What the hook wants the pipeline to do next.
 #[derive(Debug)]
 pub enum FailpointAction {
     Continue,
-    /// Behave as if the step at this site failed with this OS error.
     FailIo(io::Error),
-    /// Return this error verbatim.
     FailAtomic(AtomicWriteError),
 }
 
@@ -55,14 +41,11 @@ type Hook = Box<dyn FnMut(FailpointSite<'_>) -> FailpointAction>;
 
 thread_local! {
     static HOOK: RefCell<Option<Hook>> = const { RefCell::new(None) };
-    /// Id of the installed hook, 0 when none. Stays set while the hook is
-    /// taken out of `HOOK` to run, so re-entrant writes see it as installed.
     static ACTIVE: Cell<u64> = const { Cell::new(0) };
 }
 
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
-/// Clears the current thread's hook when dropped.
 #[derive(Debug)]
 pub struct FailpointGuard {
     id: u64,
@@ -88,7 +71,6 @@ impl Drop for FailpointGuard {
     }
 }
 
-/// Install `hook` for the current thread until the returned guard drops.
 #[must_use = "the hook is removed as soon as the guard is dropped"]
 pub fn install<F>(hook: F) -> FailpointGuard
 where
@@ -101,7 +83,6 @@ where
     FailpointGuard { id }
 }
 
-/// True when the current thread has a hook installed.
 pub(crate) fn is_installed() -> bool {
     ACTIVE.with(Cell::get) != 0
 }
@@ -125,11 +106,6 @@ fn stage_of(site: FailpointSite<'_>) -> WriteStage {
     }
 }
 
-/// Consult the hook at `site`.
-///
-/// The closure is taken out of its cell for the duration of the call so that
-/// a hook which itself calls `write_atomic` (a simulated concurrent writer)
-/// does not trip a `RefCell` re-entrancy panic.
 pub(crate) fn trigger(site: FailpointSite<'_>) -> Result<(), AtomicWriteError> {
     let id = ACTIVE.with(Cell::get);
     if id == 0 {

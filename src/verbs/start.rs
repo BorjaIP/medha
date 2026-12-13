@@ -1,13 +1,3 @@
-//! `medha start`: a task says in-progress while it is worked on.
-//!
-//! The
-//! task is moved to `status::in-progress`, gets a `**Run:**` line when it has
-//! none and, on a `backlog` -> `in-progress` transition, a `**Baseline:**` line
-//! recording what the acceptance command of `verify.md` said before the work.
-//!
-//! The acceptance command runs **outside** the vault lock: a command that
-//! writes to the vault would otherwise wait on its own caller.
-
 use std::ffi::OsString;
 use std::path::Path;
 
@@ -30,10 +20,8 @@ use baseline::{measure_baseline, write_baseline};
 pub(crate) use run::required_reason;
 pub use run::run;
 
-/// `review_wip_cap:` when the project does not set one.
 const DEFAULT_REVIEW_CAP: usize = 5;
 
-/// The cap on tasks in review, and a warning when the setting is not a number.
 fn review_cap(doc: &Document) -> (usize, Option<String>) {
     match frontmatter_value(doc, "review_wip_cap") {
         None | Some("") => (DEFAULT_REVIEW_CAP, None),
@@ -49,7 +37,6 @@ fn review_cap(doc: &Document) -> (usize, Option<String>) {
     }
 }
 
-/// What starting a task needs once the vault lock is held and `doc` was read from `before`.
 pub(crate) struct Begin<'a> {
     pub file: &'a Path,
     pub project_dir: &'a Path,
@@ -64,7 +51,6 @@ pub(crate) struct Begin<'a> {
     pub options: &'a LockOptions,
 }
 
-/// What `begin` did.
 pub(crate) struct Began {
     pub changed: bool,
     pub baseline: Option<String>,
@@ -72,12 +58,6 @@ pub(crate) struct Began {
     pub stderr: String,
 }
 
-/// Move the task to `in-progress`: the review cap, the **Run:** line, the override log and the
-/// baseline. `doc` keeps the edits, so the caller can read the task after. Takes the lock guard
-/// because the baseline runs outside the lock.
-///
-/// # Errors
-/// The [`MedhaError`] of whichever contract the call broke.
 #[allow(clippy::too_many_lines)]
 pub(crate) fn begin(
     req: &Begin,

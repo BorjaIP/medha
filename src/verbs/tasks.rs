@@ -1,20 +1,15 @@
-//! Reading a task block: its fields, its outcome, its blockers, its next attempt.
-
 use crate::ledger::{BlockKind, Document, TaskBlock};
 
-/// An inline `key::value` of a task, `""` when absent.
 #[must_use]
 pub fn field_of<'a>(task: &'a TaskBlock, key: &str) -> &'a str {
     task.field(key).map_or("", |f| f.value.as_str())
 }
 
-/// The value of a task's `**Name:**` block, `""` when absent.
 #[must_use]
 pub fn block_of<'a>(task: &'a TaskBlock, kind: &BlockKind) -> &'a str {
     task.block(kind).map_or("", |b| b.value.as_str())
 }
 
-/// Position of `priority` in `high, medium, low`; anything else is last.
 #[must_use]
 pub fn priority_rank(priority: &str) -> u8 {
     match priority {
@@ -31,7 +26,6 @@ fn is_word_byte(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || byte == b'_'
 }
 
-/// The first `outcome <word>` in `text`: `\boutcome\s+(passed|failed|budget-stop|aborted)\b`.
 #[must_use]
 pub fn outcome_in(text: &str) -> Option<&'static str> {
     let bytes = text.as_bytes();
@@ -55,7 +49,6 @@ pub fn outcome_in(text: &str) -> Option<&'static str> {
     None
 }
 
-/// What the verification runner stamped: the outcome of the task's **Run:**, else of its **Note:**.
 #[must_use]
 pub fn outcome_of(task: &TaskBlock) -> Option<&'static str> {
     [BlockKind::Run, BlockKind::Note]
@@ -64,7 +57,6 @@ pub fn outcome_of(task: &TaskBlock) -> Option<&'static str> {
         .find_map(|block| outcome_in(&block.value))
 }
 
-/// A dependency is met when the blocker is done, or in review with a passing receipt.
 #[must_use]
 pub fn blocker_satisfied(task: &TaskBlock) -> bool {
     match task.status() {
@@ -74,7 +66,6 @@ pub fn blocker_satisfied(task: &TaskBlock) -> bool {
     }
 }
 
-/// `blocked_by::` as `(task slugs, external names)`; `external:` is stripped.
 #[must_use]
 pub fn split_blockers(task: &TaskBlock) -> (Vec<String>, Vec<String>) {
     let (mut slugs, mut external) = (Vec::new(), Vec::new());
@@ -91,8 +82,6 @@ pub fn split_blockers(task: &TaskBlock) -> (Vec<String>, Vec<String>) {
     (slugs, external)
 }
 
-/// What a task is still waiting on: each `blocked_by::` task that is missing or not settled,
-/// then each `external:` name.
 #[must_use]
 pub fn waiting_on(doc: &Document, task: &TaskBlock) -> Vec<String> {
     let (needs, outside) = split_blockers(task);
@@ -107,7 +96,6 @@ pub fn waiting_on(doc: &Document, task: &TaskBlock) -> Vec<String> {
         .collect()
 }
 
-/// The task line as it is written in the note.
 #[must_use]
 pub fn header_of<'a>(doc: &'a Document, task: &TaskBlock) -> &'a str {
     doc.line_index()
@@ -116,7 +104,6 @@ pub fn header_of<'a>(doc: &'a Document, task: &TaskBlock) -> &'a str {
         .map_or("", |line| line.content.slice(doc.render()))
 }
 
-/// The attempt the next run would be: one more than the `· back:` and **Rejected:** already there.
 #[must_use]
 pub fn next_attempt(doc: &Document, task: &TaskBlock) -> u64 {
     let backs: usize = task

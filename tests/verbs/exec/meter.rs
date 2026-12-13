@@ -1,5 +1,3 @@
-//! What `medha exec` stops on when the command's own JSON reports it: tokens, calls, turns.
-
 use std::fs;
 
 use super::{RUNNING, board, exec, harness};

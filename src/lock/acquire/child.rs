@@ -1,5 +1,3 @@
-//! `medha lock run`: a child that inherits the claim instead of waiting on it.
-
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus};
@@ -11,13 +9,6 @@ use crate::lock::signal::is_interrupted;
 use super::dir::interrupt_error;
 use super::{ENV_LOCK_HELD, ENV_LOCK_PID, LockOptions, NAP, acquire_with};
 
-/// Run `command` while holding the vault lock of `dir`; the child inherits
-/// stdio and `MEDHA_LOCK_HELD` / `MEDHA_LOCK_PID`, so a `medha` it calls does
-/// not wait on its own parent. Returns the child's exit code.
-///
-/// # Errors
-/// Lock errors, [`LockError::Io`] when the child cannot start, and
-/// [`LockError::Interrupted`] when a signal arrives first (the child is killed).
 pub fn run_under_lock(
     dir: &Path,
     command: &[String],
@@ -58,8 +49,6 @@ pub fn run_under_lock(
     }
 }
 
-/// The child's exit code; a signal `s` is `128 + s`, and a child that died of
-/// SIGINT is an interrupt of ours.
 fn exit_byte(status: ExitStatus) -> Result<u8, LockError> {
     #[cfg(unix)]
     {

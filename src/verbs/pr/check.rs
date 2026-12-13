@@ -36,9 +36,6 @@ pub(super) fn has_content(text: &str) -> bool {
         .any(|line| !uncommented(line, &mut open).trim().is_empty())
 }
 
-/// One line per way `body` fails the template; empty when it follows it.
-///
-/// The body is never echoed: it may carry something private.
 #[must_use]
 pub fn check_body(body: &str) -> Vec<String> {
     let mut seen = [false; 4];

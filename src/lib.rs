@@ -1,8 +1,3 @@
-//! Medha: the task ledger behind one binary.
-//!
-//! Phase 0 holds only the contract: exit codes, the failure envelope, the
-//! injected clock and the CLI surface. No ledger logic lives here yet.
-
 pub mod atomic;
 pub mod budget;
 pub mod cli;
@@ -29,14 +24,10 @@ use std::ffi::OsString;
 use cli::{Cli, Command, ConfigAction, LockAction};
 use error::MedhaError;
 
-/// What a successful invocation hands back to `main`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RunOutcome {
-    /// Text for stdout; the exit code is 0.
     Output(String),
-    /// A command that ran under the lock and exited with this code.
     Exit(u8),
-    /// A verb that wrote to both streams and chose its exit code.
     Completed {
         stdout: String,
         stderr: String,
@@ -54,14 +45,6 @@ impl From<verbs::VerbOutput> for RunOutcome {
     }
 }
 
-/// Run one parsed invocation and return what belongs on stdout, or the exit
-/// code of a command that ran under the lock.
-///
-/// `env` looks up environment variables; production passes
-/// `std::env::var_os`, tests pass a closure over a fixed map.
-///
-/// # Errors
-/// The [`MedhaError`] for whichever contract the invocation broke.
 pub fn run(cli: &Cli, env: &dyn Fn(&str) -> Option<OsString>) -> Result<RunOutcome, MedhaError> {
     let env_now = match cli.now {
         Some(_) => None,

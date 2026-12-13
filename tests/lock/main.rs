@@ -1,8 +1,3 @@
-//! The vault lock: a `<cksum>.lock` directory made with `mkdir`, as the shell
-//! script and the plugin make it. Real processes, real threads, real signals;
-//! the ones that need a long-lived holder or a signal drive `sh`, so they are
-//! Unix-only.
-
 use std::error::Error;
 use std::ffi::OsString;
 use std::fs;
@@ -22,7 +17,6 @@ type TestResult = Result<(), Box<dyn Error>>;
 
 const BIN: &str = env!("CARGO_BIN_EXE_medha");
 
-/// A unique scratch directory, removed on drop.
 struct Scratch(PathBuf);
 
 impl Scratch {
@@ -51,7 +45,6 @@ impl Drop for Scratch {
     }
 }
 
-/// Kills and reaps a child when the test ends, however it ends.
 struct Reaper(Child);
 
 impl Drop for Reaper {
@@ -61,7 +54,6 @@ impl Drop for Reaper {
     }
 }
 
-/// The environment the library sees: the lock directory and nothing else.
 fn env_of(locks: &Path) -> impl Fn(&str) -> Option<OsString> {
     let locks = locks.to_path_buf();
     move |name| (name == "MEDHA_LOCK_DIR").then(|| locks.clone().into_os_string())
@@ -75,7 +67,6 @@ fn options(wait: Duration) -> LockOptions {
     }
 }
 
-/// The binary with every lock variable cleared, so the host never leaks in.
 fn medha(locks: &Path) -> Command {
     let mut cmd = Command::new(BIN);
     for var in [
@@ -110,7 +101,6 @@ fn run_true(locks: &Path, proj: &Path, wait: &str) -> Result<Output, Box<dyn Err
         .output()?)
 }
 
-/// A pid that is not running: a process that exited a moment ago.
 fn dead_pid() -> Result<u32, Box<dyn Error>> {
     let mut child = Command::new(BIN)
         .arg("--version")
@@ -121,7 +111,6 @@ fn dead_pid() -> Result<u32, Box<dyn Error>> {
     Ok(pid)
 }
 
-/// Plant a lock directory the way another writer would have left it.
 fn plant(lock: &Path, pid: u32, started: u64) -> TestResult {
     fs::create_dir_all(lock)?;
     fs::write(lock.join("pid"), format!("{pid}\n"))?;

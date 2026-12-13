@@ -1,13 +1,7 @@
-//! The matcher primitives: character classes, boundaries, runs, and the
-//! leftmost-longest search every rule is built on.
-
-/// Longest slice of an offending match kept in a warning.
 const CLEAN_LIMIT: usize = 48;
 
-/// A matcher: the end of the longest match starting exactly at `at`.
 pub(super) type Matcher = fn(&str, usize) -> Option<usize>;
 
-/// Trim spaces and tabs, then cut to 48 characters plus `...`.
 pub(super) fn clean(slice: &str) -> String {
     let trimmed = slice.trim_matches([' ', '\t']);
     if trimmed.chars().count() > CLEAN_LIMIT {
@@ -22,20 +16,14 @@ pub(super) fn is_word_char(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-'
 }
 
-/// `[A-Za-z0-9._-]`
 pub(super) fn is_dotted_word_char(byte: u8) -> bool {
     is_word_char(byte) || byte == b'.'
 }
 
-/// `[A-Za-z0-9_]`
 pub(super) fn is_ident_char(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || byte == b'_'
 }
 
-/// `(^|[^class])` followed by `body`: the leading boundary of a credential name.
-///
-/// Returns the end of the longest match that starts at `at`, the boundary
-/// character included when there is one.
 pub(super) fn lead(
     text: &str,
     at: usize,
@@ -52,7 +40,6 @@ pub(super) fn lead(
     best
 }
 
-/// `([^class]|$)`: consume one non-class character, or accept the end of text.
 pub(super) fn trail(text: &str, end: usize, in_class: fn(u8) -> bool) -> Option<usize> {
     match text.get(end..)?.chars().next() {
         None => Some(end),
@@ -67,7 +54,6 @@ pub(super) fn starts_with_at(text: &str, at: usize, needle: &str) -> bool {
         .is_some_and(|rest| rest.starts_with(needle.as_bytes()))
 }
 
-/// The end of the run of bytes satisfying `in_class` that starts at `at`.
 pub(super) fn run_end(text: &str, at: usize, in_class: impl Fn(u8) -> bool) -> usize {
     let bytes = text.as_bytes();
     let mut end = at;
@@ -77,7 +63,6 @@ pub(super) fn run_end(text: &str, at: usize, in_class: impl Fn(u8) -> bool) -> u
     end
 }
 
-/// The leftmost-longest match of `matcher` in `text`, as a byte range.
 pub(super) fn find(text: &str, matcher: Matcher) -> Option<(usize, usize)> {
     text.char_indices()
         .map(|(at, _)| at)

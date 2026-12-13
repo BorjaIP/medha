@@ -4,11 +4,6 @@ use crate::ledger::error::CodecError;
 use crate::ledger::line_index::Span;
 
 impl Document {
-    /// Set `key::new_value` on the task's `#task` line. `Ok(false)` when the
-    /// value is already there.
-    ///
-    /// # Errors
-    /// Invalid key/value, unknown task, a repeated key, or a missing `status::`.
     pub fn set_inline_field(
         &mut self,
         slug: &str,
@@ -54,11 +49,6 @@ impl Document {
         Ok(true)
     }
 
-    /// Tick or untick the task's checkbox. `Ok(false)` when it already matches,
-    /// so `[X]` stays `[X]`.
-    ///
-    /// # Errors
-    /// [`CodecError::TaskNotFound`] and the duplicate-slug lookup errors.
     pub fn set_checkbox(&mut self, slug: &str, checked: bool) -> Result<bool, CodecError> {
         let task = self.require_task(slug)?;
         if task.checkbox.is_checked() == checked {
@@ -72,11 +62,6 @@ impl Document {
         Ok(true)
     }
 
-    /// Set `status::` and keep the checkbox in step, in one splice pass.
-    ///
-    /// # Errors
-    /// An invalid status (exit 2), an unknown task, a missing or repeated
-    /// `status::` (exit 4).
     pub fn set_status(&mut self, slug: &str, new_status: &str) -> Result<bool, CodecError> {
         if !STATUSES.contains(&new_status) {
             return Err(invalid(

@@ -6,7 +6,6 @@ use serde_json::Value;
 
 use crate::verbs::one_line;
 
-/// The pull requests a Run or a Trace line cites: `PR #12`, `PR#12`, or `(#12)`.
 pub(super) fn prs_of(text: &str) -> Vec<u64> {
     let mut prs = Vec::new();
     let bytes = text.as_bytes();
@@ -41,14 +40,10 @@ pub(super) fn push_pr(prs: &mut Vec<u64>, number: u64) {
     }
 }
 
-/// What `gh pr view` answered about a number, once per run.
 #[derive(Clone)]
 pub(super) enum PrState {
-    /// Merged, with the squash commit when the forge reported one.
     Merged(Option<String>),
-    /// The forge answered with a state that is not `MERGED`.
     Open(String),
-    /// The call itself failed: nothing was learned about the pull request.
     Unasked(String),
 }
 
@@ -67,7 +62,6 @@ pub(super) fn pr_state(repo: &Path, number: u64, cache: &mut Prs) -> PrState {
     state
 }
 
-/// `gh pr view <N> --json state,mergeCommit`, run inside the project's repository.
 pub(super) fn gh_pr(repo: &Path, number: u64) -> PrState {
     let out = Command::new("gh")
         .args([

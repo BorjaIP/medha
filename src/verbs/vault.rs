@@ -1,5 +1,3 @@
-//! The vault and the projects in it: canonical paths, entries, slugs, repo matching.
-
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
@@ -11,7 +9,6 @@ use super::io_failure;
 use super::is_kebab_slug;
 use super::process::git_output;
 
-/// A task named on the command line, and the file that holds it.
 #[derive(Debug, Clone)]
 pub struct Target {
     pub file: PathBuf,
@@ -19,7 +16,6 @@ pub struct Target {
     pub slug: String,
 }
 
-/// The directory that holds `file`, `.` for a bare file name.
 #[must_use]
 pub fn dir_of(file: &Path) -> PathBuf {
     match file.parent() {
@@ -28,13 +24,6 @@ pub fn dir_of(file: &Path) -> PathBuf {
     }
 }
 
-/// Resolve `<project.md> <slug>` or `<slug> --project <P>`.
-///
-/// The positional form never reads `config.md`.
-///
-/// # Errors
-/// [`MedhaError::Usage`] for missing or extra arguments, a slug that is not
-/// kebab-case, an unlisted vault or a missing file.
 pub fn resolve_target(
     vault: Option<&Path>,
     project: Option<&str>,
@@ -81,7 +70,6 @@ pub fn resolve_target(
     })
 }
 
-/// A frontmatter scalar of a project note.
 #[must_use]
 pub fn frontmatter_value<'a>(doc: &'a Document, key: &str) -> Option<&'a str> {
     doc.frontmatter()
@@ -89,7 +77,6 @@ pub fn frontmatter_value<'a>(doc: &'a Document, key: &str) -> Option<&'a str> {
         .map(|field| field.value.as_str())
 }
 
-/// The project's slug: `project:` in the frontmatter, else the folder name.
 #[must_use]
 pub fn project_name(doc: &Document, project_dir: &Path) -> String {
     match frontmatter_value(doc, "project").filter(|value| !value.is_empty()) {
@@ -98,7 +85,6 @@ pub fn project_name(doc: &Document, project_dir: &Path) -> String {
     }
 }
 
-/// The name of the (canonical) folder.
 #[must_use]
 pub fn folder_name(dir: &Path) -> String {
     let canonical = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
@@ -108,14 +94,11 @@ pub fn folder_name(dir: &Path) -> String {
         .unwrap_or_default()
 }
 
-/// The canonical vault root, the yardstick of every containment check.
 fn canonical_vault(vault: &Path) -> Result<PathBuf, MedhaError> {
     std::fs::canonicalize(vault)
         .map_err(|_| MedhaError::Usage(format!("vault not found: {}", vault.display())))
 }
 
-/// `file` resolved, refused when it lands outside `base`: a symlink under the
-/// vault is not the vault (`tests/hardening-test.sh`).
 fn contained(base: &Path, file: &Path) -> Result<PathBuf, MedhaError> {
     let canonical = std::fs::canonicalize(file).map_err(|err| io_failure(file, &err))?;
     if canonical.starts_with(base) {
@@ -129,11 +112,6 @@ fn contained(base: &Path, file: &Path) -> Result<PathBuf, MedhaError> {
     }
 }
 
-/// `(folder name, project.md)` for every `<vault>/medha/*/project.md`, sorted by
-/// folder name. Hidden folders are not projects.
-///
-/// # Errors
-/// [`MedhaError::Usage`] when an entry resolves outside the vault.
 pub fn project_entries(vault: &Path) -> Result<Vec<(String, PathBuf)>, MedhaError> {
     let folder = vault.join("medha");
     if !folder.is_dir() {
@@ -159,7 +137,6 @@ pub fn project_entries(vault: &Path) -> Result<Vec<(String, PathBuf)>, MedhaErro
     Ok(entries)
 }
 
-/// The project's slug: `project:` in the frontmatter, else the folder name.
 #[must_use]
 pub fn slug_in_vault(doc: &Document, folder: &str) -> String {
     frontmatter_value(doc, "project")
@@ -167,11 +144,6 @@ pub fn slug_in_vault(doc: &Document, folder: &str) -> String {
         .map_or_else(|| folder.to_owned(), str::to_owned)
 }
 
-/// The `project.md` of `project`: the folder of that name, else the project whose
-/// frontmatter `project:` says so.
-///
-/// # Errors
-/// [`MedhaError::Usage`] for an unknown project or one that resolves outside the vault.
 pub fn find_project_in_vault(vault: &Path, project: &str) -> Result<PathBuf, MedhaError> {
     if is_kebab_slug(project) {
         let direct = vault.join("medha").join(project).join("project.md");
@@ -202,7 +174,6 @@ pub fn find_project_in_vault(vault: &Path, project: &str) -> Result<PathBuf, Med
     )))
 }
 
-/// `owner/name` as the last two segments of a `repo:` value, lowercase, no `.git`.
 fn repo_key(value: &str) -> String {
     let lowered = value.trim().to_lowercase();
     let trimmed = lowered.trim_end_matches('/');
@@ -214,11 +185,6 @@ fn last_two(key: &str) -> String {
     parts[parts.len().saturating_sub(2)..].join("/")
 }
 
-/// The project whose frontmatter `repo:` is `repo`: equal, or one is the other's
-/// last two segments (a board written before the slug rule may carry a path).
-///
-/// # Errors
-/// [`MedhaError::Usage`] on a symlink escape, plus the codec errors.
 pub fn project_for_repo(vault: &Path, repo: &str) -> Result<Option<(String, PathBuf)>, MedhaError> {
     let want = repo_key(repo);
     for (folder, file) in project_entries(vault)? {
@@ -236,8 +202,6 @@ pub fn project_for_repo(vault: &Path, repo: &str) -> Result<Option<(String, Path
     Ok(None)
 }
 
-/// The git repository a note's `repo:` names on this machine: a path, or a URL or owner/name
-/// whose last segment is found under `$MEDHA_REPOS` (default `~/projects`).
 #[must_use]
 pub fn resolve_repo_dir(
     note: &Path,

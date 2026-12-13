@@ -8,7 +8,6 @@ use crate::verbs::{
     frontmatter_value, git_output, project_entries, read_snapshot, resolve_repo_dir,
 };
 
-/// The project whose `repo:` resolves to the git toplevel of the working directory.
 pub(super) fn infer_project(
     vault: &Path,
     env: &dyn Fn(&str) -> Option<OsString>,
@@ -42,8 +41,6 @@ pub(super) fn infer_project(
     }
 }
 
-/// `started <now> · ended · repo <path> · branch <name>` when the project's repository is here
-/// (`docs/protocol.md`, the Run line), else what `medha start` writes.
 pub(super) fn default_run(
     file: &Path,
     doc: &Document,

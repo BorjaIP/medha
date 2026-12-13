@@ -1,6 +1,3 @@
-//! The close gate: which pull requests a task names, and which of their findings
-//! nothing answered.
-
 use std::path::{Path, PathBuf};
 
 use crate::error::MedhaError;
@@ -9,7 +6,6 @@ use crate::verbs::io_failure;
 
 use super::comment::{disposition_ok, rows_of};
 
-/// A finding that reached a close with nothing answering it.
 pub(crate) struct Open {
     pub pr: u64,
     pub id: String,
@@ -18,7 +14,6 @@ pub(crate) struct Open {
 }
 
 impl Open {
-    /// The refusal a close prints, naming the id and the text.
     pub(crate) fn sentence(&self) -> String {
         if self.malformed {
             format!(
@@ -54,8 +49,6 @@ fn number_at(text: &str, mut at: usize) -> Option<u64> {
     text[start..at].parse().ok()
 }
 
-/// `#7` or `[#7]` right after `pr`, with the `#` required: a bare word is not a
-/// pull request.
 fn number_after_pr(text: &str, mut at: usize) -> Option<u64> {
     let bytes = text.as_bytes();
     if bytes.get(at) != Some(&b' ') {
@@ -71,7 +64,6 @@ fn number_after_pr(text: &str, mut at: usize) -> Option<u64> {
     number_at(text, at + 1)
 }
 
-/// The pull requests a line names: `PR #7`, `PR [#7]` or `.../pull/7`.
 pub(crate) fn pr_numbers(text: &str) -> Vec<u64> {
     let lower = text.to_lowercase();
     let bytes = lower.as_bytes();
@@ -96,7 +88,6 @@ pub(crate) fn pr_numbers(text: &str) -> Vec<u64> {
     out
 }
 
-/// The pull requests a task's Run, Trace and Note lines name.
 pub(crate) fn prs_in_task(task: &TaskBlock) -> Vec<u64> {
     let mut out = Vec::new();
     for kind in [BlockKind::Run, BlockKind::Trace, BlockKind::Note] {
@@ -111,10 +102,6 @@ pub(crate) fn prs_in_task(task: &TaskBlock) -> Vec<u64> {
     out
 }
 
-/// The first finding of these pull requests that no line answers.
-///
-/// # Errors
-/// [`MedhaError::Failure`] when a findings file exists and cannot be read.
 pub(crate) fn open_in(project_dir: &Path, prs: &[u64]) -> Result<Option<Open>, MedhaError> {
     for pr in prs {
         let path = file_of(project_dir, *pr);

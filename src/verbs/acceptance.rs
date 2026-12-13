@@ -1,10 +1,3 @@
-//! `medha acceptance`: what the command is, where it runs, and what the task
-//! recorded about it before the work.
-//!
-//! Both halves of one receipt have to read `verify.md` the same way, or a pass
-//! stamped by `verify` and a baseline stamped by `start` are about different
-//! commands. This verb reports the pair and refuses the receipt when they differ.
-
 use std::ffi::OsString;
 
 use serde_json::json;
@@ -17,23 +10,16 @@ use crate::verbs::{
     read_snapshot, resolve_target, run_dir,
 };
 
-/// What `start` writes when a person waives the baseline.
 const WAIVED: &str = "waived · ";
-/// What `start` writes when it could not measure one.
 const SKIPPED: &str = "skipped · ";
 const RED: &str = "red · ";
 const GREEN: &str = "green · ";
 
-/// The command a baseline line carries, between backticks.
 fn recorded_command(baseline: &str) -> Option<&str> {
     let (_, rest) = baseline.split_once(" · `")?;
     rest.rsplit_once('`').map(|(command, _)| command)
 }
 
-/// # Errors
-/// [`MedhaError::Verification`] when the baseline does not answer the command
-/// the project declares now; [`MedhaError::Contract`] when the line is not one
-/// `medha` wrote.
 fn check(slug: &str, baseline: &str, command: &str) -> Result<(), MedhaError> {
     if baseline.is_empty() {
         return Err(MedhaError::Verification(format!(
@@ -68,8 +54,6 @@ fn check(slug: &str, baseline: &str, command: &str) -> Result<(), MedhaError> {
     )))
 }
 
-/// # Errors
-/// The [`MedhaError`] of whichever contract the call broke.
 pub fn run(
     cli: &Cli,
     args: &AcceptanceArgs,

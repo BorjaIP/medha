@@ -1,6 +1,3 @@
-//! Is the holder of a lock directory gone? Only a dead (or absent) owner that has
-//! sat for the grace period is stale; a running pid never is, however old.
-
 use std::fs;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -12,11 +9,9 @@ pub enum ProcessLiveness {
     Unknown,
 }
 
-/// A stale lock as it was inspected.
 pub struct Seen {
     pub pid: Option<u32>,
     pub age_secs: u64,
-    /// What identifies this lock: a fresh one that replaced it differs.
     pub stamp: (String, Option<SystemTime>),
 }
 
@@ -34,9 +29,6 @@ fn digits(text: &str) -> Option<u64> {
         .then(|| text.parse().ok())?
 }
 
-/// `Some` when the lock at `lock` is stale: no running owner and at least
-/// `grace_secs` old. The age is `started`, else the directory's mtime, so a writer
-/// between its `mkdir` and its `pid` file is not mistaken for a dead one.
 #[must_use]
 pub fn inspect(lock: &Path, grace_secs: u64) -> Option<Seen> {
     let stamp = Seen::stamp(lock);
@@ -60,7 +52,6 @@ pub fn inspect(lock: &Path, grace_secs: u64) -> Option<Seen> {
     })
 }
 
-/// Whether process `pid` exists on this machine.
 #[must_use]
 pub fn check_pid_liveness(pid: u32) -> ProcessLiveness {
     if pid == 0 {

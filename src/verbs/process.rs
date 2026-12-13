@@ -1,14 +1,10 @@
-//! How a verb starts and supervises the child processes it runs.
-
 use std::io::Read;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-/// How often a child process is looked at while waiting for it.
 pub(crate) const POLL: Duration = Duration::from_millis(20);
 
-/// `line` run through the shell as written: `bash -c`, or `cmd /C` on Windows.
 #[must_use]
 pub(crate) fn shell(line: &str) -> Command {
     let (program, flag) = if cfg!(windows) {
@@ -21,7 +17,6 @@ pub(crate) fn shell(line: &str) -> Command {
     command
 }
 
-/// How a supervised child ended.
 #[derive(Debug)]
 pub enum Ran {
     Exited { code: i32, stdout: String },
@@ -29,9 +24,6 @@ pub enum Ran {
     SpawnFailed,
 }
 
-/// Run `command` with no stdin, no stderr and (unless `capture`) no stdout,
-/// polling it every 20 ms and killing it, with the processes it started, when
-/// `timeout` runs out.
 #[must_use]
 pub fn run_with_timeout(mut command: Command, timeout: Duration, capture: bool) -> Ran {
     command.stdin(Stdio::null()).stderr(Stdio::null());
@@ -75,7 +67,6 @@ pub fn run_with_timeout(mut command: Command, timeout: Duration, capture: bool) 
     }
 }
 
-/// Kill the child and, on Unix, the process group it leads.
 pub(crate) fn kill_tree(child: &mut std::process::Child) {
     #[cfg(unix)]
     {
@@ -90,7 +81,6 @@ pub(crate) fn kill_tree(child: &mut std::process::Child) {
     let _ = child.wait();
 }
 
-/// Run `git -C <repo> <args...>` and return its stdout, line ends trimmed, when it succeeds.
 #[must_use]
 pub fn git_output(repo: &Path, args: &[&str]) -> Option<String> {
     let output = Command::new("git")

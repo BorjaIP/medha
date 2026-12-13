@@ -1,18 +1,3 @@
-//! Text safety (`docs/protocol.md`, "Text safety"; Obsidian parity INV-16).
-//!
-//! Obsidian reads a bare `<word>` as an unclosed HTML tag and stops rendering
-//! everything below it, so every tag-like token outside inline code is wrapped
-//! in backticks. The scanner is a hand-written equivalent of:
-//!
-//! ```text
-//! /<\/?[A-Za-z][A-Za-z0-9._:-]*([ \t][^<>`]*)?\/?>/
-//! ```
-
-/// Wrap every tag-like token found outside inline code in backticks.
-///
-/// Idempotent: `safe_text(&safe_text(s)) == safe_text(s)`. Leaves `a < b`,
-/// `I <3 this`, `<% x %>`, autolinks and text already in backticks alone. With
-/// an odd number of backticks the unmatched tail counts as inline code.
 #[must_use]
 pub fn safe_text(input: &str) -> String {
     let mut out = String::with_capacity(input.len() + 8);
@@ -29,7 +14,6 @@ pub fn safe_text(input: &str) -> String {
     out
 }
 
-/// Whether `input` has a tag-like token outside inline code: what `safe_text` would wrap.
 #[must_use]
 pub fn has_bare_tag(input: &str) -> bool {
     input.split('`').step_by(2).any(|segment| {
@@ -65,7 +49,6 @@ fn is_name_byte(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b':' | b'-')
 }
 
-/// The end (exclusive) of the tag that starts at `start` (a `<`), if there is one.
 fn tag_end(bytes: &[u8], start: usize) -> Option<usize> {
     let mut at = start + 1;
     if bytes.get(at) == Some(&b'/') {

@@ -1,9 +1,3 @@
-//! `medha ready`: the tasks an agent may start now (read-only).
-//!
-//! Backlog, owned by
-//! the agent, every `blocked_by::` task settled and no `external:` blocker. Ordered by
-//! priority, then project, then position in the file. No lock, nothing written.
-
 use std::ffi::OsString;
 
 use serde_json::json;
@@ -27,8 +21,6 @@ struct Ready {
     title: String,
 }
 
-/// The backlog tasks of `doc` an agent may start now, in file order. A task that names a
-/// missing slug is lint's to report, not ready; waiting on the world is not waiting on this agent.
 pub(crate) fn ready_tasks(doc: &Document) -> Vec<&TaskBlock> {
     doc.tasks()
         .iter()
@@ -40,16 +32,12 @@ pub(crate) fn ready_tasks(doc: &Document) -> Vec<&TaskBlock> {
         .collect()
 }
 
-/// The first of `ready_tasks` by priority, then position in the file.
 pub(crate) fn next_ready(doc: &Document) -> Option<&TaskBlock> {
     ready_tasks(doc)
         .into_iter()
         .min_by_key(|task| (priority_rank(field_of(task, "priority")), task.header_line))
 }
 
-/// # Errors
-/// [`MedhaError::Usage`] for an unknown project, an unlisted vault or a symlink
-/// escape; [`MedhaError::Contract`] for a ledger that is not UTF-8 text.
 pub fn run(
     cli: &Cli,
     args: &ReadyArgs,

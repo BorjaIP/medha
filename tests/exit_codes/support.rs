@@ -3,8 +3,6 @@ use std::process::{Command, Output};
 
 pub type TestResult = Result<(), Box<dyn Error>>;
 
-/// The binary with the variables the contract reads cleared, so the host's own
-/// environment never leaks into an assertion.
 pub fn medha(args: &[&str]) -> Command {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_medha"));
     cmd.args(args)

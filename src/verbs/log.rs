@@ -1,9 +1,3 @@
-//! `medha log event` and `medha log archive`: the append-only monthly log.
-//!
-//! Both actions validate before taking the
-//! lock, so a bad call never touches the vault.
-//! The event action and the line it builds live in `event`.
-
 use std::ffi::OsString;
 use std::path::Path;
 
@@ -40,8 +34,6 @@ fn require_dir(dir: &Path) -> Result<(), MedhaError> {
     }
 }
 
-/// # Errors
-/// The [`MedhaError`] of whichever contract the call broke.
 pub fn run(
     cli: &Cli,
     action: &LogAction,
@@ -62,7 +54,6 @@ pub fn run(
         } => archive_action(cli, project_dir, project_md, slug, clock, env),
     }
 }
-/// The month log as it is on disk, or a new one; the bytes are `None` for a new one.
 pub(crate) fn load_log(
     file: &Path,
     month: &str,
@@ -76,8 +67,6 @@ pub(crate) fn load_log(
     }
 }
 
-/// Land the moved blocks: the log first, so a crash in between leaves a task in
-/// both files, never in neither.
 pub(crate) fn commit_moved(
     log_file: &Path,
     log: (&Document, Option<&[u8]>),

@@ -1,5 +1,3 @@
-//! Every failure path maps to an exit code and leaves the original file and no temp behind.
-
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};

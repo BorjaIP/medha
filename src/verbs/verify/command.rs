@@ -1,5 +1,3 @@
-//! The acceptance command as a child process: a deadline, and a log that keeps its order.
-
 use std::ffi::OsString;
 use std::fs::File;
 use std::path::Path;
@@ -12,7 +10,6 @@ use crate::verbs::{POLL, kill_tree, shell};
 
 const ENV_TIMEOUT: &str = "MEDHA_VERIFY_TIMEOUT";
 const DEFAULT_TIMEOUT_SECS: u64 = 1800;
-/// What `timeout` exits with when it kills the command.
 const TIMED_OUT: i32 = 124;
 pub(super) fn timeout_secs(env: &dyn Fn(&str) -> Option<OsString>) -> u64 {
     env(ENV_TIMEOUT)
@@ -22,7 +19,6 @@ pub(super) fn timeout_secs(env: &dyn Fn(&str) -> Option<OsString>) -> u64 {
         .unwrap_or(DEFAULT_TIMEOUT_SECS)
 }
 
-/// Run `line` in `dir` with both streams going to `log`, so their order is the command's own.
 pub(super) fn run_command(line: &str, dir: &Path, log: File, secs: u64) -> Result<i32, MedhaError> {
     let mut command = shell(line);
     command

@@ -5,10 +5,6 @@ use crate::ledger::line_index::Span;
 use crate::ledger::model::LogEntry;
 
 impl Document {
-    /// Append one event line to a monthly log.
-    ///
-    /// # Errors
-    /// [`CodecError::InvalidFieldValue`] if `line` is not a single line.
     pub fn append_log_event(&mut self, line: &str) -> Result<(), CodecError> {
         check_line("event", line)?;
         let splice = if self.lines.lines.is_empty() {
@@ -22,12 +18,6 @@ impl Document {
         self.commit(vec![splice])
     }
 
-    /// Append a `## <timestamp> · archived · <slug>` section holding the task
-    /// block, separated from the previous content by one blank line.
-    ///
-    /// # Errors
-    /// [`CodecError::AlreadyArchived`] when the slug is already archived, or
-    /// [`CodecError::InvalidFieldValue`] for a multi-line timestamp or slug.
     pub fn append_archived_task(
         &mut self,
         timestamp: &str,

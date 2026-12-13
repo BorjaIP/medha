@@ -7,7 +7,6 @@ use std::process::Command;
 use super::{git, repository, worktree};
 use crate::common::{Out, Scratch, TestResult, collect, note, task};
 
-/// A task that names its tree only as the `checkout:` of its run, as `medha start` writes it.
 fn ran_in(path: &Path, status: &str) -> String {
     let fields = format!("owner::agent status::{status} priority::high type::chore slug::one");
     let run = format!(

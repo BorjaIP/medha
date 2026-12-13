@@ -1,6 +1,3 @@
-//! The atomic writer: byte-exact persistence, metadata preservation and lock-free
-//! reader safety.
-
 use std::error::Error;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -16,7 +13,6 @@ type TestResult = Result<(), Box<dyn Error>>;
 
 static DIR_COUNTER: AtomicU64 = AtomicU64::new(0);
 
-/// A fresh directory under the system temp dir, removed on drop.
 struct TestDir {
     path: PathBuf,
 }

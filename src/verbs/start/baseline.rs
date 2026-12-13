@@ -1,8 +1,3 @@
-//! `**Baseline:**`: what the acceptance command of `verify.md` said before the work.
-//!
-//! The command runs **outside** the vault lock and with a cap, and whatever goes wrong is
-//! recorded as a fact rather than failing the start.
-
 use std::ffi::OsString;
 use std::path::Path;
 use std::time::Duration;
@@ -14,9 +9,7 @@ use crate::verbs::{
     run_with_timeout, shell,
 };
 
-/// The longest the acceptance command may run.
 const MAX_BASELINE_SECS: u64 = 300;
-/// Overrides the cap above, to a shorter one (tests).
 const ENV_BASELINE_TIMEOUT: &str = "MEDHA_BASELINE_TIMEOUT";
 
 pub(crate) fn baseline_timeout(env: &dyn Fn(&str) -> Option<OsString>) -> u64 {
@@ -28,8 +21,6 @@ pub(crate) fn baseline_timeout(env: &dyn Fn(&str) -> Option<OsString>) -> u64 {
         .map_or(MAX_BASELINE_SECS, |secs| secs.min(MAX_BASELINE_SECS))
 }
 
-/// Run the acceptance command and say what happened. Whatever goes wrong is a
-/// fact to record, never a reason to fail the start.
 pub(crate) fn measure_baseline(
     slug: &str,
     project_dir: &Path,
@@ -78,8 +69,6 @@ pub(crate) fn measure_baseline(
     }
 }
 
-/// One `**Baseline:**` line in the task, replacing an older one. The file is
-/// read again: it may have changed while the command ran.
 pub(crate) fn write_baseline(file: &Path, slug: &str, baseline: &str) -> Result<(), MedhaError> {
     let before = read_snapshot(file)?;
     let mut doc = Document::from_bytes(&before)?;

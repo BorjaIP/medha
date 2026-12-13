@@ -6,7 +6,6 @@ use crate::common::{Scratch, TestResult, collect, note, read, task};
 
 const WIRED: &str = "owner::agent status::backlog priority::high type::feature slug::wire-it";
 
-/// A repository with one empty commit, so `git rev-parse` answers in it.
 fn repository(dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     fs::create_dir_all(dir)?;
     for args in [
@@ -26,7 +25,6 @@ fn repository(dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-/// The `**Run:**` line of the only task, without its indentation.
 fn run_line(text: &str) -> &str {
     text.lines()
         .find(|line| line.trim_start().starts_with("**Run:**"))

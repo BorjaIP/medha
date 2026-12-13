@@ -1,6 +1,3 @@
-//! Step 1 and step 5: validate the target path before any mutation, and
-//! re-check it right before the rename.
-
 use std::fs::{self, Metadata};
 use std::io;
 use std::path::Path;
@@ -8,8 +5,6 @@ use std::path::Path;
 use super::error::{AtomicWriteError, WriteStage, classify_io_error};
 use super::write::ExpectedTarget;
 
-/// Step 1. Returns the parent directory, whether the target exists, and its
-/// metadata (followed through symlinks, `None` when unavailable).
 pub(super) fn validate_target(
     path: &Path,
 ) -> Result<(&Path, bool, Option<Metadata>), AtomicWriteError> {
@@ -44,7 +39,6 @@ pub(super) fn validate_target(
     }
 }
 
-/// A create-only write found a file at `path`.
 pub(super) fn target_created(path: &Path) -> AtomicWriteError {
     AtomicWriteError::TargetModified {
         path: path.to_path_buf(),
@@ -52,7 +46,6 @@ pub(super) fn target_created(path: &Path) -> AtomicWriteError {
     }
 }
 
-/// Step 5.
 pub(super) fn check_expected(
     path: &Path,
     expected: ExpectedTarget<'_>,

@@ -1,5 +1,3 @@
-//! The `medha log event` action: validate the call, build the line, append it.
-
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
@@ -18,7 +16,6 @@ use crate::verbs::{
 
 use super::{month_of, require_dir};
 
-/// The events a log line may carry.
 pub const EVENTS: [&str; 11] = [
     "init",
     "created",
@@ -33,17 +30,12 @@ pub const EVENTS: [&str; 11] = [
     "migrated",
 ];
 
-/// What became of the text of an event.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Prepared {
-    /// The text names a credential: nothing is logged.
     Refused { offending: String },
-    /// The line to append, and whether a secret was redacted from it.
     Line { line: String, redacted: bool },
 }
 
-/// One event is one line: control characters go, newlines become spaces.
-/// A forged `- <date> · done · <slug>` cannot ride in on a newline.
 #[must_use]
 pub fn clean_text(text: &str) -> String {
     text.chars()
@@ -52,7 +44,6 @@ pub fn clean_text(text: &str) -> String {
         .collect()
 }
 
-/// Build the line of an event: refuse credentials, redact secrets, wrap tags.
 #[must_use]
 pub fn prepare_event(now: &str, event: &str, slug: &str, text: Option<&str>) -> Prepared {
     let base = format!("- {now} · {event} · {slug}");
@@ -79,13 +70,6 @@ pub fn prepare_event(now: &str, event: &str, slug: &str, text: Option<&str>) -> 
     }
 }
 
-/// Append `line` to `<dir>/logs/<month>.md`, creating both when missing.
-///
-/// The caller holds the vault lock. Returns the path of the log file.
-///
-/// # Errors
-/// A [`MedhaError`] when the directory or the file cannot be written, or the
-/// file changed underneath.
 pub fn append_event_locked(dir: &Path, month: &str, line: &str) -> Result<PathBuf, MedhaError> {
     let logs = dir.join("logs");
     std::fs::create_dir_all(&logs).map_err(|err| io_failure(&logs, &err))?;

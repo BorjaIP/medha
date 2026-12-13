@@ -1,8 +1,3 @@
-//! `medha score --by harness`: what each harness actually produced.
-//!
-//! Read from the receipts, not from a database: the `**Run:**` line names the harness, the
-//! `status::` field says where the task ended, and the two timestamps give the latency.
-
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 
@@ -23,7 +18,6 @@ struct Row {
     latency: Vec<i64>,
 }
 
-/// One row per harness, sorted by name.
 fn tally(doc: &Document) -> BTreeMap<String, Row> {
     let mut rows: BTreeMap<String, Row> = BTreeMap::new();
     for task in doc.tasks() {
@@ -60,7 +54,6 @@ fn tally(doc: &Document) -> BTreeMap<String, Row> {
     rows
 }
 
-/// The timestamp after `word`, up to `:` or a separator: `2026-12-10 09:12`.
 fn after(value: &str, word: &str) -> Option<String> {
     let start = value.find(word)? + word.len();
     let rest = &value[start..];

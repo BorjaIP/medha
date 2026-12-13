@@ -1,9 +1,3 @@
-//! Vault root resolution, path normalisation and the lock file names.
-//!
-//! The lock is named after the POSIX `cksum` of the canonical vault path, like the
-//! shell and the plugin name it. SHA-256 (FIPS 180-4, plain `std`) lives in `sha256`, for
-//! `verify`'s log digest.
-
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
@@ -21,16 +15,6 @@ fn invalid(path: &Path, reason: impl Into<String>) -> LockError {
     }
 }
 
-/// The vault that owns `path`, canonical.
-///
-/// A project sits at `<vault>/medha/<project>`, so the last two components
-/// decide: `<vault>/medha/atlas`, `<vault>/medha/atlas/project.md` and a file
-/// one level down such as `<vault>/medha/atlas/logs/2026-12.md` all resolve to
-/// `<vault>`, while a checkout at `.../work/medha` stays itself.
-///
-/// # Errors
-/// [`LockError::InvalidPath`] when `path` is missing or is not a directory
-/// (or a file inside one).
 pub fn resolve_vault_root(path: &Path) -> Result<PathBuf, LockError> {
     let canonical = std::fs::canonicalize(path).map_err(|err| invalid(path, err.to_string()))?;
     let dir = if canonical.is_file() {
@@ -61,8 +45,6 @@ pub fn resolve_vault_root(path: &Path) -> Result<PathBuf, LockError> {
     })
 }
 
-/// Windows spelling of a vault path for hashing: `E:\Documents\PKM\` and
-/// `e:/documents/pkm` must name the same lock.
 #[must_use]
 pub(crate) fn normalize_windows(text: &str) -> String {
     let mut s = text;
@@ -84,7 +66,6 @@ pub(crate) fn normalize_windows(text: &str) -> String {
     out
 }
 
-/// The bytes that get hashed for a canonical vault root.
 fn hash_input(root: &Path) -> Vec<u8> {
     if cfg!(windows) {
         return normalize_windows(&root.to_string_lossy()).into_bytes();
@@ -96,7 +77,6 @@ fn hash_input(root: &Path) -> Vec<u8> {
     bytes
 }
 
-/// POSIX `cksum`: the CRC the shell and the plugin put in the lock's name.
 fn cksum(data: &[u8]) -> u32 {
     let mut crc = 0_u32;
     let mut feed = |byte: u8| {
@@ -118,7 +98,6 @@ fn cksum(data: &[u8]) -> u32 {
     !crc
 }
 
-/// The lock directory: `MEDHA_LOCK_DIR`, else the state directory.
 pub(crate) fn resolve_lock_dir(
     env: &dyn Fn(&str) -> Option<OsString>,
 ) -> Result<PathBuf, LockError> {
@@ -127,16 +106,10 @@ pub(crate) fn resolve_lock_dir(
     })
 }
 
-/// `<lock_dir>/<cksum>.lock` for an already resolved vault root.
 pub(crate) fn lock_file_for(root: &Path, lock_dir: &Path) -> PathBuf {
     lock_dir.join(format!("{}.lock", cksum(&hash_input(root))))
 }
 
-/// The lock directory of the vault that owns `vault_or_project`. Creates nothing.
-///
-/// # Errors
-/// [`LockError::InvalidPath`] when the path does not resolve,
-/// [`LockError::LockDirUnresolvable`] when no state directory can be found.
 pub fn lock_path(
     vault_or_project: &Path,
     env: &dyn Fn(&str) -> Option<OsString>,

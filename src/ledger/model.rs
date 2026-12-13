@@ -1,5 +1,3 @@
-//! The span table: nodes of the CST, every one a byte range into `Document::raw`.
-
 use std::ops::Range;
 
 use crate::ledger::line_index::Span;
@@ -20,25 +18,17 @@ pub struct SpanTable {
     pub sections: Vec<SectionBlock>,
     pub tasks: Vec<TaskBlock>,
     pub log_entries: Vec<LogEntry>,
-    /// 0-based line ranges of closed or open fences.
     pub fenced_lines: Vec<Range<usize>>,
-    /// 1-based opening line if a fence reached EOF unclosed.
     pub unterminated_fence: Option<usize>,
-    /// Indented `**Field:**` lines outside any task block.
     pub orphaned_blocks: Vec<OrphanedBlock>,
-    /// 1-based lines with `<<<<<<<` / `=======` / `>>>>>>>` markers.
     pub conflict_marker_lines: Vec<usize>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FrontmatterBlock {
-    /// 0-based (always 0).
     pub open_line: usize,
-    /// 0-based; `None` iff EOF was reached without a closing `---`.
     pub close_line: Option<usize>,
-    /// From line 0 through the closing line's EOL (or EOF).
     pub span: Span,
-    /// File order, unknown keys and multi-line values included.
     pub fields: Vec<FrontmatterField>,
 }
 
@@ -53,11 +43,8 @@ impl FrontmatterBlock {
 pub struct FrontmatterField {
     pub key: String,
     pub key_span: Span,
-    /// Scalar lookup value: trimmed, inline ` # comment` and outer quotes stripped.
     pub value: String,
-    /// Exact bytes after `key:` up to the first line's content end.
     pub raw_value_span: Span,
-    /// 0-based lines owned by this key, indented continuations included.
     pub line_range: Range<usize>,
 }
 
@@ -71,11 +58,8 @@ pub enum SectionKind {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SectionBlock {
-    /// Trimmed text after `## `.
     pub heading: String,
-    /// 0-based.
     pub heading_line: usize,
-    /// `[heading_line .. next_h2_or_eof)`.
     pub line_range: Range<usize>,
     pub span: Span,
     pub kind: SectionKind,
@@ -83,11 +67,8 @@ pub struct SectionBlock {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CheckboxState {
-    /// `[ ]`
     Unchecked,
-    /// `[x]`
     LowerX,
-    /// `[X]`
     UpperX,
 }
 
@@ -102,9 +83,7 @@ impl CheckboxState {
 pub struct InlineField {
     pub key: String,
     pub value: String,
-    /// The full `key::value` token.
     pub token_span: Span,
-    /// The `value` part only (after `::`).
     pub value_span: Span,
 }
 
@@ -164,9 +143,6 @@ impl BlockKind {
         }
     }
 
-    /// Canonical insertion order from `docs/protocol.md` section 4:
-    /// Title, Description, Acceptance, Scope, Run, Worktree, Baseline, Trace,
-    /// Rejected, Note, Budget, Plan, then unknown names.
     #[must_use]
     pub fn slot_rank(&self) -> u8 {
         match self {
@@ -190,42 +166,26 @@ impl BlockKind {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FieldBlock {
     pub kind: BlockKind,
-    /// Exact text between `**` and `:**`.
     pub raw_name: String,
-    /// 0-based.
     pub first_line: usize,
-    /// `[first_line .. last_continuation_line + 1)`.
     pub line_range: Range<usize>,
-    /// Leading spaces/tabs on the first line.
     pub indent_span: Span,
-    /// Value on the first line (after `:**` and at most one space).
     pub value_span: Span,
-    /// All lines in `line_range`, EOLs included.
     pub full_span: Span,
-    /// First line trimmed plus continuation lines joined with a space.
     pub value: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TaskBlock {
-    /// 0-based line of `- [ ] #task ...`.
     pub header_line: usize,
-    /// `[header_line .. end_exclusive)`, trailing blank line excluded.
     pub line_range: Range<usize>,
-    /// Bytes of `line_range`, the final line's EOL included.
     pub span: Span,
-    /// 0-based index of the blank line right after the block, if any.
     pub trailing_blank_line: Option<usize>,
     pub checkbox: CheckboxState,
-    /// The exact 3 bytes `[ ]`, `[x]` or `[X]`.
     pub checkbox_span: Span,
-    /// File order; unknown keys and duplicates are kept.
     pub inline_fields: Vec<InlineField>,
-    /// Tokens on the `#task` line that are not `key::value`.
     pub stray_tokens: Vec<Span>,
-    /// File order.
     pub blocks: Vec<FieldBlock>,
-    /// Indented lines before the first `**Field:**`.
     pub leading_indented_lines: Vec<usize>,
 }
 
@@ -266,10 +226,8 @@ impl TaskBlock {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OrphanedBlock {
-    /// 1-based.
     pub line_no: usize,
     pub raw_name: String,
-    /// The line's content (EOL excluded).
     pub span: Span,
 }
 
@@ -280,7 +238,6 @@ impl OrphanedBlock {
     }
 }
 
-/// Input specification for `Document::insert_task`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewTask {
     pub owner: String,
@@ -288,8 +245,6 @@ pub struct NewTask {
     pub priority: String,
     pub task_type: String,
     pub slug: String,
-    /// e.g. `("blocked_by", "a,b")`, `("touch", "src/**")`.
     pub extra_fields: Vec<(String, String)>,
-    /// e.g. `(BlockKind::Title, "...")`.
     pub blocks: Vec<(BlockKind, String)>,
 }

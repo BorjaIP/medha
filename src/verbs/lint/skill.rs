@@ -1,7 +1,6 @@
 use super::report::{Finding, Kind};
 use super::text::spans;
 
-/// A skill is linted for the one thing a reader decides on: the description is the trigger.
 pub(super) fn lint_skill(lines: &[&str]) -> Vec<Finding> {
     if lines.first().is_some_and(|first| *first != "---") {
         let message = "missing frontmatter (a skill must start with ---)".to_owned();

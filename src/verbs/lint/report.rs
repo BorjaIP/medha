@@ -1,11 +1,8 @@
 use serde_json::{Value, json};
 
-/// How a finding is printed, and whether it fails the file.
 #[derive(Clone, Copy)]
 pub(super) enum Kind {
-    /// `file:line: error: message`, fails.
     Error,
-    /// `file:line: warning: message`, never fails.
     Warning,
 }
 
@@ -29,7 +26,6 @@ pub(super) struct Diag {
     pub(super) finding: Finding,
 }
 
-/// The entry of the linted file, then one for each other file its findings name.
 pub(super) fn file_entries(path: &str, diags: &[Diag]) -> Vec<Value> {
     let mut names = vec![path];
     for diag in diags {

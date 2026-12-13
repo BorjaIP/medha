@@ -1,9 +1,3 @@
-//! The vault lock: one exclusive write lock per vault, shared by every
-//! mutating command, the shell scripts and the plugin on this machine.
-//!
-//! See `acquire` for the protocol, `stale` for the rules about dead holders and
-//! `signal` for interrupts.
-
 mod acquire;
 mod error;
 mod hash;

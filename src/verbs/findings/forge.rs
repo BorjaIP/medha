@@ -1,6 +1,3 @@
-//! Asking the forge for a pull request's review: which comment counts, and the
-//! `owner/repo` that comment is asked of.
-
 use std::ffi::OsString;
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -12,7 +9,6 @@ use crate::error::MedhaError;
 use crate::ledger::Document;
 use crate::verbs::{frontmatter_value, git_output, resolve_repo_dir};
 
-/// The marker `config.md` names, or its default.
 pub(super) fn marker_of(env: &dyn Fn(&str) -> Option<OsString>) -> String {
     let Ok(path) = config::config_file(env) else {
         return config::DEFAULT_REVIEW_MARKER.to_owned();
@@ -46,9 +42,6 @@ fn slug_from_remote(url: &str) -> Option<String> {
     (!owner.is_empty() && !name.is_empty()).then(|| format!("{owner}/{name}"))
 }
 
-/// `owner/repo` of the project: `repo:` when it is already a slug, else the
-/// `origin` of the checkout `repo:` names. The error is the sentence a contract
-/// refusal carries.
 pub(super) fn repo_slug(
     file: &Path,
     doc: &Document,
@@ -71,9 +64,6 @@ pub(super) fn repo_slug(
     slug_from_remote(&url).ok_or_else(no_repo)
 }
 
-/// The body of the comment on `pr` that carries `marker`, or `None` when no
-/// comment carries it. `gh` pages the list, so a marker past the first page is
-/// found.
 pub(super) fn review_body(repo: &str, pr: u64, marker: &str) -> Result<Option<String>, MedhaError> {
     let path = format!("repos/{repo}/issues/{pr}/comments");
     let out = Command::new("gh")

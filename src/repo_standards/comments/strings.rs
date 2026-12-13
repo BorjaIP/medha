@@ -1,18 +1,9 @@
-//! String literals, blanked before a line is read for comments.
-//!
-//! Contents are removed and the quotes kept, so a `//` in a URL or a `#` in a quoted path is
-//! not a comment. A quote left open at the end of a line carries into the next one only where
-//! a literal may span lines: shell double quotes, JavaScript quotes and template literals. There
-//! a `#` on a continuation line is body text rather than a comment.
-
 use super::Language;
 
-/// The line with the contents of every string literal removed, quotes kept.
 pub fn strip_strings(line: &str, language: Language) -> String {
     strip_line(line, language, None, &[]).0
 }
 
-/// The same, continuing a literal left open on the previous line, and the state at the end.
 pub(super) fn strip_line(
     line: &str,
     language: Language,

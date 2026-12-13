@@ -175,8 +175,6 @@ pub(super) fn accept(
     Ok(say.finish())
 }
 
-/// `git fetch -q origin`, once, before any verdict about what `origin/main` holds. A
-/// repository with no `origin` remote has no remote refs to be stale.
 pub(super) fn fetch_origin(repo: &Path) -> Result<String, String> {
     if git_output(repo, &["remote", "get-url", "origin"]).is_none() {
         return Ok("origin names no remote, so nothing was fetched".to_owned());

@@ -10,7 +10,6 @@ pub(super) struct Contract {
     pub(super) round: u64,
     pub(super) kpi: String,
     pub(super) direction: String,
-    /// The objective the loop runs to: a shell line that exits 0 when it is met.
     pub(super) stop: Option<String>,
     pub(super) tokens: u64,
     pub(super) wall: u64,

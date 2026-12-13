@@ -104,7 +104,6 @@ fn an_undownloadable_asset_lands_nothing() -> TestResult {
     Ok(())
 }
 
-/// A loopback listener stands in for the executor: awake without the real peer.
 fn listening() -> Result<(std::net::TcpListener, String), Box<dyn std::error::Error>> {
     let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
     let addr = listener.local_addr()?.to_string();

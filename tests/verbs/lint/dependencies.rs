@@ -1,5 +1,3 @@
-//! `medha lint`'s dependency pass, seen from the command line.
-
 use super::lint;
 use crate::common::{Scratch, TestResult, task};
 

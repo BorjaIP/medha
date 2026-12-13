@@ -1,5 +1,3 @@
-//! SHA-256 (FIPS 180-4): the digest and its 32- and 64-character hex spellings.
-
 use std::fmt::Write as _;
 
 const K: [u32; 64] = [
@@ -80,7 +78,6 @@ const H0: [u32; 8] = [
     0x5be0_cd19,
 ];
 
-/// Full SHA-256 digest of `input`.
 fn sha256(input: &[u8]) -> [u8; 32] {
     let mut state = H0;
     let mut message = input.to_vec();
@@ -137,7 +134,6 @@ fn sha256(input: &[u8]) -> [u8; 32] {
     out
 }
 
-/// The SHA-256 of `input`, as 64 lowercase hex characters.
 #[must_use]
 pub fn sha256_hex(input: &[u8]) -> String {
     let mut hex = String::with_capacity(64);
@@ -147,7 +143,6 @@ pub fn sha256_hex(input: &[u8]) -> String {
     hex
 }
 
-/// The first 16 bytes (128 bits) of the SHA-256 of `input`, as 32 lowercase hex characters.
 #[must_use]
 pub fn sha256_hex_32(input: &[u8]) -> String {
     let mut hex = sha256_hex(input);

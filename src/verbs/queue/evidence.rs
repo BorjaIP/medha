@@ -6,18 +6,12 @@ use crate::verbs::git_output;
 use super::model::{Class, Row};
 use super::prs::{PrState, Prs, pr_state};
 
-/// What the row's own evidence proves: a sha on `origin/main`, or a merged pull request.
 #[derive(Default)]
 pub(super) struct Evidence {
-    /// `sha <hex>` or `PR #<n>` when something proved it landed.
     pub(super) proof: String,
-    /// Every candidate that did not, worded for a refusal.
     pub(super) tried: String,
-    /// The candidates as the row cites them, worded for a refusal.
     pub(super) cited: String,
-    /// A cited sha is no object in this repository: the citation cannot be placed at all.
     pub(super) unknown_sha: bool,
-    /// A cited pull request could not be asked, so nothing was learned about it.
     pub(super) unasked_pr: bool,
 }
 
@@ -70,13 +64,10 @@ pub(super) fn evidence(repo: &Path, row: &Row, prs: &mut Prs) -> Evidence {
     out
 }
 
-/// True when the commit object is here, so asking whether it is an ancestor means something.
 pub(super) fn at_hand(repo: &Path, commit: &str) -> bool {
     git_output(repo, &["cat-file", "-e", &format!("{commit}^{{commit}}")]).is_some()
 }
 
-/// Where the check for a commit can run: the project's repository, if it is on this
-/// machine and it has an `origin/main` to compare against.
 #[derive(Clone, Copy)]
 pub(super) enum Remote<'a> {
     Main(&'a Path),

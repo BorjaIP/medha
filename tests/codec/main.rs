@@ -1,6 +1,3 @@
-//! The ledger codec: lossless round trips, minimal byte splices and the
-//! exit-code mapping of every refusal.
-
 mod blocks;
 mod logs;
 mod parsing;

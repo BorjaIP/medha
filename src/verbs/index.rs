@@ -1,8 +1,3 @@
-//! `medha index`: a deterministic, read-only digest of one `project.md`.
-//!
-//! It reads the given file only, never
-//! `logs/`, takes no lock and writes nothing.
-
 use chrono::NaiveDateTime;
 use serde_json::json;
 
@@ -14,8 +9,6 @@ use crate::verbs::{VerbOutput, frontmatter_value, json_pretty};
 
 const STATUSES: [&str; 5] = ["backlog", "in-progress", "review", "done", "blocked"];
 
-/// `started <YYYY-MM-DD HH:MM>`: the 16 characters after `started `, when they
-/// are a real stamp.
 pub(crate) fn started_stamp(run: &str) -> Option<(String, NaiveDateTime)> {
     let rest = run.strip_prefix("started")?;
     if !rest.starts_with([' ', '\t']) {
@@ -31,8 +24,6 @@ pub(crate) fn started_stamp(run: &str) -> Option<(String, NaiveDateTime)> {
         .map(|parsed| (text, parsed))
 }
 
-/// The link text of the first Markdown link, else the part before the first
-/// ` · `, else the whole value.
 fn trace_summary(value: &str) -> String {
     for (open, _) in value.match_indices('[') {
         let after = &value[open + 1..];
@@ -56,7 +47,6 @@ fn block<'a>(task: &'a TaskBlock, kind: &BlockKind) -> &'a str {
     task.block(kind).map_or("", |b| b.value.as_str())
 }
 
-/// What `medha index` and `medha daily` read from one project note.
 #[derive(Default)]
 pub struct Digest {
     pub project: String,
@@ -64,15 +54,10 @@ pub struct Digest {
     pub counts: [usize; 5],
     pub me: usize,
     pub agent: usize,
-    /// `[slug, owner, priority, title, trace]`
     pub review: Vec<[String; 5]>,
-    /// `[slug, owner, priority, title, note]`
     pub blocked: Vec<[String; 5]>,
-    /// `[slug, status, priority, title]`
     pub mine: Vec<[String; 4]>,
-    /// `[slug, started]`
     pub stale: Vec<[String; 2]>,
-    /// More tasks are done than `done_hint` allows.
     pub archive_hint: bool,
 }
 
@@ -138,8 +123,6 @@ pub fn digest(doc: &Document, now: NaiveDateTime, stale_hours: u32, done_hint: u
     out
 }
 
-/// # Errors
-/// [`MedhaError::Usage`] when the file cannot be read.
 pub fn run(cli: &Cli, args: &IndexArgs, clock: &dyn Clock) -> Result<VerbOutput, MedhaError> {
     let doc = Document::read_file(&args.file)?;
     let data = digest(&doc, clock.now(), args.stale_hours, args.done_hint);

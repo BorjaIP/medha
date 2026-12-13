@@ -1,5 +1,3 @@
-//! Failure classes of the atomic writer and their exit-code mapping.
-
 use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -9,14 +7,10 @@ use thiserror::Error;
 use crate::error::MedhaError;
 use crate::exit;
 
-/// Windows `ERROR_NOT_SAME_DEVICE`.
 const WIN_NOT_SAME_DEVICE: i32 = 17;
-/// Windows `ERROR_DISK_FULL`.
 const WIN_DISK_FULL: i32 = 112;
-/// Windows `ERROR_HANDLE_DISK_FULL`.
 const WIN_HANDLE_DISK_FULL: i32 = 39;
 
-/// The step of the write pipeline an I/O error came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WriteStage {
     ValidatePath,
@@ -46,10 +40,6 @@ impl fmt::Display for WriteStage {
     }
 }
 
-/// Why an atomic write did not (fully) land.
-///
-/// Every variant except [`AtomicWriteError::PostRenameSync`] guarantees the
-/// target is exactly as it was before the call.
 #[derive(Debug, Clone, Error)]
 pub enum AtomicWriteError {
     #[error("invalid path {}: {reason}", path.display())]
@@ -98,7 +88,6 @@ pub enum AtomicWriteError {
 }
 
 impl AtomicWriteError {
-    /// The process exit code for this failure (`docs/guardrails.md`).
     #[must_use]
     pub fn exit_code(&self) -> i32 {
         match self {
@@ -113,7 +102,6 @@ impl AtomicWriteError {
         }
     }
 
-    /// True when the new bytes are already live at the target despite the error.
     #[must_use]
     pub fn target_was_updated(&self) -> bool {
         matches!(self, AtomicWriteError::PostRenameSync { .. })
@@ -136,7 +124,6 @@ impl From<AtomicWriteError> for MedhaError {
     }
 }
 
-/// Sort an OS error from `stage` into the matching [`AtomicWriteError`].
 #[must_use]
 pub fn classify_io_error(path: &Path, stage: WriteStage, err: io::Error) -> AtomicWriteError {
     let path = path.to_path_buf();

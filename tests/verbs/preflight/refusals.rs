@@ -1,5 +1,3 @@
-//! The checks that must refuse: each one stops the verb with exit 8 and a reason.
-
 use std::fs;
 
 use super::{log, repo_at, run, script, world};

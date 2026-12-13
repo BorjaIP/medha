@@ -1,5 +1,3 @@
-//! `CodecError` and its mapping onto the authoritative exit-code table.
-
 use std::path::PathBuf;
 
 use thiserror::Error;
@@ -8,7 +6,6 @@ use crate::error::MedhaError;
 use crate::exit;
 use crate::ledger::line_index::Span;
 
-/// Everything the ledger codec can refuse. Lines are 1-based.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum CodecError {
     #[error("task not found: {slug}")]
@@ -52,7 +49,6 @@ pub enum CodecError {
 }
 
 impl CodecError {
-    /// The process exit code from the table in `docs/guardrails.md`.
     #[must_use]
     pub fn exit_code(&self) -> i32 {
         match self {

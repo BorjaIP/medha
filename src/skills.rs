@@ -1,13 +1,9 @@
-//! The nine skills, compiled into the binary: `medha init --skills <DIR>` writes them where a
-//! harness reads skills, so an install needs neither a checkout nor a shell script.
-
 use std::path::{Path, PathBuf};
 
 use crate::atomic::write_atomic;
 use crate::error::MedhaError;
 use crate::verbs::io_failure;
 
-/// Each skill's folder name and its `SKILL.md`, in the order the folder lists them.
 pub const SKILLS: [(&str, &str); 9] = [
     ("medha-add", include_str!("../skills/medha-add/SKILL.md")),
     (
@@ -32,10 +28,6 @@ pub const SKILLS: [(&str, &str); 9] = [
     ),
 ];
 
-/// Write `<dir>/<skill>/SKILL.md` for every skill and return the paths in order.
-///
-/// # Errors
-/// [`MedhaError::Failure`] when a folder or file cannot be created, or the writer refuses.
 pub fn install(dir: &Path) -> Result<Vec<PathBuf>, MedhaError> {
     let mut written = Vec::with_capacity(SKILLS.len());
     for (name, body) in SKILLS {

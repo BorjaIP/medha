@@ -18,7 +18,6 @@ fn git(dir: &Path, args: &[&str]) -> TestResult {
     Ok(())
 }
 
-/// A repository holding an untracked `passed.txt`, the only tree the acceptance command passes in.
 fn repo_that_passes(scratch: &Scratch) -> Result<PathBuf, Box<dyn std::error::Error>> {
     let repo = scratch.root.join("main");
     fs::create_dir_all(&repo)?;

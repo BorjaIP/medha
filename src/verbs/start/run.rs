@@ -1,6 +1,3 @@
-//! `medha start` as a command: the arguments it reads, the target it resolves and the receipt
-//! it prints once `begin` moved the task.
-
 use std::ffi::OsString;
 use std::path::Path;
 
@@ -38,8 +35,6 @@ pub(crate) fn required_reason(
     }
 }
 
-/// # Errors
-/// The [`MedhaError`] of whichever contract the call broke.
 pub fn run(
     cli: &Cli,
     args: &StartArgs,
