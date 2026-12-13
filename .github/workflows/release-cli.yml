@@ -1,10 +1,5 @@
 name: release-cli
 
-# The binary ships with the same bare version tag as the Obsidian plugin (`0.5.6`, no `v`), which
-# release.yml publishes: the installers download from releases/latest, so both halves have to sit
-# on the release the tag names. Three archives and SHA256SUMS, built on the hosted runners with no
-# cross toolchain. `workflow_dispatch` takes a tag so the pipeline can be proved without cutting a
-# release at all.
 
 on:
   push:
@@ -40,7 +35,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.tag || github.ref }}
-      # One binary for Intel and Apple silicon: lipo merges the two slices.
       - run: |
           rustup target add x86_64-apple-darwin aarch64-apple-darwin
           cargo build --release --bin medha --target x86_64-apple-darwin
@@ -64,8 +58,6 @@ jobs:
           cargo build --release --bin medha --target x86_64-pc-windows-msvc
           Compress-Archive -Path target/x86_64-pc-windows-msvc/release/medha.exe `
             -DestinationPath medha-x86_64-pc-windows-msvc.zip
-      # The same proof as the publish job's install.sh step, on the platform whose installer
-      # runs it: the zip about to be uploaded, a SHA256SUMS holding its line, and a file:// base.
       - name: install.ps1 installs the archive about to be published
         shell: pwsh
         run: |
@@ -118,8 +110,6 @@ jobs:
             medha-x86_64-pc-windows-msvc.zip > SHA256SUMS
           cat SHA256SUMS
 
-      # A release is only worth publishing if the installer can consume it, so install.sh runs
-      # against the archive that is about to be uploaded, from a file:// base.
       - name: install.sh installs the archive about to be published
         run: |
           base="$RUNNER_TEMP/release"
@@ -138,8 +128,6 @@ jobs:
             dist/medha-x86_64-pc-windows-msvc.zip
             dist/SHA256SUMS
           )
-          # release.yml cuts the release for this same tag: whichever workflow gets there first
-          # creates it, the other one attaches its assets to it.
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "${files[@]}" --clobber
           else

@@ -41,8 +41,6 @@ jobs:
       - name: The plugin bundle is current
         run: cargo xtask plugin bundle --check
 
-  # tests/run.sh drives the built binary plus node and the shell harness; that is
-  # not the Rust crate, so it stays on Linux instead of the three-OS matrix.
   suite:
     runs-on: ubuntu-latest
     steps:
@@ -78,9 +76,6 @@ jobs:
             args: ""
           - os: macos-latest
             args: ""
-          # The verbs suite drives POSIX shell fixtures (trap, sed -i, sleep,
-          # echo >&2) and asserts their byte-exact output, so Windows runs the
-          # crate's own unit and integration tests until that harness is ported.
           - os: windows-latest
             args: "--lib --test atomic --test codec --test exit_codes --test lock"
     runs-on: ${{ matrix.os }}

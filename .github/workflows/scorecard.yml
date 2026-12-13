@@ -1,16 +1,9 @@
-# Copied from examples/scorecard.yml in ossf/scorecard-action.
-# This workflow uses actions that are not certified by GitHub. They are
-# provided by a third-party and are governed by separate terms of
-# service, privacy policy and support documentation.
 
 name: scorecard
 
 'on':
-  # Keeps the Maintained check updated. See:
-  # https://github.com/ossf/scorecard/blob/main/docs/checks.md#maintained
   schedule:
     - cron: '15 14 * * 0'
-  # Experimental in the action. Results are not published from a pull request.
   pull_request:
     paths: ['.github/**']
 
@@ -19,16 +12,12 @@ concurrency:
   cancel-in-progress: true
 
 permissions: {}
-# Blocks all cache access. Added to GitHub Actions in September 2026, so
-# some workflow linters may not recognize it yet. See:
-# https://github.com/ossf/scorecard-action#workflow-linters
 cache-mode: none
 
 jobs:
   analysis:
     name: 'Scorecard analysis'
     runs-on: ubuntu-latest
-    # Outside pull requests Scorecard only supports the default branch.
     if: ${{ github.event_name == 'pull_request' || github.event.repository.default_branch == github.ref_name }}
     permissions:
       security-events: write # Upload SARIF to GitHub code scanning.
@@ -47,8 +36,6 @@ jobs:
           results_file: results.sarif
           results_format: sarif
           publish_results: true
-          # Fail the step if the Scorecard API rejects the results. See:
-          # https://github.com/ossf/scorecard-action#when-publishing-fails
           fail_on_publish_error: true
 
       - name: 'Upload artifact'
@@ -59,7 +46,6 @@ jobs:
           path: results.sarif
           retention-days: 5
 
-      # A pull request from a fork or a bot has no token that can write alerts.
       - name: 'Upload to code scanning'
         if: ${{ always() && github.event_name != 'pull_request' }}
         uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3

@@ -2,8 +2,6 @@ name: release
 
 on:
   push:
-    # The tag is the version, with no "v": Obsidian downloads
-    # releases/download/<version>/main.js and never rewrites the tag.
     tags: ["[0-9]*"]
 
 permissions:
@@ -59,8 +57,6 @@ jobs:
       - name: Shell and plugin tests
         run: bash tests/run.sh
 
-      # The board opens, or the release does not happen: the vault API contract is the part
-      # that unit tests cannot see (0.5.1 shipped an empty board with a green suite).
       - name: The board loads a real vault
         run: node tests/vault-e2e.js
 
@@ -76,8 +72,6 @@ jobs:
         run: |
           tag="$GITHUB_REF_NAME"
           version="${tag#v}"
-          # The changelog section for this version is the body; without it the
-          # release still publishes, so a missing section never blocks a fix.
           awk -v v="$version" '
             $0 ~ "^## \\[" v "\\]" { inside = 1; next }
             inside && /^## \[/ { exit }
@@ -94,8 +88,6 @@ jobs:
               --title "Medha $tag" --notes-file notes.md --verify-tag
           fi
 
-      # Attestations let anyone check that the assets in this release were built by this
-      # workflow from this commit. The plugin directory reports their absence as a finding.
       - name: Attest the release assets
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
