@@ -6,6 +6,7 @@ use crate::common::{Scratch, TestResult, anti_vision, note, task};
 
 mod dependencies;
 mod frontmatter;
+mod receipt_audit;
 mod receipts;
 
 const GOOD: &str = "owner::agent status::backlog priority::high type::chore slug::one";

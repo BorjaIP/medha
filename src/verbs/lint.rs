@@ -17,6 +17,7 @@ use crate::verbs::{
 
 mod board;
 mod dependencies;
+mod receipts;
 mod report;
 mod skill;
 mod text;
@@ -31,6 +32,9 @@ pub fn run(
     clock: &dyn Clock,
     env: &dyn Fn(&str) -> Option<OsString>,
 ) -> Result<VerbOutput, MedhaError> {
+    if args.receipts {
+        return receipts::run(cli, args, clock, env);
+    }
     let files: Vec<PathBuf> = match (args.all, args.files.is_empty()) {
         (true, true) => {
             let vault = config::resolve_vault(cli.vault.as_deref(), env)?;
