@@ -3,11 +3,12 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 
 use crate::error::{LoopStop, MedhaError};
-use crate::verbs::{git_output, io_failure, shell};
+use crate::verbs::{git_output, io_failure};
 
 use super::contract::Contract;
 use super::format::{digits, is_number, number, whole};
 use super::log::Logged;
+use super::stop_line;
 use super::world::World;
 
 pub(super) const SUITE: &str = "tests/run.sh";
@@ -17,6 +18,8 @@ pub(super) fn measure(
     logged: &Logged,
     wall: i64,
     contract: &Contract,
+    cap: u64,
+    stderr: &mut String,
 ) -> (String, bool) {
     match reason {
         LoopStop::BudgetTokens => {
@@ -86,7 +89,7 @@ pub(super) fn measure(
             let Some(line) = contract.stop.as_deref() else {
                 return (String::new(), false);
             };
-            let met = shell(line).output().is_ok_and(|out| out.status.success());
+            let met = stop_line::goal_met(line, cap, stderr);
             (line.to_owned(), met)
         }
         LoopStop::Gate => (format!("{}/0", logged.gates), logged.gates > 0),

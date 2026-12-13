@@ -36,7 +36,9 @@ or says `unknown`.
 
 `stop:` is one shell line in the frontmatter. `medha loop check` runs it at every check and stops
 with `19 goal` when it exits 0, so a loop ends because the work it was declared for is done, not
-because a clock ran out or a budget did.
+because a clock ran out or a budget did. It runs under a cap of `MEDHA_LOOP_TIMEOUT` seconds (300
+by default), because a check sits between tasks: a line that hangs is killed at the cap, and a
+timed-out line is the goal not met, never a refusal.
 
 ```yaml
 stop: bash tests/goal.sh          # exits 0 when the objective is met
