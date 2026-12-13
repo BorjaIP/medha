@@ -14,6 +14,13 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the verdict and, when it refuses a task for a reason the file names, quotes that sentence on stderr;
   `medha queue --weekly` lists the projects whose anti-vision carries a sentence dated in the last
   seven days. The reading of the file is a new crate module, `src/anti_vision.rs`.
+- **`medha review` judges a pass in the tree it ran in.** A receipt whose `sha:` belonged to the
+  `checkout:` named on its **Run:** line was compared against the project's `repo:`, so a run made in
+  a worktree read as stale and exited 6, and no agent could close its own row; the verdict now
+  resolves the checkout with the same reader `medha verify` uses (`src/verbs/verify/checkout.rs`)
+  and measures the pass against that path, while a task with no `checkout:` still falls back to
+  `repo:`. A checkout that is missing, relative or not a work tree is refused by name instead of
+  being judged somewhere else.
 - **A receipt records the end of the run and survives the rebase.** `medha verify` writes `ended <ts>`
   into the **Run:** line right after the start and replaces it on every later verify, so a trial that
   was never marked done still has a duration and `medha bench report` prints hours for it instead of
