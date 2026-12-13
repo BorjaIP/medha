@@ -6,7 +6,7 @@ use crate::error::MedhaError;
 use crate::ledger::{BlockKind, TaskBlock};
 use crate::verbs::git_output;
 
-pub(super) fn checkout_of(
+pub(crate) fn checkout_of(
     task: &TaskBlock,
     repo: PathBuf,
     env: &dyn Fn(&str) -> Option<OsString>,

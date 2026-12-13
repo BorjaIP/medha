@@ -11,9 +11,11 @@ use crate::lock::{self, LockOptions};
 use crate::text_safety::safe_text;
 use crate::verbs::done::{normalize_words, sha_of, verdict_is_stale};
 use crate::verbs::start::questions;
+use crate::verbs::verify::checkout::checkout_of;
 use crate::verbs::{
     VerbOutput, block_of, commit, frontmatter_value, json_pretty, one_line, outcome_in,
-    project_name, read_snapshot, record_gate_refusal, resolve_repo_dir, resolve_target, stamp,
+    project_name, read_snapshot, record_gate_refusal, resolve_repo_dir, resolve_target, run_dir,
+    stamp,
 };
 
 struct Refusal {
@@ -148,8 +150,13 @@ pub fn run(
         return refuse(cli, refusal);
     }
 
-    if let (Some(sha), Some(repo)) = (run.as_deref().and_then(sha_of), repo.as_deref())
-        && verdict_is_stale(repo, sha, &seen_trace)
+    let names_checkout = run.as_deref().is_some_and(|run| run.contains("checkout:"));
+    let judged_in = repo
+        .or_else(|| names_checkout.then(|| run_dir(project_dir, &doc)))
+        .map(|base| checkout_of(task, base, env))
+        .transpose()?;
+    if let (Some(sha), Some(dir)) = (run.as_deref().and_then(sha_of), judged_in.as_deref())
+        && verdict_is_stale(dir, sha, &seen_trace)
     {
         recorded(project_dir, 6, slug, &now);
         return refuse(
@@ -159,8 +166,9 @@ pub fn run(
                     "refusing to review '{slug}': the pass at {sha} is stale"
                 )),
                 body: format!(
-                    "refusing to review '{slug}': the pass at {sha} no longer matches the head.\n  \
+                    "refusing to review '{slug}': the pass at {sha} no longer matches the head of {}.\n  \
                      run medha verify {} {slug} again, then review it\n",
+                    dir.display(),
                     file.display()
                 ),
             },
