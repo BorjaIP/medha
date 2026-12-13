@@ -1,8 +1,5 @@
-//! The redaction passes: `key=value` pairs first, then long opaque tokens.
-
 use super::scan::{Matcher, find, is_dotted_word_char, run_end};
 
-/// Pass 1: the end of a `key=value` token starting at `at`, if one does.
 fn assignment_token(text: &str, at: usize) -> Option<usize> {
     let bytes = text.as_bytes();
     if !bytes
@@ -63,7 +60,6 @@ fn redact_assignment(token: &str) -> String {
     token.to_string()
 }
 
-/// Pass 2: the end of an opaque token `[A-Za-z0-9][A-Za-z0-9+_=.-]{19,}`.
 fn opaque_token(text: &str, at: usize) -> Option<usize> {
     if !text
         .as_bytes()
@@ -93,7 +89,6 @@ fn redact_opaque(token: &str) -> String {
     }
 }
 
-/// `^[0-9]{4}-[0-9]{2}-[0-9]{2}`
 fn starts_with_date(bytes: &[u8]) -> bool {
     bytes.len() >= 10
         && bytes[..4].iter().all(u8::is_ascii_digit)
@@ -103,7 +98,6 @@ fn starts_with_date(bytes: &[u8]) -> bool {
         && bytes[8..10].iter().all(u8::is_ascii_digit)
 }
 
-/// Replace every match of `matcher` with `replace(match)`, left to right.
 fn replace_all(text: &str, matcher: Matcher, replace: impl Fn(&str) -> String) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
@@ -119,8 +113,6 @@ fn replace_all(text: &str, matcher: Matcher, replace: impl Fn(&str) -> String) -
     out
 }
 
-/// Redact one line: `key=value` pairs first, then long opaque tokens.
-/// Returns the new line and whether anything changed.
 #[must_use]
 pub fn redact_line(line: &str) -> (String, bool) {
     let after_pairs = replace_all(line, assignment_token, redact_assignment);
@@ -129,8 +121,6 @@ pub fn redact_line(line: &str) -> (String, bool) {
     (redacted, changed)
 }
 
-/// Redact a block line by line, keeping each line's own ending and whether the
-/// block ends with a newline.
 #[must_use]
 pub fn redact_block(block: &str) -> (String, bool) {
     let mut out = String::with_capacity(block.len());

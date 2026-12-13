@@ -1,10 +1,3 @@
-//! `medha status`: a read-only health report for the configured vault.
-//!
-//! A folder is a project only
-//! when it holds a `project.md`; a folder with `notes/` or `logs/` and no board
-//! is a lost project (a problem), anything else (`sessions/`) is not a project.
-//! No lock, and nothing written without `--check`.
-
 use std::ffi::OsString;
 use std::io::IsTerminal;
 
@@ -19,20 +12,15 @@ mod model;
 mod render;
 mod scan;
 
-/// An open Run older than this is a claim nobody is working on.
 pub const STALE_AFTER_HOURS: u32 = 12;
 
 const STATUSES: [&str; 5] = ["backlog", "in-progress", "review", "done", "blocked"];
-/// A log whose last entry is older than this many days is idle.
 const IDLE_DAYS: i64 = 31;
 
 use model::Report;
 use render::{Palette, json_report, text_report};
 use scan::{configured_vault, scan_plugin, scan_vault};
 
-/// # Errors
-/// [`MedhaError::Usage`] when `--vault` names a vault that does not exist or is not allowed;
-/// with `--check`, also a cache that cannot be written.
 pub fn run(
     cli: &Cli,
     args: &StatusArgs,

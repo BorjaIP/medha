@@ -1,10 +1,3 @@
-//! `medha track`: the work at hand is a task, and the task is started.
-//!
-//! With no argument it only reads the board. With one it finds the open task (by slug or by
-//! title), or creates it, and starts it under the same vault lock, so a refusal (the review
-//! cap, a blocker) leaves nothing behind. The start is `verbs::start::begin`, the baseline
-//! included.
-
 use std::ffi::OsString;
 use std::path::Path;
 
@@ -32,7 +25,6 @@ use project::{default_run, infer_project};
 
 const OPEN: [&str; 4] = ["backlog", "in-progress", "review", "blocked"];
 
-/// Best-effort history lines, under a lock of their own: the one the ledger write held is gone.
 fn log_events(
     project_dir: &Path,
     now: &str,
@@ -55,8 +47,6 @@ fn log_events(
     logged
 }
 
-/// # Errors
-/// The [`MedhaError`] of whichever contract the call broke.
 pub fn run(
     cli: &Cli,
     args: &TrackArgs,

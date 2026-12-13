@@ -1,11 +1,3 @@
-//! `medha findings`: the findings of a pull request's review, written into one
-//! Markdown file beside the project note.
-//!
-//! PR-Agent publishes its review as one persistent issue comment, not as review
-//! objects, so `pulls/N/reviews` and `pulls/N/comments` are empty. The marker a
-//! comment carries is configuration (`review:` in `config.md`), so a human's
-//! report or another agent's takes the same path through `--body-file`.
-
 use std::ffi::OsString;
 use std::path::PathBuf;
 
@@ -26,30 +18,25 @@ use comment::{Row, disposition_ok, findings_of, id_of, render, rows_of};
 use forge::{marker_of, repo_slug, review_body};
 pub(crate) use gate::{open_in, prs_in_task};
 
-/// `medha findings <project.md> <slug> --pr <N> [--body-file <path>]`.
 #[derive(Debug, Args)]
 pub struct FindingsArgs {
-    /// `<project.md>` (then SLUG follows), or SLUG when --project is given.
+    #[arg(help = "`<project.md>` (then SLUG follows), or SLUG when --project is given")]
     #[arg(value_name = "PROJECT.MD|SLUG")]
     pub first: Option<String>,
-    /// The task slug (positional form).
+    #[arg(help = "The task slug (positional form)")]
     #[arg(value_name = "SLUG")]
     pub second: Option<String>,
-    /// Project folder under `<vault>/medha/`.
+    #[arg(help = "Project folder under `<vault>/medha/`")]
     #[arg(long, value_name = "SLUG")]
     pub project: Option<String>,
-    /// The pull request whose review is read.
+    #[arg(help = "The pull request whose review is read")]
     #[arg(long, value_name = "N")]
     pub pr: u64,
-    /// Read the review body from this file instead of asking the forge.
+    #[arg(help = "Read the review body from this file instead of asking the forge")]
     #[arg(long = "body-file", value_name = "PATH")]
     pub body_file: Option<PathBuf>,
 }
 
-/// # Errors
-/// [`MedhaError::Usage`] for a bad invocation, [`MedhaError::Contract`] when the
-/// forge has no review comment this verb can read, [`MedhaError::Failure`] when
-/// `gh` or a file fails.
 pub fn run(
     cli: &Cli,
     args: &FindingsArgs,

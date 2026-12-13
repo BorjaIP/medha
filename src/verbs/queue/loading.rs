@@ -156,8 +156,6 @@ pub(super) fn open_rows(doc: &Document) -> Vec<Row> {
         .collect()
 }
 
-/// The closed tasks of an agent: a task a person closed is their own record, not work
-/// the ledger has to place.
 pub(super) fn done_rows(doc: &Document) -> Vec<Row> {
     doc.tasks()
         .iter()

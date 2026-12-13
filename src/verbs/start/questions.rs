@@ -1,8 +1,3 @@
-//! `**Before you start:**`: up to five questions asked and answered before the first write.
-//!
-//! Each one is a `**Question:** <question> · answer: <answer>` line on the task, so the gaps
-//! the brief had travel with the receipt and the reviewer can quote what was decided.
-
 use std::path::Path;
 
 use crate::error::MedhaError;
@@ -22,7 +17,6 @@ fn question_of(value: &str) -> &str {
     value.split(ANSWER).next().unwrap_or(value).trim()
 }
 
-/// Every `**Question:**` of the task, with its answer when it has one.
 #[must_use]
 pub(crate) fn asked(task: &TaskBlock) -> Vec<(String, Option<String>)> {
     let kind = question();
@@ -41,11 +35,6 @@ pub(crate) fn asked(task: &TaskBlock) -> Vec<(String, Option<String>)> {
         .collect()
 }
 
-/// Write each `--ask` with the `--answer` in its position. A question the task already carries
-/// is rewritten in place, so answering it later does not add a second line.
-///
-/// # Errors
-/// [`MedhaError::Usage`] for an answer without its question, an empty question or more than five.
 pub(crate) fn record(
     doc: &mut Document,
     slug: &str,
@@ -100,11 +89,6 @@ pub(crate) fn record(
     Ok(())
 }
 
-/// Refuse to claim a task that asks for questions and has none, or has one left unanswered.
-/// The questions asked so far are written first: the refusal is the record of what is open.
-///
-/// # Errors
-/// [`MedhaError::Conflict`] with the count of unanswered questions.
 pub(crate) fn gate(
     file: &Path,
     before: &[u8],

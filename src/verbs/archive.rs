@@ -1,9 +1,3 @@
-//! `medha archive`: a done task's block moves to the project's `archived.md`
-//! and a stub stays in `project.md`, linking back to its section.
-//!
-//! One lock covers the whole batch. `archived.md` and the log bullet are written
-//! before `project.md`, so a crash leaves a duplicate, never a lost task.
-
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
@@ -106,7 +100,6 @@ fn section(text: &str, slug: &str, block: &str) -> String {
     out
 }
 
-/// `slug: title` of what to move, and `slug: reason` of what to leave.
 type Picked = (Vec<(String, String)>, Vec<(String, String)>);
 
 fn pick(doc: &Document, archived: &str, requested: &[String]) -> Result<Picked, MedhaError> {
@@ -144,8 +137,6 @@ fn pick(doc: &Document, archived: &str, requested: &[String]) -> Result<Picked, 
     Ok((archive, skipped))
 }
 
-/// # Errors
-/// The [`MedhaError`] of whichever contract the call broke.
 pub fn run(
     cli: &Cli,
     args: &ArchiveArgs,

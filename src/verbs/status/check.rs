@@ -1,5 +1,3 @@
-//! `medha status --check`: the facts the board cannot read, in one cache file.
-
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::Path;
@@ -19,7 +17,6 @@ use crate::verbs::{
 };
 
 const GH_TIMEOUT: Duration = Duration::from_secs(30);
-/// What `gh pr checks` counts as failed, for a check run (conclusion) or a commit status (state).
 const FAILED: [&str; 5] = [
     "FAILURE",
     "ERROR",
@@ -28,7 +25,6 @@ const FAILED: [&str; 5] = [
     "ACTION_REQUIRED",
 ];
 
-/// A Run is open until it says `ended <when>`.
 fn is_open(run: &str) -> bool {
     !run.split(" · ").any(|part| {
         part.trim()
@@ -37,7 +33,6 @@ fn is_open(run: &str) -> bool {
     })
 }
 
-/// The first `#N` of a Trace; a wiki anchor (`[[lessons#2fa]]`) is not one.
 fn pr_in(trace: &str) -> Option<u64> {
     trace.match_indices('#').find_map(|(at, _)| {
         let rest = &trace[at + 1..];
@@ -52,7 +47,6 @@ fn pr_in(trace: &str) -> Option<u64> {
     })
 }
 
-/// Failed checks of a PR. The rollup keeps superseded runs, so only the latest of each counts.
 fn failing(pr: &Value) -> usize {
     let mut latest: BTreeMap<[&str; 3], (&str, &str)> = BTreeMap::new();
     for check in pr["statusCheckRollup"].as_array().into_iter().flatten() {
@@ -70,7 +64,6 @@ fn failing(pr: &Value) -> usize {
         .count()
 }
 
-/// Every PR of the project's repository in one call, or why there is none.
 fn pull_requests(
     note: &Path,
     doc: &Document,
@@ -110,10 +103,6 @@ fn pr_facts(prs: &Result<Vec<Value>, &'static str>, number: u64) -> Result<Value
     }))
 }
 
-/// Regenerate `<vault>/medha/.board.json` whole.
-///
-/// # Errors
-/// An unlistable vault or a failed write; GitHub being down is a `reason` in the file instead.
 pub(super) fn write(
     vault: &Path,
     stale_after: u32,

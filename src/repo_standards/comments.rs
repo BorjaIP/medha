@@ -1,12 +1,3 @@
-//! Which lines of a source file are comments.
-//!
-//! Strings are blanked before the text is read, so a `//` inside a URL or a `#` inside a
-//! quoted path is not a comment, and a `#` inside a shell heredoc body is fixture text
-//! rather than a comment. Documentation is not a comment: `///`, `//!`, `/**` and
-//! `/*!` are what a reader of the public surface is meant to see, and the ratchet leaves
-//! them alone. Tool directives (`#![...]`, `noqa`, `eslint-`, `//go:`, an SPDX line) are
-//! instructions to a machine, so they are not comments either.
-
 mod heredoc;
 mod strings;
 
@@ -17,7 +8,6 @@ use strings::strip_line;
 
 pub use strings::strip_strings;
 
-/// The languages the ratchet reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Language {
     Rust,
@@ -27,7 +17,6 @@ pub enum Language {
 }
 
 impl Language {
-    /// The language of a path, by extension, or `None` for anything else.
     pub fn of(path: &Path) -> Option<Self> {
         match path.extension()?.to_str()? {
             "rs" => Some(Self::Rust),
@@ -79,7 +68,6 @@ fn allowed(text: &str) -> bool {
     ALLOWED.iter().any(|needle| lower.contains(needle))
 }
 
-/// The 1-based numbers of the lines that are comments.
 pub fn comment_lines(text: &str, language: Language) -> Vec<usize> {
     let carry = language.carry();
     let mut found = Vec::new();
@@ -107,20 +95,9 @@ pub fn comment_lines(text: &str, language: Language) -> Vec<usize> {
         open = next;
         if language.curly() {
             if let Some(rest) = code.strip_prefix("/*") {
-                let document = code.starts_with("/**") || code.starts_with("/*!");
-                if !document {
-                    found.push(number);
-                }
-                let rest = if document {
-                    rest.strip_prefix('*').unwrap_or(rest)
-                } else {
-                    rest
-                };
+                found.push(number);
                 block = !rest.contains("*/");
                 open = None;
-                continue;
-            }
-            if language == Language::Rust && (code.starts_with("///") || code.starts_with("//!")) {
                 continue;
             }
             if let Some(offset) = code.find("//")
@@ -156,9 +133,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn documentation_and_directives_are_not_comments() {
-        let rust = "/// docs\n//! inner\n// note\n/*! inner */\nfn f() {}\n";
-        assert_eq!(comment_lines(rust, Language::Rust), vec![3]);
+    fn every_comment_flavour_counts_and_directives_do_not() {
+        let rust = "/// docs\n//! inner\n// note\n/*! inner */\n/** outer */\nfn f() {}\n";
+        assert_eq!(comment_lines(rust, Language::Rust), vec![1, 2, 3, 4, 5]);
         let python = "#!/usr/bin/env python3\n# noqa: E501\n# note\n";
         assert_eq!(comment_lines(python, Language::Python), vec![3]);
         let shell = "#!/usr/bin/env bash\n# note\n";

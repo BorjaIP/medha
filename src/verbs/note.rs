@@ -1,8 +1,3 @@
-//! `medha note`: one durable note per subject, `notes/<topic>.md`, optionally linked from a task.
-//!
-//! The note is written before the link, so a link never points at nothing; a task that does
-//! not exist stops the verb before either file is touched.
-
 use std::ffi::OsString;
 use std::io::Read;
 
@@ -21,7 +16,6 @@ use crate::verbs::{
     is_kebab_slug, json_pretty, project_name, read_snapshot, stamp,
 };
 
-/// `safe_text` on every line outside a ``` fence.
 fn safe_body(body: &str) -> String {
     let mut fenced = false;
     body.split('\n')
@@ -75,8 +69,6 @@ fn dominant_eol(bytes: &[u8]) -> &'static str {
     }
 }
 
-/// # Errors
-/// The [`MedhaError`] of whichever contract the call broke.
 pub fn run(
     cli: &Cli,
     args: &NoteArgs,

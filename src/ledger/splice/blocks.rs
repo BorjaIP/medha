@@ -5,11 +5,6 @@ use crate::ledger::line_index::Span;
 use crate::ledger::model::BlockKind;
 
 impl Document {
-    /// Add a `**Kind:** value` line to the task, after the last block that
-    /// does not rank above it in the canonical order.
-    ///
-    /// # Errors
-    /// A multi-line value, or an unknown task.
     pub fn append_block(
         &mut self,
         slug: &str,
@@ -42,11 +37,6 @@ impl Document {
         self.commit(vec![splice])
     }
 
-    /// Rewrite the first `**Kind:**` block's value, or append the block when
-    /// the task has none. `Ok(false)` when nothing changed.
-    ///
-    /// # Errors
-    /// A multi-line value, or an unknown task.
     pub fn upsert_block(
         &mut self,
         slug: &str,

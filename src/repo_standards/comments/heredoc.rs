@@ -1,8 +1,3 @@
-//! Heredoc bodies, so fixture markdown is not read as comments.
-//!
-//! The opener is read from the command, skipping quoted regions, and the body runs until a
-//! line whose trimmed text is the delimiter. A `#` inside the body is fixture text.
-
 pub(super) fn heredoc_opener(line: &str) -> Option<String> {
     let chars: Vec<char> = line.chars().collect();
     let mut index = 0;

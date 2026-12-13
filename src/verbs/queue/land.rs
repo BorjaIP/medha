@@ -19,8 +19,6 @@ use super::loading::{repo_of, review_rows, row_of};
 use super::model::{Ctx, Row, Say};
 use super::prs::Prs;
 
-/// `pr`: merge the pull request of this branch, and only when it targets `main`, judges this
-/// commit, every check has finished, and none of them is red.
 pub(super) fn merge_pr(
     dir: &Path,
     row: &Row,
@@ -139,7 +137,6 @@ pub(super) fn push_main(dir: &Path, row: &Row) -> Result<(), (u8, String)> {
     Ok(())
 }
 
-/// The tasks in review that git alone already proves on `origin/main`.
 pub(super) fn already_on_main(
     doc: &Document,
     repo: Option<&Path>,
@@ -154,7 +151,6 @@ pub(super) fn already_on_main(
         .collect()
 }
 
-/// `medha queue --land`: spend the confidence instead of a person where the merge is mechanical.
 pub(super) fn land(
     ctx: &Ctx,
     project: &str,

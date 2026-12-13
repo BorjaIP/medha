@@ -10,7 +10,6 @@ use super::text::{WS, block_value, cites_session, indented, one_of, task_prefix,
 
 mod rules;
 
-/// The task collected so far.
 struct Task {
     line: usize,
     checked: bool,

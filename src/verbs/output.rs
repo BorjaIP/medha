@@ -1,10 +1,7 @@
-//! What a verb prints and what it hands back to `main`.
-
 use serde::Serialize;
 
 use crate::clock::{self, Clock};
 
-/// What a verb hands back to `main`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct VerbOutput {
     pub stdout: String,
@@ -23,7 +20,6 @@ impl VerbOutput {
     }
 }
 
-/// Pretty JSON with sorted keys and a final newline.
 #[must_use]
 pub fn json_pretty<T: Serialize>(value: &T) -> String {
     let rendered = serde_json::to_value(value)
@@ -32,13 +28,11 @@ pub fn json_pretty<T: Serialize>(value: &T) -> String {
     format!("{rendered}\n")
 }
 
-/// `YYYY-MM-DD HH:MM` for the injected clock.
 #[must_use]
 pub fn stamp(clock: &dyn Clock) -> String {
     clock.now().format(clock::FORMAT).to_string()
 }
 
-/// One trimmed line: newlines and carriage returns (and tabs when asked) become spaces.
 #[must_use]
 pub fn one_line(text: &str, tabs_too: bool) -> String {
     text.chars()
@@ -54,13 +48,11 @@ pub fn one_line(text: &str, tabs_too: bool) -> String {
         .to_string()
 }
 
-/// One line of text: whitespace runs, newlines included, become one space.
 #[must_use]
 pub fn collapse(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// The table `list` and `ready` print: `nothing` or `{status:<11} {slug:<w}  {title}`.
 #[must_use]
 pub fn task_table(rows: &[(&str, &str, &str)]) -> String {
     if rows.is_empty() {

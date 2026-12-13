@@ -1,11 +1,3 @@
-//! `medha cleanup`: the worktree a done or review task ran in is removed once it holds no work.
-//!
-//! A task names its tree in a `**Worktree:**` block or in the `checkout:` of a `**Run:**` line;
-//! `project.md` and the `archived.md` beside it are read alike. A path is removed only when it is
-//! a registered linked worktree, `git status --porcelain` succeeds and prints nothing, no open
-//! task names it as one, and — when any review task named it, even beside a done one — its branch
-//! has no open pull request left on `gh`.
-
 use std::collections::{BTreeMap, HashSet};
 use std::ffi::OsString;
 use std::io::ErrorKind;
@@ -18,10 +10,8 @@ use crate::error::MedhaError;
 use crate::ledger::{BlockKind, Document, TaskBlock};
 use crate::verbs::{VerbOutput, dir_of, git_output, one_line, project_entries, read_snapshot};
 
-/// The statuses whose worktree is no longer needed.
 const CLOSED: [&str; 2] = ["done", "review"];
 
-/// The git directory a linked worktree shares with its repository.
 fn common_dir(worktree: &Path) -> Option<PathBuf> {
     let git_dir = git_output(worktree, &["rev-parse", "--git-dir"])?;
     let common = git_output(worktree, &["rev-parse", "--git-common-dir"])?;
@@ -37,7 +27,6 @@ fn common_dir(worktree: &Path) -> Option<PathBuf> {
     dir.is_dir().then_some(dir)
 }
 
-/// Whether `git worktree list` of the repository `path` belongs to names `path` itself.
 fn registered(path: &Path) -> bool {
     let Ok(real) = std::fs::canonicalize(path) else {
         return false;
@@ -49,7 +38,6 @@ fn registered(path: &Path) -> bool {
     })
 }
 
-/// Why a review task's worktree may go: its branch has no open pull request on `gh`.
 fn no_open_pr(path: &Path) -> Result<String, String> {
     let branch = git_output(path, &["symbolic-ref", "--short", "-q", "HEAD"])
         .filter(|branch| !branch.is_empty())
@@ -79,8 +67,6 @@ fn no_open_pr(path: &Path) -> Result<String, String> {
     }
 }
 
-/// The repository to prune and why `path` may go, `None` for a main checkout a run line named,
-/// or why `path` is kept.
 fn eligible(path: &Path, tree: &Tree) -> Result<Option<(PathBuf, String)>, String> {
     let changes = git_output(path, &["status", "--porcelain"]).ok_or("git status failed")?;
     let Some(common) = common_dir(path) else {
@@ -104,16 +90,12 @@ fn eligible(path: &Path, tree: &Tree) -> Result<Option<(PathBuf, String)>, Strin
     Ok(Some((common, why)))
 }
 
-/// Every closed task that named one path.
 #[derive(Default)]
 struct Tree {
-    /// A review task named it, so its branch must have no open pull request.
     review: bool,
-    /// A `**Worktree:**` block named it, so it must be a linked worktree.
     recorded: bool,
 }
 
-/// The paths a task names, each with whether a `**Worktree:**` block named it.
 fn trees_of(task: &TaskBlock) -> impl Iterator<Item = (&str, bool)> {
     let recorded = task
         .block(&BlockKind::Worktree)
@@ -151,9 +133,6 @@ fn git_remove(common: &Path, path: &Path) -> Result<(), String> {
     })
 }
 
-/// # Errors
-/// The [`MedhaError`] of whichever contract the call broke: an unlisted vault, a project
-/// that is not kebab-case, or a project note that cannot be read.
 pub fn run(
     cli: &Cli,
     args: &CleanupArgs,

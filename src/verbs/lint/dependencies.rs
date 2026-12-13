@@ -1,12 +1,9 @@
-//! `medha lint`'s dependency pass: every `blocked_by::` names a task and no cycle hides one.
-
 use std::collections::HashSet;
 
 use super::report::{Finding, Kind};
 use super::text::{block_value, task_prefix};
 use crate::verbs::outcome_in;
 
-/// A task line as the dependency pass sees it: no fence or frontmatter awareness.
 struct Entry {
     line: usize,
     slug: String,
@@ -16,7 +13,6 @@ struct Entry {
     failed: bool,
 }
 
-/// The first non-empty run of `accept` characters after `key` on the line.
 fn value_after(line: &str, key: &str, accept: impl Fn(char) -> bool) -> String {
     line.match_indices(key)
         .map(|(at, found)| {
@@ -29,7 +25,6 @@ fn value_after(line: &str, key: &str, accept: impl Fn(char) -> bool) -> String {
         .unwrap_or_default()
 }
 
-/// A blocked_by naming nothing, or a cycle, makes "ready" a lie.
 pub(super) fn dependencies(lines: &[&str]) -> Vec<Finding> {
     let slug_char = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-';
     let mut entries: Vec<Entry> = Vec::new();

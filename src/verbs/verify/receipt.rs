@@ -1,7 +1,3 @@
-//! The receipt a verification appends to the **Run:** line, and the one it replaces.
-
-/// The Run line without an earlier verification: its outcome, `sha:`, `diff:`, the
-/// confidence and the boundary.
 pub(crate) fn without_receipt(run: &str) -> String {
     run.split(" · ")
         .filter(|part| {
@@ -15,9 +11,6 @@ pub(crate) fn without_receipt(run: &str) -> String {
         .join(" · ")
 }
 
-/// What a verification appends: `sha:`, `diff:`, `confidence N`, then the files that
-/// broke `touch::`. The confidence sits between the diff and the boundary, so a reader
-/// sees what was judged before the number and what it cost after it.
 pub(crate) fn receipt_of(
     sha_token: &str,
     diff: Option<&str>,

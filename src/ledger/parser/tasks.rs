@@ -1,5 +1,3 @@
-//! `- [ ] #task` headers, their inline fields, and the `**Field:**` blocks below.
-
 use crate::ledger::line_index::Span;
 use crate::ledger::model::{
     BlockKind, CheckboxState, DocumentKind, FieldBlock, InlineField, LogEntry, TaskBlock,
@@ -8,8 +6,6 @@ use crate::ledger::model::{
 use super::Scan;
 use super::lines::is_blank;
 
-/// `(indent_len, name, offset_after_colon)` for an `  **Name:** ...` line,
-/// all offsets relative to the start of `content`.
 pub(super) fn parse_field_header(content: &str) -> Option<(usize, &str, usize)> {
     let indent = content
         .bytes()
@@ -32,12 +28,10 @@ pub(super) struct TaskBuilder {
     stray_tokens: Vec<Span>,
     blocks: Vec<FieldBlock>,
     leading_indented_lines: Vec<usize>,
-    /// One past the last line that belongs to the task.
     end: usize,
 }
 
 impl Scan<'_> {
-    /// `- [ ] #task` / `- [x] #task` / `- [X] #task` at column 0.
     pub(super) fn parse_task_header(&self, line_idx: usize) -> Option<TaskBuilder> {
         let line = &self.lines[line_idx];
         let content = line.content.slice(self.raw);
@@ -104,9 +98,6 @@ impl Scan<'_> {
         })
     }
 
-    /// A blank or indented line under the open task: a new `**Field:**` block, or a
-    /// continuation of the line right above. A field belongs to the task across blank
-    /// lines; loose prose after one does not.
     pub(super) fn task_line(&mut self, i: usize, content: &str) {
         let line = &self.lines[i];
         let raw = self.raw;
@@ -154,7 +145,6 @@ impl Scan<'_> {
         }
     }
 
-    /// Close the open task, if any.
     pub(super) fn finish_task(&mut self) {
         let Some(builder) = self.task.take() else {
             return;

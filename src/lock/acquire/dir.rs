@@ -1,5 +1,3 @@
-//! The directory protocol: names, owners, and moving a stale lock aside.
-
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -10,7 +8,6 @@ use crate::lock::stale::Seen;
 
 use super::LockOptions;
 
-/// `started + timeout`, clamped so an absurd `--wait` cannot overflow `Instant`.
 pub(super) fn deadline_after(started: Instant, timeout: Duration) -> Instant {
     const TEN_YEARS: Duration = Duration::from_secs(10 * 365 * 24 * 3600);
     started
@@ -24,7 +21,6 @@ fn epoch_secs() -> u64 {
         .map_or(0, |age| age.as_secs())
 }
 
-/// `<lock>.<what>.<pid>.<n>`: a name no other process or call of ours picks.
 pub(super) fn sibling(lock: &Path, what: &str) -> PathBuf {
     let mut name = lock.as_os_str().to_owned();
     name.push(format!(".{what}.{}", new_token()));
@@ -43,8 +39,6 @@ pub(super) fn new_token() -> String {
     )
 }
 
-/// Fill the fresh directory and check nobody reclaimed it meanwhile. A failure
-/// removes the directory so the name is free again.
 pub(super) fn write_owner(lock: &Path, token: &str) -> bool {
     let written = fs::write(lock.join("pid"), format!("{}\n", std::process::id()))
         .and_then(|()| fs::write(lock.join("started"), format!("{}\n", epoch_secs())))
@@ -57,8 +51,6 @@ pub(super) fn write_owner(lock: &Path, token: &str) -> bool {
     ours
 }
 
-/// Move a stale lock aside and delete it, but only the one that was inspected:
-/// a live writer may have replaced it between the inspection and the move.
 pub(super) fn reclaim(lock: &Path, seen: &Seen) -> bool {
     let aside = sibling(lock, "stale");
     if fs::rename(lock, &aside).is_err() {

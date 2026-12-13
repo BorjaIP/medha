@@ -1,5 +1,3 @@
-//! Every code file under the root, with what the ratchet measures about it.
-
 use std::fs;
 use std::path::Path;
 
@@ -18,21 +16,18 @@ const SKIPPED: [&str; 8] = [
     "examples",
 ];
 
-/// Lines and comment lines in one file.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Counts {
     pub lines: usize,
     pub comments: usize,
 }
 
-/// One file the ratchet reads, named relative to the root with `/` separators.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct FileCounts {
     pub path: String,
     pub counts: Counts,
 }
 
-/// Every code file under `root`, ordered by path.
 pub fn scan(root: &Path) -> Vec<FileCounts> {
     let mut files = Vec::new();
     collect(root, root, &mut files);
@@ -74,7 +69,6 @@ fn collect(root: &Path, dir: &Path, files: &mut Vec<FileCounts>) {
     }
 }
 
-/// Whether the repository generates this path, so the cap and the comment ban skip it.
 pub fn generated(path: &str) -> bool {
     path == plugin_bundle::OUTPUT
 }

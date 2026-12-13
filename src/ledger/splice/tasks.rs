@@ -8,10 +8,6 @@ use crate::ledger::line_index::{LineEol, Span};
 use crate::ledger::model::NewTask;
 
 impl Document {
-    /// Add a whole task at the end of the `## Tasks` section.
-    ///
-    /// # Errors
-    /// An invalid slug, key or value, or a slug already in the document.
     pub fn insert_task(&mut self, task: &NewTask) -> Result<(), CodecError> {
         if !is_kebab(&task.slug) {
             return Err(invalid(
@@ -81,7 +77,6 @@ impl Document {
         self.commit(vec![splice])
     }
 
-    /// Where and how the rendered task goes; see `insert_task`.
     fn task_insertion(&self, rendered: &str) -> Splice {
         let eol = self.lines.dominant_eol.as_str();
         let lines = &self.lines.lines;
@@ -140,11 +135,6 @@ impl Document {
         )
     }
 
-    /// Remove the task and return its bytes verbatim. One trailing blank line
-    /// goes with it.
-    ///
-    /// # Errors
-    /// [`CodecError::TaskNotFound`] and the duplicate-slug lookup errors.
     pub fn remove_task(&mut self, slug: &str) -> Result<String, CodecError> {
         let task = self.require_task(slug)?;
         let removed = task.span.slice(&self.raw).to_string();
@@ -166,11 +156,6 @@ impl Document {
         Ok(removed)
     }
 
-    /// Replace the task with `lines`, returning its bytes verbatim.
-    ///
-    /// # Errors
-    /// [`CodecError::TaskNotFound`], the duplicate-slug lookup errors and a
-    /// splice that would overlap.
     pub fn stub_task(&mut self, slug: &str, lines: &[String]) -> Result<String, CodecError> {
         let task = self.require_task(slug)?;
         let removed = task.span.slice(&self.raw).to_string();

@@ -1,10 +1,3 @@
-//! The repository's own size-and-comment ratchet: `cargo xtask check-repo`.
-//!
-//! A code file may not pass [`MAX_LINES`], and a file that carried no comments may not
-//! gain one. No baseline is kept: the tree is clean, so every file answers for itself.
-//! A baseline written with `--write` is still read, and then a frozen file that grows
-//! fails, a new offender fails, and a frozen line whose file shrank fails until it is dropped.
-
 mod baseline;
 mod comments;
 mod walk;
@@ -16,15 +9,12 @@ use std::path::{Path, PathBuf};
 pub use comments::{Language, comment_lines, strip_strings};
 pub use walk::{Counts, FileCounts, scan};
 
-/// The line cap for one code file.
 pub const MAX_LINES: usize = 300;
 
-/// Where the frozen offenders live, relative to the repository root.
 pub fn baseline_path(root: &Path) -> PathBuf {
     root.join("tests").join("repo-standards-baseline.tsv")
 }
 
-/// What one run found, in the order a reader should see it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Report {
     pub scanned: usize,
@@ -34,7 +24,6 @@ pub struct Report {
 }
 
 impl Report {
-    /// One line for a successful run.
     pub fn summary(&self) -> String {
         let mut line = format!(
             "{} files within the ratchet ({} frozen)",
@@ -47,11 +36,6 @@ impl Report {
     }
 }
 
-/// Compare the tree against its baseline.
-///
-/// # Errors
-/// The baseline exists and cannot be read, or a line of it is not
-/// `<path>\\t<lines>\\t<comments>`.
 pub fn check(root: &Path, max_lines: usize) -> io::Result<Report> {
     let files = scan(root);
     let frozen = baseline::read(&baseline_path(root))?;
@@ -78,10 +62,6 @@ pub fn check(root: &Path, max_lines: usize) -> io::Result<Report> {
     })
 }
 
-/// Rewrite the baseline from the tree as it is, returning how many entries it holds.
-///
-/// # Errors
-/// The baseline cannot be written.
 pub fn freeze(root: &Path, max_lines: usize) -> io::Result<usize> {
     let files = scan(root);
     baseline::write(&baseline_path(root), &files, max_lines)

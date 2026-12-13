@@ -1,11 +1,3 @@
-//! The first slice of ledger verbs: `start`, `done`, `trace`, `log`, `status`
-//! and `index`, and the helpers they share.
-//!
-//! Every mutating verb follows one pipeline: validate the arguments, take the vault
-//! lock, read the raw bytes, parse, apply byte splices through [`crate::ledger::Document`],
-//! and land the result with [`crate::atomic::write_atomic_with_options`], refusing the
-//! rename when the file changed underneath (`ExpectedTarget::ExactBytes`).
-
 use std::path::Path;
 
 use crate::atomic::{WriteOptions, write_atomic_with_options};
@@ -67,7 +59,6 @@ pub use vault::{
     project_for_repo, project_name, resolve_repo_dir, resolve_target, slug_in_vault,
 };
 
-/// `^[a-z0-9]+(-[a-z0-9]+)*$`
 #[must_use]
 pub fn is_kebab_slug(text: &str) -> bool {
     !text.is_empty()
@@ -79,7 +70,6 @@ pub fn is_kebab_slug(text: &str) -> bool {
         })
 }
 
-/// A readable slug of at most 48 characters, cut at a word.
 #[must_use]
 pub fn slugify(title: &str) -> String {
     let mut slug = String::new();
@@ -102,25 +92,15 @@ pub fn slugify(title: &str) -> String {
     }
 }
 
-/// A read or write failure on `path`, as the generic failure (exit 1).
 #[must_use]
 pub fn io_failure(path: &Path, err: &std::io::Error) -> MedhaError {
     MedhaError::Failure(format!("{}: {err}", path.display()))
 }
 
-/// Read a file whose bytes will be the optimistic-concurrency snapshot.
-///
-/// # Errors
-/// [`MedhaError::Failure`] when it cannot be read.
 pub fn read_snapshot(path: &Path) -> Result<Vec<u8>, MedhaError> {
     std::fs::read(path).map_err(|err| io_failure(path, &err))
 }
 
-/// Land `after` at `path`: refused if the file is no longer `before`, or, for a
-/// file that did not exist (`before` is `None`), if somebody created it meanwhile.
-///
-/// # Errors
-/// The atomic writer's failure, as a [`MedhaError`].
 pub fn commit(path: &Path, after: &[u8], before: Option<&[u8]>) -> Result<(), MedhaError> {
     let options = match before {
         Some(bytes) => WriteOptions::expect_bytes(bytes),
@@ -130,10 +110,6 @@ pub fn commit(path: &Path, after: &[u8], before: Option<&[u8]>) -> Result<(), Me
     Ok(())
 }
 
-/// Append one line to the round log of a project that has one. A project that never
-/// started a round has no `.medha/loop-log.md` and nothing is written.
-///
-/// Returns a warning when the line could not be appended.
 #[must_use]
 pub fn loop_record(project_dir: &Path, line: &str) -> Option<String> {
     use std::io::Write;
@@ -153,7 +129,6 @@ pub fn loop_record(project_dir: &Path, line: &str) -> Option<String> {
     })
 }
 
-/// One line for the loop round that counts gate stops.
 #[must_use]
 pub fn record_gate_refusal(project_dir: &Path, code: i32, slug: &str, now: &str) -> Option<String> {
     loop_record(

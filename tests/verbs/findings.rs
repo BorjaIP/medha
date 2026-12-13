@@ -1,6 +1,3 @@
-//! `findings`: a review comment becomes one Markdown file, and a finding nobody
-//! answered keeps the task from closing.
-
 use std::fs;
 use std::path::{Path, PathBuf};
 

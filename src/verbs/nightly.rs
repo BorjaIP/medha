@@ -90,8 +90,6 @@ fn install(
     ))
 }
 
-/// A real connect, because the night that died had a healthy config and a suspended peer:
-/// nothing but the handshake tells those apart.
 fn peer_awake(peer: &str) -> Result<(), String> {
     let addrs = peer
         .to_socket_addrs()
@@ -115,8 +113,6 @@ fn minutes(seconds: i64) -> String {
     }
 }
 
-/// Seconds from `now` to the next time the clock reads `until`, so a night that
-/// crosses midnight is measured forward instead of ending before it starts.
 fn window(now: NaiveDateTime, until: &str) -> Result<i64, MedhaError> {
     let at = NaiveTime::parse_from_str(until, "%H:%M")
         .ok()

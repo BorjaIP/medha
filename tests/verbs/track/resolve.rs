@@ -1,5 +1,3 @@
-//! Which task a `track` call lands on: matched by slug or title, and the refusals.
-
 use std::fs;
 
 use super::{agent, board, track};

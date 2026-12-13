@@ -1,5 +1,3 @@
-//! `medha migrate`: a legacy `project.md` becomes the new layout, in place or on a copy.
-
 use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -22,8 +20,6 @@ pub(super) fn utf8(bytes: &[u8], path: &Path) -> Result<String, MedhaError> {
         .map_err(|_| MedhaError::Contract(format!("{} is not valid UTF-8", path.display())))
 }
 
-/// # Errors
-/// The [`MedhaError`] of whichever contract the call broke.
 pub fn run(
     cli: &Cli,
     args: &MigrateArgs,

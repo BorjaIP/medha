@@ -1,5 +1,3 @@
-//! Line, fence and timestamp predicates the scanner reads a document with.
-
 use crate::ledger::line_index::LineMeta;
 
 pub(super) fn is_blank(content: &str) -> bool {
@@ -16,8 +14,6 @@ fn has_marker(content: &str, marker: &str) -> bool {
         .is_some_and(|rest| rest.is_empty() || rest.starts_with(' '))
 }
 
-/// Line numbers of git conflict markers anywhere in the file, frontmatter and
-/// fences included. `=======` and `|||||||` count only inside an open conflict.
 pub(super) fn conflict_marker_lines(raw: &str, lines: &[LineMeta]) -> Vec<usize> {
     let mut in_conflict = false;
     let mut found = Vec::new();
@@ -39,7 +35,6 @@ pub(super) fn conflict_marker_lines(raw: &str, lines: &[LineMeta]) -> Vec<usize>
     found
 }
 
-/// The fence byte and run length if the line opens a fence at column 0.
 pub(super) fn fence_open(content: &str) -> Option<(u8, usize)> {
     let byte = *content.as_bytes().first()?;
     if byte != b'`' && byte != b'~' {

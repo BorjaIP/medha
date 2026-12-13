@@ -11,11 +11,9 @@ use crate::verbs::{POLL, kill_tree, shell};
 
 use super::meter;
 
-/// What `timeout` exits with, and what `-k` leaves behind.
 const TIMED_OUT: i32 = 124;
 const KILLED: i32 = 137;
 
-/// How the command ended, and what it reported.
 pub(super) struct Execution {
     pub(super) tokens: Option<u64>,
     pub(super) calls: Option<u64>,
@@ -27,7 +25,6 @@ pub(super) struct Execution {
     pub(super) millis: u128,
 }
 
-/// Read what the command appended to `log` since the last call, metering whole lines.
 fn pump(
     reader: &mut File,
     meter: &mut meter::Meter,
@@ -58,8 +55,6 @@ fn pump(
     }
 }
 
-/// Run `command` with both streams appended to `log` from `offset`, and kill what is left of
-/// its process group when it ends or a cap stops it.
 pub(super) fn execute(
     command: &[String],
     log: &Path,

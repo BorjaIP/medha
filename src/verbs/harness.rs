@@ -1,8 +1,3 @@
-//! `medha harness`: the order to try the agent harnesses in, and the config line that sets it.
-//!
-//! The order is one `harnesses:` line of `config.md`. `set` leaves exactly one and touches
-//! nothing else: a hand-written config keeps every other byte, comments included.
-
 use std::ffi::OsString;
 
 use crate::cli::HarnessArgs;
@@ -10,10 +5,8 @@ use crate::config;
 use crate::error::MedhaError;
 use crate::verbs::{VerbOutput, commit, read_snapshot};
 
-/// The order when `config.md` names none.
 const DEFAULT: [&str; 3] = ["claude-code", "hermes", "codex"];
 
-/// The binary each known harness runs as; an unknown name has none.
 fn binary(name: &str) -> Option<&'static str> {
     match name {
         "claude-code" => Some("claude"),
@@ -27,7 +20,6 @@ fn default_order() -> Vec<String> {
     DEFAULT.iter().map(|name| (*name).to_owned()).collect()
 }
 
-/// Whether a file named after `binary` is on `PATH`.
 fn installed(binary: &str, env: &dyn Fn(&str) -> Option<OsString>) -> bool {
     let Some(path) = env("PATH") else {
         return false;
@@ -36,7 +28,6 @@ fn installed(binary: &str, env: &dyn Fn(&str) -> Option<OsString>) -> bool {
     std::env::split_paths(&path).any(|dir| dir.join(&file).is_file())
 }
 
-/// The names in preference order: the config line, else [`DEFAULT`].
 fn preference(env: &dyn Fn(&str) -> Option<OsString>) -> Result<Vec<String>, MedhaError> {
     let path = config::config_file(env)?;
     if !path.is_file() {
@@ -50,7 +41,6 @@ fn preference(env: &dyn Fn(&str) -> Option<OsString>) -> Result<Vec<String>, Med
     })
 }
 
-/// The text with its first `harnesses:` line replaced and any later one dropped, or the line added.
 fn rewrite(text: &str, value: &str) -> String {
     let mut out = String::with_capacity(text.len() + value.len());
     let mut written = false;
@@ -119,9 +109,6 @@ fn set(
     ))
 }
 
-/// # Errors
-/// [`MedhaError::Contract`] for a name the table does not know (exit 4),
-/// [`MedhaError::Usage`] for an unknown command or a missing config.
 pub fn run(
     args: &HarnessArgs,
     env: &dyn Fn(&str) -> Option<OsString>,

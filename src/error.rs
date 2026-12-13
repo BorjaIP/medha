@@ -1,12 +1,9 @@
-//! `MedhaError`: one variant per failure class of the exit-code table.
-
 use std::fmt;
 
 use thiserror::Error;
 
 use crate::exit;
 
-/// Why a loop round stopped; maps to exit codes 10 through 17.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LoopStop {
     BudgetTokens,
@@ -21,7 +18,6 @@ pub enum LoopStop {
 }
 
 impl LoopStop {
-    /// Every stop reason, in exit-code order.
     pub const ALL: [LoopStop; 9] = [
         LoopStop::BudgetTokens,
         LoopStop::BudgetWall,
@@ -72,52 +68,37 @@ impl fmt::Display for LoopStop {
     }
 }
 
-/// Every way a `medha` invocation can fail. Each variant carries the human
-/// message; [`MedhaError::code`] gives the process exit code.
 #[derive(Debug, Error)]
 pub enum MedhaError {
-    /// Exit 1: operational failure, lint errors, nothing to do, task not found.
     #[error("{0}")]
     Failure(String),
-    /// Exit 2: usage error, invalid flag, unreadable config, unlisted vault.
     #[error("{0}")]
     Usage(String),
-    /// Exit 3: lock timeout, or a precondition state mismatch.
     #[error("{0}")]
     Conflict(String),
-    /// Exit 4: malformed ledger contract.
     #[error("{0}")]
     Contract(String),
-    /// Exit 5: verification failed, or Trace/Baseline missing on close.
     #[error("{0}")]
     Verification(String),
-    /// Exit 6: receipt or gate refusal.
     #[error("{0}")]
     Refusal(String),
-    /// Exit 7: review WIP cap reached, or the trace cites a harvested transcript.
     #[error("{0}")]
     ReviewCap(String),
-    /// Exit 8: budget exceeded, or a preflight check failed.
     #[error("{0}")]
     Budget(String),
-    /// Exit 9: a lesson is required or unusable when closing.
     #[error("{0}")]
     Lesson(String),
-    /// Exit 20: a review finding has no disposition.
     #[error("{0}")]
     Findings(String),
-    /// Exit 10..=17: a loop round stopped for the given reason.
     #[error("{message}")]
     LoopStop { reason: LoopStop, message: String },
     #[error("{0}")]
     Untrusted(String),
-    /// Exit 130: interrupted by SIGINT.
     #[error("{0}")]
     Interrupted(String),
 }
 
 impl MedhaError {
-    /// The process exit code for this failure.
     #[must_use]
     pub fn code(&self) -> i32 {
         match self {
@@ -137,7 +118,6 @@ impl MedhaError {
         }
     }
 
-    /// Stable machine-readable name for the `"error"` field of the envelope.
     #[must_use]
     pub fn kind(&self) -> &'static str {
         match self {

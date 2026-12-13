@@ -9,7 +9,6 @@ use super::super::text::{acceptance_items, names_command, one_of};
 use super::{Scan, Task};
 
 impl Scan {
-    /// Required fields, allowed values, and the rules that tie a status to its blocks.
     pub(super) fn finish(&mut self, task: Task) {
         let at = task.line;
         if let Some((line, len)) = task.description

@@ -14,8 +14,6 @@ use super::{TestDir, TestResult, temp_leftovers};
 const KILL_TARGET_ENV: &str = "MEDHA_KILL_TARGET";
 const CHILD_PAYLOAD: &[u8] = b"child-replacement-payload-never-fully-renamed\n";
 
-/// Child half of the kill test. Ignored so a plain run skips it; the parent
-/// test re-executes this binary to run it.
 #[test]
 #[ignore = "child process of kill_process_mid_write_*; run only by that test"]
 fn kill_mid_write_child_helper() -> TestResult {
@@ -36,7 +34,6 @@ fn kill_mid_write_child_helper() -> TestResult {
     Ok(())
 }
 
-/// Kills and reaps the child on drop so a failed assertion never leaks it.
 struct ChildGuard(Child);
 
 impl Drop for ChildGuard {
@@ -46,7 +43,6 @@ impl Drop for ChildGuard {
     }
 }
 
-/// `~syncthing~medha-<digits>-<8 lowercase hex>.tmp`, returning the pid digits.
 fn temp_name_pid(path: &Path) -> Option<String> {
     let name = path.file_name()?.to_str()?;
     let middle = name.strip_prefix(TEMP_PREFIX)?.strip_suffix(TEMP_SUFFIX)?;

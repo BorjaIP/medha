@@ -1,9 +1,3 @@
-//! `medha daily`: what needs the person today, across every active project.
-//!
-//! Read-only. It reads each `medha/*/project.md` (never `logs/`), digests the active
-//! ones with the same function `medha index` uses and prints three buckets per
-//! project: review, mine, blocked. No lock, nothing written.
-
 use std::ffi::OsString;
 
 use serde_json::json;
@@ -24,9 +18,6 @@ struct Entry {
     digest: Digest,
 }
 
-/// # Errors
-/// [`MedhaError::Usage`] for a missing config, an unlisted vault or a symlink
-/// escape; the codec's error for a ledger that is not UTF-8 text.
 pub fn run(
     cli: &Cli,
     args: &DailyArgs,

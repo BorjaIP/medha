@@ -1,14 +1,7 @@
-//! Which harness invoked the verb, as a closed vocabulary.
-//!
-//! The runner stamps it onto the `**Run:**` line, never the agent that did the work: a model can
-//! claim any harness, an environment variable cannot. Anything outside the list is `unknown`,
-//! because a guess is worse than a gap.
-
 use std::ffi::OsString;
 
 use crate::error::MedhaError;
 
-/// The values `harness:` may take, `unknown` included.
 pub const NAMES: [&str; 7] = [
     "claude-code",
     "codex",
@@ -19,15 +12,11 @@ pub const NAMES: [&str; 7] = [
     "unknown",
 ];
 
-/// Whether `name` is one of [`NAMES`].
 #[must_use]
 pub fn known(name: &str) -> bool {
     NAMES.contains(&name)
 }
 
-/// The harness type a **Run:** line names, in either form: the stamped `harness:<type>` or the
-/// `harness <type>[:<model>]` spec `start --harness` writes. Only a whole ` · ` field is read, so a
-/// run note that merely starts with `harness` stays prose.
 #[must_use]
 pub fn type_in(text: &str) -> Option<&str> {
     text.split(" · ").find_map(|field| {
@@ -39,21 +28,16 @@ pub fn type_in(text: &str) -> Option<&str> {
     })
 }
 
-/// The whole ` · ` field [`type_in`] reads, prefix and model included.
 #[must_use]
 pub fn field_in(text: &str) -> Option<&str> {
     text.split(" · ").find(|field| type_in(field).is_some())
 }
 
-/// The harness type a **Run:** line names when it is outside [`NAMES`], or `None` when the line
-/// names no type or a known one.
 #[must_use]
 pub fn unknown_in(text: &str) -> Option<&str> {
     type_in(text).filter(|named| !known(named))
 }
 
-/// An explicit `--harness` value as a **Run:** token, or `None` when it is not `<type>` or
-/// `<type>:<model>` with a `<type>` from [`NAMES`].
 #[must_use]
 pub fn spec(text: &str) -> Option<&str> {
     let spec = text.trim();
@@ -63,11 +47,6 @@ pub fn spec(text: &str) -> Option<&str> {
     (clean && has_model && known(kind)).then_some(spec)
 }
 
-/// The **Run:** token this start writes: the explicit `--harness` spec verbatim as
-/// `harness <spec>`, else the detected `harness:<type>`.
-///
-/// # Errors
-/// The explicit value is not `<type>` or `<type>:<model>` with a `<type>` from [`NAMES`].
 pub fn token(
     explicit: Option<&str>,
     env: &dyn Fn(&str) -> Option<OsString>,
@@ -84,8 +63,6 @@ pub fn token(
     }
 }
 
-/// The harness that invoked this process: `MEDHA_HARNESS` when it names a known one, else the
-/// first environment signature found, else `unknown`.
 #[must_use]
 pub fn detect(env: &dyn Fn(&str) -> Option<OsString>) -> &'static str {
     let has = |key: &str| env(key).is_some_and(|value| !value.is_empty());

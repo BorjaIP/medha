@@ -1,10 +1,3 @@
-//! `medha done`: close a task in review, send it back with `--reopen`, or
-//! release its claim with `--release`.
-//!
-//! It edits the note under the vault lock, with the guardrails of `docs/guardrails.md` (trace, verdict, lesson), and
-//! writes `notes/lessons.md` before `project.md` so a task never points at a
-//! lesson that failed to land.
-
 mod close;
 mod git;
 mod release;
@@ -27,7 +20,6 @@ pub(crate) use git::{has_origin_main, on_main, verdict_is_stale};
 pub use runline::normalize_words;
 pub(crate) use runline::{hexes_of, sha_of};
 
-/// What the task looked like when the lock was taken.
 pub(super) struct Snapshot {
     pub(super) status: String,
     pub(super) owner: String,
@@ -92,8 +84,6 @@ impl Report<'_> {
     }
 }
 
-/// # Errors
-/// The [`MedhaError`] of whichever contract the call broke.
 pub fn run(
     cli: &Cli,
     args: &DoneArgs,

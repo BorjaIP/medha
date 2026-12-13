@@ -1,5 +1,3 @@
-//! The in-process table: re-entrancy for the owning thread, a wait for the rest.
-
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Condvar, Mutex, MutexGuard, OnceLock};
@@ -32,7 +30,6 @@ pub(super) fn lock_entries(entries: &Entries) -> MutexGuard<'_, HashMap<PathBuf,
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-/// Sleep up to [`NAP`], or until another thread of this process releases a lock.
 pub(super) fn nap() {
     let (entries, changed) = table();
     let _waited = changed.wait_timeout(lock_entries(entries), NAP);
@@ -50,9 +47,6 @@ pub(super) fn register(lock: &Path, token: String) {
     );
 }
 
-/// Settle the in-process question before touching the disk: a re-entrant call
-/// from the owning thread succeeds at once, a call from another thread waits for
-/// the owner to release. `false` means no thread of this process holds it.
 pub(super) fn claim_slot(
     lock: &Path,
     options: &LockOptions,

@@ -1,8 +1,5 @@
-//! Byte-exact line table: every line keeps its own terminator.
-
 use std::ops::Range;
 
-/// A half-open byte range `[start, end)` into the document's raw text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Span {
     pub start: usize,
@@ -36,7 +33,6 @@ impl Span {
     }
 }
 
-/// File-level EOL used for newly inserted lines.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Eol {
     Lf,
@@ -53,12 +49,10 @@ impl Eol {
     }
 }
 
-/// Per-line terminator recorded verbatim for every line in the file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LineEol {
     Lf,
     Crlf,
-    /// Final line when the file has no trailing newline.
     None,
 }
 
@@ -75,11 +69,8 @@ impl LineEol {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LineMeta {
-    /// 1-based line number for diagnostics.
     pub line_no: usize,
-    /// Excludes the BOM (on line 1) and the EOL.
     pub content: Span,
-    /// Starts at `content.start`, ends after the EOL.
     pub full: Span,
     pub eol: LineEol,
 }
@@ -87,20 +78,14 @@ pub struct LineMeta {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LineIndex {
     pub lines: Vec<LineMeta>,
-    /// True iff the raw text starts with the UTF-8 BOM (3 bytes).
     pub has_bom: bool,
-    /// 3 if `has_bom`, else 0.
     pub bom_len: usize,
-    /// EOL of the first terminated line; `Eol::Lf` if no newline exists.
     pub dominant_eol: Eol,
-    /// True iff both `LineEol::Lf` and `LineEol::Crlf` appear.
     pub mixed_eol: bool,
-    /// True iff the last line has a terminator.
     pub trailing_newline: bool,
 }
 
 impl LineIndex {
-    /// One pass over the bytes. A lone `\r` stays inside its line's content.
     #[must_use]
     pub fn build(raw: &str) -> Self {
         let bytes = raw.as_bytes();

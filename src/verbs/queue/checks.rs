@@ -8,7 +8,6 @@ use crate::verbs::one_line;
 
 use super::model::Row;
 
-/// `git -C <dir> <args>`: stdout when it succeeds, its stderr when it does not.
 pub(super) fn git_here(dir: &Path, args: &[&str]) -> Result<String, String> {
     let out = Command::new("git")
         .arg("-C")
@@ -32,7 +31,6 @@ pub(super) fn git_here(dir: &Path, args: &[&str]) -> Result<String, String> {
     }
 }
 
-/// The pull request of the branch checked out in `dir`, as `gh` sees it.
 pub(super) fn gh_view(dir: &Path) -> Result<Value, (u8, String)> {
     let out = Command::new("gh")
         .args([
@@ -52,17 +50,13 @@ pub(super) fn gh_view(dir: &Path) -> Result<Value, (u8, String)> {
         .map_err(|err| (6, format!("gh pr view answered nothing usable: {err}")))
 }
 
-/// What a single entry of `statusCheckRollup` says.
 #[derive(PartialEq, Eq, Debug)]
 pub(super) enum Check {
     Green,
     Red,
-    /// Queued, in progress or expected: not green, so not landable.
     Pending,
 }
 
-/// A check run carries `conclusion`; a legacy commit status carries `state`. An entry with
-/// neither, or with a conclusion GitHub has not filled in yet, is still running.
 pub(super) fn check_state(check: &Value) -> (String, Check) {
     let verdict = check
         .get("conclusion")
@@ -86,8 +80,6 @@ pub(super) fn check_state(check: &Value) -> (String, Check) {
     (name, state)
 }
 
-/// What a land attempt decided, written every time so a reader can say why a task in review is
-/// still there, and in what order the attempts happened.
 pub(super) fn record_land(dir: &Path, row: &Row, verdict: &str, blocker: &str, clock: &dyn Clock) {
     let path = crate::paths::state_file(dir, "land.json");
     let sequence = std::fs::read_to_string(&path)
@@ -111,7 +103,6 @@ pub(super) fn record_land(dir: &Path, row: &Row, verdict: &str, blocker: &str, c
     }
 }
 
-/// The checks of a pull request, split into the ones that are red and the ones still running.
 pub(super) fn split_checks(view: &Value) -> (Vec<String>, Vec<String>) {
     view.get("statusCheckRollup")
         .and_then(Value::as_array)
@@ -131,7 +122,6 @@ pub(super) fn split_checks(view: &Value) -> (Vec<String>, Vec<String>) {
         .unwrap_or_default()
 }
 
-/// The whole id of the judged commit: the receipt holds the short one.
 pub(super) fn judged_sha(dir: &Path, row: &Row) -> Result<String, String> {
     git_here(
         dir,

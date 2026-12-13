@@ -1,6 +1,3 @@
-//! Temp-file lifecycle: the sibling temp name, its guarded creation, the
-//! payload write and the orphan sweep.
-
 use std::fs::{self, File, OpenOptions};
 use std::hash::BuildHasher;
 use std::io::{self, Write};
@@ -12,20 +9,14 @@ use super::error::{AtomicWriteError, WriteStage, classify_io_error};
 #[cfg(any(test, feature = "test-failpoints"))]
 use super::failpoint;
 
-/// Name prefix of the temp files; Syncthing ignores `~syncthing~*.tmp` everywhere.
 pub const TEMP_PREFIX: &str = "~syncthing~medha-";
-/// Name suffix of the temp files.
 pub const TEMP_SUFFIX: &str = ".tmp";
-/// Temp files older than this are treated as orphans of a crashed run.
 pub const DEFAULT_STALE_TEMP_AGE: Duration = Duration::from_secs(300);
 
 const MAX_TEMP_ATTEMPTS: usize = 16;
 
 pub(super) static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
-/// Owns the temp file's handle and unlinks the file on every exit until the
-/// rename has succeeded. The handle is closed first: Windows refuses to delete
-/// a file that is still open.
 pub(super) struct TempGuard {
     path: PathBuf,
     pub(super) file: Option<File>,
@@ -55,7 +46,6 @@ impl Drop for TempGuard {
     }
 }
 
-/// Step 2. Create the temp file exclusively inside `parent`.
 pub(super) fn create_temp(path: &Path, parent: &Path) -> Result<(File, PathBuf), AtomicWriteError> {
     let pid = std::process::id();
     let mut last: Option<io::Error> = None;
@@ -76,7 +66,6 @@ pub(super) fn create_temp(path: &Path, parent: &Path) -> Result<(File, PathBuf),
     Err(classify_io_error(path, WriteStage::CreateTemp, err))
 }
 
-/// 8 lowercase hex digits drawn from the OS-seeded `RandomState`.
 fn random_hex() -> String {
     let n = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
     #[allow(clippy::cast_possible_truncation)]
@@ -84,8 +73,6 @@ fn random_hex() -> String {
     format!("{r:08x}")
 }
 
-/// Where to cut the buffer so a failpoint can observe a half-written temp
-/// file; only with a hook installed, never in a release build.
 #[cfg(any(test, feature = "test-failpoints"))]
 fn mid_write_split(bytes: &[u8]) -> Option<usize> {
     (failpoint::is_installed() && bytes.len() >= 2).then_some(bytes.len() / 2)
@@ -97,7 +84,6 @@ fn mid_write_split(_bytes: &[u8]) -> Option<usize> {
     None
 }
 
-/// Step 3.
 pub(super) fn write_payload(
     file: &mut File,
     tmp_path: &Path,

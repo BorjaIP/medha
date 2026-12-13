@@ -1,5 +1,3 @@
-//! Which tree a run is judged in: the one its **Run:** line names, else `repo`.
-
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
@@ -8,8 +6,6 @@ use crate::error::MedhaError;
 use crate::ledger::{BlockKind, TaskBlock};
 use crate::verbs::git_output;
 
-/// The checkout the latest run of this task was started in, else `repo`. A worktree run judged
-/// in the project checkout would bless the wrong tree.
 pub(super) fn checkout_of(
     task: &TaskBlock,
     repo: PathBuf,
@@ -49,7 +45,6 @@ pub(super) fn checkout_of(
     Ok(path)
 }
 
-/// A worktree this repository registered is a checkout it chose, wherever it lives on disk.
 fn registered_worktree(repo: &Path, real: &Path) -> bool {
     git_output(repo, &["worktree", "list", "--porcelain"]).is_some_and(|list| {
         list.lines()

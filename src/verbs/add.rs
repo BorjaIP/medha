@@ -1,8 +1,3 @@
-//! `medha add`: a task in the backlog, recorded and not started.
-//!
-//! The task goes in through the
-//! codec, so CRLF, a BOM and a missing final newline survive.
-
 use std::ffi::OsString;
 
 use serde_json::json;
@@ -21,7 +16,6 @@ use crate::verbs::{
     json_pretty, project_name, read_snapshot, slugify, stamp,
 };
 
-/// A comma-separated list whose every item passes `valid`.
 fn list_of(
     flag: &str,
     value: &str,
@@ -37,8 +31,6 @@ fn list_of(
     }
 }
 
-/// # Errors
-/// The [`MedhaError`] of whichever contract the call broke.
 pub fn run(
     cli: &Cli,
     args: &AddArgs,

@@ -1,5 +1,3 @@
-//! A task title in, a slug out; and the `#task` head a legacy line needs.
-
 pub(super) fn slugify(title: &str) -> String {
     let rest = ["Verify:", "Review:"]
         .iter()

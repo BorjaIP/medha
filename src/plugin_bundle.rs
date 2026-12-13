@@ -1,22 +1,11 @@
-//! The Obsidian bundle: `plugin/src/*.js` in file-name order make `plugin/main.js`.
-//!
-//! Obsidian loads one file, so the pieces are concatenated rather than imported. `--check`
-//! fails when the file on disk is not what the pieces render to.
-
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-/// The one file Obsidian loads, relative to the repository root.
 pub const OUTPUT: &str = "plugin/main.js";
 
-/// Where the hand-written pieces live, relative to the repository root.
 pub const SOURCE_DIR: &str = "plugin/src";
 
-/// Every piece under [`SOURCE_DIR`], in file-name order.
-///
-/// # Errors
-/// The directory cannot be read.
 pub fn sources(root: &Path) -> io::Result<Vec<PathBuf>> {
     let mut pieces = Vec::new();
     for entry in fs::read_dir(root.join(SOURCE_DIR))? {
@@ -29,10 +18,6 @@ pub fn sources(root: &Path) -> io::Result<Vec<PathBuf>> {
     Ok(pieces)
 }
 
-/// The bundle as the pieces render to, each piece ending in one newline.
-///
-/// # Errors
-/// A piece cannot be read.
 pub fn render(root: &Path) -> io::Result<String> {
     let mut bundle = String::new();
     for piece in sources(root)? {
@@ -47,19 +32,11 @@ pub fn render(root: &Path) -> io::Result<String> {
     Ok(bundle)
 }
 
-/// Whether the file on disk is what the pieces render to.
-///
-/// # Errors
-/// A piece cannot be read.
 pub fn current(root: &Path) -> io::Result<bool> {
     let expected = render(root)?;
     Ok(on_disk(root) == expected)
 }
 
-/// Write the bundle, reporting whether the file on disk changed.
-///
-/// # Errors
-/// A piece cannot be read or the bundle cannot be written.
 pub fn write(root: &Path) -> io::Result<bool> {
     let expected = render(root)?;
     if on_disk(root) == expected {

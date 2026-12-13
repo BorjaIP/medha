@@ -1,6 +1,3 @@
-//! Fault injection and the deterministic kill-mid-write test.
-//! Runs only with `--features test-failpoints`.
-
 use std::error::Error;
 use std::fs;
 use std::io;
@@ -19,7 +16,6 @@ type TestResult = Result<(), Box<dyn Error>>;
 
 static DIR_COUNTER: AtomicU64 = AtomicU64::new(0);
 
-/// A fresh directory under the system temp dir, removed on drop.
 struct TestDir {
     path: PathBuf,
 }

@@ -1,15 +1,9 @@
-//! The acceptance command a `verify.md` declares, and whether it may run.
-
 use std::path::{Path, PathBuf};
 
 use crate::ledger::Document;
 
 use super::vault::frontmatter_value;
 
-/// The first `command:` line of a `verify.md` that is not a comment.
-///
-/// `None` when there is none or it is empty: the command is the whole line,
-/// run through the shell as written.
 #[must_use]
 pub fn acceptance_command(verify_md: &str) -> Option<String> {
     for line in verify_md.lines() {
@@ -27,8 +21,6 @@ pub fn acceptance_command(verify_md: &str) -> Option<String> {
     None
 }
 
-/// The first line of `text` whose value for `key` is non-empty: the `key` at the start, or
-/// after a list dash. The value is trimmed but may keep trailing markers.
 #[must_use]
 pub(crate) fn field_value(text: &str, key: &str) -> Option<String> {
     text.lines().find_map(|line| {
@@ -41,8 +33,6 @@ pub(crate) fn field_value(text: &str, key: &str) -> Option<String> {
     })
 }
 
-/// The command of the first `kpi::` line of a `loop.md` body: everything up to the next
-/// `direction::`, `blind::` or `value::` marker, with one pair of backticks removed.
 #[must_use]
 pub(crate) fn kpi_command(text: &str) -> Option<String> {
     let raw = field_value(text, "kpi::")?;
@@ -115,8 +105,6 @@ pub fn command_trust(verify_md: &str) -> Result<(), String> {
     }
 }
 
-/// Where the acceptance command runs: the `repo:` the project declares, else
-/// the project folder.
 #[must_use]
 pub fn run_dir(project_dir: &Path, doc: &Document) -> PathBuf {
     let base = std::fs::canonicalize(project_dir).unwrap_or_else(|_| project_dir.to_path_buf());

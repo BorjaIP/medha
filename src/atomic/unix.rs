@@ -1,5 +1,3 @@
-//! Unix helpers: mode and ownership carry-over, `rename(2)`, directory `fsync`.
-
 use std::fs::{self, File, Metadata};
 use std::io;
 use std::os::unix::fs::{MetadataExt, PermissionsExt, fchown};
@@ -8,8 +6,6 @@ use std::path::Path;
 use super::error::{AtomicWriteError, WriteStage, classify_io_error};
 use super::validate::target_created;
 
-/// `EINVAL` or `EOPNOTSUPP`: the filesystem (FAT32, exFAT, CIFS, FUSE) has no
-/// such operation, so there is nothing to carry over.
 fn unsupported(err: &io::Error) -> bool {
     matches!(
         err.kind(),
@@ -17,21 +13,10 @@ fn unsupported(err: &io::Error) -> bool {
     )
 }
 
-/// Whether the temp file's owner differs from the one it must take.
 fn owner_differs(current: &Metadata, uid: u32, gid: u32) -> bool {
     (current.uid(), current.gid()) != (uid, gid)
 }
 
-/// Give the open temp file the mode and owner of the file it will replace.
-///
-/// Works on the descriptor, not the path, so nothing can swap the file
-/// between the check and the change. `fchown` runs before `fchmod` because a
-/// later `fchown` would clear `S_ISUID` / `S_ISGID`.
-///
-/// # Errors
-/// Any `fchown` / `fchmod` failure other than a non-root caller being unable
-/// to hand the file to another user or group, or a filesystem without
-/// ownership or modes, which are best-effort.
 pub(super) fn preserve_mode_and_ownership(file: &File, orig_meta: &Metadata) -> io::Result<()> {
     let uid = orig_meta.uid();
     let gid = orig_meta.gid();
@@ -56,14 +41,6 @@ pub(super) fn preserve_mode_and_ownership(file: &File, orig_meta: &Metadata) -> 
     }
 }
 
-/// The commit point: one `rename(2)` of `tmp` over `target`.
-///
-/// A create-only write links instead, which fails if anything landed at
-/// `target` after the caller's check; `rename` would silently replace it.
-///
-/// # Errors
-/// [`AtomicWriteError::TargetModified`] when a create-only write finds `target`
-/// taken, else the classified rename failure; `target` is untouched.
 pub(super) fn replace_file(
     tmp: &Path,
     target: &Path,
@@ -84,22 +61,12 @@ pub(super) fn replace_file(
     fs::rename(tmp, target).map_err(|err| classify_io_error(target, WriteStage::Rename, err))
 }
 
-/// `EBADF` is 9 on every Unix; std has no kind for it.
 const EBADF: i32 = 9;
 
-/// True when the filesystem refuses `fsync` on a directory (`EINVAL`,
-/// `EOPNOTSUPP`, `ENOSYS`, `EBADF`: CIFS/SMB, FAT32, exFAT, FUSE, some NFS).
 fn dir_fsync_unsupported(err: &io::Error) -> bool {
     unsupported(err) || err.raw_os_error() == Some(EBADF)
 }
 
-/// `fsync` the directory so the rename itself survives a power cut.
-///
-/// A filesystem that cannot sync a directory has nothing to flush, so that is
-/// not a failure.
-///
-/// # Errors
-/// [`AtomicWriteError::PostRenameSync`]: the rename already happened.
 pub(super) fn sync_parent_dir(parent: &Path, target: &Path) -> Result<(), AtomicWriteError> {
     match File::open(parent).and_then(|dir| dir.sync_all()) {
         Err(err) if !dir_fsync_unsupported(&err) => Err(AtomicWriteError::PostRenameSync {

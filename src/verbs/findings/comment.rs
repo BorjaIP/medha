@@ -1,10 +1,5 @@
-//! Reading a review body: what counts as a finding, the id it keeps, and the
-//! answer a person or an agent wrote for it.
-
 use crate::lock;
 
-/// One finding: its stable id, the text a person reads, and the answer already
-/// written for it, when there is one.
 #[derive(Debug, Clone)]
 pub(crate) struct Row {
     pub id: String,
@@ -12,8 +7,6 @@ pub(crate) struct Row {
     pub disposition: Option<String>,
 }
 
-/// A bullet (`- `, `* `) or a table row (`|`): a line that merely opens with a
-/// bold segment is prose, not a finding.
 fn bullet(line: &str) -> bool {
     let line = line.trim_start();
     line.starts_with('|') || line.starts_with("- ") || line.starts_with("* ")
@@ -28,7 +21,6 @@ fn bold(text: &str) -> bool {
     }
 }
 
-/// A bullet or table row with the Markdown removed and its whitespace collapsed.
 fn plain(line: &str) -> String {
     let line = line.trim_start();
     let text = if line.starts_with('|') {
@@ -41,12 +33,10 @@ fn plain(line: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// The id a finding keeps while its text does not change.
 pub(crate) fn id_of(text: &str) -> String {
     lock::sha256_hex(text.as_bytes()).chars().take(8).collect()
 }
 
-/// Every finding of a review body, in order and without duplicates.
 pub(crate) fn findings_of(body: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for line in body.lines() {
@@ -63,7 +53,6 @@ pub(crate) fn findings_of(body: &str) -> Vec<String> {
     out
 }
 
-/// A written answer: `fixed by <sha>`, or `refused: <one line>`.
 pub(crate) fn disposition_ok(raw: &str) -> bool {
     let raw = raw.trim();
     if let Some(sha) = raw.strip_prefix("fixed by ") {
@@ -76,7 +65,6 @@ pub(crate) fn disposition_ok(raw: &str) -> bool {
     }
 }
 
-/// The rows of a findings file, as written.
 pub(crate) fn rows_of(text: &str) -> Vec<Row> {
     let mut rows = Vec::new();
     let mut pending: Option<String> = None;

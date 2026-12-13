@@ -1,5 +1,3 @@
-//! The `- <timestamp> Â· <event> Â· <slug>` log lines.
-
 use super::EVENT_SEP;
 use super::lines::is_timestamp;
 use crate::ledger::line_index::LineMeta;

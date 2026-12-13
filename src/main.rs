@@ -33,7 +33,6 @@ fn main() -> ExitCode {
     }
 }
 
-/// On failure stdout stays empty; the diagnostic goes to stderr.
 fn report(err: &MedhaError, json: bool) {
     if json {
         eprintln!("{}", exit::json_envelope(err));

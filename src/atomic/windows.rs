@@ -1,5 +1,3 @@
-//! Windows helpers: `MoveFileExW` with a bounded retry on sharing violations.
-
 use std::io;
 use std::os::windows::ffi::OsStrExt;
 use std::path::Path;
@@ -27,12 +25,6 @@ fn to_wide(path: &Path) -> Vec<u16> {
         .collect()
 }
 
-/// One `MoveFileExW`. `MOVEFILE_COPY_ALLOWED` is left out on purpose: a
-/// cross-volume move must fail with `ERROR_NOT_SAME_DEVICE`, not degrade into
-/// a non-atomic copy and delete.
-///
-/// A create-only move omits `MOVEFILE_REPLACE_EXISTING`, so it fails with
-/// `AlreadyExists` instead of replacing a file that landed after the check.
 fn move_file_ex(tmp: &Path, target: &Path, create_only: bool) -> io::Result<()> {
     let from = to_wide(tmp);
     let to = to_wide(target);
@@ -49,11 +41,6 @@ fn move_file_ex(tmp: &Path, target: &Path, create_only: bool) -> io::Result<()> 
     }
 }
 
-/// The commit point, retried while Obsidian, Defender or Syncthing hold `target`.
-///
-/// # Errors
-/// `TargetModified` when a create-only write finds `target` taken, else the
-/// classified rename failure, or `SharingViolation` after 10 attempts.
 pub(super) fn replace_file(
     tmp: &Path,
     target: &Path,
@@ -74,11 +61,6 @@ pub(super) fn replace_file(
     result
 }
 
-/// Windows cannot flush a directory handle without privileges;
-/// `MOVEFILE_WRITE_THROUGH` already asked for the metadata to reach disk.
-///
-/// # Errors
-/// Never.
 pub(super) fn sync_parent_dir(_parent: &Path, _target: &Path) -> Result<(), AtomicWriteError> {
     Ok(())
 }

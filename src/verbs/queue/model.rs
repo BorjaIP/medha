@@ -17,7 +17,6 @@ pub(super) struct Ctx<'a> {
     pub(super) vault: PathBuf,
     pub(super) env: &'a dyn Fn(&str) -> Option<OsString>,
     pub(super) clock: &'a dyn Clock,
-    /// Seconds `--land` waits for a pull request's checks.
     pub(super) wait: u64,
 }
 

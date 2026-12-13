@@ -19,7 +19,6 @@ pub(super) fn tree_clean(repo: &Path) -> Result<(), String> {
     }
 }
 
-/// Whether a forge is there to open or merge a pull request: a warning, never a failure.
 pub(super) fn forge_warning() -> Option<&'static str> {
     match Command::new("gh").args(["auth", "status"]).output() {
         Err(_) => Some(

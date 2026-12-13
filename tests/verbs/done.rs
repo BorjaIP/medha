@@ -1,5 +1,3 @@
-//! `done`: closing a task, and what that does to a **Trace:** it already carries.
-
 use crate::common::{Scratch, TestResult, note, read, task};
 
 const FIELDS: &str = "owner::me status::review priority::low type::chore slug::old";

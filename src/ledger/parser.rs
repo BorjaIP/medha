@@ -1,8 +1,3 @@
-//! Single-pass, zero-regex line scanner that builds the `SpanTable`.
-//!
-//! Parsing is lossless: malformed ledgers still produce a table, and the
-//! strict contract checks live in [`validate_project`].
-
 use std::collections::HashMap;
 use std::ops::Range;
 
@@ -28,7 +23,6 @@ pub use validate::validate_project;
 
 const EVENT_SEP: &str = " · ";
 
-/// Parse an indexed document into its kind and span table.
 pub(crate) fn parse(raw: &str, index: &LineIndex) -> (DocumentKind, SpanTable) {
     let lines = index.lines.as_slice();
     let frontmatter = parse_frontmatter(raw, lines);
@@ -81,7 +75,6 @@ struct Scan<'a> {
     spans: SpanTable,
     task: Option<TaskBuilder>,
     fence: Option<Fence>,
-    /// Index into `spans.log_entries` while inside an archived section.
     archived_entry: Option<usize>,
 }
 
@@ -180,8 +173,6 @@ impl Scan<'_> {
         });
     }
 
-    /// Fill each section's end from the next heading (or EOF), then mirror it
-    /// onto the archived log entries.
     fn close_sections(&mut self) {
         let n = self.lines.len();
         let ends: Vec<usize> = self

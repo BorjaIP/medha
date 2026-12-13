@@ -1,26 +1,3 @@
-//! Durable, Syncthing-safe file replacement.
-//!
-//! Every mutating verb renders its new bytes in memory (see `crate::ledger`)
-//! and lands them through [`write_atomic_with_options`]. The module is
-//! byte-opaque: it never parses, normalises or validates what it writes, and
-//! never opens the existing target for writing. The only commit point is one
-//! `rename(2)` / `MoveFileExW` of a fully synced sibling temp file.
-//!
-//! The pipeline, in order:
-//! 1. validate the path (no filesystem mutation);
-//! 2. create `~syncthing~medha-<pid>-<rand>.tmp` beside the target, `O_EXCL`,
-//!    under an RAII guard that unlinks it on every early exit;
-//! 3. write, flush and `fsync` the temp file;
-//! 4. carry the target's mode and owner over (Unix), close the handle;
-//! 5. optionally re-check that the target is still what the caller read;
-//! 6. rename over the target;
-//! 7. `fsync` the parent directory (Unix);
-//! 8. best-effort sweep of orphaned temp files.
-
-/// Consult the failpoint hook at one site; `Ok(())` when none is installed.
-///
-/// Without `cfg(test)` or `test-failpoints` this expands to `Ok(())` and the
-/// arguments vanish: a release build carries no hook code at all.
 #[cfg(any(test, feature = "test-failpoints"))]
 macro_rules! failpoint {
     ($site:ident { $($field:ident $(: $value:expr)?),* $(,)? }) => {

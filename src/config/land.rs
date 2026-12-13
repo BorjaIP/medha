@@ -1,24 +1,17 @@
-//! The `land.*` lines of `config.md`: what may land itself, and how.
-
 use std::ffi::OsString;
 
 use super::{clean_value, config_file};
 use crate::error::MedhaError;
 
-/// What runs after a task clears `land.threshold`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Transport {
-    /// `gh pr merge --squash --delete-branch`, the default: the forge keeps the record.
     #[default]
     Pr,
-    /// `git push origin HEAD:main`, for a repository that wants no pull request.
     Push,
-    /// Nothing: the score is printed and the task stays in review.
     None,
 }
 
 impl Transport {
-    /// The word `land.transport` takes.
     #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
@@ -29,14 +22,10 @@ impl Transport {
     }
 }
 
-/// The `land.*` lines: what may land itself, and where a run may be judged.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LandPolicy {
-    /// The minimum score `medha queue --land` accepts, 0 to 100.
     pub threshold: u8,
-    /// Where a task that clears it goes.
     pub transport: Transport,
-    /// Whether `medha verify` may judge a `checkout:` outside the repository root.
     pub allow_outside: bool,
 }
 
@@ -50,11 +39,6 @@ impl Default for LandPolicy {
     }
 }
 
-/// Parse the top-level `land.*` lines of a `config.md`.
-///
-/// # Errors
-/// [`MedhaError::Usage`] (exit 2) for a threshold outside 0-100, a transport that is
-/// not `pr`, `push` or `none`, or an `allow_outside` that is not `true` or `false`.
 pub fn parse_land(text: &str) -> Result<LandPolicy, MedhaError> {
     let mut policy = LandPolicy::default();
     for raw in text.trim_start_matches('\u{feff}').lines() {
@@ -104,10 +88,6 @@ pub fn parse_land(text: &str) -> Result<LandPolicy, MedhaError> {
     Ok(policy)
 }
 
-/// The landing policy of this environment: the defaults when there is no config file.
-///
-/// # Errors
-/// [`MedhaError::Usage`] when the config cannot be read or a `land.*` line is invalid.
 pub fn read_land(env: &dyn Fn(&str) -> Option<OsString>) -> Result<LandPolicy, MedhaError> {
     let path = config_file(env)?;
     if !path.is_file() {

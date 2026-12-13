@@ -1,8 +1,3 @@
-//! The ledger codec: a span-preserving Markdown CST for `project.md` and
-//! `logs/YYYY-MM.md`, and a byte-splice writer that never re-serializes.
-//!
-//! Every verb reads and mutates ledger documents through this module alone.
-
 pub mod document;
 pub mod error;
 pub mod line_index;

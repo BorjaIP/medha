@@ -1,11 +1,8 @@
-//! What the command reported, metered line by line from the JSON it prints.
-
 use std::collections::{HashMap, HashSet};
 
 use crate::budget::{Budget, TurnCaps};
 use crate::verbs::log::clean_text;
 
-/// The sum of `usage.input_tokens` and `usage.output_tokens`, when the node has one.
 fn usage_of(node: &serde_json::Value) -> Option<u64> {
     let block = node.get("usage")?;
     let mut sum = 0.0_f64;
@@ -19,7 +16,6 @@ fn usage_of(node: &serde_json::Value) -> Option<u64> {
     found.then_some(sum as u64)
 }
 
-/// The context one turn loaded: the input side of its usage, the cached prefix included.
 fn load_of(usage: &serde_json::Value) -> Option<u64> {
     let mut sum = 0.0_f64;
     let mut found = false;
@@ -36,9 +32,6 @@ fn load_of(usage: &serde_json::Value) -> Option<u64> {
     found.then_some(sum as u64)
 }
 
-/// The tool a turn loaded its context with, as the stream names it: `Read path/to/file`.
-/// The label is model-controlled, so newlines and control characters are flattened before it
-/// can reach the board line.
 fn tool_label(map: &serde_json::Map<String, serde_json::Value>) -> Option<String> {
     let name = map.get("name").and_then(serde_json::Value::as_str)?;
     let input = map.get("input");
@@ -60,8 +53,6 @@ fn tool_label(map: &serde_json::Map<String, serde_json::Value>) -> Option<String
     Some(clean_text(name))
 }
 
-/// What the command reported: one `message.id` counted once, a `result` event as the total
-/// of the run rather than one more turn, and every `tool_use` node as a call.
 #[derive(Debug, Default)]
 pub(super) struct Meter {
     plain: u64,
@@ -89,8 +80,6 @@ impl Meter {
         self.ids.len() as u64 + self.anonymous
     }
 
-    /// One turn per assistant message: the same `message.id` seen again is the same turn.
-    /// Every turn keeps its own last tool, so a later turn can never become the loader.
     fn turn(&mut self, id: Option<&str>, load: Option<u64>) {
         let seq = match id {
             Some(id) => match self.turn_seq.get(id) {
@@ -115,7 +104,6 @@ impl Meter {
         }
     }
 
-    /// The last tool seen in the turn that set the peak, and nothing when that turn has none.
     pub(super) fn loader(&self) -> Option<String> {
         self.peak_seq
             .and_then(|seq| self.turn_tools.get(&seq).cloned())

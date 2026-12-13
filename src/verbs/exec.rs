@@ -1,15 +1,3 @@
-//! `medha exec`: run a command inside the budget its task declares.
-//!
-//! The caps come from `budget::`, `turns::` and `maxturn::` on the task line and are
-//! enforced here, outside the model: a budget written in a prompt is a request. The wall cap
-//! is a deadline this process watches, the token and call caps are metered from the JSON the
-//! command prints, and so are the turns and the context each turn loads. The attempts cap is
-//! what the **Run:** and **Rejected:** lines say was already spent.
-//!
-//! The vault lock is held only to write the `**Budget:**` line, never while the command runs.
-//! A stop sets `status::blocked`, never `review`; finishing inside budget touches nothing,
-//! because that is what `verify` decides.
-
 use std::ffi::OsString;
 use std::fs::OpenOptions;
 use std::io::Write;
@@ -31,7 +19,6 @@ mod watch;
 use vault::{close, write_budget};
 use watch::execute;
 
-/// The caps as the person wrote them: the **Budget:** line quotes wall and tokens back.
 fn raw_caps(line: &str) -> (Option<String>, Option<String>) {
     let (mut tokens, mut wall) = (None, None);
     for value in line
@@ -52,8 +39,6 @@ fn raw_caps(line: &str) -> (Option<String>, Option<String>) {
     (tokens, wall)
 }
 
-/// # Errors
-/// The [`MedhaError`] of whichever contract the call broke.
 #[allow(clippy::too_many_lines)]
 pub fn run(
     cli: &Cli,

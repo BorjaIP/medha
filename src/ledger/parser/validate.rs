@@ -1,16 +1,8 @@
-//! The strict contract checks over an already parsed span table.
-
 use std::collections::HashMap;
 
 use crate::ledger::document::Document;
 use crate::ledger::error::CodecError;
 
-/// The strict contract checks, in a fixed order; the first failure wins.
-///
-/// # Errors
-/// The first [`CodecError`] found, in this order: conflict marker,
-/// unterminated frontmatter, unterminated fence, orphaned block, duplicate
-/// slug, duplicate inline field, missing `status::`.
 pub fn validate_project(doc: &Document) -> Result<(), CodecError> {
     let spans = doc.span_table();
     if let Some(&line) = spans.conflict_marker_lines.first() {

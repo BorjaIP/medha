@@ -1,7 +1,3 @@
-//! The byte-splice writer: every mutation is a set of non-overlapping splices
-//! against the raw text, applied in one left-to-right pass. Nothing is ever
-//! serialized back from the tree, so untouched bytes survive verbatim.
-
 use crate::ledger::document::Document;
 use crate::ledger::error::CodecError;
 use crate::ledger::line_index::{LineEol, Span};
@@ -14,18 +10,12 @@ mod tasks;
 
 pub(super) const STATUSES: [&str; 5] = ["backlog", "in-progress", "review", "done", "blocked"];
 
-/// Replace `span` of the raw text with `replacement`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Splice {
     pub span: Span,
     pub replacement: String,
 }
 
-/// Apply non-overlapping splices to `raw` in one pass.
-///
-/// # Errors
-/// [`CodecError::OverlappingSplice`] when a span is out of range, off a
-/// character boundary, identical to another, or overlaps its predecessor.
 pub fn apply_splices(raw: &str, mut splices: Vec<Splice>) -> Result<String, CodecError> {
     for s in &splices {
         let Span { start, end } = s.span;
@@ -70,7 +60,6 @@ pub(super) fn invalid(key: &str, reason: &str) -> CodecError {
     }
 }
 
-/// Keys are `[a-z0-9_-]+`.
 pub(super) fn check_key(key: &str) -> Result<(), CodecError> {
     let ok = !key.is_empty()
         && key
@@ -83,7 +72,6 @@ pub(super) fn check_key(key: &str) -> Result<(), CodecError> {
     }
 }
 
-/// An inline `key::value` value: non-empty, no whitespace, no NUL.
 pub(super) fn check_token(key: &str, value: &str) -> Result<(), CodecError> {
     if value.is_empty() || value.bytes().any(|b| b.is_ascii_whitespace() || b == 0) {
         return Err(invalid(
@@ -94,7 +82,6 @@ pub(super) fn check_token(key: &str, value: &str) -> Result<(), CodecError> {
     Ok(())
 }
 
-/// A single line of text: no CR, LF or NUL.
 pub(super) fn check_line(key: &str, value: &str) -> Result<(), CodecError> {
     if value.bytes().any(|b| b == b'\r' || b == b'\n' || b == 0) {
         return Err(invalid(key, "value must be a single line without NUL"));
@@ -102,7 +89,6 @@ pub(super) fn check_line(key: &str, value: &str) -> Result<(), CodecError> {
     Ok(())
 }
 
-/// An unknown block name is written between `**` and `:**`, so it must survive a re-parse.
 pub(super) fn check_block_kind(kind: &BlockKind) -> Result<(), CodecError> {
     match kind {
         BlockKind::Unknown(name)
@@ -154,9 +140,6 @@ impl Document {
         })
     }
 
-    /// The splice that adds `new_line` as a new line after line `line_idx`,
-    /// using the file's dominant EOL and never adding a final newline the file
-    /// did not have.
     #[must_use]
     pub fn insert_line_after(&self, line_idx: usize, new_line: &str) -> Splice {
         let eol = self.lines.dominant_eol.as_str();

@@ -8,7 +8,6 @@ use super::{IDLE_DAYS, STATUSES};
 use crate::config;
 use crate::ledger::Document;
 
-/// `- YYYY-MM-DD` or `## YYYY-MM-DD` at the start of a line, then a space or the end.
 pub(super) fn dated_entry(line: &str) -> Option<NaiveDate> {
     let rest = line
         .strip_prefix("- ")
@@ -245,7 +244,6 @@ pub(super) fn scan_plugin(report: &mut Report, vault: &Path) {
     }
 }
 
-/// The vault when `--vault` is absent: the one `config.md` names, or the reason it cannot be used.
 pub(super) fn configured_vault(
     config_file: &Path,
     env: &dyn Fn(&str) -> Option<OsString>,

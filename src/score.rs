@@ -1,10 +1,3 @@
-//! The confidence a receipt carries: a weighted checklist, not a probability.
-//!
-//! 100 minus penalties, floored at 0. Four hard zeros stop the evaluation: a guardrail
-//! verdict, a failed acceptance command, a verdict given on another commit, and a review
-//! that names a commit other than the one the receipt judged. Everything else deducts.
-//! `medha verify` writes the number; `medha queue --land` recomputes it and decides.
-
 use std::path::Path;
 
 use serde_json::Value;
@@ -14,19 +7,13 @@ use crate::verbs::done::{hexes_of, sha_of, verdict_is_stale};
 use crate::verbs::verify::glob_matches;
 use crate::verbs::{git_output, outcome_in};
 
-/// The empty tree of a SHA-1 repository, the last fallback `judged` uses.
 const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbf2158";
-/// The size of change a reviewer can still read as one decision.
 const MAX_LINES: u64 = 1000;
-/// The length of a whole SHA-1 commit id.
 const FULL_SHA: usize = 40;
 
-/// What the checklist scored, and the hard zero that stopped it when one fired.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Score {
-    /// The number the receipt carries, 0 to 100.
     pub value: u8,
-    /// The signal that zeroed the score, when one did.
     pub zero: Option<&'static str>,
 }
 
@@ -36,7 +23,6 @@ struct Review {
     severities: Vec<String>,
 }
 
-/// `.medha/review.json` beside the work, or `None` when missing, malformed, or shaless but no block.
 fn review(dir: &Path) -> Option<Review> {
     let text = std::fs::read_to_string(crate::paths::state_file(dir, "review.json")).ok()?;
     let json: Value = serde_json::from_str(&text).ok()?;
@@ -68,7 +54,6 @@ fn review(dir: &Path) -> Option<Review> {
     })
 }
 
-/// `diff:+A/-D,Nf[+dirty]` read back as the line count and whether the tree was dirty.
 fn diff_parts(run: &str) -> Option<(u64, u64, bool)> {
     let token = run
         .split([' ', '\t'])
@@ -80,7 +65,6 @@ fn diff_parts(run: &str) -> Option<(u64, u64, bool)> {
     Some((added.parse().ok()?, removed.parse().ok()?, dirty))
 }
 
-/// The files the change touched, in the order `judged` sizes it.
 fn changed_paths(dir: &Path) -> Option<Vec<String>> {
     let text = git_output(
         dir,
@@ -125,7 +109,6 @@ fn changed_paths(dir: &Path) -> Option<Vec<String>> {
     )
 }
 
-/// Two records of the same commit: identical, or one whole sha that starts the other.
 fn same_commit(left: &str, right: &str) -> bool {
     left == right
         || (left.len().min(right.len()) >= FULL_SHA
@@ -142,7 +125,6 @@ fn zeroed(reason: &'static str) -> (Score, Vec<String>) {
     )
 }
 
-/// The score and, when it fell short, one line per signal that cost the points.
 #[must_use]
 #[allow(clippy::too_many_lines)]
 pub fn assess(dir: &Path, run: &str, task: &TaskBlock) -> (Score, Vec<String>) {
@@ -249,7 +231,6 @@ pub fn assess(dir: &Path, run: &str, task: &TaskBlock) -> (Score, Vec<String>) {
     (Score { value, zero: None }, notes)
 }
 
-/// The number alone, for `medha verify`.
 #[must_use]
 pub fn of(dir: &Path, run: &str, task: &TaskBlock) -> Score {
     assess(dir, run, task).0

@@ -1,5 +1,3 @@
-//! Section headings: `## Tasks`, `## Notes` and the archived-task form.
-
 use super::EVENT_SEP;
 use super::lines::is_timestamp;
 use crate::ledger::model::SectionKind;

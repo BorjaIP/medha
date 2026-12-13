@@ -1,11 +1,3 @@
-//! `medha verify`: run the acceptance command a person wrote and stamp the outcome.
-//!
-//! The command is not an argument: it is the first
-//! `command:` of the `verify.md` beside the project note, so an agent can ask for a
-//! verification and cannot choose what it means. It runs **outside** the vault lock, its
-//! output goes to a file of its own, and the lock is taken only to publish
-//! `.verify/<slug>.log` and rewrite the **Run:** line.
-
 use std::ffi::OsString;
 use std::fs::File;
 use std::time::Instant;
@@ -34,8 +26,6 @@ pub(crate) use diff::glob_matches;
 use diff::{changed_files, judged};
 pub(crate) use receipt::{receipt_of, without_receipt};
 
-/// # Errors
-/// The [`MedhaError`] of whichever contract the call broke.
 #[allow(clippy::too_many_lines)]
 pub fn run(
     cli: &Cli,
