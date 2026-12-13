@@ -88,6 +88,15 @@ pub struct AcceptanceArgs {
     #[arg(help = "Project folder under `<vault>/medha/`")]
     #[arg(long, value_name = "SLUG")]
     pub project: Option<String>,
+    #[arg(help = "Write the command found in the repository as a proposal no verb runs")]
+    #[arg(long, conflicts_with = "approve")]
+    pub propose: bool,
+    #[arg(help = "Ask at a terminal for a `y` and write the approval of the command")]
+    #[arg(long)]
+    pub approve: bool,
+    #[arg(help = "With --approve, the command a person types instead of the one in verify.md")]
+    #[arg(long, value_name = "CMD", requires = "approve")]
+    pub command: Option<String>,
 }
 #[derive(Debug, Args)]
 pub struct VerifyArgs {

@@ -19,6 +19,10 @@ use crate::verbs::{
     stamp,
 };
 
+mod foreign;
+
+pub use foreign::foreign_sha;
+
 struct Refusal {
     err: MedhaError,
     body: String,
@@ -57,6 +61,20 @@ fn baseline_refusal(file: &Path, slug: &str, baseline: &str, run: Option<&str>) 
             body: format!(
                 "checks-fail-first: {slug} has no baseline\n  \
                  medha start writes it before the work; for one already under way:\n  \
+                 medha start {} {slug} --resume --no-baseline \"<reason>\"\n",
+                file.display()
+            ),
+        });
+    }
+    if let Some(why) = baseline.strip_prefix("skipped · ") {
+        let why = why.split(" · ").next().unwrap_or(why);
+        return Some(Refusal {
+            err: MedhaError::Verification(format!(
+                "checks-fail-first: {slug}'s baseline was skipped ({why})"
+            )),
+            body: format!(
+                "checks-fail-first: {slug}'s baseline was skipped ({why}): that is a tool failure, not a decision\n  \
+                 fix it and start again with --resume, or a person waives it:\n  \
                  medha start {} {slug} --resume --no-baseline \"<reason>\"\n",
                 file.display()
             ),
@@ -202,6 +220,25 @@ pub fn run(
                 return refuse(cli, Refusal { err, body }, vision.as_deref());
             }
         }
+    }
+
+    if let (Some(sha), Some(dir)) = (run.as_deref().and_then(sha_of), judged_in.as_deref())
+        && let Some(why) = foreign_sha(dir, sha, &seen_trace)
+    {
+        recorded(project_dir, 6, slug, &now);
+        return refuse(
+            cli,
+            Refusal {
+                err: MedhaError::Refusal(format!("refusing to review '{slug}': {why}")),
+                body: format!(
+                    "refusing to review '{slug}': {why}\n  \
+                     a receipt whose sha belongs to another pull request proves nothing about this one.\n  \
+                     verify {} {slug} on its branch, then review it\n",
+                    file.display()
+                ),
+            },
+            vision.as_deref(),
+        );
     }
 
     doc.set_status(slug, "review")?;

@@ -6,6 +6,7 @@ use crate::common::{Out, Scratch, TestResult, collect, note, read, task};
 
 mod branch;
 mod checkout;
+mod foreign;
 
 const RUNNING: &str = "owner::agent status::in-progress priority::high type::feature slug::wire-it";
 const BASELINE: &str = "**Baseline:** waived · docs only · 2026-12-09 09:00";
@@ -149,21 +150,19 @@ fn a_pass_at_a_head_that_moved_is_stale_until_verified_again() -> TestResult {
     Ok(())
 }
 
-#[test]
-fn a_task_that_is_not_in_progress_is_refused() -> TestResult {
-    let scratch = Scratch::new("review-twice")?;
+fn refused_out_of_progress(tag: &str, status: &str) -> TestResult {
+    let scratch = Scratch::new(tag)?;
+    let fields = format!("owner::agent status::{status} priority::high type::feature slug::moving");
     let file = board(
         &scratch,
-        &task(
-            "owner::agent status::review priority::high type::feature slug::moving",
-            &["**Title:** Moving", BASELINE, PASSED],
-        ),
+        &task(&fields, &["**Title:** Moving", BASELINE, PASSED]),
     )?;
     let before = fs::read(&file)?;
     let out = review(&scratch, "moving")?;
     assert_eq!(out.code, 4, "{}", out.stderr);
     assert!(
-        out.stderr.contains("'moving' is review, not in-progress"),
+        out.stderr
+            .contains(&format!("'moving' is {status}, not in-progress")),
         "{}",
         out.stderr
     );
@@ -172,25 +171,13 @@ fn a_task_that_is_not_in_progress_is_refused() -> TestResult {
 }
 
 #[test]
+fn a_task_that_is_not_in_progress_is_refused() -> TestResult {
+    refused_out_of_progress("review-twice", "review")
+}
+
+#[test]
 fn a_backlog_task_does_not_jump_to_review() -> TestResult {
-    let scratch = Scratch::new("review-backlog")?;
-    let file = board(
-        &scratch,
-        &task(
-            "owner::agent status::backlog priority::high type::feature slug::waiting",
-            &["**Title:** Waiting", BASELINE, PASSED],
-        ),
-    )?;
-    let before = fs::read(&file)?;
-    let out = review(&scratch, "waiting")?;
-    assert_eq!(out.code, 4, "{}", out.stderr);
-    assert!(
-        out.stderr.contains("'waiting' is backlog, not in-progress"),
-        "{}",
-        out.stderr
-    );
-    assert_eq!(fs::read(&file)?, before);
-    Ok(())
+    refused_out_of_progress("review-backlog", "backlog")
 }
 
 #[test]

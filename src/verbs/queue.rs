@@ -27,7 +27,7 @@ use digest::digest;
 use land::land;
 use list::list;
 use model::Ctx;
-pub(crate) use prs::{PrState, gh_pr};
+pub(crate) use prs::{PrState, gh_pr, prs_of};
 
 fn back(ctx: &Ctx, project: &str, slug: &str, reason: &str) -> Result<VerbOutput, MedhaError> {
     let file = find_project_in_vault(&ctx.vault, project)?;
