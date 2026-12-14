@@ -742,6 +742,9 @@ is squash-merged, so the branch's own commit is never an ancestor. The number is
 shapes a trace is written in — `PR #12`, a Markdown link whose target is the pull request, and a
 bare `/pull/12` URL — so a receipt whose sha a rebase killed is still proven by the pull request that
 landed it.
+`medha done --merged <N>` also takes a bare `#N` in those lines (`landed in #7/#9`), as a `#` and the
+digits with no word character before it and no letter or digit after it, so `#70` and `#7x` do not
+name 7; only that verb reads it, and the findings gate and `--accept-merged` still read the three shapes above.
 
 A commit that is simply not on `origin/main` yet is pending, not a lie: the row stays in review and
 the verb leaves it alone. What is refused is a row whose own evidence disproves itself — a sha this

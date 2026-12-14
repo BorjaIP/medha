@@ -208,3 +208,47 @@ fn accept_merged_sees_a_blocked_task() -> TestResult {
     assert!(read(&file)?.contains("status::done"));
     Ok(())
 }
+
+fn noted(scratch: &Scratch, repo: &str, text: &str) -> Result<(), Box<dyn std::error::Error>> {
+    let fields = format!("status::blocked {AGENT}");
+    let blocks = ["**Title:** Old", &format!("**Note:** {text}")];
+    scratch.project(
+        "atlas",
+        &note("atlas", &format!("repo: {repo}\n"), &task(&fields, &blocks)),
+    )?;
+    Ok(())
+}
+
+#[test]
+fn a_hash_mention_names_the_pull_request_it_spells() -> TestResult {
+    for (text, number) in [
+        ("landed in #7/#9.", "7"),
+        ("landed in #7/#9.", "9"),
+        ("landed as PR #7", "7"),
+        ("see https://github.com/o/r/pull/7", "7"),
+    ] {
+        let scratch = Scratch::new(&format!("done-merged-hash-{number}-{}", text.len()))?;
+        let (repo, base, _head) = repo_on_a_branch(&scratch)?;
+        noted(&scratch, &repo.display().to_string(), text)?;
+        let answer = merged_answer(&base);
+        let gh = fake_gh_answers(&scratch.root.join("gh"), &[(7, &answer), (9, &answer)])?;
+        let args = ["done", "old", "--project", "atlas", "--merged", number];
+        let out = run_with_path(&scratch, &gh, &[&args[..], &["--lesson", LESSON]].concat())?;
+        assert_eq!(out.code, 0, "{text} / {number}: {}", out.stderr);
+    }
+    Ok(())
+}
+
+#[test]
+fn a_hash_mention_of_another_number_names_nothing() -> TestResult {
+    let scratch = Scratch::new("done-merged-hash-other")?;
+    let (repo, base, _head) = repo_on_a_branch(&scratch)?;
+    let text = "#70 · #71 · #7x · v#7 · a#7";
+    noted(&scratch, &repo.display().to_string(), text)?;
+    let gh = fake_gh_answers(&scratch.root.join("gh"), &[(7, &merged_answer(&base))])?;
+    let args = ["done", "old", "--project", "atlas", "--merged", "7"];
+    let out = run_with_path(&scratch, &gh, &[&args[..], &["--lesson", LESSON]].concat())?;
+    assert_eq!(out.code, 6, "{}", out.stderr);
+    assert!(out.stderr.contains("do not name PR #7"), "{}", out.stderr);
+    Ok(())
+}
