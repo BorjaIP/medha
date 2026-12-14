@@ -7,6 +7,16 @@ pub(crate) const CHANGED: &str = "the command changed after it was approved";
 pub(crate) const PERSON: &str = "person";
 
 #[must_use]
+pub(crate) fn approve_command(project_dir: &Path) -> String {
+    format!("medha acceptance {} --approve", folder_name(project_dir))
+}
+
+#[must_use]
+pub(crate) fn approve_hint(project_dir: &Path) -> String {
+    format!("; {}", approve_command(project_dir))
+}
+
+#[must_use]
 pub(crate) fn propose_hint(project_dir: &Path) -> String {
     format!(
         "; medha acceptance {} --propose proposes one",
@@ -65,6 +75,13 @@ pub(crate) fn approval_changed(text: &str) -> bool {
 #[must_use]
 pub(crate) fn is_legacy(text: &str) -> bool {
     decide(text).is_none() && acceptance_command(text).is_some() && command_trust(text).is_ok()
+}
+
+#[must_use]
+pub(crate) fn needs_approval(text: &str) -> bool {
+    acceptance_command(text).is_some()
+        && line_value(text, "written-by").is_none()
+        && line_value(text, "approved-sha256").is_none()
 }
 
 #[must_use]
