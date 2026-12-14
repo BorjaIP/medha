@@ -21,11 +21,13 @@ pub struct CleanupArgs {
 #[derive(Debug, Args)]
 pub struct NightlyArgs {
     #[arg(
-        help = "`install` (copy the release assets), `check` (report the versions) or `guard` (the overnight launch check, which takes no vault)"
+        help = "`install` (copy the release assets), `check` (report the versions), `guard` (the overnight launch check, which takes no vault), `due` (exit 0 inside the night window, 7 outside it), `status` (the schedule) or `timer` (the systemd units)"
     )]
-    #[arg(value_name = "install|check|guard")]
+    #[arg(value_name = "install|check|guard|due|status|timer")]
     pub first: Option<String>,
-    #[arg(help = "The vault: a folder that holds `.obsidian/`. `guard` takes none")]
+    #[arg(
+        help = "The vault: a folder that holds `.obsidian/`. `guard`, `due`, `status` and `timer` take none"
+    )]
     #[arg(value_name = "VAULT")]
     pub second: Option<String>,
     #[arg(help = "The repository whose `nightly` release is read (default `BorjaIP/medha`)")]
@@ -40,20 +42,12 @@ pub struct NightlyArgs {
     #[arg(help = "guard: keep trying the peer for this many seconds before failing")]
     #[arg(long, value_name = "SECONDS")]
     pub retry: Option<u64>,
-}
-#[derive(Debug, Args)]
-pub struct NightArgs {
     #[arg(
-        help = "`due` exits 0 inside the window and 7 outside it, `status` prints the schedule, `install` writes the systemd units"
-    )]
-    #[arg(value_name = "COMMAND", value_parser = ["due", "status", "install"])]
-    pub command: String,
-    #[arg(
-        help = "Project folder under `<vault>/medha/`, its `project:` slug, or a directory that holds project.md"
+        help = "due, status, timer: the project folder under `<vault>/medha/`, its `project:` slug, or a directory that holds project.md"
     )]
     #[arg(long, value_name = "SLUG")]
     pub project: Option<String>,
-    #[arg(help = "install: print the unit files and write nothing")]
+    #[arg(help = "timer: print the unit files and write nothing")]
     #[arg(long)]
     pub print: bool,
 }

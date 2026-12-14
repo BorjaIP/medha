@@ -32,7 +32,7 @@ contract() {
   } > "$tmp/vault/medha/$project/loop.md"
 }
 
-due() { "$medha" night due --project "${PROJECT:-atlas}" --now "$1" 2>&1; }
+due() { "$medha" nightly due --project "${PROJECT:-atlas}" --now "$1" 2>&1; }
 expect() {
   local label="$1" want="$2" text="$3" out rc
   out="$(due "$4")"; rc=$?
@@ -80,39 +80,39 @@ check_bad "zero tasks is a contract error" "night-tasks: 0" "night-tasks: expect
 check_bad "an unknown harness is a contract error" "night-harness: nobody" "night-harness: unknown harness"
 
 contract atlas "night: 22:00-06:00" "night-days: mon,wed" "night-tasks: 2" "night-harness: claude-code"
-out="$("$medha" night install --print --project atlas 2>&1)"; rc=$?
+out="$("$medha" nightly timer --print --project atlas 2>&1)"; rc=$?
 timer="$(printf '%s\n' "$out" | sed -n '/\.timer <==/,$p')"
 service="$(printf '%s\n' "$out" | sed -n '1,/\.timer <==/p')"
-[ "$rc" = 0 ] && ok "install --print exits 0" || bad "install --print gave $rc: $out"
+[ "$rc" = 0 ] && ok "timer --print exits 0" || bad "timer --print gave $rc: $out"
 printf '%s\n' "$timer" | grep -qx "Persistent=false" && ok "the timer does not catch up a missed night" || bad "no Persistent=false: $timer"
 printf '%s\n' "$timer" | grep -qx "OnCalendar=Mon,Wed \*-\*-\* 22:00:00" && ok "the timer fires when the window opens, on the days listed" || bad "OnCalendar: $timer"
-printf '%s\n' "$service" | grep -q '^ExecCondition=".*/medha" night due --project atlas --vault ".*"$' \
-  && ok "the service asks medha night due first" || bad "ExecCondition: $service"
+printf '%s\n' "$service" | grep -q '^ExecCondition=".*/medha" nightly due --project atlas --vault ".*"$' \
+  && ok "the service asks medha nightly due first" || bad "ExecCondition: $service"
 printf '%s\n' "$service" | grep -q "^ExecStart=\".*/integrations/night/run.sh\"$" && ok "the service runs run.sh" || bad "ExecStart: $service"
 for pair in MAX_MINUTES=480 MAX_TASKS=2 ORDER=claude PROJECT=atlas; do
   printf '%s\n' "$service" | grep -qF "\"$pair\"" && ok "the service sets $pair" || bad "no $pair: $service"
 done
 
-out="$("$medha" night install --project atlas 2>&1)"; rc=$?
+out="$("$medha" nightly timer --project atlas 2>&1)"; rc=$?
 units="$XDG_CONFIG_HOME/systemd/user"
 if [ "$rc" = 0 ] && [ -f "$units/medha-night-atlas.service" ] && [ -f "$units/medha-night-atlas.timer" ]; then
-  ok "install writes both units under $XDG_CONFIG_HOME/systemd/user"
+  ok "timer writes both units under $XDG_CONFIG_HOME/systemd/user"
 else
-  bad "install wrote nothing: rc=$rc out=$out"
+  bad "timer wrote nothing: rc=$rc out=$out"
 fi
 for cmd in "systemctl --user daemon-reload" "systemctl --user enable --now medha-night-atlas.timer" "systemctl --user list-timers medha-night-atlas.timer"; do
-  printf '%s\n' "$out" | grep -qxF "$cmd" && ok "install prints: $cmd" || bad "install does not print: $cmd"
+  printf '%s\n' "$out" | grep -qxF "$cmd" && ok "timer prints: $cmd" || bad "timer does not print: $cmd"
 done
 
 contract atlas
-"$medha" night install --print --project atlas >/dev/null 2>&1; rc=$?
-[ "$rc" = 2 ] && ok "install refuses a project with no window" || bad "install without a window gave $rc"
+"$medha" nightly timer --print --project atlas >/dev/null 2>&1; rc=$?
+[ "$rc" = 2 ] && ok "timer refuses a project with no window" || bad "timer without a window gave $rc"
 
 contract atlas "night: 22:00-06:00"
 mkdir -p "$tmp/vault/medha/atlas/.medha/night"
 : > "$tmp/vault/medha/atlas/.medha/night/digest-2026-12-13.md"
 : > "$tmp/vault/medha/atlas/.medha/night/digest-2026-12-14.md"
-out="$("$medha" night status --project atlas --now "2026-12-14 12:00" 2>&1)"
+out="$("$medha" nightly status --project atlas --now "2026-12-14 12:00" 2>&1)"
 for line in "window: 22:00-06:00" "next: 2026-12-14 22:00" "lease: none"; do
   printf '%s\n' "$out" | grep -qxF "$line" && ok "status prints $line" || bad "status lacks $line: $out"
 done

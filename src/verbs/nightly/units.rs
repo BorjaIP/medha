@@ -97,7 +97,7 @@ pub(super) fn install(
     let script = repo.join(SCRIPT);
     let name = format!("medha-night-{project}");
     let service = format!(
-        "[Unit]\nDescription=medha night loop for {project}\n\n[Service]\nType=oneshot\nEnvironment={}\nExecCondition=\"{}\" night due --project {project} --vault \"{}\"\nExecStart=\"{}\"\n",
+        "[Unit]\nDescription=medha night loop for {project}\n\n[Service]\nType=oneshot\nEnvironment={}\nExecCondition=\"{}\" nightly due --project {project} --vault \"{}\"\nExecStart=\"{}\"\n",
         environment(night, &project, [&medha, &vault, &repo, &out_dir(dir)])?,
         path_text(&medha)?,
         path_text(&vault)?,

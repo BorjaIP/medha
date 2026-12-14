@@ -138,9 +138,6 @@ pub fn run(cli: &Cli, env: &dyn Fn(&str) -> Option<OsString>) -> Result<RunOutco
         Some(Command::Round(args)) => {
             verbs::round::run(cli, args, clock.as_ref(), env).map(Into::into)
         }
-        Some(Command::Night(args)) => {
-            verbs::night::run(cli, args, clock.as_ref(), env).map(Into::into)
-        }
         Some(Command::Nightly(args)) => {
             verbs::nightly::run(cli, args, clock.as_ref(), env).map(Into::into)
         }

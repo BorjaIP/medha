@@ -22,7 +22,6 @@ pub mod list;
 pub mod log;
 pub mod r#loop;
 pub mod migrate;
-pub mod night;
 pub mod nightly;
 pub mod note;
 pub mod pr;

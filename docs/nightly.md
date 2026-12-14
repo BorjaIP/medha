@@ -58,10 +58,13 @@ An unreadable value is a contract error naming the line, and `medha loop contrac
 declared.
 
 ```sh
-medha night due --project <slug>        # 0 inside the window, 7 outside it or with no window
-medha night status --project <slug>     # window, days, next opening, last digest, lease
-medha night install --project <slug>    # writes the systemd user units
+medha nightly due --project <slug>      # 0 inside the window, 7 outside it or with no window
+medha nightly status --project <slug>   # window, days, next opening, last digest, lease
+medha nightly timer --project <slug>    # writes the systemd user units
 ```
+
+These three sit beside `nightly install`, `check` and `guard`: `install` still copies the plugin's
+prerelease into a vault, and `timer` is the one that writes systemd units.
 
 `due` reads the clock and `loop.md` and nothing else, so `--now "YYYY-MM-DD HH:MM"` pins it. It prints
 the window, the day list and the next opening, then `due: inside the window` or why it is not. With no
@@ -69,7 +72,7 @@ the window, the day list and the next opening, then `due: inside the window` or 
 
 ### The timer
 
-`medha night install --project <slug> --print` prints two units and writes nothing. Without `--print`
+`medha nightly timer --project <slug> --print` prints two units and writes nothing. Without `--print`
 it writes `medha-night-<slug>.service` and `.timer` under `~/.config/systemd/user/` (or
 `$XDG_CONFIG_HOME/systemd/user/`) and prints three commands for you to run:
 
@@ -81,13 +84,13 @@ systemctl --user list-timers medha-night-<slug>.timer
 
 - The timer fires when the window opens, on the days `night-days` lists, with `Persistent=false`: a
   machine that was off at 22:00 skips that night and does not start one at 07:00.
-- The service is `Type=oneshot`. `ExecCondition=` runs `medha night due` first, and systemd skips the
+- The service is `Type=oneshot`. `ExecCondition=` runs `medha nightly due` first, and systemd skips the
   service, without marking it failed, when that exits 1 to 254. `ExecStart=` is
   `integrations/night/run.sh` of the project's checkout.
 - The unit sets `MAX_MINUTES` to the length of the window, `MAX_TASKS` from `night-tasks`, `ORDER` from
   `night-harness` and `OUT` to `<project>/.medha/night`, where the digests go.
 - One project, one pair of units: each window is its own `OnCalendar` line. A project that changes its
-  window needs `install` again, and the services of two projects do not coordinate with each other.
+  window needs `timer` again, and the services of two projects do not coordinate with each other.
 - On WSL the distribution needs `systemd=true` in `/etc/wsl.conf`, and nothing runs while WSL is
   stopped.
 

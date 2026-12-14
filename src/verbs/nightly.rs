@@ -12,12 +12,15 @@ use crate::lock::{self, LockOptions};
 use crate::verbs::VerbOutput;
 
 mod release;
+mod schedule;
+mod units;
 
 use release::{check, check_asset, curl, manifest_version, nightly_name};
 
 const USAGE: &str = "usage: medha nightly install <vault> [--repo owner/name]
        medha nightly check   <vault> [--repo owner/name]
-       medha nightly guard   [--peer host:port] [--until HH:MM] [--retry seconds]";
+       medha nightly guard   [--peer host:port] [--until HH:MM] [--retry seconds]
+       medha nightly <due|status|timer> [--project P] [--print]";
 const DEFAULT_REPO: &str = "BorjaIP/medha";
 const ASSETS: [&str; 3] = ["main.js", "manifest.json", "styles.css"];
 const ENV_PEER: &str = "MEDHA_PEER";
@@ -190,6 +193,12 @@ pub fn run(
     let Some(command) = args.first.as_deref() else {
         return Err(usage());
     };
+    if matches!(command, "due" | "status" | "timer") {
+        return schedule::run(cli, args, clock, env);
+    }
+    if args.project.is_some() || args.print {
+        return Err(usage());
+    }
     if command == "guard" {
         if args.second.is_some() {
             return Err(usage());
