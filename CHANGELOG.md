@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **An old `verify.md` is named when migration leaves it unverifiable.** `medha migrate` copies
+  `verify.md` verbatim, so a project that predates `written-by:` could migrate, work all day and then
+  fail every task in review with exit **18**, with nothing saying why. The migration report now
+  prints one warning naming the copied file and `medha acceptance <project> --approve` when the file
+  has a `command:` and neither a `written-by:` nor an `approved-sha256:` line; `medha verify` ends
+  the same refusal with that command, and `medha lint` warns `unapproved-command`, without failing,
+  on a command that is untrusted or only proposed. The migration writes no approval line and the
+  copied bytes are the source's; no exit code is added.
 - **Every boundary is a wall or a wish.** `loop.md` accepts repeated
   `boundary: <text> enforcement: <check|wish>` frontmatter lines. A check is one of the six the
   runner has (`touch`, `denied`, `receipt`, `baseline`, `verify`, `lock`) and means the runner holds
