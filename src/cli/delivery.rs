@@ -19,7 +19,9 @@ pub struct RoundArgs {
 }
 #[derive(Debug, Args)]
 pub struct LoopArgs {
-    #[arg(help = "kpi, round-start, round-end, status, check, stop, plan-stamp or plan-verify")]
+    #[arg(
+        help = "kpi, round-start, round-end, status, check, contract, stop, plan-stamp or plan-verify"
+    )]
     #[arg(value_name = "COMMAND")]
     pub command: Option<String>,
     #[arg(help = "The condition of `stop`, or the task slug of `plan-stamp`/`plan-verify`")]

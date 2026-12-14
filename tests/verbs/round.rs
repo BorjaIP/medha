@@ -209,6 +209,13 @@ fn a_dry_run_prints_the_plan_and_writes_nothing() -> TestResult {
     let (scratch, repo) = world("round-dry")?;
     branch_adding(&repo, "one", "one.txt")?;
     let loop_md = scratch.project_dir("atlas").join("loop.md");
+    let text = read(&loop_md)?;
+    let text = text.replacen(
+        "---\n# Loop",
+        "boundary: only kpi.txt changes enforcement: verify\n---\n# Loop",
+        1,
+    );
+    fs::write(&loop_md, text)?;
     let before = read(&loop_md)?;
 
     let out = round(&scratch, "true", &["--branch", "one", "--dry-run"])?;
@@ -222,6 +229,12 @@ fn a_dry_run_prints_the_plan_and_writes_nothing() -> TestResult {
     assert!(out.stdout.contains("merge one"), "{}", out.stdout);
     assert!(out.stdout.contains("e2e true"), "{}", out.stdout);
     assert!(out.stdout.contains("kpi cat kpi.txt"), "{}", out.stdout);
+    assert!(
+        out.stdout
+            .contains("boundary: only kpi.txt changes enforcement: verify"),
+        "{}",
+        out.stdout
+    );
     assert!(
         git(
             &repo,

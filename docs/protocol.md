@@ -1135,6 +1135,8 @@ stages:
   plan:   {model: opus, tokens: 60k}
   apply:  {model: sonnet, tokens: 300k}
   verify: {model: none, tokens: 40k}
+boundary: only tests may change enforcement: touch
+boundary: no new dependency enforcement: wish
 ---
 
 # Loop
@@ -1148,7 +1150,18 @@ that cannot be read, a `--direction` that is not `up|down|none`, or a stage with
 every task that declares none: without it every tier is allowed. Token and wall caps use the grammar
 of [`budget::`](#the-budget-budget); `calls` and `attempts` are plain integers. `gates` and `stages`
 are validated and are for whoever drives the loop: `medha loop` does not pick a model or meter a
-stage.
+stage. `boundary:` is optional and may be repeated once per boundary.
+
+### A boundary is enforced or it is a wish
+
+A boundary is one line, `boundary: <text> enforcement: <check|wish>`, repeated for each boundary.
+The six checks are the ones the runner has — `touch`, `denied`, `receipt`, `baseline`, `verify`,
+`lock` — and naming one says the runner holds the line. `wish` says nothing does: it is a
+preference, not a rule, and a reader must not count on it. `medha loop` reads the lines and
+`medha loop contract` prints them; `medha round --dry-run` prints them beside the KPI. `medha lint`
+prints one line per project that declares boundaries, `N enforced, M wish`, prints nothing when
+there are none, and exits 1 — its existing error exit, no new code — when a line names a check
+outside the six or has no `enforcement:`, naming the line and the unknown check.
 
 The `--direction` at the end of `kpi` is read by `medha loop` and **not passed** to the command.
 The command runs in the project's `repo:`, must exit 0 and print one number.
@@ -1161,6 +1174,7 @@ The command runs in the project's `repo:`, must exit 0 and print one number.
 | `round-start` | Runs the KPI and `bash tests/run.sh`, then, under the vault lock, adds one to `round` (nothing else writes it) and appends `**Round:** N · started <date> · kpi <value>` to `.medha/loop-log.md`. |
 | `round-end --kpi <value> [--failing <n>]` | Appends `**Round:** N · failing K · sha <7>` and the value with its delta. Without `--failing` it runs `bash tests/run.sh` to [count](#the-stall-rule). |
 | `status` | One line per round. A round with no `round-end` is still counted and says `incomplete`. |
+| `contract` | Prints the KPI and every `boundary:` line with its enforcement. It never runs anything. |
 | `check` | Prints one line, `go` or `stop <condition> · <detail>`, and exits with the code below. The detail is `<spent>/<cap>`, except for `stall`. |
 | `stop <condition>` | Appends `**Stop:** <condition> · <date> · <detail>` to `loop.md`. The milestone stays open. |
 

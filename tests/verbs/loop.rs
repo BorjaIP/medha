@@ -60,6 +60,7 @@ fn log(scratch: &Scratch) -> PathBuf {
         .join("loop-log.md")
 }
 
+mod boundaries;
 mod failing;
 mod stops;
 mod validation;

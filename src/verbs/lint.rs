@@ -16,6 +16,7 @@ use crate::verbs::{
 use crate::{anti_vision, taste};
 
 mod board;
+mod boundary;
 mod dependencies;
 mod receipts;
 mod report;
@@ -62,10 +63,10 @@ pub fn run(
         .collect();
     let (mut warnings, mut errors) = (0, 0);
     for diag in reports.iter().flat_map(|(_, diags)| diags) {
-        if diag.finding.2.fails() {
-            errors += 1;
-        } else {
-            warnings += 1;
+        match diag.finding.2 {
+            Kind::Error => errors += 1,
+            Kind::Warning => warnings += 1,
+            Kind::Note => {}
         }
     }
     let ok = errors == 0;
@@ -81,7 +82,11 @@ pub fn run(
             .flat_map(|(_, diags)| diags)
             .map(|diag| {
                 let (line, message, kind) = &diag.finding;
-                format!("{}:{line}: {}{message}\n", diag.file, kind.label())
+                if *kind == Kind::Note {
+                    format!("{}: {message}\n", diag.file)
+                } else {
+                    format!("{}:{line}: {}{message}\n", diag.file, kind.label())
+                }
             })
             .collect();
         if warnings + errors > 0 {
@@ -163,6 +168,7 @@ fn lint_file(path: &Path, clock: &dyn Clock, env: &dyn Fn(&str) -> Option<OsStri
             file: file.clone(),
             finding: (line, message, Kind::Error),
         }));
+        diags.extend(boundary::diags(&text, &file));
     }
     diags
 }

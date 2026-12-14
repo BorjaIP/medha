@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **Every boundary is a wall or a wish.** `loop.md` accepts repeated
+  `boundary: <text> enforcement: <check|wish>` frontmatter lines. A check is one of the six the
+  runner has (`touch`, `denied`, `receipt`, `baseline`, `verify`, `lock`) and means the runner holds
+  the line; `wish` says nothing does, so it is a preference and not a rule. `medha loop` reads the
+  lines, `medha loop contract` and `medha round --dry-run` print them, and `medha lint` prints
+  `N enforced, M wish` per project with boundaries and fails a line whose enforcement is missing or
+  outside the six, naming the line and the unknown check. No exit code is added.
 - **A failed run says what it was actually optimizing for.** `medha exec --optimizing "<one line>"`
   records `**Optimizing:**` next to the failure when the command it launched exits non-zero or a
   budget stops it, verbatim and with no stamp, and the next run on that task prints the latest one as

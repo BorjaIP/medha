@@ -171,6 +171,19 @@ pub(super) fn dispatch(
                 status(&world.log)
             }
         }
+        "contract" => {
+            let mut out = format!(
+                "kpi {} --direction {}\n",
+                world.contract.kpi, world.contract.direction
+            );
+            for boundary in &world.contract.boundaries {
+                out.push_str(&format!(
+                    "boundary: {} enforcement: {}\n",
+                    boundary.text, boundary.enforcement
+                ));
+            }
+            out
+        }
         "check" => {
             let logged = current_round(world)?;
             let wall = round_wall(&logged, now)?;

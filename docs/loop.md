@@ -12,6 +12,8 @@ The **frontmatter** is the contract of a round (`kpi:`, `budget:`, `stages:`), r
 ```
 ---
 kpi: "bash tests/run.sh --direction up"
+boundary: only src/** changes enforcement: touch
+boundary: no new dependencies enforcement: wish
 ---
 
 # Loop
@@ -25,12 +27,35 @@ Prose for humans only.
 |---|---|---|
 | frontmatter | `kpi: <command> --direction <up\|down\|none>` | the command whose last line is the number, and which way is better. A number without a direction has no meaning |
 | frontmatter | `model: haiku\|sonnet\|opus\|top` | optional: the tier every task of the project that declares no `model::` may run on. Left out, every tier is allowed |
+| frontmatter | `boundary: <text> enforcement: <check\|wish>` | one boundary, once per line. `check` is one of the six the runner has (`touch`, `denied`, `receipt`, `baseline`, `verify`, `lock`); `wish` says nothing mechanical holds the line |
 | body | `- blind:: <sentence>` | **what the number cannot see.** Six words minimum, because a placeholder is a decision not to answer |
 
 `medha loop`, `medha lint`, `medha queue --weekly` and `medha preflight` read the command from that
 one place. The last value a round recorded is not written back into `loop.md`: it lives in
 `.medha/loop-log.md`, which `medha loop round-start` and `round-end` write, and a report quotes it
 or says `unknown`.
+
+## A boundary is a wall or a wish
+
+A boundary says what must not happen while the project moves: only the tests may be edited, no new
+dependency, no write outside a directory. Written as prose it is read once and forgotten after
+compaction, so each one declares its enforcement on the same frontmatter line:
+
+```
+boundary: the test that grades the work stays untouched enforcement: touch
+boundary: no new dependency without a person enforcement: wish
+```
+
+`enforcement: <check>` says the runner holds it, and the check has to be one of the six the runner
+actually has: `touch`, `denied`, `receipt`, `baseline`, `verify` or `lock`. `enforcement: wish` says
+nothing mechanical holds it. A wish is a **preference, not a rule**: the next reader should not
+count on it, and `medha lint` prints the split so a project can see how much of its loop is only a
+preference. A line that names a check outside that set is an error naming its line and the unknown
+check.
+
+`medha loop` reads the lines and `medha loop contract` prints them; `medha round --dry-run` prints
+them beside the KPI. `medha lint` prints one line per project that declares boundaries,
+`N enforced, M wish`, and prints nothing when a `loop.md` has none.
 
 ## A loop can be declared for a goal
 
@@ -78,8 +103,10 @@ warns, without failing, when a project folder has none.
 
 ## Where it is read
 
-- `medha loop` — the frontmatter, as the round's contract.
-- `medha lint` — errors on a KPI with no `blind::` or a placeholder one.
+- `medha loop` — the frontmatter, as the round's contract, including every `boundary:` line.
+- `medha lint` — errors on a KPI with no `blind::` or a placeholder one, errors on a boundary whose
+  enforcement is missing or outside the six checks, and prints `N enforced, M wish` for a project
+  that declares boundaries.
 - `medha queue --weekly` — prints the KPI beside its blind spot, with the value the last round
   recorded or `unknown`, and lists the projects whose `notes/anti-vision.md` carries a sentence dated
   that week. **It never runs the command**: a weekly report that executes project code
