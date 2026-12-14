@@ -20,7 +20,7 @@ use world::{World, find_project, project_setting};
 
 pub(super) fn usage() -> MedhaError {
     MedhaError::Usage(
-        "usage: medha loop <kpi|round-start|round-end|status|check> [--project P]\n       \
+        "usage: medha loop <kpi|round-start|round-end|status|check|contract> [--project P]\n       \
          medha loop round-end --kpi <NUMBER> [--failing <COUNT>]\n       \
          medha loop <stop|plan-stamp|plan-verify> <SLUG> [--project P]"
             .to_owned(),
@@ -43,6 +43,7 @@ pub fn run(
             | "round-end"
             | "status"
             | "check"
+            | "contract"
             | "stop"
             | "plan-stamp"
             | "plan-verify"
@@ -107,6 +108,7 @@ mod tests {
             wall: 0,
             calls: 0,
             attempts: 0,
+            boundaries: Vec::new(),
         }
     }
 

@@ -184,7 +184,15 @@ fn dry_run(plan: &Plan, args: &RoundArgs, e2e: &str) -> VerbOutput {
     }
     out.push_str(&format!("e2e {e2e}\n"));
     match loop_contract::declare(&plan.loop_text) {
-        Some(kpi) => out.push_str(&format!("kpi {}\n", kpi.command)),
+        Some(kpi) => {
+            out.push_str(&format!("kpi {}\n", kpi.command));
+            for boundary in &kpi.boundaries {
+                out.push_str(&format!(
+                    "boundary: {} enforcement: {}\n",
+                    boundary.text, boundary.enforcement
+                ));
+            }
+        }
         None => out.push_str("kpi not declared\n"),
     }
     VerbOutput::new(out, String::new())

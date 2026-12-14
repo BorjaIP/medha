@@ -1,9 +1,10 @@
 use serde_json::{Value, json};
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Kind {
     Error,
     Warning,
+    Note,
 }
 
 impl Kind {
@@ -11,11 +12,8 @@ impl Kind {
         match self {
             Kind::Error => "error: ",
             Kind::Warning => "warning: ",
+            Kind::Note => "",
         }
-    }
-
-    pub(super) fn fails(self) -> bool {
-        !matches!(self, Kind::Warning)
     }
 }
 
@@ -36,14 +34,19 @@ pub(super) fn file_entries(path: &str, diags: &[Diag]) -> Vec<Value> {
     names
         .into_iter()
         .map(|name| {
-            let listed = |fails: bool| -> Vec<Value> {
+            let listed = |kind: Kind| -> Vec<Value> {
                 diags
                     .iter()
-                    .filter(|d| d.file == name && d.finding.2.fails() == fails)
+                    .filter(|d| d.file == name && d.finding.2 == kind)
                     .map(|d| json!({"line": d.finding.0, "message": d.finding.1}))
                     .collect()
             };
-            json!({"errors": listed(true), "path": name, "warnings": listed(false)})
+            json!({
+                "errors": listed(Kind::Error),
+                "notes": listed(Kind::Note),
+                "path": name,
+                "warnings": listed(Kind::Warning),
+            })
         })
         .collect()
 }

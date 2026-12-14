@@ -1,10 +1,54 @@
 use crate::ledger::Document;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Kpi {
     pub line: usize,
     pub command: String,
     pub blind: Option<Blind>,
+    pub boundaries: Vec<Boundary>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Boundary {
+    pub line: usize,
+    pub text: String,
+    pub enforcement: String,
+}
+
+pub const CHECKS: [&str; 6] = ["touch", "denied", "receipt", "baseline", "verify", "lock"];
+
+pub const WISH: &str = "wish";
+
+pub const ENFORCEMENT_HELP: &str = "boundary: expected <text> enforcement: <check|wish>";
+
+#[must_use]
+pub fn is_enforcement(value: &str) -> bool {
+    CHECKS.contains(&value)
+}
+
+#[must_use]
+pub fn is_known(value: &str) -> bool {
+    value == WISH || is_enforcement(value)
+}
+
+#[must_use]
+pub fn enforcement_error(value: &str) -> String {
+    format!(
+        "boundary enforcement \"{value}\" is not one of {} (or {WISH})",
+        CHECKS.join(", ")
+    )
+}
+
+pub fn boundary_entry(value: &str) -> Result<(String, String), String> {
+    let Some((text, enforcement)) = value.rsplit_once(" enforcement: ") else {
+        return Err(ENFORCEMENT_HELP.to_owned());
+    };
+    let text = text.trim();
+    let enforcement = enforcement.trim();
+    if text.is_empty() || enforcement.is_empty() {
+        return Err(ENFORCEMENT_HELP.to_owned());
+    }
+    Ok((text.to_owned(), enforcement.to_owned()))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -29,10 +73,31 @@ pub fn declare(text: &str) -> Option<Kpi> {
     if command.is_empty() {
         return None;
     }
+    let boundaries = front
+        .fields
+        .iter()
+        .filter(|field| field.key == "boundary")
+        .map(|field| {
+            let line = field.line_range.start + 1;
+            match boundary_entry(&field.value) {
+                Ok((text, enforcement)) => Boundary {
+                    line,
+                    text,
+                    enforcement,
+                },
+                Err(_) => Boundary {
+                    line,
+                    text: field.value.trim().to_owned(),
+                    enforcement: String::new(),
+                },
+            }
+        })
+        .collect();
     Some(Kpi {
         line: field.line_range.start + 1,
         command,
         blind: blind(text, front.close_line),
+        boundaries,
     })
 }
 
@@ -161,5 +226,50 @@ mod tests {
         assert_eq!(words(""), 0);
         assert_eq!(words("one"), 1);
         assert_eq!(words("one  two\tthree"), 3);
+    }
+
+    #[test]
+    fn boundaries_keep_their_text_line_and_enforcement() {
+        let text = "---\nproject: atlas\nkpi: \"bash k.sh --direction up\"\n\
+                    boundary: only src/** changes enforcement: touch\n\
+                    boundary: no new dependencies enforcement: wish\n---\n";
+        let kpi = declare(text).unwrap_or_default();
+        let found: Vec<(usize, &str, &str)> = kpi
+            .boundaries
+            .iter()
+            .map(|b| (b.line, b.text.as_str(), b.enforcement.as_str()))
+            .collect();
+        assert_eq!(
+            found,
+            vec![
+                (4, "only src/** changes", "touch"),
+                (5, "no new dependencies", "wish"),
+            ]
+        );
+    }
+
+    #[test]
+    fn an_entry_without_enforcement_is_kept_for_the_linter() {
+        let text = "---\nproject: atlas\nkpi: \"bash k.sh --direction up\"\n\
+                    boundary: no new dependencies\n---\n";
+        let kpi = declare(text).unwrap_or_default();
+        assert_eq!(kpi.boundaries.len(), 1);
+        assert_eq!(kpi.boundaries[0].line, 4);
+        assert!(kpi.boundaries[0].enforcement.is_empty());
+    }
+
+    #[test]
+    fn the_known_enforcements_are_the_runner_checks_and_a_wish() {
+        assert_eq!(
+            CHECKS,
+            ["touch", "denied", "receipt", "baseline", "verify", "lock"]
+        );
+        for check in CHECKS {
+            assert!(is_enforcement(check), "{check}");
+            assert!(is_known(check), "{check}");
+        }
+        assert!(is_known(WISH));
+        assert!(!is_known("audit"));
+        assert!(!is_enforcement(WISH));
     }
 }

@@ -2,6 +2,7 @@ use std::collections::HashSet;
 use std::path::Path;
 
 use crate::error::MedhaError;
+use crate::loop_contract::{self, Boundary};
 
 use super::format::{check_gates, digits, scalar, split_kpi};
 use super::frontmatter::{Dim, cap, key_at, problem, stage};
@@ -15,6 +16,7 @@ pub(super) struct Contract {
     pub(super) wall: u64,
     pub(super) calls: u64,
     pub(super) attempts: u64,
+    pub(super) boundaries: Vec<Boundary>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -40,6 +42,7 @@ pub(super) fn contract(path: &Path, text: &str) -> Result<Contract, MedhaError> 
     let mut wall = None;
     let mut calls = None;
     let mut attempts = None;
+    let mut boundaries = Vec::new();
 
     for (index, raw) in text.split('\n').enumerate() {
         let line = index + 1;
@@ -70,10 +73,11 @@ pub(super) fn contract(path: &Path, text: &str) -> Result<Contract, MedhaError> 
                     | "stages"
                     | "stop"
                     | "model"
+                    | "boundary"
             ) {
                 return Err(fail(line, &format!("unknown key {key}")));
             }
-            if !seen.insert(key.to_owned()) {
+            if key != "boundary" && !seen.insert(key.to_owned()) {
                 return Err(fail(line, &format!("{key} is declared twice")));
             }
             let value = scalar(rest).map_err(|why| fail(line, &why))?;
@@ -111,6 +115,18 @@ pub(super) fn contract(path: &Path, text: &str) -> Result<Contract, MedhaError> 
                 "stop" => stop = Some(value),
                 "model" => {
                     crate::budget::parse_default(&value).map_err(|why| fail(line, &why))?;
+                }
+                "boundary" => {
+                    let (text, enforcement) =
+                        loop_contract::boundary_entry(&value).map_err(|why| fail(line, &why))?;
+                    if !loop_contract::is_known(&enforcement) {
+                        return Err(fail(line, &loop_contract::enforcement_error(&enforcement)));
+                    }
+                    boundaries.push(Boundary {
+                        line,
+                        text,
+                        enforcement,
+                    });
                 }
                 _ => {}
             }
@@ -201,5 +217,6 @@ pub(super) fn contract(path: &Path, text: &str) -> Result<Contract, MedhaError> 
         wall: wall.unwrap_or(0),
         calls: calls.unwrap_or(0),
         attempts: attempts.unwrap_or(0),
+        boundaries,
     })
 }
