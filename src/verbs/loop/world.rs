@@ -40,7 +40,7 @@ fn last_segment(text: &str) -> String {
     base.rsplit(':').next().unwrap_or(base).to_owned()
 }
 
-pub(super) fn find_project(
+pub(crate) fn find_project(
     cli: &Cli,
     selected: Option<&str>,
     env: &dyn Fn(&str) -> Option<OsString>,

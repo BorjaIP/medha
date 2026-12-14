@@ -15,7 +15,7 @@ mod report;
 mod task;
 
 pub use delivery::{LoopArgs, PrArgs, QueueArgs, RoundArgs};
-pub use ops::{CleanupArgs, HarnessArgs, NightlyArgs};
+pub use ops::{CleanupArgs, HarnessArgs, NightArgs, NightlyArgs};
 pub use project::{AcceptanceArgs, ArchiveArgs, InitArgs, MigrateArgs, NoteArgs, VerifyArgs};
 pub use report::{
     AuditArgs, DailyArgs, IndexArgs, LintArgs, ListArgs, ReadyArgs, ScoreArgs, StatusArgs,
@@ -135,6 +135,10 @@ pub enum Command {
         about = "Copy the `nightly` prerelease of the plugin into a vault, or report what it has"
     )]
     Nightly(NightlyArgs),
+    #[command(
+        about = "When the night loop runs: ask whether it is due, show its schedule, or install the systemd timer"
+    )]
+    Night(NightArgs),
     #[command(about = "The queue of tasks waiting on a person: read it, close from it, send back")]
     Queue(QueueArgs),
     #[command(about = "The harness preference order, and the one config line that sets it")]

@@ -3,6 +3,7 @@ use std::path::Path;
 
 use crate::error::MedhaError;
 use crate::loop_contract::{self, Boundary};
+use crate::night::{self, Night};
 
 use super::format::{check_gates, digits, scalar, split_kpi};
 use super::frontmatter::{Dim, cap, key_at, problem, stage};
@@ -17,6 +18,7 @@ pub(super) struct Contract {
     pub(super) calls: u64,
     pub(super) attempts: u64,
     pub(super) boundaries: Vec<Boundary>,
+    pub(super) night: Night,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -43,6 +45,7 @@ pub(super) fn contract(path: &Path, text: &str) -> Result<Contract, MedhaError> 
     let mut calls = None;
     let mut attempts = None;
     let mut boundaries = Vec::new();
+    let mut night = Night::default();
 
     for (index, raw) in text.split('\n').enumerate() {
         let line = index + 1;
@@ -74,6 +77,10 @@ pub(super) fn contract(path: &Path, text: &str) -> Result<Contract, MedhaError> 
                     | "stop"
                     | "model"
                     | "boundary"
+                    | "night"
+                    | "night-days"
+                    | "night-tasks"
+                    | "night-harness"
             ) {
                 return Err(fail(line, &format!("unknown key {key}")));
             }
@@ -115,6 +122,19 @@ pub(super) fn contract(path: &Path, text: &str) -> Result<Contract, MedhaError> 
                 "stop" => stop = Some(value),
                 "model" => {
                     crate::budget::parse_default(&value).map_err(|why| fail(line, &why))?;
+                }
+                "night" => {
+                    night.window =
+                        Some(night::parse_window(&value).map_err(|why| fail(line, &why))?)
+                }
+                "night-days" => {
+                    night.days = Some(night::parse_days(&value).map_err(|why| fail(line, &why))?)
+                }
+                "night-tasks" => {
+                    night.tasks = Some(night::parse_tasks(&value).map_err(|why| fail(line, &why))?)
+                }
+                "night-harness" => {
+                    night.harness = night::parse_harness(&value).map_err(|why| fail(line, &why))?
                 }
                 "boundary" => {
                     let (text, enforcement) =
@@ -218,5 +238,6 @@ pub(super) fn contract(path: &Path, text: &str) -> Result<Contract, MedhaError> 
         calls: calls.unwrap_or(0),
         attempts: attempts.unwrap_or(0),
         boundaries,
+        night,
     })
 }

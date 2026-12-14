@@ -10,6 +10,7 @@ pub mod harness;
 pub mod ledger;
 pub mod lock;
 pub mod loop_contract;
+pub mod night;
 pub mod paths;
 pub mod plugin_bundle;
 pub mod repo_standards;
@@ -136,6 +137,9 @@ pub fn run(cli: &Cli, env: &dyn Fn(&str) -> Option<OsString>) -> Result<RunOutco
         Some(Command::Preflight) => verbs::preflight::run(cli, clock.as_ref(), env).map(Into::into),
         Some(Command::Round(args)) => {
             verbs::round::run(cli, args, clock.as_ref(), env).map(Into::into)
+        }
+        Some(Command::Night(args)) => {
+            verbs::night::run(cli, args, clock.as_ref(), env).map(Into::into)
         }
         Some(Command::Nightly(args)) => {
             verbs::nightly::run(cli, args, clock.as_ref(), env).map(Into::into)

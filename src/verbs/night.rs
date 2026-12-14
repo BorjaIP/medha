@@ -1,0 +1,99 @@
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+
+use crate::cli::{Cli, NightArgs};
+use crate::clock::Clock;
+use crate::error::MedhaError;
+use crate::night::{Days, Night, State};
+use crate::verbs::r#loop::{declared_night, find_project};
+use crate::verbs::{VerbOutput, stamp};
+
+mod units;
+
+const NOT_DUE: &str = "no night window declared";
+
+fn not_due(stdout: String, stderr: String) -> VerbOutput {
+    VerbOutput {
+        stdout,
+        stderr,
+        exit_code: 7,
+    }
+}
+
+fn schedule(night: &Night, clock: &dyn Clock) -> String {
+    let Some(window) = night.window else {
+        return "window: none\n".to_owned();
+    };
+    let days = night.days.unwrap_or(Days::ALL);
+    let next = night.next(clock.now()).map_or_else(
+        || "none".to_owned(),
+        |at| stamp(&crate::clock::FixedClock(at)),
+    );
+    format!(
+        "window: {}\ndays: {}\nnext: {next}\n",
+        window.text(),
+        days.names()
+    )
+}
+
+fn due(night: &Night, clock: &dyn Clock) -> VerbOutput {
+    let table = schedule(night, clock);
+    match night.state(clock.now()) {
+        State::NoWindow => not_due(String::new(), format!("{NOT_DUE}\n")),
+        State::Inside => VerbOutput::new(format!("{table}due: inside the window\n"), String::new()),
+        State::Outside => not_due(format!("{table}due: outside the window\n"), String::new()),
+        State::DayNotAllowed(opened) => not_due(
+            format!("{table}due: the window opened on {opened}, a day night-days leaves out\n"),
+            String::new(),
+        ),
+    }
+}
+
+fn last_digest(dir: &Path) -> String {
+    let found = std::fs::read_dir(units::out_dir(dir))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|entry| {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            name.starts_with("digest-") && name.ends_with(".md")
+        })
+        .map(|entry| entry.path())
+        .max();
+    found.map_or_else(|| "none".to_owned(), |path| path.display().to_string())
+}
+
+fn status(night: &Night, dir: &Path, clock: &dyn Clock) -> VerbOutput {
+    VerbOutput::new(
+        format!(
+            "{}digest: {}\nlease: none\n",
+            schedule(night, clock),
+            last_digest(dir)
+        ),
+        String::new(),
+    )
+}
+
+pub fn run(
+    cli: &Cli,
+    args: &NightArgs,
+    clock: &dyn Clock,
+    env: &dyn Fn(&str) -> Option<OsString>,
+) -> Result<VerbOutput, MedhaError> {
+    if args.print && args.command != "install" {
+        return Err(MedhaError::Usage("--print belongs to install".to_owned()));
+    }
+    let selected = args.project.clone().or_else(|| {
+        env("MEDHA_PROJECT")
+            .map(|value| value.to_string_lossy().into_owned())
+            .filter(|value| !value.is_empty())
+    });
+    let found = find_project(cli, selected.as_deref(), env)?;
+    let dir: PathBuf = std::fs::canonicalize(&found).unwrap_or(found);
+    let night = declared_night(&dir)?;
+    match args.command.as_str() {
+        "due" => Ok(due(&night, clock)),
+        "status" => Ok(status(&night, &dir, clock)),
+        _ => units::install(cli, args.print, &night, &dir, env),
+    }
+}

@@ -41,3 +41,19 @@ pub struct NightlyArgs {
     #[arg(long, value_name = "SECONDS")]
     pub retry: Option<u64>,
 }
+#[derive(Debug, Args)]
+pub struct NightArgs {
+    #[arg(
+        help = "`due` exits 0 inside the window and 7 outside it, `status` prints the schedule, `install` writes the systemd units"
+    )]
+    #[arg(value_name = "COMMAND", value_parser = ["due", "status", "install"])]
+    pub command: String,
+    #[arg(
+        help = "Project folder under `<vault>/medha/`, its `project:` slug, or a directory that holds project.md"
+    )]
+    #[arg(long, value_name = "SLUG")]
+    pub project: Option<String>,
+    #[arg(help = "install: print the unit files and write nothing")]
+    #[arg(long)]
+    pub print: bool,
+}

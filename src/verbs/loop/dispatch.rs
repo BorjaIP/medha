@@ -182,6 +182,7 @@ pub(super) fn dispatch(
                     boundary.text, boundary.enforcement
                 ));
             }
+            out.push_str(&world.contract.night.declared());
             out
         }
         "check" => {
