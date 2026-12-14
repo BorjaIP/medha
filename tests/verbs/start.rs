@@ -37,7 +37,7 @@ fn a_caller_body_keeps_the_start_time_in_front() -> TestResult {
     let scratch = Scratch::new("start-run-body")?;
     let tasks = task(WIRED, &["**Title:** Wire it"]);
     let file = scratch.project("atlas", &note("atlas", "", &tasks))?;
-    let body = "agent lilith · text";
+    let body = "repo /r · branch main · agent lilith · text";
     let out = scratch.run(&["start", "wire-it", "--project", "atlas", "--run", body])?;
     assert_eq!(out.code, 0, "{}", out.stderr);
     let text = read(&file)?;
@@ -45,6 +45,24 @@ fn a_caller_body_keeps_the_start_time_in_front() -> TestResult {
     assert!(line.starts_with("**Run:** started "), "{line}");
     assert!(line.contains(" · agent lilith · text"), "{line}");
     assert!(line.contains(" · harness:"), "{line}");
+    Ok(())
+}
+
+#[test]
+fn a_body_that_names_no_repo_and_no_branch_is_refused() -> TestResult {
+    let scratch = Scratch::new("start-run-body-error")?;
+    let tasks = task(WIRED, &["**Title:** Wire it"]);
+    let file = scratch.project("atlas", &note("atlas", "", &tasks))?;
+    let before = read(&file)?;
+    let body = "error: the following required arguments were not provided";
+    let out = scratch.run(&["start", "wire-it", "--project", "atlas", "--run", body])?;
+    assert_eq!(out.code, 2, "{}", out.stderr);
+    assert!(
+        out.stderr.contains("names no repo and no branch"),
+        "{}",
+        out.stderr
+    );
+    assert_eq!(read(&file)?, before);
     Ok(())
 }
 

@@ -19,6 +19,32 @@ use super::questions;
 use super::tier;
 use super::{Begin, begin};
 
+const SEGMENT: char = '\u{b7}';
+
+fn carries(body: &str, prefix: &str) -> bool {
+    body.split(SEGMENT).any(|part| {
+        part.trim()
+            .strip_prefix(prefix)
+            .is_some_and(|value| !value.trim().is_empty())
+    })
+}
+
+fn require_address(body: &str) -> Result<(), MedhaError> {
+    let repo = carries(body, "repo ");
+    let branch = carries(body, "branch ");
+    if repo && branch {
+        return Ok(());
+    }
+    let missing = match (repo, branch) {
+        (false, false) => "no repo and no branch",
+        (false, true) => "no repo",
+        _ => "no branch",
+    };
+    Err(MedhaError::Usage(format!(
+        "--run body names {missing}: a body carries a `repo <path>` segment and a `branch <name>` segment"
+    )))
+}
+
 pub(crate) fn required_reason(
     raw: Option<&String>,
     flag: &str,
@@ -84,6 +110,9 @@ pub fn run(
         .map(|body| safe_text(&one_line(body, false)))
         .filter(|body| !body.is_empty())
         .unwrap_or_default();
+    if !body.is_empty() {
+        require_address(&body)?;
+    }
     let harness = crate::harness::token(args.harness.as_deref(), env)?;
     let placement = tier::place(
         &doc,
@@ -162,4 +191,45 @@ pub fn run(
         out
     };
     Ok(VerbOutput::new(stdout, began.stderr))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::require_address;
+    use crate::error::MedhaError;
+
+    fn refusal(body: &str) -> MedhaError {
+        match require_address(body) {
+            Err(err) => err,
+            Ok(()) => MedhaError::Failure(format!("{body} was accepted")),
+        }
+    }
+
+    #[test]
+    fn a_body_needs_a_repo_and_a_branch() {
+        let address = "started 2026-12-01 09:00 · ended · repo /r · branch main";
+        assert!(require_address(address).is_ok());
+        for body in [
+            "error: the following required arguments were not provided",
+            "agent lilith · text",
+        ] {
+            let err = refusal(body);
+            assert_eq!(err.code(), 2);
+            assert!(
+                err.to_string().contains("names no repo and no branch"),
+                "{err}"
+            );
+        }
+        for (body, missing) in [
+            ("started 2026-12-01 09:00 · repo /r", "names no branch"),
+            ("started 2026-12-01 09:00 · branch main", "names no repo"),
+            (
+                "started 2026-12-01 09:00 · repo  · branch main",
+                "names no repo",
+            ),
+        ] {
+            let err = refusal(body);
+            assert!(err.to_string().contains(missing), "{err}");
+        }
+    }
 }
