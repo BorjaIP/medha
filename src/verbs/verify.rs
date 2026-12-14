@@ -25,7 +25,7 @@ mod trace;
 
 use checkout::{branch_note, checkout_of};
 use command::{run_command, timeout_secs};
-use contract::propose_hint;
+use contract::{approve_hint, propose_hint};
 pub(crate) use diff::glob_matches;
 use diff::{changed_files, judged};
 pub(crate) use receipt::{receipt_of, run_is_open, with_ended, without_receipt};
@@ -67,8 +67,9 @@ pub fn run(
             "refusing to verify {slug}: {why}.\n  \
              A person writes the acceptance command; an agent may ask for verification, \
              not choose what it means.\n  \
-             The file is {}",
-            verify_md.display()
+             The file is {}{}",
+            verify_md.display(),
+            approve_hint(project_dir)
         )));
     }
 

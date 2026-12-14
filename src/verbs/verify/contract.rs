@@ -7,6 +7,16 @@ pub(crate) const CHANGED: &str = "the command changed after it was approved";
 pub(crate) const PERSON: &str = "person";
 
 #[must_use]
+pub(crate) fn approve_command(project_dir: &Path) -> String {
+    format!("medha acceptance {} --approve", folder_name(project_dir))
+}
+
+#[must_use]
+pub(crate) fn approve_hint(project_dir: &Path) -> String {
+    format!("; {}", approve_command(project_dir))
+}
+
+#[must_use]
 pub(crate) fn propose_hint(project_dir: &Path) -> String {
     format!(
         "; medha acceptance {} --propose proposes one",
@@ -65,6 +75,16 @@ pub(crate) fn approval_changed(text: &str) -> bool {
 #[must_use]
 pub(crate) fn is_legacy(text: &str) -> bool {
     decide(text).is_none() && acceptance_command(text).is_some() && command_trust(text).is_ok()
+}
+
+#[must_use]
+pub(crate) fn needs_approval(text: &str) -> bool {
+    let absent = |key: &str| {
+        line_value(text, key)
+            .filter(|value| !value.is_empty())
+            .is_none()
+    };
+    acceptance_command(text).is_some() && absent("written-by") && absent("approved-sha256")
 }
 
 #[must_use]
@@ -134,6 +154,15 @@ mod tests {
         assert!(!is_legacy(&approved("true", "person")));
         let proposed = decide("written-by: me\ncommand: true\nproposed-by: agent · t\n");
         assert!(matches!(proposed, Some(Err(why)) if why.contains("proposed")));
+    }
+
+    #[test]
+    fn an_old_verify_needs_approval_without_a_usable_author_or_hash() {
+        assert!(needs_approval("command: true\n"));
+        assert!(needs_approval("written-by:\ncommand: true\n"));
+        assert!(!needs_approval("written-by: me\ncommand: true\n"));
+        assert!(!needs_approval("command: true\napproved-sha256: abc\n"));
+        assert!(!needs_approval("written-by: me\n"));
     }
 
     #[test]

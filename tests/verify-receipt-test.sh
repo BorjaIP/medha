@@ -208,7 +208,7 @@ out="$(bash "$MEDHA_SCRIPTS/medha-lint.sh" "$lintp/project.md" 2>&1)"; rc=$?
   && printf '%s\n' "$out" | grep -q 'project.md:0: warning: project has 4 task(s) in review and no verify.md' \
   && ok "lint warns once about review without verify.md, and exits 0" \
   || bad "expected the verify.md warning alone (rc=$rc): $out"
-printf 'command: true\n' > "$lintp/verify.md"
+printf 'command: true\nsource: person\napproved-by: me · 2026-12-09 10:00 · tty\napproved-sha256: 85340805049696bbcf4dd2eb971af829228e761d8b8db493d831f1d297395f1f\n' > "$lintp/verify.md"
 out="$(bash "$MEDHA_SCRIPTS/medha-lint.sh" "$lintp/project.md" 2>&1)"; rc=$?
 [ "$rc" = 0 ] && [ -z "$out" ] \
   && ok "with verify.md and checkable traces lint is silent" || bad "lint is not silent (rc=$rc): $out"
