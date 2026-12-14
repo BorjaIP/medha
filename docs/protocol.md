@@ -123,7 +123,7 @@ A blank line does not close a task: a `**Field:**` below it is still that task's
   **Trace:** [<label>](<link>) · engram <topic_key> · commits <sha, sha> · PR <#n or url>
   **Rejected:** <attempt> · <what was proposed> · <why it was refused>
   **Optimizing:** <what a failed run was actually pursuing, in one sentence>
-  **Budget:** opened <YYYY-MM-DD HH:MM> · <caps> · spent <tokens> tokens, <calls> calls, <seconds>s
+  **Budget:** opened <YYYY-MM-DD HH:MM> · <caps> · spent <tokens> tokens, <calls> calls, <turns> turns, peak <tokens>, <seconds>s
   **Plan:** sha256:<64 hex> · <YYYY-MM-DD HH:MM>
 ```
 
@@ -287,9 +287,13 @@ stays `in-progress`, and `medha start` refuses it with exit 8 and the same
 decides whether the work reaches review.
 
 Tokens and calls are only as good as what the harness prints. A harness that reports no usage
-is recorded as `unknown`, not zero, and without JSON usage both caps are unenforced. Lines that
-repeat one `message.id` count once, and a `"type":"result"` event is the total of the run, not
-one more turn.
+is recorded as `unknown`, not zero, and without JSON usage both caps are unenforced. The line also
+carries the two numbers the turn caps already meter, as `2 turns, peak 900`: the largest context a
+single turn loaded, so the receipt states the whole equation and not just its first half. A stream
+that reports no usage leaves tokens, calls and peak `unknown`, and its turn count is whatever the
+stream printed. `medha loop check` sums those `spent` lines, and a round that holds an `unknown` is
+`unknown/<cap>`, not zero, and stops. Lines that repeat one `message.id` count once, and a
+`"type":"result"` event is the total of the run, not one more turn.
 
 ### The turn caps: `turns::` and `maxturn::`
 
@@ -1187,9 +1191,9 @@ Nothing is normalised: a changed blank line is a changed plan.
 
 | Exit | Condition | Decided by |
 |---|---|---|
-| 10 | `budget-tokens` | Sum of the `**Budget:** spent` lines of the round in `.medha/loop-log.md` ≥ `budget.tokens`. |
+| 10 | `budget-tokens` | Sum of the `**Budget:** spent` lines of the round in `.medha/loop-log.md` ≥ `budget.tokens`; a round that holds a line reporting `unknown` is `unknown/<cap>` and stops. |
 | 11 | `budget-wall` | Seconds since `round-start` (until `round-end` once it ended) ≥ `budget.wall`. |
-| 12 | `budget-calls` | Calls, summed the same way, ≥ `budget.calls`. |
+| 12 | `budget-calls` | Calls, summed the same way, ≥ `budget.calls`, and `unknown/<cap>` on a line that reports none. |
 | 13 | `budget-attempts` | Runs `medha exec` launched in the round ≥ `budget.attempts`. |
 | 14 | `stall` | The newest failing count is above 0 and not below the count two recorded rounds ago ([the stall rule](#the-stall-rule)). |
 | 15 | `regression` | The round's KPI moved against `--direction` from the previous round's (for the first round, from its own start). |

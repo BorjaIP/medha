@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **The Budget line carries the equation a run already meters.** `medha exec` writes
+  `spent <tokens> tokens, <calls> calls, <turns> turns, peak <tokens>, <seconds>s`, so the turns and
+  the largest context one turn loaded, which `turns::` and `maxturn::` already meter, reach the
+  receipt instead of being dropped. A stream that reports no usage leaves tokens, calls and peak
+  `unknown`, never zero, and a round whose `**Budget:**` line says `unknown` is reported by
+  `medha loop check` as `unknown/<cap>` and stops rather than summing a zero; no exit code is added.
 - **A failed run says what it was actually optimizing for.** `medha exec --optimizing "<one line>"`
   records `**Optimizing:**` next to the failure when the command it launched exits non-zero or a
   budget stops it, verbatim and with no stamp, and the next run on that task prints the latest one as

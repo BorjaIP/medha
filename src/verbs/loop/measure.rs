@@ -22,21 +22,27 @@ pub(super) fn measure(
     stderr: &mut String,
 ) -> (String, bool) {
     match reason {
-        LoopStop::BudgetTokens => {
-            let detail = format!("{}/{}", whole(logged.tokens), contract.tokens);
-            let stop = logged.tokens >= contract.tokens as f64;
-            (detail, stop)
-        }
+        LoopStop::BudgetTokens => match logged.tokens {
+            Some(tokens) => {
+                let detail = format!("{}/{}", whole(tokens), contract.tokens);
+                let stop = tokens >= contract.tokens as f64;
+                (detail, stop)
+            }
+            None => (format!("unknown/{}", contract.tokens), true),
+        },
         LoopStop::BudgetWall => {
             let detail = format!("{wall}s/{}s", contract.wall);
             let stop = wall >= i64::try_from(contract.wall).unwrap_or(i64::MAX);
             (detail, stop)
         }
-        LoopStop::BudgetCalls => {
-            let detail = format!("{}/{}", whole(logged.calls), contract.calls);
-            let stop = logged.calls >= contract.calls as f64;
-            (detail, stop)
-        }
+        LoopStop::BudgetCalls => match logged.calls {
+            Some(calls) => {
+                let detail = format!("{}/{}", whole(calls), contract.calls);
+                let stop = calls >= contract.calls as f64;
+                (detail, stop)
+            }
+            None => (format!("unknown/{}", contract.calls), true),
+        },
         LoopStop::BudgetAttempts => {
             let detail = format!("{}/{}", logged.attempts, contract.attempts);
             let stop = logged.attempts >= i64::try_from(contract.attempts).unwrap_or(i64::MAX);
