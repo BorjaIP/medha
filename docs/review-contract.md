@@ -21,6 +21,12 @@ Any of these → `block`. Nothing else may block: taste produces findings and ne
 because the project's `notes/taste.md` is the written bar and a finding is the only thing it can
 produce; a reviewer that reddens on taste gets tuned until it reddens on nothing.
 
+A `block` is the only verdict that turns the check red. The fixed checks PR-Agent runs beside the
+model cap the verdict at `needs_review`, which passes as `neutral`; two of them, a sensitive path
+and a diff over the size cap, also hold the merge for the owner through `owner_merge`
+(`.github/workflows/owner-merge.yml`). That hold is a fact about the diff, not a judgment, so the
+reviewer never needs to `block` to get a workflow change read by a person.
+
 ## 2. Architecture — the thermo-nuclear bar
 
 - Is there a "code judo" move that deletes a whole layer, branch or mode instead of moving it?

@@ -63,7 +63,8 @@ Three settings and one file. `docs/github.md` has the commands and the failure m
 the job-by-job map of what a pull request runs; in short:
 
 1. Turn on auto-merge and delete-branch-on-merge (`gh api -X PATCH repos/<o>/<r>`).
-2. Make the checks required on `main`, including `PR Agent - Review`, with `strict`.
+2. Make the checks required on `main`, including `PR Agent - Review` and `owner_merge`, with
+   `strict`, after creating the `owner-merge` environment with the owner as its required reviewer.
 3. Raise `max_changed_lines` in `.pr_agent.toml` past the biggest pull request the repository
    produces, or the required reviewer reports `skipped` and `skipped` counts as passing.
 
@@ -79,6 +80,7 @@ merges when the checks pass. Nothing is scheduled, on any machine, ever.
 | The pull request is green | GitHub | auto-merge, no command |
 | The merge landed | whoever runs next | `medha queue <project> --accept-merged` |
 | A required check is red | the harness | `medha queue <project> --back <slug> "<check>"` |
+| `owner_merge` is waiting | the owner | approve the run or merge by hand; an agent waits and never approves it |
 
 Run the close step at the start of every dispatch. It is the only thing that keeps the board equal to
 the repository and it is idempotent.

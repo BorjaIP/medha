@@ -1,0 +1,73 @@
+name: Owner merge
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: owner-merge-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  merge_scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      owner: ${{ steps.scope.outputs.owner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+
+      - name: Paths and size the owner merges by hand
+        id: scope
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          ADDITIONS: ${{ github.event.pull_request.additions }}
+          DELETIONS: ${{ github.event.pull_request.deletions }}
+          MAX_CHANGED_LINES: "2500"
+        run: |
+          gh api --paginate "repos/$REPO/pulls/$NUMBER/files" \
+            --jq '.[] | .filename, (.previous_filename // empty)' > "$RUNNER_TEMP/files"
+          rc=0
+          CHANGED_LINES=$((ADDITIONS + DELETIONS)) bash .github/scripts/owner-merge.sh \
+            < "$RUNNER_TEMP/files" > "$RUNNER_TEMP/reasons" || rc=$?
+          case "$rc" in
+            0) echo "owner=false" >> "$GITHUB_OUTPUT"
+               echo "Nothing here needs the owner: the required checks decide the merge." >> "$GITHUB_STEP_SUMMARY" ;;
+            1) echo "owner=true" >> "$GITHUB_OUTPUT"
+               { echo "The owner merges this pull request by hand:"; sed 's/^/- /' "$RUNNER_TEMP/reasons"; } >> "$GITHUB_STEP_SUMMARY" ;;
+            *) exit "$rc" ;;
+          esac
+
+  owner_merge:
+    needs: merge_scope
+    if: ${{ !cancelled() && (needs.merge_scope.result != 'success' || needs.merge_scope.outputs.owner == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: owner-merge
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: The owner-merge environment holds a required reviewer
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          reviewers=$(gh api "repos/$REPO/environments/owner-merge" \
+            --jq '[.protection_rules[]? | select(.type == "required_reviewers") | .reviewers[]?] | length')
+          if [ "$reviewers" -lt 1 ]; then
+            echo "::error::the owner-merge environment has no required reviewer, so this job ran without the owner: add one in Settings > Environments"
+            exit 1
+          fi
+          echo "The owner released this pull request."

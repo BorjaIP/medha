@@ -127,3 +127,48 @@ fn a_pull_request_against_another_base_is_not_merged() -> TestResult {
     }
     Ok(())
 }
+
+#[cfg(unix)]
+#[test]
+fn a_check_waiting_on_its_reviewer_is_a_wait_for_the_owner_not_a_running_check() -> TestResult {
+    let scratch = Scratch::new("queue-land-owner")?;
+    let (repo, _, head) = repo_with_remote(&scratch)?;
+    let full = git(&repo, &["rev-parse", "HEAD"])?;
+    let file = board(
+        &scratch,
+        &format!("repo: {}\n", repo.display()),
+        &landed_task(&head),
+    )?;
+    review_json(&repo, &head, "pass", &[])?;
+    let bin = fake_gh(
+        &scratch.root.join("owner-bin"),
+        &format!(
+            "{{\"number\":7,\"baseRefName\":\"main\",\"headRefOid\":\"{full}\",\"mergeable\":\"MERGEABLE\",\"statusCheckRollup\":[{{\"name\":\"suite\",\"status\":\"COMPLETED\",\"conclusion\":\"SUCCESS\"}},{{\"name\":\"owner_merge\",\"status\":\"WAITING\",\"conclusion\":\"\"}}]}}"
+        ),
+    )?;
+    let started = std::time::Instant::now();
+    let out = run_with_path(
+        &scratch,
+        &bin,
+        &[
+            "queue", "--land", "atlas", "--poll", "20", "--lesson", LESSON,
+        ],
+    )?;
+    assert_eq!(out.code, 6, "{}\n{}", out.stdout, out.stderr);
+    assert!(
+        out.stderr
+            .contains("the pull request waits for its owner (owner_merge)"),
+        "{}",
+        out.stderr
+    );
+    assert!(
+        started.elapsed().as_secs() < 15,
+        "it polled a check only a person can release"
+    );
+    assert!(!bin.join("merged").exists(), "it merged past the owner");
+    assert!(
+        read(&file)?.contains("status::review"),
+        "a refusal closed it"
+    );
+    Ok(())
+}

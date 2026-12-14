@@ -55,6 +55,7 @@ pub(super) enum Check {
     Green,
     Red,
     Pending,
+    Owner,
 }
 
 pub(super) fn check_state(check: &Value) -> (String, Check) {
@@ -70,6 +71,9 @@ pub(super) fn check_state(check: &Value) -> (String, Check) {
         .filter(|name| !name.is_empty())
         .unwrap_or(verdict)
         .to_owned();
+    if check.get("status").and_then(Value::as_str) == Some("WAITING") {
+        return (name, Check::Owner);
+    }
     let state = match verdict {
         "SUCCESS" | "NEUTRAL" | "SKIPPED" => Check::Green,
         "FAILURE" | "ERROR" | "CANCELLED" | "TIMED_OUT" | "ACTION_REQUIRED" | "STARTUP_FAILURE" => {
@@ -103,17 +107,18 @@ pub(super) fn record_land(dir: &Path, row: &Row, verdict: &str, blocker: &str, c
     }
 }
 
-pub(super) fn split_checks(view: &Value) -> (Vec<String>, Vec<String>) {
+pub(super) fn split_checks(view: &Value) -> (Vec<String>, Vec<String>, Vec<String>) {
     view.get("statusCheckRollup")
         .and_then(Value::as_array)
         .map(|checks| {
             checks
                 .iter()
-                .fold((Vec::new(), Vec::new()), |mut acc, check| {
+                .fold((Vec::new(), Vec::new(), Vec::new()), |mut acc, check| {
                     let (name, state) = check_state(check);
                     match state {
                         Check::Red => acc.0.push(name),
                         Check::Pending => acc.1.push(name),
+                        Check::Owner => acc.2.push(name),
                         Check::Green => {}
                     }
                     acc

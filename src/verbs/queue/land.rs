@@ -66,12 +66,22 @@ pub(super) fn merge_pr(
             );
             return Err((6, "the pull request conflicts with main".to_owned()));
         }
-        let (red, pending) = split_checks(&view);
+        let (red, pending, owner) = split_checks(&view);
         if !red.is_empty() {
             record_land(state, row, "red", &red.join(", "), clock);
             return Err((
                 6,
                 format!("the pull request checks are red ({})", red.join(", ")),
+            ));
+        }
+        if !owner.is_empty() {
+            record_land(state, row, "owner", &owner.join(", "), clock);
+            return Err((
+                6,
+                format!(
+                    "the pull request waits for its owner ({}): a person releases or merges it, there is nothing to fix",
+                    owner.join(", ")
+                ),
             ));
         }
         if pending.is_empty() {

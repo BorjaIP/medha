@@ -568,7 +568,9 @@ The project's state lives beside its note, not in the config directory, because 
 the project and be auditable from another machine; the vault keeps it out of Git with
 `.gitignore: pkm/medha/`, so nothing there is published. `land.json` is written on every attempt,
 with `schemaVersion`, a `sequence` that only grows, `observedAt`, the task, the sha and a `verdict`:
-`ready`, `waiting`, `red`, `conflict`, `stale`, `failed` or `landed`, plus the blocker that cost it.
+`ready`, `waiting`, `owner`, `red`, `conflict`, `stale`, `failed` or `landed`, plus the blocker that cost it.
+`owner` means a required check is held for a person (a job waiting on an environment reviewer, such as
+`owner_merge`): `--land` refuses at once instead of polling, because no run can release it.
 
 ### The checkout: which tree the run happened in
 

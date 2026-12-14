@@ -196,6 +196,7 @@ suite "skill-desc-test.sh" bash "$root/tests/skill-desc-test.sh"
 suite "gate-test.sh" bash "$root/tests/gate-test.sh"
 
 suite "pr-template-test.sh" bash "$root/tests/pr-template-test.sh"
+suite "owner-merge-test.sh" bash "$root/tests/owner-merge-test.sh"
 
 suite "plugin-test.js" node "$root/tests/plugin-test.js"
 suite "plugin-board-test.js" node "$root/tests/plugin-board-test.js"
