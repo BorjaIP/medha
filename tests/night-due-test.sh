@@ -8,7 +8,7 @@ trap 'rm -rf "$tmp"' EXIT
 export XDG_CONFIG_HOME="$tmp/config"
 export MEDHA_LOCK_DIR="$tmp/locks"
 export HOME="$tmp/home"
-unset MEDHA_VAULT MEDHA_REPO MEDHA_PROJECT MDN_NOW
+unset MEDHA_VAULT MEDHA_REPO MEDHA_PROJECT MDN_NOW PROJECT ORDER MAX_TASKS MAX_MINUTES OUT REPO
 mkdir -p "$XDG_CONFIG_HOME/medha" "$tmp/vault/medha/atlas" "$tmp/vault/medha/plain" "$tmp/repo" "$HOME"
 printf -- '---\nvault: %s\ndelivery:\n---\n' "$tmp/vault" > "$XDG_CONFIG_HOME/medha/config.md"
 for name in atlas plain; do
@@ -32,7 +32,7 @@ contract() {
   } > "$tmp/vault/medha/$project/loop.md"
 }
 
-due() { "$medha" nightly due --project "${PROJECT:-atlas}" --now "$1" 2>&1; }
+due() { "$medha" nightly due --project "${night_project:-atlas}" --now "$1" 2>&1; }
 expect() {
   local label="$1" want="$2" text="$3" out rc
   out="$(due "$4")"; rc=$?
@@ -57,9 +57,9 @@ contract atlas "night: 22:00-06:00"
 expect "no night-days means every day" 0 "due: inside the window" "2026-12-20 03:00"
 
 contract plain
-PROJECT=plain expect "no night key" 7 "no night window declared" "2026-12-14 23:00"
+night_project=plain expect "no night key" 7 "no night window declared" "2026-12-14 23:00"
 rm "$tmp/vault/medha/plain/loop.md"
-PROJECT=plain expect "no loop.md at all" 7 "no night window declared" "2026-12-14 23:00"
+night_project=plain expect "no loop.md at all" 7 "no night window declared" "2026-12-14 23:00"
 
 contract atlas "night: 22:00-06:00" "night-days: mon-fri" "night-tasks: 3" "night-harness: claude-code,codex"
 out="$("$medha" loop contract --project atlas 2>&1)"
