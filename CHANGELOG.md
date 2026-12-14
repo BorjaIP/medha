@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **The night loop runs when the project says, under the conditions it sets.** `loop.md` accepts
+  `night: HH:MM-HH:MM`, `night-days`, `night-tasks` and `night-harness`, and an unreadable value is a
+  contract error naming the line. `medha nightly due` exits 0 inside the window and 7 outside it or with
+  none declared, `medha nightly status` prints the window, the next opening, the last digest and the lease,
+  and `medha nightly timer` writes a systemd user timer that asks `due` before it runs `run.sh`. The
+  conditions the loop cannot check yet are listed in `docs/nightly.md`.
 - **The night loop obeys a refusal, holds a lease and keeps a night's work.** `integrations/night/run.sh`
   no longer runs `medha start ... || true`: a refusal (the review cap at exit 7, a blocked row, spent
   attempts) is written as `verdict: refused-<exit>`, the row is skipped and no driver starts. The run

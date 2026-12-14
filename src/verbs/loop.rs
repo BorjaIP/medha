@@ -16,7 +16,8 @@ mod plan;
 mod stop_line;
 mod world;
 
-use world::{World, find_project, project_setting};
+pub(crate) use world::find_project;
+use world::{World, project_setting};
 
 pub(super) fn usage() -> MedhaError {
     MedhaError::Usage(
@@ -25,6 +26,20 @@ pub(super) fn usage() -> MedhaError {
          medha loop <stop|plan-stamp|plan-verify> <SLUG> [--project P]"
             .to_owned(),
     )
+}
+
+pub(crate) fn declared_night(dir: &std::path::Path) -> Result<crate::night::Night, MedhaError> {
+    let path = dir.join("loop.md");
+    let bytes = match std::fs::read(&path) {
+        Ok(bytes) => bytes,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(crate::night::Night::default());
+        }
+        Err(err) => {
+            return Err(MedhaError::Failure(format!("{}: {err}", path.display())));
+        }
+    };
+    Ok(contract::contract(&path, &String::from_utf8_lossy(&bytes))?.night)
 }
 
 pub fn run(
@@ -109,6 +124,7 @@ mod tests {
             calls: 0,
             attempts: 0,
             boundaries: Vec::new(),
+            night: crate::night::Night::default(),
         }
     }
 

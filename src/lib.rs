@@ -10,6 +10,7 @@ pub mod harness;
 pub mod ledger;
 pub mod lock;
 pub mod loop_contract;
+pub mod night;
 pub mod paths;
 pub mod plugin_bundle;
 pub mod repo_standards;

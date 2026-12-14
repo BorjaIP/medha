@@ -77,8 +77,8 @@ exists, the branch is created by hand, the report is written by hand from the le
 
 ## The first night
 
-**The first night is fired by the owner, not by the code.** There is no timer, no cron entry
-and no auto-start: a person checks the executor is awake, reads the window the guard prints,
+**The first night is fired by the owner, not by the code.** `medha nightly timer` can write a
+timer ([nightly.md](nightly.md)), and nothing installs it for you: a person checks the executor is awake, reads the window the guard prints,
 runs the three commands, and stays reachable for the morning report. Automation of the
 launch is a later decision that the first night's report informs, not something this verb
 does on its own.

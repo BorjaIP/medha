@@ -132,7 +132,7 @@ pub enum Command {
     )]
     Init(InitArgs),
     #[command(
-        about = "Copy the `nightly` prerelease of the plugin into a vault, or report what it has"
+        about = "The `nightly` plugin prerelease, the overnight launch guard, and when the night loop runs"
     )]
     Nightly(NightlyArgs),
     #[command(about = "The queue of tasks waiting on a person: read it, close from it, send back")]

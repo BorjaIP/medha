@@ -28,6 +28,10 @@ Prose for humans only.
 | frontmatter | `kpi: <command> --direction <up\|down\|none>` | the command whose last line is the number, and which way is better. A number without a direction has no meaning |
 | frontmatter | `model: haiku\|sonnet\|opus\|top` | optional: the tier every task of the project that declares no `model::` may run on. Left out, every tier is allowed |
 | frontmatter | `boundary: <text> enforcement: <check\|wish>` | one boundary, once per line. `check` is one of the six the runner has (`touch`, `denied`, `receipt`, `baseline`, `verify`, `lock`); `wish` says nothing mechanical holds the line |
+| frontmatter | `night: <HH:MM>-<HH:MM>` | optional: the window the night loop may run in, in the machine's clock. `22:00-06:00` crosses midnight. See [nightly.md](nightly.md) |
+| frontmatter | `night-days: <list or range>` | optional: the days a window may open on, `mon-fri` or `mon,wed,sat`. A window that crosses midnight belongs to the day it opens. Left out, every day |
+| frontmatter | `night-tasks: <n>` | optional: at most this many tasks per night, 1 to 999 |
+| frontmatter | `night-harness: <list>` | optional: the harnesses the night may drive, in order, such as `claude-code,codex` |
 | body | `- blind:: <sentence>` | **what the number cannot see.** Six words minimum, because a placeholder is a decision not to answer |
 
 `medha loop`, `medha lint`, `medha queue --weekly` and `medha preflight` read the command from that
