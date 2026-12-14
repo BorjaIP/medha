@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **A sensitive path or an oversized diff waits for the owner.** PR-Agent's fixed checks only capped
+  the verdict at `needs_review`, which passes as `neutral`, so a workflow change merged unattended
+  (#263). `.github/workflows/owner-merge.yml` runs `.github/scripts/owner-merge.sh` from the base
+  branch and, when the diff touches PR-Agent's sensitive paths, the gate's script or the review
+  contract, or exceeds the 2500-line cap, holds the required `owner_merge` check in the `owner-merge`
+  environment until the owner approves it. A model-only `needs_review` still passes. `medha queue
+  --land` refuses a check waiting on a person at once (`waits for its owner`, `owner` in
+  `land.json`) instead of polling it, and the reviewer's wait step no longer waits on it.
 - **An old `verify.md` is named when migration leaves it unverifiable.** `medha migrate` copies
   `verify.md` verbatim, so a project that predates `written-by:` could migrate, work all day and then
   fail every task in review with exit **18**, with nothing saying why. The migration report now

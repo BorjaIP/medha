@@ -16,6 +16,7 @@ middle, the CI.
 | `tests.yml` | every pull request; a push to `main` | `rust`, `lint`, `suite`, `os-matrix` | yes, `rust`, `lint` and `suite` are required; `os-matrix` reports |
 | `pr-template.yml` | a pull request opened, edited, reopened or synchronized | `template` | yes, required |
 | `pr-agent.yml` | a pull request opened, synchronized, reopened or ready for review; a `/command` comment | `pr_agent` | yes, it publishes `PR Agent - Review` |
+| `owner-merge.yml` | a pull request opened, synchronized, reopened or ready for review, as `pull_request_target` | `merge_scope`, `owner_merge` | yes, `owner_merge` is required: on a sensitive path or a diff over the size cap it waits for the owner |
 | `scorecard.yml` | a weekly cron, and a pull request that touches `.github/**` | `analysis` | no |
 | `nightly.yml` | a push to `main`, 03:17 UTC, or by hand | `nightly` | no |
 | `release.yml` | a tag matching `[0-9]*` | `release` | no |
@@ -24,7 +25,7 @@ middle, the CI.
 `tests/docs-truth-test.sh` reads this table and the workflow files: a job in `.github/workflows/`
 that this page does not name is a red `suite`, so the page cannot quietly fall behind.
 
-## 2. The six required contexts
+## 2. The seven required contexts
 
 `main` requires, with `strict: true` (the branch must be up to date before merging):
 
@@ -36,6 +37,7 @@ that this page does not name is a red `suite`, so the page cannot quietly fall b
 | `template` | `pr-template.yml` → `template` | the PR body follows `.github/pull_request_template.md` |
 | `pr_agent` | `pr-agent.yml` → `pr_agent` | the reviewer workflow finished; it also publishes the next row |
 | `PR Agent - Review` | `pr-agent.yml` → `pr_agent` | the review verdict from `.pr_agent.toml` |
+| `owner_merge` | `owner-merge.yml` → `owner_merge` | skipped when nothing in the diff is the owner's; otherwise it waits until the owner approves it |
 
 `os-matrix` is not in that list on purpose, and no amount of wanting it there fixes it: a matrix job
 publishes one check per leg, `os-matrix (macos-latest)` and `os-matrix (windows-latest, …)`, so a
@@ -52,7 +54,8 @@ gh api repos/BorjaIP/medha/branches/main/protection \
 gh api -X PATCH repos/BorjaIP/medha/branches/main/protection/required_status_checks \
   -F strict=true \
   -f "contexts[]=suite" -f "contexts[]=template" -f "contexts[]=pr_agent" \
-  -f "contexts[]=rust" -f "contexts[]=lint" -f "contexts[]=PR Agent - Review"
+  -f "contexts[]=rust" -f "contexts[]=lint" -f "contexts[]=PR Agent - Review" \
+  -f "contexts[]=owner_merge"
 ```
 
 Admins are not enforced against (`enforce_admins: false`), so the owner can still merge past a red
@@ -74,6 +77,31 @@ Two conclusions matter, because they are where a required check becomes decorati
   `pr-agent.yml` (2500), because the key is host-only and a repository file cannot set it.
 - **A required check that never runs is satisfied.** That is why the workflow files are pinned by sha
   and why `tests/pins-test.sh` exists.
+- **A job waiting for an environment reviewer has not reported, so it blocks.** That is the one
+  wait `owner_merge` uses on purpose: `neutral` cannot hold a merge, a check that is still `waiting`
+  can, and only a person can release it.
+
+### What the owner merges by hand
+
+`PR Agent - Review` caps its verdict at `needs_review` when one of its deterministic checks fails,
+and `needs_review` is `neutral`, so a cap alone never held anything: #263 changed a workflow, tripped
+"sensitive paths", concluded `neutral` and merged three seconds later. Two of those checks now hold
+the merge through `owner_merge` instead, and the rest stay a `neutral` that passes:
+
+| PR-Agent check | Fired on the last 60 merged pull requests | Holds the merge | Why |
+|---|---|---|---|
+| sensitive paths | 7 | yes | CI, the reviewer's own settings, manifests, IaC, migrations: what decides every later merge |
+| changed lines within cap (2500) | 2 | yes | 2500 is this repository's own limit for what one review judges; past it the verdict says the least |
+| risky shapes and deleted files | 31 | no | a keyword match (`token`, `secret`) on ordinary Rust; holding these would stop half the merges |
+| human authors | 20 | no | it fires on the owner's own commits (`bot or unlinked author`) |
+| CI on reviewed head, head current | 1, 0 | no | the required checks and `strict: true` already hold both |
+| the model's own `needs_review` | 11 | no | the judgment of a model keeps passing as `neutral`, as before |
+
+`.github/scripts/owner-merge.sh` holds the path list: PR-Agent v0.51.0's
+`DEFAULT_SENSITIVE_PATHS`, plus `.github/scripts/**` and `docs/review-contract.md`, because the gate's
+own script and the reviewer's policy are what a pull request would loosen first. The size cap is
+the same 2500 as `PR_REVIEWER__MAX_CHANGED_LINES`, and `tests/owner-merge-test.sh` fails when the two
+disagree. Bumping the reviewer's pin means re-reading its default list.
 
 ## 3. Job by job, and how to run it here
 
@@ -85,6 +113,8 @@ Two conclusions matter, because they are where a required check becomes decorati
 | `os-matrix` | `cargo test` on Ubuntu and macOS; on Windows `--lib --test atomic --test codec --test exit_codes --test lock` | a test that only passes on Linux | `cargo test` on the three systems, or the same subset on Windows |
 | `template` | `.github/scripts/check-pr-body.sh` with the body in `$BODY` | a body missing one of the four headings, an empty section, an unticked box | `gh pr view <n> --json body -q .body \| .github/scripts/check-pr-body.sh` |
 | `pr_agent` | `the-pr-agent/pr-agent` at a pinned sha, `.pr_agent.toml` | a review that concludes `changes_required`; anything else is `neutral`, which passes | open the pull request and read the verdict |
+| `merge_scope` | `.github/scripts/owner-merge.sh` from the base branch, on the file list the API returns | nothing: it decides whether `owner_merge` runs, and a failure here makes it run | `gh api repos/BorjaIP/medha/pulls/<n>/files --jq '.[].filename' \| CHANGED_LINES=<n> MAX_CHANGED_LINES=2500 bash .github/scripts/owner-merge.sh` |
+| `owner_merge` | nothing until the owner approves it in the `owner-merge` environment, then a check that the environment has a required reviewer | a merge nobody approved; an environment with no reviewer is red | — |
 | `analysis` | OSSF Scorecard | nothing that blocks | — |
 | `nightly` | the nightly binary and the end-to-end round | nothing that blocks; it reports | `bash integrations/night/run.sh` |
 | `release` | the release checklist against the tag | a tag that is not on `main`, a version that disagrees | `cargo xtask check-versions` |
@@ -109,7 +139,8 @@ judged. Read it top-down:
    base`, `Human authors`, `No sensitive paths or risky changes` (workflow files, `.pr_agent.toml`,
    secrets — a change there makes `needs_review` the best possible verdict, on purpose), and
    `Changed lines within cap` (2500). A `⚠️` here is why the verdict is not `No concerns`, and the
-   sentence after the name says what to do about it.
+   sentence after the name says what to do about it. A sensitive path or a diff over the cap also
+   holds `owner_merge` for the owner; the other `⚠️` lines do not hold anything.
 3. **The findings** — `path:line` with a one-line fix each, under the guide table. `changes_required`
    with findings is the normal loop: answer them in the branch, and the next push re-reviews.
 
@@ -152,6 +183,7 @@ other one and it is a model call, not a machine.
 | `os-matrix (windows)` | almost always a POSIX assumption in a new test | put the case in the shell suite or gate it by platform |
 | `template` | `.github/scripts/check-pr-body.sh` prints one line per missing thing | publish the body with `medha pr`, which fills the template |
 | `PR Agent - Review` | the review comment it posts | answer it in the branch; a comment posted while the review runs cancels it |
+| `owner_merge` waiting | the `merge_scope` summary names the paths or the size | nothing for an agent: it is not red and not a fix. The owner approves the run (**Review deployments**) and the armed merge goes through, or merges by hand. A rejection turns it red, and only then does the task go back |
 | `cargo xtask check-repo` inside `suite` | the file and the number | split the file or drop the comment; `--write` is only for after a split |
 
 ### The review's findings
@@ -187,6 +219,7 @@ that is the only step no file can do for you.
 | required contexts, `strict` | branch protection | the `gh api` in section 2 |
 | `allow_auto_merge`, `delete_branch_on_merge` | repository settings | `gh api repos/BorjaIP/medha -q '{auto: .allow_auto_merge, del: .delete_branch_on_merge}'` |
 | `PR_REVIEWER__MAX_CHANGED_LINES` | the `pr-agent.yml` step env; host-only, so `.pr_agent.toml` cannot set it | `grep MAX_CHANGED_LINES .github/workflows/pr-agent.yml` |
+| the `owner-merge` environment and its required reviewer | Settings → Environments | `gh api repos/BorjaIP/medha/environments/owner-merge -q '.protection_rules'` |
 | `OPENROUTER_API_KEY` | repository secret | `gh secret list` |
 | which branches exist to delete | none | `gh pr view <n> --json headRefName` |
 
@@ -218,6 +251,14 @@ after a `uses:` line (`# v7.0.1`): `tests/pins-test.sh` matches that pattern, so
   classifies that key as host-only and drops it from a repository settings file, and the built-in 100
   floors every pull request over 100 changed lines at `needs_review`;
   `tests/docs-truth-test.sh` fails if the key comes back to the toml.
+- **`owner-merge.yml`** — `pull_request_target`, so the workflow file and the script come from the
+  base branch and a pull request cannot rewrite the gate it is judged by; it checks out the base sha
+  and reads the file list from the API, never the pull request's code. `owner_merge` runs when
+  `merge_scope` says so or when `merge_scope` did not succeed, so an error holds the merge rather than
+  letting it through. Its environment is what waits, and its one step fails when the environment has
+  no required reviewer, because GitHub creates a missing environment with no rules and the job would
+  otherwise pass unseen. The `pr-agent` wait step skips a `waiting` check for the same reason it
+  skips its own: nothing a machine does will finish it.
 - **`pr-template.yml`** — `gh pr create --body "…"` skips the template file, so the body is checked
   here instead of trusted: four headings and the checklist ticked, or red. The body arrives through
   the environment, never inside the script. A pull request authored by `dependabot[bot]` from a

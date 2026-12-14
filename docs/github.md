@@ -40,12 +40,20 @@ gh api repos/<owner>/<repo>/branches/main/protection \
 gh api -X PATCH repos/<owner>/<repo>/branches/main/protection/required_status_checks \
   -F strict=true \
   -f "contexts[]=suite" -f "contexts[]=template" -f "contexts[]=pr_agent" \
-  -f "contexts[]=rust" -f "contexts[]=lint" -f "contexts[]=PR Agent - Review"
+  -f "contexts[]=rust" -f "contexts[]=lint" -f "contexts[]=PR Agent - Review" \
+  -f "contexts[]=owner_merge"
 ```
 
-The working set is `suite`, `template`, `pr_agent`, `rust`, `lint`, `PR Agent - Review`. Keep
-`strict: true`: the branch must be up to date, which is what stops two half-tested pull requests from
-landing on each other. `docs/ci.md` says what each of the six runs and what its red looks like.
+The working set is `suite`, `template`, `pr_agent`, `rust`, `lint`, `PR Agent - Review`,
+`owner_merge`. Keep `strict: true`: the branch must be up to date, which is what stops two
+half-tested pull requests from landing on each other. `docs/ci.md` says what each of the seven runs
+and what its red looks like.
+
+`owner_merge` needs one more setting, and it comes first: an environment named `owner-merge` with
+the owner as its required reviewer and **Prevent self-review** off (the owner opens the pull
+requests, so the owner has to be able to approve their own run). Create it before the context is
+required; a job that names a missing environment gets one with no rules, and the job's own step then
+fails it red rather than letting it pass unseen.
 
 ## 3. Make sure the reviewer actually runs
 
@@ -59,6 +67,13 @@ What does block with everything green is a required context that has not reporte
 `blocked` for a while with five green and the verdict `neutral` because the `pr_agent` job itself was
 still running, and it merged unattended the moment that job finished. A `neutral` check and a missing
 one look alike in `gh pr checks`; the difference is whether the upgrade row says `pass` or `pending`.
+
+A `neutral` verdict passing is deliberate for the model's judgment and wrong for two of its fixed
+checks. A sensitive path (workflows, `.pr_agent.toml`, manifests, IaC, migrations, the gate's own
+script, the review contract) or a diff over the size cap makes `owner-merge.yml` hold the pull request
+in `owner_merge`: the job waits for the owner's approval, a waiting required check blocks auto-merge,
+and nothing a run does can release it. Everything else that caps the verdict still passes as
+`neutral`. `docs/ci.md` has the counts behind that split.
 
 Because the verdict is only `no_concerns_found` when CI on the reviewed head has finished, the
 `pr-agent` job waits for the other checks before it invokes the reviewer. Without that wait every
@@ -86,6 +101,7 @@ gh pr checks <n>          # and read the review comment for the verdict behind t
 | finish | agent | `medha review <slug> --trace "PR #<n>"` | the task finished and names its pull request |
 | arm | agent | `medha pr …` | the body follows the template, auto-merge armed |
 | merge | GitHub | none | the required checks passed |
+| release | the owner | **Review deployments** on the run, or merge by hand | only when `owner_merge` waits: the owner read a sensitive or oversized diff |
 | close | whoever runs next | `medha queue <project> --accept-merged` | the merge commit is on `origin/main` |
 
 The trace has to carry `PR #<n>`. A squash merge creates a new commit, so the branch head is never an
@@ -104,6 +120,11 @@ the reason so the next run picks it up on the same branch:
 medha queue <project> --back <slug> "PR Agent - Review: secrets-in-diff"
 ```
 
+A required check that is **waiting** is not red. `owner_merge` waiting means the diff is the owner's
+to merge: do not send the task back, do not push to "fix" it, do not approve the run with the
+owner's token. `medha queue --land` refuses it at once with `waits for its owner` and records `owner`
+in `land.json`; it never polls it. Only a rejected run is red, and only then does the task go back.
+
 Fixing is an agent run with a budget (`start` refuses with exit 8 when the attempts are spent). A red
 review is a verdict about the code, not a broken pipeline and it re-runs on every push, so expect two
 to four rounds.
@@ -112,6 +133,8 @@ to four rounds.
 
 - **`BEHIND` with auto-merge armed.** With `strict: true`, auto-merge does not update the branch for
   you. Run `gh pr update-branch <n>` and it merges on the next green.
+- **`blocked` with `owner_merge` waiting.** That is the gate working. The owner opens the run from
+  the pull request's checks, reads the `merge_scope` summary and approves or rejects it.
 - **`CONFLICTING` after several merges.** The usual collision is `CHANGELOG.md`: every pull request
   adds a bullet at the top. Resolve it on the branch, keep both bullets.
 - **The pull request merged and the task did not close.** Nothing ran the close step. Run
