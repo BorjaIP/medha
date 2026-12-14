@@ -24,6 +24,11 @@ out="$(bash "$mig" "$fx" --dest "$dest" --repo /home/user/sample 2>&1)"; rc=$?
 check "dry-run exits 0" "$rc"
 diff -u "$golden" "$dest/project.md" >"$tmp/diff.txt" 2>&1
 check "dry-run project.md matches golden" "$?"
+printf '%s\n' "$out" | grep -q "verify.md has a command: and no written-by: or approved-sha256:; medha acceptance proj --approve"
+check "report names the old verify.md and its approval command" "$?"
+cmp -s "$fx/verify.md" "$dest/verify.md"; check "verify.md copied byte-for-byte" "$?"
+! grep -qE '^(written-by|approved-by|approved-sha256):' "$dest/verify.md"
+check "migrate writes no approval lines into verify.md" "$?"
 [ "$(sum "$fx")" = "$before" ]; check "dry-run leaves source untouched (checksum)" "$?"
 bash "$MEDHA_SCRIPTS/medha-lint.sh" "$dest/project.md" >/dev/null 2>&1
 check "migrated project.md passes lint" "$?"
@@ -62,6 +67,11 @@ cp -a "$fx" "$repo/vault/proj"
 git -C "$repo" add -A; git -C "$repo" commit -qm init
 bash "$mig" "$repo/vault/proj" --apply --repo /home/user/sample >"$tmp/apply.out" 2>&1; rc=$?
 check "--apply exits 0" "$rc"
+printf '%s\n' "$(cat "$tmp/apply.out")" | grep -q "medha acceptance proj --approve"
+check "--apply names the approval command for the old verify.md" "$?"
+cmp -s "$fx/verify.md" "$repo/vault/proj/verify.md"; check "--apply leaves verify.md bytes untouched" "$?"
+! grep -qE '^(written-by|approved-by|approved-sha256):' "$repo/vault/proj/verify.md"
+check "--apply writes no approval lines into verify.md" "$?"
 diff -q "$golden" "$repo/vault/proj/project.md" >/dev/null; check "--apply writes expected project.md" "$?"
 [ -f "$repo/vault/proj/archive-legacy/project.legacy.md" ] && [ ! -e "$repo/vault/proj/plans/old-plan.md" ]
 check "--apply archives legacy files" "$?"

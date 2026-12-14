@@ -88,6 +88,13 @@ fn an_agent_command_is_refused_and_a_persons_is_not() -> TestResult {
     let out = verify(&scratch, &[])?;
     assert_eq!(out.code, 18, "{}", out.stderr);
     assert!(out.stderr.contains("no 'written-by:'"), "{}", out.stderr);
+    assert!(
+        out.stderr
+            .trim_end()
+            .ends_with("medha acceptance atlas --approve"),
+        "{}",
+        out.stderr
+    );
 
     fs::write(&verify_md, "written-by: me\ncommand: echo ran\n")?;
     assert_eq!(verify(&scratch, &[])?.code, 0);

@@ -180,6 +180,42 @@ fn a_declaration_is_a_legacy_approval_and_a_hash_is_not() -> TestResult {
 }
 
 #[test]
+fn an_unapproved_or_proposed_command_is_linted_with_the_command_that_fixes_it() -> TestResult {
+    let scratch = Scratch::new("approval-lint-unapproved")?;
+    let file = board(&scratch, BACKLOG, "command: true\n")?;
+    notes(&scratch.project_dir("atlas"))?;
+    let path = file.display().to_string();
+    let verify_md = scratch.project_dir("atlas").join("verify.md");
+    for text in [
+        "command: true\n",
+        "written-by: agent\ncommand: true\n",
+        "command: true\nsource: person\nproposed-by: agent · 2026-12-09 10:00\n",
+    ] {
+        fs::write(&verify_md, text)?;
+        let out = scratch.run(&["lint", &path])?;
+        assert_eq!(out.code, 0, "{text}: {}{}", out.stdout, out.stderr);
+        assert!(
+            out.stdout.contains("unapproved-command"),
+            "{text}: {}",
+            out.stdout
+        );
+        assert!(
+            out.stdout.contains("medha acceptance atlas --approve"),
+            "{text}: {}",
+            out.stdout
+        );
+    }
+    fs::write(
+        &verify_md,
+        "written-by: agent\ntrusted: true\ncommand: true\n",
+    )?;
+    let out = scratch.run(&["lint", &path])?;
+    assert_eq!(out.code, 0, "{}", out.stdout);
+    assert!(out.stdout.contains("legacy-approval"), "{}", out.stdout);
+    Ok(())
+}
+
+#[test]
 fn a_skipped_baseline_is_a_tool_failure_and_not_a_decision() -> TestResult {
     let scratch = Scratch::new("approval-skipped-baseline")?;
     let skipped = "**Baseline:** skipped · repo not found · 2026-12-09 09:00";

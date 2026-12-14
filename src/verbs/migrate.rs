@@ -6,7 +6,7 @@ use crate::cli::{Cli, LintArgs, MigrateArgs};
 use crate::clock::Clock;
 use crate::error::MedhaError;
 use crate::lock::{self, LockOptions};
-use crate::verbs::{VerbOutput, commit, io_failure, lint, read_snapshot, stamp};
+use crate::verbs::{VerbOutput, commit, io_failure, lint, read_snapshot, stamp, verify::contract};
 
 mod convert;
 mod slug;
@@ -18,6 +18,18 @@ use tree::{copy_tree, inside, move_plan, names_in, refuse_unsafe_apply};
 pub(super) fn utf8(bytes: &[u8], path: &Path) -> Result<String, MedhaError> {
     String::from_utf8(bytes.to_vec())
         .map_err(|_| MedhaError::Contract(format!("{} is not valid UTF-8", path.display())))
+}
+
+fn old_verify_warning(work: &Path) -> Option<String> {
+    let verify_md = work.join("verify.md");
+    let text = std::fs::read_to_string(&verify_md).ok()?;
+    contract::needs_approval(&text).then(|| {
+        format!(
+            "{} has a command: and no written-by: or approved-sha256:; {}",
+            verify_md.display(),
+            contract::approve_command(work)
+        )
+    })
 }
 
 pub fn run(
@@ -100,11 +112,14 @@ pub fn run(
 
     let project_md = work.join("project.md");
     let before = read_snapshot(&project_md)?;
-    let (markdown, report) = convert(
+    let (markdown, mut report) = convert(
         &utf8(&before, &project_md)?,
         args.repo.as_deref().unwrap_or(""),
         &stamp(clock),
     );
+    if let Some(warning) = old_verify_warning(&work) {
+        report.warnings.push(warning);
+    }
     let legacy = work.join("archive-legacy");
     let plan = move_plan(&work);
     let targets = std::iter::once(&PathBuf::from("project.legacy.md"))

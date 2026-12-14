@@ -478,10 +478,12 @@ command: bash tests/run.sh
 ```
 
 `written-by: me` is the only ordinary value. `medha verify` refuses a file that says
-`written-by: agent`, and refuses one with no `written-by:` line at all, with exit **18**.
-An agent can **ask** for verification and cannot **choose** what verification means. The
-exception is explicit: `trusted: true` on a line of its own makes an `agent` command
-runnable, for a generated command a person has read and adopted.
+`written-by: agent`, and refuses one with no `written-by:` line at all, with exit **18**; either
+refusal ends with the command that fixes it, `medha acceptance <project> --approve`, and
+`medha lint` warns `unapproved-command` with the same command when the command is untrusted or
+only proposed. An agent can **ask** for verification and cannot **choose** what verification means.
+The exception is explicit: `trusted: true` on a line of its own makes an `agent` command runnable,
+for a generated command a person has read and adopted.
 
 **This is a declaration, not authentication.** Medha cannot tell who wrote a file. An
 agent with write access to the vault can write `written-by: me`, and that line passes; the
@@ -938,6 +940,12 @@ Conversion rules for a legacy project:
 5. Run `medha lint` on the result.
 
 A task migrated in `status::review` gets `**Baseline:** skipped · migrated from the old format`.
+
+An old `verify.md` is copied verbatim, so its bytes belong to the source. When it carries a
+`command:` and neither a `written-by:` nor an `approved-sha256:` line, `medha migrate` prints one
+warning naming that file and `medha acceptance <project> --approve`, because `medha verify` refuses
+such a command with exit **18** until a person approves it. The migration itself writes no
+`written-by:`, `approved-by:` or `approved-sha256:` line.
 
 ---
 
