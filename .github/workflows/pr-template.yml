@@ -17,4 +17,6 @@ jobs:
       - name: The PR body follows the template
         env:
           BODY: ${{ github.event.pull_request.body }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
         run: bash .github/scripts/check-pr-body.sh

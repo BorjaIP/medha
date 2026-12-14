@@ -90,6 +90,19 @@ out="$(BODY="" bash "$chk" < /dev/null 2>&1)"; rc=$?
 [ "$rc" = 1 ] && [ "$(printf '%s\n' "$out" | grep -c '^missing heading')" = 4 ]
 check "check: an empty body names the four headings" "$?"
 
+printf 'Bumps lodash from 4.17.20 to 4.17.21.\n' > "$tmp/bot.md"
+out="$(PR_AUTHOR='dependabot[bot]' PR_HEAD_REF='dependabot/npm_and_yarn/lodash-4.17.21' \
+  bash "$chk" < "$tmp/bot.md" 2>&1)"; rc=$?
+[ "$rc" = 0 ] && [ -z "$out" ]; check "check: a Dependabot pull request is exempt" "$?"
+out="$(PR_AUTHOR='dependabot[bot]' PR_HEAD_REF='topic/lodash' \
+  bash "$chk" < "$tmp/bot.md" 2>&1)"; rc=$?
+[ "$rc" = 1 ] && printf '%s\n' "$out" | grep -qF '## What changed'
+check "check: a Dependabot author off a dependabot/ branch still fails" "$?"
+out="$(PR_AUTHOR='someone' PR_HEAD_REF='dependabot/npm_and_yarn/lodash-4.17.21' \
+  bash "$chk" < "$tmp/bot.md" 2>&1)"; rc=$?
+[ "$rc" = 1 ] && printf '%s\n' "$out" | grep -qF '## What changed'
+check "check: a human author on a dependabot/ branch still fails" "$?"
+
 refuses() {
   local label="$1" want="$2"; shift 2
   local out rc
