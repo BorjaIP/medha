@@ -2,6 +2,10 @@
 
 set -u
 
+if [ "${PR_AUTHOR:-}" = "dependabot[bot]" ] && [[ ${PR_HEAD_REF:-} == dependabot/* ]]; then
+  exit 0
+fi
+
 if [ "${BODY+set}" = set ]; then
   printf '%s\n' "$BODY"
 else
