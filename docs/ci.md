@@ -16,7 +16,7 @@ middle, the CI.
 | `tests.yml` | every pull request; a push to `main` | `rust`, `lint`, `suite`, `os-matrix` | yes, `rust`, `lint` and `suite` are required; `os-matrix` reports |
 | `pr-template.yml` | a pull request opened, edited, reopened or synchronized | `template` | yes, required |
 | `pr-agent.yml` | a pull request opened, synchronized, reopened or ready for review; a `/command` comment | `pr_agent` | yes, it publishes `PR Agent - Review` |
-| `owner-merge.yml` | a pull request opened, synchronized, reopened or ready for review, as `pull_request_target` | `merge_scope`, `owner_merge` | yes, `owner_merge` is required: on a sensitive path or a diff over the size cap it waits for the owner |
+| `owner-merge.yml` | a pull request opened, synchronized, reopened or ready for review, as `pull_request` | `merge_scope`, `owner_merge` | yes, `owner_merge` is required: on a sensitive path or a diff over the size cap it waits for the owner |
 | `scorecard.yml` | a weekly cron, and a pull request that touches `.github/**` | `analysis` | no |
 | `nightly.yml` | a push to `main`, 03:17 UTC, or by hand | `nightly` | no |
 | `release.yml` | a tag matching `[0-9]*` | `release` | no |
@@ -113,7 +113,7 @@ disagree. Bumping the reviewer's pin means re-reading its default list.
 | `os-matrix` | `cargo test` on Ubuntu and macOS; on Windows `--lib --test atomic --test codec --test exit_codes --test lock` | a test that only passes on Linux | `cargo test` on the three systems, or the same subset on Windows |
 | `template` | `.github/scripts/check-pr-body.sh` with the body in `$BODY` | a body missing one of the four headings, an empty section, an unticked box | `gh pr view <n> --json body -q .body \| .github/scripts/check-pr-body.sh` |
 | `pr_agent` | `the-pr-agent/pr-agent` at a pinned sha, `.pr_agent.toml` | a review that concludes `changes_required`; anything else is `neutral`, which passes | open the pull request and read the verdict |
-| `merge_scope` | `.github/scripts/owner-merge.sh` from the base branch, on the file list the API returns | nothing: it decides whether `owner_merge` runs, and a failure here makes it run | `gh api repos/BorjaIP/medha/pulls/<n>/files --jq '.[].filename' \| CHANGED_LINES=<n> MAX_CHANGED_LINES=2500 bash .github/scripts/owner-merge.sh` |
+| `merge_scope` | `.github/scripts/owner-merge.sh` from the base branch, on the file list the API returns | nothing: it decides whether `owner_merge` runs; a file list or a script it cannot read makes it run, and it stays green so the hold never reads as a fix | `gh api repos/BorjaIP/medha/pulls/<n>/files --jq '.[].filename' \| CHANGED_LINES=<n> MAX_CHANGED_LINES=2500 bash .github/scripts/owner-merge.sh` |
 | `owner_merge` | nothing until the owner approves it in the `owner-merge` environment, then a check that the environment has a required reviewer | a merge nobody approved; an environment with no reviewer is red | — |
 | `analysis` | OSSF Scorecard | nothing that blocks | — |
 | `nightly` | the nightly binary and the end-to-end round | nothing that blocks; it reports | `bash integrations/night/run.sh` |
@@ -251,14 +251,24 @@ after a `uses:` line (`# v7.0.1`): `tests/pins-test.sh` matches that pattern, so
   classifies that key as host-only and drops it from a repository settings file, and the built-in 100
   floors every pull request over 100 changed lines at `needs_review`;
   `tests/docs-truth-test.sh` fails if the key comes back to the toml.
-- **`owner-merge.yml`** — `pull_request_target`, so the workflow file and the script come from the
-  base branch and a pull request cannot rewrite the gate it is judged by; it checks out the base sha
-  and reads the file list from the API, never the pull request's code. `owner_merge` runs when
-  `merge_scope` says so or when `merge_scope` did not succeed, so an error holds the merge rather than
-  letting it through. Its environment is what waits, and its one step fails when the environment has
-  no required reviewer, because GitHub creates a missing environment with no rules and the job would
-  otherwise pass unseen. The `pr-agent` wait step skips a `waiting` check for the same reason it
-  skips its own: nothing a machine does will finish it.
+- **`owner-merge.yml`** — `pull_request`, because GitHub blocks `pull_request_target` on public
+  repositories unless an Actions event policy allows it: #266 shipped on `pull_request_target` and run
+  49383967550 ended `startup_failure` with no jobs, so the gate never reported. `merge_scope` checks
+  out the base sha and runs the base branch's script on the file list the API returns, never the pull
+  request's code, so a pull request cannot loosen the path list or the cap it is judged by. The
+  workflow file itself is the pull request's copy, and that was never the line of defence: under
+  either trigger a pull request that edits `.github/workflows/` can add a job named `owner_merge` that
+  passes, because branch protection matches a check by name and by the GitHub Actions app. Such a pull
+  request is a sensitive path, the gate a hostile author would have to remove holds it, and
+  `tests/owner-merge-test.sh` fails when a second workflow reports `owner_merge`. The agent runs on
+  the owner's admin token, which can change branch protection outright, so the gate guards against an
+  accident, not against that token. `merge_scope` never ends red: a file list or a script it cannot
+  read sets `owner=true`, and `owner_merge` also runs when `merge_scope` did not succeed, so an error
+  holds the merge instead of letting it through or sending the task back. Its environment is what
+  waits, and its one step fails when the environment has no required reviewer, because GitHub
+  creates a missing environment with no rules and the job would otherwise pass unseen. The `pr-agent`
+  wait step skips a `waiting` check for the same reason it skips its own: nothing a machine does will
+  finish it.
 - **`pr-template.yml`** — `gh pr create --body "…"` skips the template file, so the body is checked
   here instead of trusted: four headings and the checklist ticked, or red. The body arrives through
   the environment, never inside the script. A pull request authored by `dependabot[bot]` from a

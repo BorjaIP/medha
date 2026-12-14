@@ -53,10 +53,14 @@ out="$(printf 'src/lib.rs\n' | env -u MAX_CHANGED_LINES CHANGED_LINES=3 bash "$g
 [ "$rc" = 2 ] && pass "a missing cap is an error, not a pass" || bad "no MAX_CHANGED_LINES gave rc=$rc out=$out"
 
 if [ -f "$flow" ]; then
-  grep -qE '^  pull_request_target:' "$flow" \
-    && pass "the gate runs from the base branch's workflow file" || bad "owner-merge.yml is not on pull_request_target"
-  grep -qE '^  pull_request:' "$flow" && bad "owner-merge.yml also runs the pull request's own copy" \
-    || pass "the pull request cannot rewrite the gate it is judged by"
+  grep -qE '^  pull_request:' "$flow" \
+    && pass "the gate starts on a public repository" || bad "owner-merge.yml is not on pull_request"
+  grep -q 'pull_request_target' "$flow" && bad "owner-merge.yml uses pull_request_target, which a public repository blocks" \
+    || pass "no trigger a public repository blocks by default"
+  grep -qx '          owner=true' "$flow" && ! grep -qF 'exit "$rc"' "$flow" \
+    && pass "a scope that cannot be read holds the merge instead of turning red" || bad "merge_scope can end red"
+  others="$(grep -lE '^  owner_merge:' "$root"/.github/workflows/*.yml | grep -vxF "$flow")"
+  [ -z "$others" ] && pass "only owner-merge.yml reports owner_merge" || bad "another workflow reports owner_merge: $others"
   grep -q 'ref: ${{ github.event.pull_request.base.sha }}' "$flow" \
     && pass "it checks out the base, never the pull request's code" || bad "owner-merge.yml checks out something other than the base sha"
   grep -qE 'head\.(sha|ref)' "$flow" && bad "owner-merge.yml names the pull request head" \
