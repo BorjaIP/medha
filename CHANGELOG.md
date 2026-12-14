@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **The night loop runs when the project says, under the conditions it sets.** `loop.md` accepts
+  `night: HH:MM-HH:MM`, `night-days`, `night-tasks` and `night-harness`, and an unreadable value is a
+  contract error naming the line. `medha night due` exits 0 inside the window and 7 outside it or with
+  none declared, `medha night status` prints the window, the next opening, the last digest and the lease,
+  and `medha night install` writes a systemd user timer that asks `due` before it runs `run.sh`. The
+  conditions the loop cannot check yet are listed in `docs/nightly.md`.
 - **The owner gate starts on a public repository.** GitHub blocks `pull_request_target` on public
   repositories unless an Actions event policy allows it, so `owner-merge.yml` ended `startup_failure`
   with no jobs and `owner_merge` never reported. It now runs on `pull_request`, still judging the diff
