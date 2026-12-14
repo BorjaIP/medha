@@ -48,7 +48,7 @@ EOF
 board 'budget::80k,25m,3a,120c'
 out="$(run x -- "$tmp/harness.sh" 2>&1)"; rc=$?
 [ "$rc" = 0 ] && ok "a command inside every cap exits 0" || bad "expected 0, got $rc: $out"
-budget_line | grep -qE '\*\*Budget:\*\* opened [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2} · wall 25m · tokens 80k · attempts 1/3 · calls 120 · spent 150 tokens, 1 calls, [0-9]+s$' \
+budget_line | grep -qE '\*\*Budget:\*\* opened [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2} · wall 25m · tokens 80k · attempts 1/3 · calls 120 · spent 150 tokens, 1 calls, 1 turns, peak 100, [0-9]+s$' \
   && ok "the Budget line records the caps and what was spent" || bad "Budget line: $(budget_line)"
 [ "$(status_of x)" = "status::in-progress" ] && ok "finishing leaves the status alone" || bad "status: $(status_of x)"
 grep -q 'plain stdout' "$dir/.verify/x.runs.log" && grep -q 'plain stderr' "$dir/.verify/x.runs.log" \

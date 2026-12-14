@@ -38,7 +38,7 @@ pub(super) fn exec_with(
     scratch.run(&args)
 }
 
-fn harness(scratch: &Scratch, body: &str) -> Result<String, Box<dyn std::error::Error>> {
+pub(super) fn harness(scratch: &Scratch, body: &str) -> Result<String, Box<dyn std::error::Error>> {
     let path = scratch.root.join("harness.sh");
     fs::write(&path, format!("#!/usr/bin/env bash\n{body}"))?;
     Ok(path.display().to_string())
@@ -67,7 +67,7 @@ fn a_run_inside_every_cap_records_what_it_spent() -> TestResult {
     let text = read(&file)?;
     assert!(
         text.contains(
-            "  **Budget:** opened 2026-12-09 10:00 · wall 25m · tokens 80k · attempts 1/3 · calls 120 · spent 150 tokens, 1 calls, 0s\n"
+            "  **Budget:** opened 2026-12-09 10:00 · wall 25m · tokens 80k · attempts 1/3 · calls 120 · spent 150 tokens, 1 calls, 1 turns, peak 100, 0s\n"
         ),
         "{text}"
     );
@@ -223,7 +223,9 @@ fn the_round_log_records_the_launch_and_the_spend() -> TestResult {
         "{log}"
     );
     assert!(
-        log.contains("**Budget:** spent 150 tokens, 1 calls, 0s · x · 2026-12-09 10:00\n"),
+        log.contains(
+            "**Budget:** spent 150 tokens, 1 calls, 1 turns, peak 100, 0s · x · 2026-12-09 10:00\n"
+        ),
         "{log}"
     );
     Ok(())

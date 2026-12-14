@@ -177,10 +177,21 @@ pub fn run(
     let used_tokens = result
         .tokens
         .map_or_else(|| "unknown".to_owned(), |value| value.to_string());
-    let used_calls = result
+    let reported_calls = result
         .calls
         .map_or_else(|| "unknown".to_owned(), |value| value.to_string());
-    let spent_line = format!("spent {used_tokens} tokens, {used_calls} calls, {seconds}s");
+    let used_calls = if result.tokens.is_some() {
+        reported_calls.as_str()
+    } else {
+        "unknown"
+    };
+    let peak = result
+        .peak
+        .map_or_else(|| "unknown".to_owned(), |value| value.to_string());
+    let spent_line = format!(
+        "spent {used_tokens} tokens, {used_calls} calls, {} turns, peak {peak}, {seconds}s",
+        result.turns
+    );
     if let Some(warning) = loop_record(
         project_dir,
         &format!("**Budget:** {spent_line} · {slug} · {now}"),
@@ -211,7 +222,7 @@ pub fn run(
                 String::new(),
             ),
             "calls" => (
-                format!("{used_calls}/{}", caps.calls.unwrap_or(0)),
+                format!("{reported_calls}/{}", caps.calls.unwrap_or(0)),
                 String::new(),
             ),
             _ => (

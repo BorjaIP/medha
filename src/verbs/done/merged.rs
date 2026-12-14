@@ -2,11 +2,31 @@ use std::ffi::OsString;
 use std::path::Path;
 
 use crate::error::MedhaError;
-use crate::ledger::{BlockKind, Document};
+use crate::ledger::{BlockKind, Document, TaskBlock};
 use crate::verbs::findings::prs_in_task;
 use crate::verbs::queue::{PrState, gh_pr};
 
 use super::git::{note_repo, on_main};
+
+fn hash_mentions(text: &str, number: u64) -> bool {
+    let tag = format!("#{number}");
+    text.match_indices(&tag).any(|(at, _)| {
+        let before = text[..at].chars().next_back();
+        let after = text[at + tag.len()..].chars().next();
+        !before.is_some_and(|c| c.is_alphanumeric() || c == '_')
+            && !after.is_some_and(char::is_alphanumeric)
+    })
+}
+
+fn names_pr(task: &TaskBlock, number: u64) -> bool {
+    prs_in_task(task).contains(&number)
+        || [BlockKind::Run, BlockKind::Trace, BlockKind::Note]
+            .iter()
+            .any(|kind| {
+                task.blocks_of(kind)
+                    .any(|block| hash_mentions(&block.value, number))
+            })
+}
 
 pub(super) fn proof(
     doc: &Document,
@@ -16,7 +36,7 @@ pub(super) fn proof(
     env: &dyn Fn(&str) -> Option<OsString>,
 ) -> Result<String, MedhaError> {
     let refuse = |why: String| MedhaError::Refusal(format!("refusing: {slug}: {why}"));
-    if !prs_in_task(doc.require_task(slug)?).contains(&number) {
+    if !names_pr(doc.require_task(slug)?, number) {
         return Err(refuse(format!(
             "its Run, Trace and Note lines do not name PR #{number}"
         )));

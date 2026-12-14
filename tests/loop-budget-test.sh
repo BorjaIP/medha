@@ -106,6 +106,11 @@ spend 09:00
 at 10:00 loop round-start >/dev/null 2>&1
 expect 0 '^go$' "tokens spent before the round are not charged to it" -- at 10:05 loop check
 
+fresh 'cat kpi.txt --direction up' 1000
+at 10:00 loop round-start >/dev/null 2>&1
+at 10:01 bash "$MEDHA_SCRIPTS/medha-exec.sh" "$note" x -- true >/dev/null 2>&1
+expect 10 '^stop budget-tokens · unknown/1000$' "a spend the harness cannot report is unknown, not zero" -- at 10:05 loop check
+
 fresh
 at 10:00 loop round-start >/dev/null 2>&1
 expect 11 '^stop budget-wall · 10800s/10800s$' "exit 11: budget-wall" -- at 13:00 loop check
