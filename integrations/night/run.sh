@@ -11,11 +11,19 @@ set -u
 : "${MAX_FAILS:=3}"
 : "${MODEL:=sonnet}"
 
+mkdir -p "$OUT"
+OUT=$(cd "$OUT" && pwd)
 LOG="$OUT/logs"
 mkdir -p "$LOG"
+LEASE="$OUT/night.lease"
+: "${LEASE_SECONDS:=10800}"
 BOARD="$VAULT/medha/$PROJECT/project.md"
 SKIP="$OUT/skip"
 DRIVER_USED=""
+
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+. "$here/lease.sh"
+. "$here/work.sh"
 
 say() { printf '%s %s\n' "$(date -Is)" "$*" | tee -a "$LOG/run.log"; }
 have() { command -v "$1" >/dev/null 2>&1; }
@@ -97,9 +105,9 @@ if row:
 }
 
 brief_for() {
-  python3 - "$OUT/next.json" "$1" "$BOARD" "$LOG" "$2" "$REPO" <<'PY'
+  python3 - "$OUT/next.json" "$1" "$BOARD" "$LOG" "$2" "$3" <<'PY'
 import json, sys
-rowfile, slug, board, log, brief, repo = sys.argv[1:7]
+rowfile, slug, board, log, brief, tree = sys.argv[1:7]
 row = json.load(open(rowfile))
 if not (row.get("description", "").strip() or row.get("acceptance", "").strip()):
     sys.exit(f"{slug}: no description and no acceptance, so there is no brief")
@@ -109,7 +117,7 @@ You are one turn of an unattended loop. Nobody can answer a question, and a red 
 commit what you have and write why. Never run `gh pr merge`, never push to `main`, and never rewrite
 a branch.
 
-The worktree you own is `{repo}`. The block below was copied from the board at {board}; it is the
+The worktree you own is `{tree}`. The block below was copied from the board at {board}; it is the
 whole contract, and nothing it does not say is part of the task.
 
 ## Title
@@ -157,21 +165,13 @@ drive() {
   return "$rc"
 }
 
-push_branch() {
-  local wt=$1 br=$2
-  git -C "$wt" push -q origin "HEAD:$br" 2>>"$LOG/$slug.log" && return 0
-  [ -n "$( cd "$wt" && gh pr list --head "$br" --state open --json number --jq '.[].number' 2>/dev/null )" ] && return 1
-  git -C "$wt" push -q origin ":$br" 2>>"$LOG/$slug.log" || return 1
-  git -C "$wt" push -q origin "HEAD:$br" 2>>"$LOG/$slug.log"
-}
-
 one() {
   local slug=$1 wt="$OUT/wt/$1" br="task/$1" brief="$LOG/$1.brief.md" started ended cargo_rc suite_rc
   local commits rc=1 pr="" verdict="" base drv
   local start_args=(start --project "$PROJECT" "$slug" --vault "$VAULT" --no-baseline --worktree "$wt")
   DRIVER_USED=""
   started=$(date +%s)
-  if ! brief_for "$slug" "$brief" 2>>"$LOG/$slug.log"; then
+  if ! brief_for "$slug" "$brief" "$wt" 2>>"$LOG/$slug.log"; then
     printf 'task: %s\nverdict: no-brief\n' "$slug" >"$LOG/$slug.receipt"
     printf '%s\n' "$slug" >> "$SKIP"
     say "$slug: the brief is empty, skipped"
@@ -189,9 +189,22 @@ one() {
     say "$slug: its base:: is not a commit in $REPO, skipped"
     return 0
   fi
+  if [ -e "$wt/.git" ] && holds_work "$wt" "$br" "$base"; then
+    printf 'task: %s\nverdict: tree-kept\n' "$slug" >"$LOG/$slug.receipt"
+    printf '%s\n' "$slug" >> "$SKIP"
+    say "$slug: the old worktree holds work that is not on the remote, left alone"
+    return 0
+  fi
   drv=$(drivers | head -1)
   [ -n "$drv" ] && start_args+=(--harness "$(harness_name "$drv")")
-  "$MEDHA" "${start_args[@]}" "unattended board loop, no human awake" >>"$LOG/$slug.log" 2>&1 || true
+  "$MEDHA" "${start_args[@]}" "unattended board loop, no human awake" >>"$LOG/$slug.log" 2>&1
+  rc=$?
+  if [ "$rc" -ne 0 ]; then
+    printf 'task: %s\nverdict: refused-%s\n' "$slug" "$rc" >"$LOG/$slug.receipt"
+    printf '%s\n' "$slug" >> "$SKIP"
+    say "$slug: medha start refused with exit $rc, skipped"
+    return 0
+  fi
 
   rm -rf "$wt"
   git -C "$REPO" worktree prune 2>/dev/null || true
@@ -200,6 +213,7 @@ one() {
   fi
   drive "$wt" "$brief" "$slug"
   rc=$?
+  [ "$rc" -ne 0 ] && save_work "$wt" "$br" "$slug" "$rc"
   commits=$(git -C "$wt" log --oneline "$base"..HEAD 2>/dev/null | wc -l)
 
   if [ "$rc" -eq 0 ] && [ "$commits" -eq 0 ]; then
@@ -242,7 +256,7 @@ one() {
   } >"$LOG/$slug.receipt"
   say "$slug: $verdict commits=$commits cargo=$cargo_rc suite=$suite_rc pr=${pr:-none} $((ended - started))s"
 
-  if [ "$verdict" != "driver-failed" ] && [ -z "$( git -C "$wt" status --porcelain )" ]; then
+  if [ "$verdict" != "driver-failed" ] && ! holds_work "$wt" "$br" "$base"; then
     git -C "$REPO" worktree remove --force "$wt" >>"$LOG/$slug.log" 2>&1 || true
   fi
   "$MEDHA" cleanup --project "$PROJECT" --vault "$VAULT" >>"$LOG/run.log" 2>&1 || true
@@ -250,6 +264,9 @@ one() {
 }
 
 main() {
+  lease || { [ $? -eq 9 ] && exit 0; say "the night lease could not be taken, nothing started"; exit 3; }
+  trap lease_drop EXIT
+  trap 'exit 143' INT TERM
   preflight || { say "preflight failed, nothing started"; exit 3; }
   rm -f "$SKIP"
   "$MEDHA" queue "$PROJECT" --vault "$VAULT" --accept-merged >>"$LOG/run.log" 2>&1 || true
@@ -257,6 +274,7 @@ main() {
   local deadline=$(( $(date +%s) + MAX_MINUTES * 60 )) taken=0 fails=0 slug
   while [ "$taken" -lt "$MAX_TASKS" ] && [ "$(date +%s)" -lt "$deadline" ]; do
     [ -f "$OUT/stop" ] && { say "stop file present, ending"; break; }
+    lease || { say "the night lease was lost, ending"; break; }
     slug=$(first_ready) || exit
     say "next: ${slug:-none}"
     [ -z "$slug" ] && { say "the board is empty, ending"; break; }

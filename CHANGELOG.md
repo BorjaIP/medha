@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **The night loop obeys a refusal, holds a lease and keeps a night's work.** `integrations/night/run.sh`
+  no longer runs `medha start ... || true`: a refusal (the review cap at exit 7, a blocked row, spent
+  attempts) is written as `verdict: refused-<exit>`, the row is skipped and no driver starts. The run
+  holds `<out>/night.lease` (pid, host, expiry) under the vault lock, and a second run exits 0 with
+  `lease held by <pid>`. The brief names the task's worktree instead of the project checkout. A driver
+  that exits non-zero leaves its dirty tree committed as `wip(<slug>): driver exited <rc>` and pushed,
+  and no worktree with commits missing from the remote is removed.
 - **The owner gate starts on a public repository.** GitHub blocks `pull_request_target` on public
   repositories unless an Actions event policy allows it, so `owner-merge.yml` ended `startup_failure`
   with no jobs and `owner_merge` never reported. It now runs on `pull_request`, still judging the diff

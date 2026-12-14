@@ -11,75 +11,11 @@ tmp="$(mktemp -d)"
 trap '[ "${KEEP:-0}" = 1 ] || rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/bin" "$tmp/repo" "$tmp/vault/medha/atlas"
 
-cat > "$tmp/bin/medha" <<'STUB'
-#!/usr/bin/env bash
-d="${STUB_DIR:?}"; verb=${1:-}; shift || true
-case "$verb" in
-  ready)
-    [ -n "${READY_RC:-}" ] && exit "$READY_RC"
-    if [ -n "${READY_JSON:-}" ]; then printf '%s' "$READY_JSON"; exit 0; fi
-    printf '%s' "$(cat "$d/queue.txt" 2>/dev/null || echo '')" | python3 -c '
-import json,sys
-rows=[r for r in sys.stdin.read().split() if r]
-print(json.dumps([{"slug": rows[0], "description": "do it"}] if rows else []))'
-    ;;
-  start) echo "$*" >> "$d/started"; [ "${STUB_KEEP:-0}" = 1 ] || sed -i '1d' "$d/queue.txt" ;;
-  queue) [ -f "$d/merged-closed" ] || echo used >> "$d/accept-merged"; : ;;
-  loop) exit 0 ;;
-  preflight) exit 0 ;;
-  harness) printf 'claude-code\t1\ttrue\ncodex\t2\ttrue\nhermes\t3\tfalse\n' ;;
-  cleanup|verify) : ;;
-  pr)
-    echo used >> "$d/pr-rendered"
-    while [ $# -gt 0 ]; do
-      [ "$1" = --verified-file ] && verified=$2
-      shift
-    done
-    grep -qE '^(ok  |all tests passed)' "${verified:-/dev/null}" || echo missing >> "$d/pr-no-evidence"
-    echo "https://example.invalid/pr/7"
-    ;;
-esac
-STUB
-
-cat > "$tmp/bin/claude" <<'STUB'
-#!/usr/bin/env bash
-[ "${1:-}" = "--help" ] && { echo "  --permission-mode <MODE>"; exit 0; }
-echo called >> "$STUB_DIR/claude-called"
-[ "${CLAUDE_MODE:-}" = nocommit ] && exit 0
-echo "what the agent verified" > "${PWD%/*/*}/logs/${PWD##*/}.status"
-[ -f .git ] || [ -d .git ] || exit 1
-echo "work for ${PWD##*/}" > "work-${PWD##*/}.txt"
-git add -A && git -c user.name=t -c user.email=t@t commit -qm "do the task"
-exit 0
-STUB
-
-cat > "$tmp/bin/codex" <<'STUB'
-#!/usr/bin/env bash
-[ "${2:-}" = "--help" ] && { echo "  --dangerously-bypass-approvals-and-sandbox"; exit 0; }
-echo called >> "$STUB_DIR/codex-called"
-exit 1
-STUB
-
-cat > "$tmp/bin/cargo" <<'STUB'
-#!/usr/bin/env bash
-echo "test result: ok. 1 passed"; exit 0
-STUB
-
-cat > "$tmp/bin/gh" <<'STUB'
-#!/usr/bin/env bash
-printf '%s\n' "$*" >> "${STUB_DIR:?}/gh-called"
-case "$1 $2" in
-  "auth status") exit 0 ;;
-  "pr view") echo "7" ;;
-  "pr create") echo "https://example.invalid/pr/7" ;;
-  "pr merge") echo "MERGE WAS CALLED" >&2; exit 1 ;;
-esac
-exit 0
-STUB
-
-chmod +x "$tmp/bin/medha" "$tmp/bin/claude" "$tmp/bin/codex" "$tmp/bin/cargo" "$tmp/bin/gh"
+. "$root/tests/night-loop-stubs.sh"
 
 git -C "$tmp/repo" init -q -b main
+git -C "$tmp/repo" config user.name t
+git -C "$tmp/repo" config user.email t@t
 mkdir -p "$tmp/repo/tests"
 printf '#!/usr/bin/env bash\necho "all tests passed"\n' > "$tmp/repo/tests/run.sh"
 printf 'x\n' > "$tmp/repo/README.md"
@@ -254,6 +190,55 @@ grep -q "fallback-task: codex exited 1" "$tmp/out12/logs/run.log" \
   && grep -q "^driver: claude$" "$tmp/out12/logs/fallback-task.receipt" \
   && pass "the driver that failed and the driver that ran are both recorded" \
   || bad "the fallback: $(cat "$tmp/out12/logs/fallback-task.receipt" 2>/dev/null)"
+
+READY_JSON='[{"slug": "refused-task", "description": "cap reached"}]' START_RC=7 night "$tmp/out16"; rc=$?
+grep -q '^verdict: refused-7$' "$tmp/out16/logs/refused-task.receipt" 2>/dev/null \
+  && [ ! -e "$tmp/claude-called" ] && [ ! -e "$tmp/out16/wt/refused-task" ] \
+  && pass "a medha start refusal (exit 7) skips the task and invokes no driver" \
+  || bad "a refused start: exit $rc, $(cat "$tmp/out16/logs/refused-task.receipt" 2>/dev/null)"
+
+want="The worktree you own is \`$tmp/out/wt/first-task\`"
+grep -qF "$want" "$tmp/out/logs/first-task.brief.md" && ! grep -qF "$tmp/repo" "$tmp/out/logs/first-task.brief.md" \
+  && pass "the brief names the worktree, not the project checkout" \
+  || bad "the brief says: $(grep 'worktree you own' "$tmp/out/logs/first-task.brief.md")"
+
+READY_JSON='[{"slug": "dying-task", "description": "killed"}]' CLAUDE_MODE=die night "$tmp/out17"
+git -C "$tmp/origin.git" ls-tree -r --name-only task/dying-task > "$tmp/tree-dying" 2>/dev/null
+grep -q '^partial-dying-task.txt$' "$tmp/tree-dying" \
+  && git -C "$tmp/origin.git" log -1 --pretty=%s task/dying-task | grep -qx 'wip(dying-task): driver exited 124' \
+  && pass "a driver killed at 124 leaves its work committed on the remote branch" \
+  || bad "the dying driver's branch: $(cat "$tmp/tree-dying" 2>/dev/null)"
+[ -e "$tmp/out17/wt/dying-task/.git" ] \
+  && pass "the worktree of a killed driver is kept" \
+  || bad "the worktree of a killed driver was removed"
+
+git -C "$tmp/out17/wt/dying-task" -c user.name=t -c user.email=t@t commit -q --allow-empty -m "unpushed"
+READY_JSON='[{"slug": "dying-task", "description": "again"}]' night "$tmp/out17"
+grep -q '^verdict: tree-kept$' "$tmp/out17/logs/dying-task.receipt" 2>/dev/null && [ ! -e "$tmp/claude-called" ] \
+  && pass "a worktree with unpushed commits is not wiped by the next night" \
+  || bad "an old tree with unpushed work: $(cat "$tmp/out17/logs/dying-task.receipt" 2>/dev/null)"
+
+sleep 30 & held=$!
+mkdir -p "$tmp/out18"
+printf 'pid=%s\nhost=%s\nstarted=1\nexpires=%s\n' "$held" "$(uname -n)" "$(( $(date +%s) + 600 ))" > "$tmp/out18/night.lease"
+READY_JSON='[{"slug": "leased-task", "description": "x"}]' night "$tmp/out18"; rc=$?
+[ "$rc" -eq 0 ] && grep -q "lease held by $held" "$tmp/night.out" && [ ! -e "$tmp/claude-called" ] && [ ! -e "$tmp/started" ] \
+  && grep -q "^pid=$held$" "$tmp/out18/night.lease" \
+  && pass "a second run against a held lease exits 0 and dispatches nothing" \
+  || bad "a held lease: exit $rc, $(tail -2 "$tmp/night.out")"
+kill "$held" 2>/dev/null; wait "$held" 2>/dev/null
+
+printf 'pid=%s\nhost=%s\nstarted=1\nexpires=%s\n' "$held" "$(uname -n)" "$(( $(date +%s) + 600 ))" > "$tmp/out18/night.lease"
+READY_JSON='[{"slug": "reclaimed-task", "description": "x"}]' night "$tmp/out18"
+[ -e "$tmp/claude-called" ] && [ ! -e "$tmp/out18/night.lease" ] \
+  && pass "a lease whose pid is gone is reclaimed, and released when the night ends" \
+  || bad "a dead holder: $(tail -2 "$tmp/night.out")"
+
+printf 'pid=1\nhost=%s\nstarted=1\nexpires=%s\n' "$(uname -n)" "$(( $(date +%s) - 5 ))" > "$tmp/out18/night.lease"
+READY_JSON='[{"slug": "expired-task", "description": "x"}]' night "$tmp/out18"
+[ -e "$tmp/claude-called" ] \
+  && pass "an expired lease is reclaimed even if its pid is alive" \
+  || bad "an expired lease: $(tail -2 "$tmp/night.out")"
 
 if [ "$fail" -gt 0 ]; then
   printf '%s failure(s)\n' "$fail" >&2
