@@ -143,6 +143,8 @@ All dates use ISO format `YYYY-MM-DD HH:MM` (24 hour, local time). Segments are 
 
 A `start` given a body keeps it in the `**Run:**` line after the start time: `started <YYYY-MM-DD HH:MM> · <body>`. A body that already begins with `started ` is written as it is, so a caller that composes the whole line is not stamped twice.
 
+A body is the receipt's address, so `--run` carries one only as ` · `-separated segments that include `repo <path>` and `branch <name>`. A body with neither is refused with exit **2** and `--run body names no repo and no branch`, because the text a command printed when it failed fits there and is not evidence of any work; a body that carries only one of the two is refused naming the segment it lacks. The status and the `**Run:**` line are left as they were.
+
 `medha trace start` opens the run's snapshot and takes the repository from the directory it is called in, so a harness inside the worktree it just made passes no argument; `medha trace start <dir>` names another directory inside a repository. A directory that is not inside a git work tree is refused with `not a git repository: <path>` and exit 2, as before.
 
 A run that had a tier to compare carries ` · tier:<requested>><actual>` after the harness, and
