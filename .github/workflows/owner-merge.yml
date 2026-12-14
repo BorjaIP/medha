@@ -1,7 +1,7 @@
 name: Owner merge
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
@@ -36,18 +36,26 @@ jobs:
           DELETIONS: ${{ github.event.pull_request.deletions }}
           MAX_CHANGED_LINES: "2500"
         run: |
-          gh api --paginate "repos/$REPO/pulls/$NUMBER/files" \
-            --jq '.[] | .filename, (.previous_filename // empty)' > "$RUNNER_TEMP/files"
-          rc=0
-          CHANGED_LINES=$((ADDITIONS + DELETIONS)) bash .github/scripts/owner-merge.sh \
-            < "$RUNNER_TEMP/files" > "$RUNNER_TEMP/reasons" || rc=$?
-          case "$rc" in
-            0) echo "owner=false" >> "$GITHUB_OUTPUT"
-               echo "Nothing here needs the owner: the required checks decide the merge." >> "$GITHUB_STEP_SUMMARY" ;;
-            1) echo "owner=true" >> "$GITHUB_OUTPUT"
-               { echo "The owner merges this pull request by hand:"; sed 's/^/- /' "$RUNNER_TEMP/reasons"; } >> "$GITHUB_STEP_SUMMARY" ;;
-            *) exit "$rc" ;;
-          esac
+          owner=true
+          if gh api --paginate "repos/$REPO/pulls/$NUMBER/files" \
+            --jq '.[] | .filename, (.previous_filename // empty)' > "$RUNNER_TEMP/files"; then
+            rc=0
+            CHANGED_LINES=$((ADDITIONS + DELETIONS)) bash .github/scripts/owner-merge.sh \
+              < "$RUNNER_TEMP/files" > "$RUNNER_TEMP/reasons" || rc=$?
+            case "$rc" in
+              0) owner=false ;;
+              1) ;;
+              *) echo "the scope script failed with exit $rc" > "$RUNNER_TEMP/reasons" ;;
+            esac
+          else
+            echo "the file list could not be read" > "$RUNNER_TEMP/reasons"
+          fi
+          echo "owner=$owner" >> "$GITHUB_OUTPUT"
+          if [ "$owner" = false ]; then
+            echo "Nothing here needs the owner: the required checks decide the merge." >> "$GITHUB_STEP_SUMMARY"
+          else
+            { echo "The owner merges this pull request by hand:"; sed 's/^/- /' "$RUNNER_TEMP/reasons"; } >> "$GITHUB_STEP_SUMMARY"
+          fi
 
   owner_merge:
     needs: merge_scope

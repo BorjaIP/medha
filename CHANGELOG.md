@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **The owner gate starts on a public repository.** GitHub blocks `pull_request_target` on public
+  repositories unless an Actions event policy allows it, so `owner-merge.yml` ended `startup_failure`
+  with no jobs and `owner_merge` never reported. It now runs on `pull_request`, still judging the diff
+  with the base branch's script, and `merge_scope` stays green when it cannot read the diff: it holds
+  the merge for the owner instead of turning red, so the hold never reads as work to fix.
 - **A sensitive path or an oversized diff waits for the owner.** PR-Agent's fixed checks only capped
   the verdict at `needs_review`, which passes as `neutral`, so a workflow change merged unattended
   (#263). `.github/workflows/owner-merge.yml` runs `.github/scripts/owner-merge.sh` from the base
