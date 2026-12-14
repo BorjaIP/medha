@@ -30,8 +30,14 @@ pub(super) fn usage() -> MedhaError {
 
 pub(crate) fn declared_night(dir: &std::path::Path) -> Result<crate::night::Night, MedhaError> {
     let path = dir.join("loop.md");
-    let Ok(bytes) = std::fs::read(&path) else {
-        return Ok(crate::night::Night::default());
+    let bytes = match std::fs::read(&path) {
+        Ok(bytes) => bytes,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(crate::night::Night::default());
+        }
+        Err(err) => {
+            return Err(MedhaError::Failure(format!("{}: {err}", path.display())));
+        }
     };
     Ok(contract::contract(&path, &String::from_utf8_lossy(&bytes))?.night)
 }

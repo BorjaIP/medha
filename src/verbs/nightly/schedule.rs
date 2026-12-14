@@ -82,7 +82,12 @@ pub fn run(
     if args.print && command != "timer" {
         return Err(MedhaError::Usage("--print belongs to timer".to_owned()));
     }
-    if args.second.is_some() || args.peer.is_some() || args.until.is_some() || args.repo.is_some() {
+    if args.second.is_some()
+        || args.peer.is_some()
+        || args.until.is_some()
+        || args.repo.is_some()
+        || args.retry.is_some()
+    {
         return Err(MedhaError::Usage(
             "due, status and timer take only --project and --print".to_owned(),
         ));

@@ -118,4 +118,16 @@ for line in "window: 22:00-06:00" "next: 2026-12-14 22:00" "lease: none"; do
 done
 printf '%s\n' "$out" | grep -q "^digest: .*/\.medha/night/digest-2026-12-14\.md$" && ok "status names the last digest" || bad "status digest: $out"
 
+"$medha" nightly due --project atlas --retry 30 >/dev/null 2>&1; rc=$?
+[ "$rc" = 2 ] && ok "due refuses the guard-only --retry" || bad "due accepted --retry, exit $rc"
+
+chmod 000 "$tmp/vault/medha/atlas/loop.md"
+out=$("$medha" nightly due --project atlas --now "2026-12-14 23:00" 2>&1); rc=$?
+chmod 644 "$tmp/vault/medha/atlas/loop.md"
+if [ "$rc" != 0 ] && [ "$rc" != 7 ] && ! printf '%s' "$out" | grep -q "no night window declared"; then
+  ok "a loop.md that cannot be read surfaces the error, not a missing window"
+else
+  bad "an unreadable loop.md read as no window: rc=$rc out=$out"
+fi
+
 [ "$fails" -eq 0 ] && echo "all night due tests passed" || { echo "$fails failure(s)"; exit 1; }
