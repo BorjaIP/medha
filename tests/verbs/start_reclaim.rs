@@ -10,7 +10,8 @@ fn runs(text: &str) -> Vec<&str> {
 }
 
 fn start(scratch: &Scratch, body: &str) -> TestResult {
-    let out = scratch.run(&["start", "wire-it", "--project", "atlas", "--run", body])?;
+    let address = format!("repo /r · branch main · {body}");
+    let out = scratch.run(&["start", "wire-it", "--project", "atlas", "--run", &address])?;
     assert_eq!(out.code, 0, "{}", out.stderr);
     Ok(())
 }

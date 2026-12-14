@@ -15,15 +15,30 @@ check() { [ "$2" = 0 ] && ok "$1" || bad "$1"; }
 
 cp "$fixture" "$tmp/project.md"
 
-out="$(bash "$script" "$tmp/project.md" reminders "started 2026-12-01 09:00 · repo owner/name" 2>&1)"; rc=$?
+out="$(bash "$script" "$tmp/project.md" reminders "started 2026-12-01 09:00 · repo owner/name · branch main" 2>&1)"; rc=$?
 [ "$rc" = 0 ]; check "start exits 0 on a backlog task" "$?"
 grep -q '^\- \[ \] #task .*status::in-progress .*slug::reminders$' "$tmp/project.md"
 check "the task is now in-progress" "$?"
-grep -qE '^  \*\*Run:\*\* started 2026-12-01 09:00 · repo owner/name( · harness:[a-z-]+)?( · checkout:[^ ]+)?$' "$tmp/project.md"
-check "the Run line carries the stamp and the repo" "$?"
+grep -qE '^  \*\*Run:\*\* started 2026-12-01 09:00 · repo owner/name · branch main( · harness:[a-z-]+)?( · checkout:[^ ]+)?$' "$tmp/project.md"
+check "the Run line carries the stamp, the repo and the branch" "$?"
 
 [ "$(grep -c 'slug::reminders' "$tmp/project.md")" = 1 ]; check "the block is not duplicated" "$?"
 [ "$(grep -c 'status::in-progress' "$tmp/project.md")" = 5 ]; check "only one task changed state" "$?"
+
+address="$tmp/address"
+mkdir -p "$address"
+printf -- '---\ntitle: address\nproject: address\nstatus: active\n---\n\n- [ ] #task owner::agent status::backlog priority::high type::fix slug::body\n  **Title:** body\n' > "$address/project.md"
+cp "$address/project.md" "$tmp/address-before.md"
+out="$(bash "$script" "$address/project.md" body --run "error: the following required arguments were not provided" 2>&1)"; rc=$?
+[ "$rc" = 2 ] && printf '%s\n' "$out" | grep -qF 'names no repo and no branch'
+check "a --run body that is a command's error is refused with exit 2" "$?"
+cmp -s "$address/project.md" "$tmp/address-before.md"; check "the refused body writes nothing" "$?"
+out="$(bash "$script" "$address/project.md" body --run "started 2026-12-01 09:00 · repo owner/name" 2>&1)"; rc=$?
+[ "$rc" = 2 ] && printf '%s\n' "$out" | grep -qF 'names no branch'
+check "a --run body with no branch is refused and names the branch" "$?"
+bash "$script" "$address/project.md" body --run "started 2026-12-01 09:00 · repo owner/name · branch main" >/dev/null 2>&1; rc=$?
+[ "$rc" = 0 ] && grep -qF 'repo owner/name · branch main' "$address/project.md"
+check "a body that names a repo and a branch starts" "$?"
 
 cp "$tmp/project.md" "$tmp/before.md"
 bash "$script" "$tmp/project.md" reminders --resume >/dev/null 2>&1
