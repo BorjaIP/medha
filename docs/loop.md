@@ -162,5 +162,19 @@ happened to detect; `claude` in `ORDER` is written `claude-code`. When that driv
 next one runs, the `say` line names the failed one and `driver:` in the receipt names the one that
 ran.
 
+A `medha start` that refuses a task (the review cap at exit 7, a blocker, the attempts spent) is
+obeyed: the receipt reads `verdict: refused-<exit>`, the slug is skipped for the run and no driver
+starts. The brief names the task's own worktree, so a driver that follows it edits the branch the
+loop pushes and not the project checkout.
+
+The run holds `<out>/night.lease` from its start to its end, taken under the vault lock and renewed
+before every task: `pid`, `host`, `started` and `expires` (`LEASE_SECONDS`, three hours). A second
+`run.sh` that finds a lease held by a live pid, or by another host before it expires, prints `lease
+held by <pid>`, dispatches nothing and exits 0; a lease whose pid is gone on this host, or whose
+expiry passed, is taken over. A driver that exits non-zero with a dirty tree has that tree
+committed as `wip(<slug>): driver exited <rc>` and pushed, and a worktree whose commits are not on
+the remote, or the next night's old tree for the same slug (`verdict: tree-kept`), is never
+deleted.
+
 A task may produce another task, or a bug worth its own line. The loop does not need to know: it
 reads the board again on every round, so whatever the agent added is simply the next one.
