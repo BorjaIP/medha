@@ -220,7 +220,8 @@ after a `uses:` line (`# v7.0.1`): `tests/pins-test.sh` matches that pattern, so
   `tests/docs-truth-test.sh` fails if the key comes back to the toml.
 - **`pr-template.yml`** — `gh pr create --body "…"` skips the template file, so the body is checked
   here instead of trusted: four headings and the checklist ticked, or red. The body arrives through
-  the environment, never inside the script.
+  the environment, never inside the script. A pull request authored by `dependabot[bot]` from a
+  `dependabot/` branch is exempt, because a bot body never carries the headings.
 - **`nightly.yml` and `release.yml`** — the nightly is a build of `main` published as a prerelease on
   the fixed tag `nightly`, so a fix can be tried in a real vault before it becomes a version; nothing
   in it publishes a version. `release.yml` tags the bare version with no `v` because Obsidian
