@@ -85,3 +85,5 @@ whole contract between the review and the ledger: `medha verify` reads it to com
 `confidence N`, and `medha queue --land` reads it again before acting, so neither one needs
 GitHub, a token or a network. A malformed file counts as no review, which costs 25 points and
 never zeroes the score on its own.
+
+<!-- probe: the owner gate holds a sensitive diff without pull_request_target -->
