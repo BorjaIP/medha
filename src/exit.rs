@@ -19,6 +19,7 @@ pub const LOOP_LAST: i32 = 17;
 pub const UNTRUSTED: i32 = 18;
 pub const LOOP_GOAL: i32 = 19;
 pub const FINDINGS: i32 = 20;
+pub const NOT_INDEPENDENT: i32 = 21;
 pub const INTERRUPTED: i32 = 130;
 
 #[derive(Serialize)]
