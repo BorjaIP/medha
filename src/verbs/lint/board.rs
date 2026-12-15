@@ -138,6 +138,7 @@ pub(super) fn scan_board(
             }
             for key in ["review_model", "review_of"] {
                 if let Some(value) = fields_of(line, key)
+                    && !(key == "review_of" && value == "unknown")
                     && crate::harness::spec(value).is_none()
                 {
                     scan.err(
