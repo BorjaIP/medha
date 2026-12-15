@@ -189,6 +189,10 @@ grep -q -- '--run ' "$tmp/started" && ! grep -qE -- '--no-baseline --worktree|--
   && pass "medha start hears its reason through --run and a value for --no-baseline" \
   || bad "start was called with: $(cat "$tmp/started" 2>/dev/null)"
 
+grep -qE -- '--run repo .+ · branch task/[a-z0-9-]+ · base ' "$tmp/started" \
+  && pass "the run body names the repo and the branch start checks for" \
+  || bad "start was called with: $(cat "$tmp/started" 2>/dev/null)"
+
 grep -q '^round-start' "$tmp/loop-called" \
   && pass "the night opens a round before it takes a task" \
   || bad "loop was called with: $(cat "$tmp/loop-called" 2>/dev/null)"

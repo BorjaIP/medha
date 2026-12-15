@@ -25,6 +25,7 @@ DRIVER_USED=""
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$here/lease.sh"
 . "$here/work.sh"
+. "$here/round.sh"
 
 say() { printf '%s %s\n' "$(date -Is)" "$*" | tee -a "$LOG/run.log"; }
 have() { command -v "$1" >/dev/null 2>&1; }
@@ -168,9 +169,7 @@ drive() {
 
 one() {
   local slug=$1 wt="$OUT/wt/$1" br="task/$1" brief="$LOG/$1.brief.md" started ended cargo_rc suite_rc
-  local commits rc=1 pr="" verdict="" base drv
-  local start_args=(start --project "$PROJECT" "$slug" --vault "$VAULT" --run "$WHY"
-      --no-baseline "$WHY" --worktree "$wt")
+  local commits rc=1 pr="" verdict="" base drv body start_args
   DRIVER_USED=""
   started=$(date +%s)
   if ! brief_for "$slug" "$brief" "$wt" 2>>"$LOG/$slug.log"; then
@@ -198,6 +197,8 @@ one() {
     return 0
   fi
   drv=$(drivers | head -1)
+  body="repo $REPO · branch $br · base $base · $WHY"
+  start_args=(start --project "$PROJECT" "$slug" --vault "$VAULT" --run "$body" --no-baseline "$WHY" --worktree "$wt")
   [ -n "$drv" ] && start_args+=(--harness "$(harness_name "$drv")")
   "$MEDHA" "${start_args[@]}" >>"$LOG/$slug.log" 2>&1
   rc=$?
@@ -271,8 +272,7 @@ main() {
   trap 'exit 143' INT TERM
   preflight || { say "preflight failed, nothing started"; exit 3; }
   rm -f "$SKIP"
-  "$MEDHA" loop round-start --project "$PROJECT" --vault "$VAULT" >>"$LOG/run.log" 2>&1 \
-    || { say "the round did not start, nothing started"; exit 3; }
+  round_open
   "$MEDHA" queue "$PROJECT" --vault "$VAULT" --accept-merged >>"$LOG/run.log" 2>&1 || true
 
   local deadline=$(( $(date +%s) + MAX_MINUTES * 60 )) taken=0 fails=0 slug
@@ -294,7 +294,7 @@ main() {
     taken=$((taken + 1))
   done
   say "loop ended: $taken task(s) attempted, drivers $(drivers | tr '\n' ' ')"
-  "$MEDHA" loop round-end --project "$PROJECT" --vault "$VAULT" >>"$LOG/run.log" 2>&1 || true
+  round_close
 }
 
 main "$@"
