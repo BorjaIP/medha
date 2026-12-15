@@ -18,14 +18,35 @@ pub fn known(name: &str) -> bool {
 }
 
 #[must_use]
-pub fn type_in(text: &str) -> Option<&str> {
+pub fn spec_in(text: &str) -> Option<&str> {
     text.split(" · ").find_map(|field| {
         let spec = field
             .strip_prefix("harness ")
             .or_else(|| field.strip_prefix("harness:"))?;
         let kind = spec.split_once(':').map_or(spec, |(kind, _)| kind);
-        (!kind.contains(char::is_whitespace)).then_some(kind)
+        (!kind.contains(char::is_whitespace)).then(|| spec.split_whitespace().next())?
     })
+}
+
+#[must_use]
+pub fn type_in(text: &str) -> Option<&str> {
+    spec_in(text).map(kind_of)
+}
+
+#[must_use]
+pub fn kind_of(spec: &str) -> &str {
+    spec.split_once(':').map_or(spec, |(kind, _)| kind)
+}
+
+#[must_use]
+pub fn same_model(one: &str, other: &str) -> bool {
+    let model = |spec: &str| {
+        spec.split_once(':')
+            .map_or("", |(_, model)| model)
+            .to_owned()
+    };
+    kind_of(one) == kind_of(other)
+        && (model(one).is_empty() || model(other).is_empty() || model(one) == model(other))
 }
 
 #[must_use]
@@ -121,6 +142,18 @@ mod tests {
         assert_eq!(unknown_in("harness claude-code:sonnet"), None);
         assert_eq!(unknown_in("harness grok:model"), Some("grok"));
         assert_eq!(unknown_in("started x · harness grok"), Some("grok"));
+    }
+
+    #[test]
+    fn the_same_model_is_the_same_type_unless_both_name_different_models() {
+        assert!(same_model("codex", "codex:gpt-5"));
+        assert!(same_model("claude-code:opus", "claude-code:opus"));
+        assert!(!same_model("claude-code:opus", "claude-code:sonnet"));
+        assert!(!same_model("claude-code", "codex"));
+        assert_eq!(
+            spec_in("started x · harness claude-code:opus"),
+            Some("claude-code:opus")
+        );
     }
 
     #[test]

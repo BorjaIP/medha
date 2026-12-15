@@ -79,7 +79,7 @@ codes() {
         s/^MedhaError::Failure$/1/; s/^MedhaError::Usage$/2/; s/^MedhaError::Conflict$/3/
         s/^MedhaError::Contract$/4/; s/^MedhaError::Verification$/5/; s/^MedhaError::Refusal$/6/
         s/^MedhaError::ReviewCap$/7/; s/^(MedhaError::Budget|.*exit::BUDGET)$/8/
-        s/^MedhaError::Lesson$/9/; s/^MedhaError::Untrusted$/18/; s/^MedhaError::Findings$/20/;
+        s/^MedhaError::Lesson$/9/; s/^MedhaError::Untrusted$/18/; s/^MedhaError::Findings$/20/; s/^MedhaError::NotIndependent$/21/;
         s/^.*[^0-9]([0-9]+)$/\1/' \
     | grep -E '^[0-9]+$'
 }

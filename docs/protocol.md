@@ -169,6 +169,25 @@ a task with a passing receipt and no baseline is refused with exit **5**
 (`checks-fail-first: <slug> has no baseline`), and a red baseline whose pass is stamped on the
 same commit is refused with exit **6**.
 
+#### The reviewer is not the author
+
+`medha review <project> <slug> --model <type>[:<model>]`, or `MEDHA_REVIEW_MODEL` in the
+environment, names the model that reviews. It takes the same vocabulary as `harness::`, and a value
+outside it is a usage error (exit **2**) before anything is written. The runner, never the agent,
+then writes `review_model::<spec>` and `review_of::<spec>` on the task line, `review_of` being the
+harness the last `**Run:**` line names (`unknown` when it names none), so the pairing is readable
+in the ledger. `medha lint` rejects either field with a value outside the vocabulary.
+
+When the two are the same model (the same type, and the same model when both name one) the task
+still moves to `review`, the fields are still written, and the command exits **21** saying
+`review_model::<spec> matches review_of::<spec>`: the review is **not independent**. `--allow-same-model`
+turns that exit into 0 for a person who knows why; the equal fields stay in the ledger. With no model
+named, nothing is asserted and nothing is written.
+
+`medha score <project>` prints `verifier independence <rate> (n=<N>)` after the per-harness rows, the
+share of tasks carrying both fields whose two differ; `--json` returns `{"harnesses": [...],
+"verifier_independence": {"independent", "n", "rate"}}`.
+
 Hand-editing `status::review` is still possible and that is deliberate: a file cannot forbid an
 edit. What it cannot do is stay quiet — `medha lint` warns for every review with no outcome and
 returns **1** for a review whose receipt says `outcome failed`, because a review of known-broken

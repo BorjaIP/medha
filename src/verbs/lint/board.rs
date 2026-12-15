@@ -28,6 +28,11 @@ struct Task {
     has_optimizing: bool,
 }
 
+fn fields_of<'a>(line: &'a str, key: &str) -> Option<&'a str> {
+    line.split(' ')
+        .find_map(|token| token.strip_prefix(key)?.strip_prefix("::"))
+}
+
 impl Task {
     fn field(&self, key: &str) -> Option<&str> {
         self.fields.get(key).map(String::as_str)
@@ -130,6 +135,19 @@ pub(super) fn scan_board(
             }
             if let Err(message) = model_of_line(line) {
                 scan.err(number, message);
+            }
+            for key in ["review_model", "review_of"] {
+                if let Some(value) = fields_of(line, key)
+                    && crate::harness::spec(value).is_none()
+                {
+                    scan.err(
+                        number,
+                        format!(
+                            "{key}::{value} is outside the harness vocabulary (<type>[:<model>], type one of: {})",
+                            crate::harness::NAMES.join(" ")
+                        ),
+                    );
+                }
             }
             task = Some(Task {
                 line: number,
