@@ -185,6 +185,14 @@ grep -q -- '--harness claude-code' "$tmp/started" \
   && pass "ORDER=claude hands medha start --harness claude-code" \
   || bad "start was called with: $(cat "$tmp/started" 2>/dev/null)"
 
+grep -q -- '--run repo .* · branch task/labelled-task · base ' "$tmp/started" \
+  && pass "the run body names the repo and the branch start checks for" \
+  || bad "start was called with: $(cat "$tmp/started" 2>/dev/null)"
+
+grep -qx "$tmp/out11/wt/labelled-task" "$tmp/started-in" 2>/dev/null \
+  && pass "medha start runs from inside the worktree, so the run records it as its checkout" \
+  || bad "start ran in: $(cat "$tmp/started-in" 2>/dev/null)"
+
 grep -q -- '--run ' "$tmp/started" && ! grep -qE -- '--no-baseline --worktree|--no-baseline --vault' "$tmp/started" \
   && pass "medha start hears its reason through --run and a value for --no-baseline" \
   || bad "start was called with: $(cat "$tmp/started" 2>/dev/null)"

@@ -14,6 +14,7 @@ print(json.dumps([{"slug": rows[0], "description": "do it"}] if rows else []))'
     ;;
   start)
     echo "$*" >> "$d/started"
+    echo "$PWD" >> "$d/started-in"
     [ -n "${START_RC:-}" ] && exit "$START_RC"
     [ "${STUB_KEEP:-0}" = 1 ] || sed -i '1d' "$d/queue.txt" ;;
   lock) shift 2; exec "$@" ;;
