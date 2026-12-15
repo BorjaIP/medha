@@ -18,7 +18,7 @@ print(json.dumps([{"slug": rows[0], "description": "do it"}] if rows else []))'
     [ "${STUB_KEEP:-0}" = 1 ] || sed -i '1d' "$d/queue.txt" ;;
   lock) shift 2; exec "$@" ;;
   queue) [ -f "$d/merged-closed" ] || echo used >> "$d/accept-merged"; : ;;
-  loop) exit 0 ;;
+  loop) echo "$*" >> "$d/loop-called"; exit 0 ;;
   preflight) exit 0 ;;
   harness) printf 'claude-code\t1\ttrue\ncodex\t2\ttrue\nhermes\t3\tfalse\n' ;;
   cleanup|verify) : ;;
