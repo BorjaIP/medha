@@ -64,7 +64,7 @@ cat > "$tmp/bin/gh" <<'STUB'
 printf '%s\n' "$*" >> "${STUB_DIR:?}/gh-called"
 case "$1 $2" in
   "auth status") exit 0 ;;
-  "pr view") echo "7" ;;
+  "pr view") case " ${*:3} " in *" --head "*) echo "pr view has no --head flag" >&2; exit 1 ;; esac; echo "7" ;;
   "pr create") echo "https://example.invalid/pr/7" ;;
   "pr merge") echo "MERGE WAS CALLED" >&2; exit 1 ;;
 esac

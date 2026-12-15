@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **A task whose driver opened a pull request is recorded as `pull-request`, not `red`.** `run.sh` asked
+  `gh pr view --head <branch>`, a flag `gh` does not have, so the lookup came back empty every time and
+  three green nights were logged red. Worktrees under `$OUT/wt` turn `core.fileMode` off now: on a vault
+  on a Windows filesystem the driver's commit flipped the mode of every file and dragged
+  `docs/review-contract.md` into a diff that had nothing to do with it.
 - **The night loop hands `start` a body it accepts, and closes its round.** The run body carries
   `repo <path> · branch <name> · base <sha>` before the loop's own words, because `medha start` refuses
   a body that names neither, and `round-end` is given the KPI value it requires.

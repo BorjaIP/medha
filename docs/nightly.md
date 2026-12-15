@@ -102,8 +102,12 @@ systemctl --user list-timers medha-night-<slug>.timer
 - a red required check on a pull request an earlier night opened;
 - a merge that landed and needs `medha queue --accept-merged` before the board is true; `run.sh` runs
   it first, but `due` does not wait for it;
-- who else is working on the board: there is no night lease yet, so `status` prints `lease: none`,
-  and two starts of `run.sh` would both go on;
+- who else is working on the board: `run.sh` holds `$OUT/night.lease` for the whole run, and a second
+  `run.sh` exits 0 printing `lease held by <pid>`; a lease whose pid is gone or whose expiry passed is
+  reclaimed;
+- the filesystem under `$OUT`: worktrees live in `$OUT/wt`, and on a vault on a Windows filesystem the
+  driver's commit would flip the mode of every file; `run.sh` sets `core.fileMode false` in the worktree
+  so a diff carries content only;
 - a window that closes under a task: `MAX_MINUTES` is read between tasks, and one task can still run
   past it for up to the driver's own timeout;
 - a `loop.md` that fails the contract: `due` exits 4, systemd skips the night, and the reason is

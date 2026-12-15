@@ -209,11 +209,11 @@ one() {
     return 0
   fi
 
-  rm -rf "$wt"
-  git -C "$REPO" worktree prune 2>/dev/null || true
+  rm -rf "$wt"; git -C "$REPO" worktree prune 2>/dev/null || true
   if ! git -C "$REPO" worktree add -q -B "$br" "$wt" "$base" >>"$LOG/$slug.log" 2>&1; then
     say "$slug: no worktree"; return 1
   fi
+  git -C "$wt" config core.fileMode false 2>/dev/null || true
   drive "$wt" "$brief" "$slug"
   rc=$?
   [ "$rc" -ne 0 ] && save_work "$wt" "$br" "$slug" "$rc"
@@ -244,7 +244,7 @@ one() {
     ( cd "$wt" && "$MEDHA" pr --base main --title "$(git log -1 --pretty=%s | cut -c1-72)" \
       --what-file "$LOG/$slug.what" --why-file "$LOG/$slug.why" --verified-file "$LOG/$slug.verified" ) \
       >>"$LOG/$slug.log" 2>&1
-    pr=$( cd "$wt" && gh pr view --head "$br" --json number --jq .number 2>/dev/null )
+    pr=$( cd "$wt" && gh pr view "$br" --json number --jq .number 2>/dev/null )
   fi
   if [ -z "$verdict" ]; then
     if [ -n "$pr" ]; then verdict="pull-request"; else verdict="red"; fi
