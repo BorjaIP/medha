@@ -26,6 +26,8 @@ finished has to show it.
   <a href="AGENTS.md">Rules for agents</a>
 </p>
 
+![An agent claims a task, the board changes and the Run and Trace lines land](docs/images/demo.gif)
+
 ![The Medha board in Obsidian](docs/images/board.png)
 
 Medha keeps one Markdown note per project in your Obsidian vault. Each project is a folder:
