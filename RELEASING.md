@@ -51,27 +51,37 @@ which moves the `nightly` tag to that commit and republishes a prerelease with t
 It is the build of what `main` is right now and it is the only thing worth installing before a
 version exists.
 
-Try it in a real vault before tagging:
+Try it in a real vault before tagging. The script downloads the three assets, installs them and
+prints their hashes, so what you looked at is what the tag will be built from:
 
 ```bash
-# in the vault that already has the plugin
-base=https://github.com/BorjaIP/medha/releases/download/nightly
-curl -fsSL "$base/main.js" -o .obsidian/plugins/medha/main.js
-curl -fsSL "$base/manifest.json" -o .obsidian/plugins/medha/manifest.json
-curl -fsSL "$base/styles.css" -o .obsidian/plugins/medha/styles.css
+bash integrations/release/install-nightly.sh /path/to/vault
 ```
 
-Then reload the app (`Ctrl+R`) and look at the board: the projects, the counts, a task opening.
-A banner instead of a board is a failed nightly and the banner names the line.
+Then reload the app (`Ctrl+R`) and look at the board. Capture the window and let the check read it:
+
+```bash
+node integrations/release/capture-check.js board.png
+```
+
+It exits `1` when the capture holds the red error banner (the "board could not be read" card) and
+`0` when it does not. It reads pixels, so it catches a banner and nothing else.
 
 **The screen is the gate, not the test suite.** A plugin can pass every unit test and still render
-nothing, which is exactly what happened. Before a tag: open the board, click a tab, open a task,
-come back. If it looks wrong, the nightly is the build to fix — no version was spent.
+nothing, which is exactly what happened. The script and the check are the part a machine can do;
+the last look is yours. Before a tag, with the nightly installed, confirm on screen:
+
+- the projects are listed and the counts are not zero when the vault has tasks;
+- a tab opens and shows its tasks;
+- a task opens and you can come back to the board;
+- no banner, no empty pane.
+
+If it looks wrong, the nightly is the build to fix: no version was spent.
 
 ## 3. The version
 
 1. **Green nightly.** The `nightly` run for the commit you are about to tag is green and you have
-   seen the board on screen.
+   seen the board on screen (`integrations/release/install-nightly.sh` and `capture-check.js`, section 2).
 
 2. **Bump the version.** The single source of truth is `plugin/manifest.json`; the gate compares it
    with `manifest.json`, `plugin.json`, `hermes/plugin.json`, `.claude-plugin/plugin.json`,

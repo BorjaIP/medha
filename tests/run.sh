@@ -176,6 +176,7 @@ suite "review-test.sh" bash "$root/tests/review-test.sh"
 suite "review-digest-test.sh" bash "$root/tests/review-digest-test.sh"
 suite "audit-test.sh" bash "$root/tests/audit-test.sh"
 suite "nightly-test.sh" bash "$root/tests/nightly-test.sh"
+suite "smoke-gate-test.sh" bash "$root/tests/smoke-gate-test.sh"
 suite "status-check-test.sh" bash "$root/tests/status-check-test.sh"
 
 suite "migrate-test.sh" bash "$root/tests/migrate-test.sh"
