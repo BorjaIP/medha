@@ -48,6 +48,9 @@ grep -q "the board is empty" "$tmp/out/logs/run.log" \
 grep -q "^cargo_rc: 0" "$tmp/out/logs/first-task.receipt" && grep -q "^suite_rc: 0" "$tmp/out/logs/first-task.receipt" \
   && pass "the receipt carries both exit codes" \
   || bad "receipt without the two exit codes: $(cat "$tmp/out/logs/first-task.receipt" 2>/dev/null)"
+grep -q "^verdict: pull-request" "$tmp/out/logs/first-task.receipt" \
+  && pass "a task with a pull request is recorded as pull-request, not red" \
+  || bad "the verdict: $(grep '^verdict' "$tmp/out/logs/first-task.receipt" 2>/dev/null)"
 [ -s "$tmp/pr-rendered" ] && ! grep -q 'pr create' "$tmp/gh-called" \
   && pass "a green task gets a pull request, rendered by medha pr" \
   || bad "the pull request was not opened through medha pr"
