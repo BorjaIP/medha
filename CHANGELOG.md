@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **The night loop hands `start` a body it accepts, and closes its round.** The run body carries
+  `repo <path> · branch <name> · base <sha>` before the loop's own words, because `medha start` refuses
+  a body that names neither, and `round-end` is given the KPI value it requires.
 - **The night loop opens its own round and hands `start` arguments it accepts.** `run.sh` calls
   `medha loop round-start` before the first task and `round-end` after the last, so `loop check` no
   longer stops the night at a round that was never started. `medha start` is given its body through
