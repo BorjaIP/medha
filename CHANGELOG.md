@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **The night loop opens its own round and hands `start` arguments it accepts.** `run.sh` calls
+  `medha loop round-start` before the first task and `round-end` after the last, so `loop check` no
+  longer stops the night at a round that was never started. `medha start` is given its body through
+  `--run` and a value for `--no-baseline` instead of a trailing positional, which clap had been
+  reading as `--worktree` and refusing with exit 2.
 - **The night loop runs when the project says, under the conditions it sets.** `loop.md` accepts
   `night: HH:MM-HH:MM`, `night-days`, `night-tasks` and `night-harness`, and an unreadable value is a
   contract error naming the line. `medha nightly due` exits 0 inside the window and 7 outside it or with

@@ -185,6 +185,14 @@ grep -q -- '--harness claude-code' "$tmp/started" \
   && pass "ORDER=claude hands medha start --harness claude-code" \
   || bad "start was called with: $(cat "$tmp/started" 2>/dev/null)"
 
+grep -q -- '--run ' "$tmp/started" && ! grep -qE -- '--no-baseline --worktree|--no-baseline --vault' "$tmp/started" \
+  && pass "medha start hears its reason through --run and a value for --no-baseline" \
+  || bad "start was called with: $(cat "$tmp/started" 2>/dev/null)"
+
+grep -q '^round-start' "$tmp/loop-called" \
+  && pass "the night opens a round before it takes a task" \
+  || bad "loop was called with: $(cat "$tmp/loop-called" 2>/dev/null)"
+
 READY_JSON='[{"slug": "fallback-task", "description": "codex first"}]' night_order codex,claude "$tmp/out12"
 grep -q "fallback-task: codex exited 1" "$tmp/out12/logs/run.log" \
   && grep -q "^driver: claude$" "$tmp/out12/logs/fallback-task.receipt" \
