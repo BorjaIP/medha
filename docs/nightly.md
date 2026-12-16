@@ -94,6 +94,17 @@ systemctl --user list-timers medha-night-<slug>.timer
 - On WSL the distribution needs `systemd=true` in `/etc/wsl.conf`, and nothing runs while WSL is
   stopped.
 
+### The digest
+
+`integrations/night/run.sh` writes `digest-<YYYY-MM-DD>.md` in `OUT` (`<project>/.medha/night`) when
+a run ends, whatever ended it: an empty board, a cap, the lease lost, a gate stop or a refused
+preflight. It lists the date, the attempts, each task's verdict, its pull request and that pull
+request's state, and the rows `medha queue --accept-merged` closed. `## What waits on you` holds only
+what a person must do: a pull request whose `owner_merge` is pending, a red check, a task that ended
+red with no pull request, a round left open. A night with none of those prints `nothing waits on you`.
+A run that finds the lease held by another writes nothing, so it cannot overwrite that night's digest.
+`medha nightly status` prints the path of the latest one.
+
 ### What the loop still cannot check
 
 `due` answers one question, whether the clock allows a night. It does not know:

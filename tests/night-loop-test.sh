@@ -32,7 +32,7 @@ git -C "$tmp/repo" -c user.name=t -c user.email=t@t commit -q --allow-empty -m "
 side=$(git -C "$tmp/repo" rev-parse HEAD)
 git -C "$tmp/repo" reset -q --hard origin/main
 
-STUB_DIR="$tmp" PATH="$tmp/bin:$PATH" \
+STUB_DIR="$tmp" PATH="$tmp/bin:$PATH" QUEUE_OUT="closed first-task" \
   MEDHA="$tmp/bin/medha" VAULT="$tmp/vault" PROJECT="atlas" REPO="$tmp/repo" \
   OUT="$tmp/out" MAX_TASKS=5 bash "$loop" > "$tmp/loop.out" 2>&1
 rc=$?
@@ -251,6 +251,39 @@ READY_JSON='[{"slug": "expired-task", "description": "x"}]' night "$tmp/out18"
 [ -e "$tmp/claude-called" ] \
   && pass "an expired lease is reclaimed even if its pid is alive" \
   || bad "an expired lease: $(tail -2 "$tmp/night.out")"
+
+digest=$(ls "$tmp/out"/digest-*.md 2>/dev/null | head -1)
+grep -q "^- attempts: 2$" "$digest" && grep -q '^| first-task | pull-request | #7 | merged |' "$digest" \
+  && grep -q "^closed first-task$" "$digest" && grep -q "^nothing waits on you$" "$digest" \
+  && pass "a green night leaves a digest that says nothing waits on you" \
+  || bad "the green digest: $(cat "$digest" 2>/dev/null)"
+
+printf '#!/usr/bin/env bash\necho "all tests passed"\n' > "$tmp/repo/tests/run.sh"
+git -C "$tmp/repo" -c user.name=t -c user.email=t@t commit -qam "fix the suite"
+git -C "$tmp/repo" push -q origin main
+sleep 30 & other=$!
+READY_JSON='[{"slug": "lease-task", "description": "x"}]' LOSE_LEASE=$other night "$tmp/out19"
+digest=$(ls "$tmp/out19"/digest-*.md 2>/dev/null | head -1)
+grep -q "the night lease was lost" "$digest" && grep -q "^- attempts: 1$" "$digest" \
+  && pass "a night that ends at the lease still leaves a digest" \
+  || bad "the lease digest: $(cat "$digest" 2>/dev/null)"
+kill "$other" 2>/dev/null; wait "$other" 2>/dev/null
+
+READY_JSON='[{"slug": "red-task", "description": "x"}]' PR_JSON='{"state":"OPEN","statusCheckRollup":[{"name":"owner_merge","status":"WAITING"},{"name":"suite","status":"COMPLETED","conclusion":"FAILURE"}]}' night "$tmp/out20"
+digest=$(ls "$tmp/out20"/digest-*.md 2>/dev/null | head -1)
+grep -q '`owner_merge` is waiting for you' "$digest" && grep -q 'check `suite` is red' "$digest" \
+  && ! grep -q "nothing waits on you" "$digest" \
+  && pass "a pending owner_merge and a red check are listed under what waits on you" \
+  || bad "the open-PR digest: $(cat "$digest" 2>/dev/null)"
+
+printf '#!/usr/bin/env bash\necho "not ok 1 boom"; exit 1\n' > "$tmp/repo/tests/run.sh"
+git -C "$tmp/repo" -c user.name=t -c user.email=t@t commit -qam "break the suite once more"
+git -C "$tmp/repo" push -q origin main
+READY_JSON='[{"slug": "bad-task", "description": "x"}]' night "$tmp/out21"
+digest=$(ls "$tmp/out21"/digest-*.md 2>/dev/null | head -1)
+grep -q '^| bad-task | red | - | - |' "$digest" && grep -q '`bad-task` ended red with no pull request' "$digest" \
+  && pass "a red verdict with no pull request waits on a person" \
+  || bad "the red digest: $(cat "$digest" 2>/dev/null)"
 
 if [ "$fail" -gt 0 ]; then
   printf '%s failure(s)\n' "$fail" >&2

@@ -17,8 +17,12 @@ print(json.dumps([{"slug": rows[0], "description": "do it"}] if rows else []))'
     [ -n "${START_RC:-}" ] && exit "$START_RC"
     [ "${STUB_KEEP:-0}" = 1 ] || sed -i '1d' "$d/queue.txt" ;;
   lock) shift 2; exec "$@" ;;
-  queue) [ -f "$d/merged-closed" ] || echo used >> "$d/accept-merged"; : ;;
-  loop) echo "$*" >> "$d/loop-called"; exit 0 ;;
+  queue) [ -n "${QUEUE_OUT:-}" ] && echo "$QUEUE_OUT"; [ -f "$d/merged-closed" ] || echo used >> "$d/accept-merged"; : ;;
+  loop)
+    echo "$*" >> "$d/loop-called"
+    [ -n "${LOSE_LEASE:-}" ] && [ "$1" = check ] && printf 'pid=%s\nhost=%s\nstarted=1\nexpires=%s\n' "$LOSE_LEASE" "$(uname -n)" "$(( $(date +%s) + 600 ))" > "${OUT:?}/night.lease"
+    [ "$1" = kpi ] && echo 42
+    exit 0 ;;
   preflight) exit 0 ;;
   harness) printf 'claude-code\t1\ttrue\ncodex\t2\ttrue\nhermes\t3\tfalse\n' ;;
   cleanup|verify) : ;;
@@ -64,7 +68,11 @@ cat > "$tmp/bin/gh" <<'STUB'
 printf '%s\n' "$*" >> "${STUB_DIR:?}/gh-called"
 case "$1 $2" in
   "auth status") exit 0 ;;
-  "pr view") echo "7" ;;
+  "pr view")
+    case "$*" in
+      *--jq*) echo "7" ;;
+      *) printf '%s\n' "${PR_JSON:-{\"state\":\"MERGED\",\"statusCheckRollup\":[]\}}" ;;
+    esac ;;
   "pr create") echo "https://example.invalid/pr/7" ;;
   "pr merge") echo "MERGE WAS CALLED" >&2; exit 1 ;;
 esac

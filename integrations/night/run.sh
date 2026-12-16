@@ -16,6 +16,7 @@ mkdir -p "$OUT"
 OUT=$(cd "$OUT" && pwd)
 LOG="$OUT/logs"
 mkdir -p "$LOG"
+ROUND_OPEN=0
 LEASE="$OUT/night.lease"
 : "${LEASE_SECONDS:=10800}"
 BOARD="$VAULT/medha/$PROJECT/project.md"
@@ -26,6 +27,8 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$here/lease.sh"
 . "$here/work.sh"
 . "$here/round.sh"
+. "$here/digest.sh"
+. "$here/drivers.sh"
 
 say() { printf '%s %s\n' "$(date -Is)" "$*" | tee -a "$LOG/run.log"; }
 have() { command -v "$1" >/dev/null 2>&1; }
@@ -44,25 +47,6 @@ preflight() {
   fi
   git -C "$REPO" diff --quiet --exit-code || { say "the code checkout is dirty"; return 1; }
   git -C "$REPO" fetch -q origin
-}
-
-drivers() {
-  local names
-  if [ -n "${ORDER:-}" ]; then
-    names=${ORDER//,/ }
-  else
-    names=$("$MEDHA" harness --vault "$VAULT" 2>/dev/null \
-      | awk '$3 == "true" { print $1 }' | sed 's/^claude-code$/claude/')
-    have codex && ! printf '%s\n' "$names" | grep -qx codex && names="$names codex"
-  fi
-  printf '%s\n' $names | grep -xE 'claude|codex'
-}
-
-harness_name() {
-  case "$1" in
-    claude) printf '%s\n' claude-code ;;
-    codex) printf '%s\n' codex ;;
-  esac
 }
 
 base_of() {
@@ -268,12 +252,15 @@ one() {
 
 main() {
   lease || { [ $? -eq 9 ] && exit 0; say "the night lease could not be taken, nothing started"; exit 3; }
-  trap lease_drop EXIT
+  NIGHT_STARTED=1
+  : > "$OUT/run.start"
+  rm -f "$OUT/accepted.out"
+  trap digest_finish EXIT
   trap 'exit 143' INT TERM
   preflight || { say "preflight failed, nothing started"; exit 3; }
   rm -f "$SKIP"
   round_open
-  "$MEDHA" queue "$PROJECT" --vault "$VAULT" --accept-merged >>"$LOG/run.log" 2>&1 || true
+  "$MEDHA" queue "$PROJECT" --vault "$VAULT" --accept-merged 2>&1 | tee "$OUT/accepted.out" >>"$LOG/run.log" || true
 
   local deadline=$(( $(date +%s) + MAX_MINUTES * 60 )) taken=0 fails=0 slug
   while [ "$taken" -lt "$MAX_TASKS" ] && [ "$(date +%s)" -lt "$deadline" ]; do
