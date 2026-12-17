@@ -21,6 +21,40 @@ struct Group {
     confidence: Vec<i64>,
     diff: Vec<i64>,
     rework: usize,
+    tokens: i64,
+    cases: BTreeMap<String, (usize, usize)>,
+}
+
+fn spent_tokens(budget: &str) -> Option<i64> {
+    part(budget, "spent ")?
+        .split_whitespace()
+        .next()?
+        .parse()
+        .ok()
+}
+
+fn case_of(slug: &str, variant: &str) -> String {
+    let base = slug.rsplit_once('-').map_or(slug, |(head, _)| head);
+    let suffix = format!("-{}", super::clone::kebab(variant));
+    base.strip_suffix(suffix.as_str())
+        .unwrap_or(base)
+        .to_owned()
+}
+
+impl Group {
+    fn per_success(&self) -> Option<i64> {
+        (self.passed > 0 && self.tokens > 0).then(|| self.tokens / self.passed as i64)
+    }
+
+    fn consistency(&self) -> String {
+        let all = self.cases.values().filter(|(n, p)| p == n).count();
+        let none = self.cases.values().filter(|(_, p)| *p == 0).count();
+        let mixed = self.cases.len() - all - none;
+        format!(
+            "{} case(s): {all} passed every run, {none} passed none, {mixed} mixed",
+            self.cases.len()
+        )
+    }
 }
 
 fn diff_size(text: &str) -> Option<i64> {
@@ -131,6 +165,9 @@ pub(super) fn run(
             {
                 continue;
             }
+            if task.field("holdout").is_some() != args.holdout {
+                continue;
+            }
             let run = task
                 .last_block(&BlockKind::Run)
                 .map(|block| block.value.as_str())
@@ -146,10 +183,26 @@ pub(super) fn run(
                     .or_else(|| part(run, "harness:").map(str::to_owned))
                     .unwrap_or_else(|| "unknown".to_owned()),
             };
+            let case = case_of(task.slug().unwrap_or_default(), &key);
+            let key = if args.arms {
+                format!("{}/{key}", bench.value)
+            } else {
+                key
+            };
             let group = groups.entry(key).or_default();
             group.n += 1;
-            if outcome.trim_start().starts_with("passed") {
+            let won = outcome.trim_start().starts_with("passed");
+            let seen = group.cases.entry(case).or_default();
+            seen.0 += 1;
+            if won {
                 group.passed += 1;
+                seen.1 += 1;
+            }
+            if let Some(tokens) = task
+                .last_block(&BlockKind::Budget)
+                .and_then(|block| spent_tokens(&block.value))
+            {
+                group.tokens += tokens;
             }
             if let (Some(start), Some(end)) = (stamp(run, "started "), stamp(run, "ended ")) {
                 group
@@ -189,6 +242,9 @@ pub(super) fn run(
                     "median_confidence": median_i(group.confidence.clone()),
                     "median_diff": median_i(group.diff.clone()),
                     "rework": group.rework,
+                    "tokens": group.tokens,
+                    "tokens_per_success": group.per_success(),
+                    "cases": group.cases.len(),
                 })
             })
             .collect();
@@ -222,6 +278,10 @@ pub(super) fn run(
         if let Some((min, max)) = spread(&group.hours) {
             out.push_str(&format!("spread {variant}: {min:.1}h-{max:.1}h\n"));
         }
+        if let Some(cost) = group.per_success() {
+            out.push_str(&format!("cost {variant}: {cost} tokens per success\n"));
+        }
+        out.push_str(&format!("runs {variant}: {}\n", group.consistency()));
     }
     out.push_str(&format!(
         "{skipped} task(s) skipped for having no receipt\n"
