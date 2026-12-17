@@ -263,6 +263,19 @@ dimension that cannot be read, is zero or is repeated is a `medha lint` error, n
 `medha queue --back` writes both a `· back:` and a `**Rejected:**` line, so one send-back
 made with it spends **two** attempts. Size `attempts` with that in mind.
 
+#### Sizing the caps
+
+The example `80k,25m,3a,120c` and the scaffolded stage caps (plan 60k, apply 300k, verify 40k) are
+sized from the five measured runs of the night loop: 6, 16, 21, 43 and 54 turns. The longest run
+used 54 turns, so `120c` leaves more than twice that in tool calls. One run, cut by a five-hour
+quota, cost $1.56. Those runs recorded turns and cost but not tokens per run, so the token caps are
+**not** derived from them: they stay generous on purpose and a run that records `turns` and `peak`
+on its `**Budget:**` line is the evidence to tighten them from.
+
+A cap that is too small does not make a run cheaper, it stops work that was finishable. Anthropic's
+benchmark resolved 41% of the tickets with a 6k token budget that a 40k budget resolved at 100%.
+When a run stops on `stop tokens`, raise the cap and rerun before reading it as a failed task.
+
 ```bash
 medha exec <project.md> <slug> -- <command...>
 ```
