@@ -184,20 +184,20 @@ one() {
   body="repo $REPO · branch $br · base $base · $WHY"
   start_args=(start --project "$PROJECT" "$slug" --vault "$VAULT" --run "$body" --no-baseline "$WHY" --worktree "$wt")
   [ -n "$drv" ] && start_args+=(--harness "$(harness_name "$drv")")
-  "$MEDHA" "${start_args[@]}" >>"$LOG/$slug.log" 2>&1
+  rm -rf "$wt"; git -C "$REPO" worktree prune 2>/dev/null || true
+  if ! git -C "$REPO" worktree add -q -B "$br" "$wt" "$base" >>"$LOG/$slug.log" 2>&1; then
+    say "$slug: no worktree"; return 1
+  fi
+  ( cd "$wt" && "$MEDHA" "${start_args[@]}" ) >>"$LOG/$slug.log" 2>&1
   rc=$?
   if [ "$rc" -ne 0 ]; then
     printf 'task: %s\nverdict: refused-%s\n' "$slug" "$rc" >"$LOG/$slug.receipt"
     printf '%s\n' "$slug" >> "$SKIP"
+    rm -rf "$wt"; git -C "$REPO" worktree prune 2>/dev/null || true
     say "$slug: medha start refused with exit $rc, skipped"
     return 0
   fi
 
-  rm -rf "$wt"
-  git -C "$REPO" worktree prune 2>/dev/null || true
-  if ! git -C "$REPO" worktree add -q -B "$br" "$wt" "$base" >>"$LOG/$slug.log" 2>&1; then
-    say "$slug: no worktree"; return 1
-  fi
   drive "$wt" "$brief" "$slug"
   rc=$?
   [ "$rc" -ne 0 ] && save_work "$wt" "$br" "$slug" "$rc"

@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **The night's run records the worktree as its checkout.** `run.sh` creates the worktree before
+  `medha start` and claims the task from inside it, so the `checkout:` segment names the tree the work
+  happens in. Without it `medha verify` after the merge compared the branch against the project checkout
+  and refused (`checkout … is on main, not on task/<slug>`), which left the night's rows unclosable.
 - **The night loop hands `start` a body it accepts, and closes its round.** The run body carries
   `repo <path> · branch <name> · base <sha>` before the loop's own words, because `medha start` refuses
   a body that names neither, and `round-end` is given the KPI value it requires.
