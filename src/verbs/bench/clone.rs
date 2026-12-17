@@ -9,7 +9,7 @@ use crate::verbs::{VerbOutput, commit, read_snapshot, resolve_target};
 
 use super::part;
 
-fn kebab(text: &str) -> String {
+pub(super) fn kebab(text: &str) -> String {
     let mut out = String::new();
     for ch in text.chars() {
         if ch.is_ascii_alphanumeric() {
@@ -156,17 +156,21 @@ pub(super) fn run(
                 blocks.push((BlockKind::Description, description.clone()));
             }
             blocks.push((BlockKind::Acceptance, acceptance.clone()));
+            let mut extra_fields = vec![
+                ("bench".to_owned(), tag.to_owned()),
+                ("variant".to_owned(), config.to_owned()),
+                ("base".to_owned(), base.clone()),
+            ];
+            if args.holdout {
+                extra_fields.push(("holdout".to_owned(), "true".to_owned()));
+            }
             doc.insert_task(&NewTask {
                 owner: owner.clone(),
                 status: "backlog".to_owned(),
                 priority: priority.clone(),
                 task_type: kind.clone(),
                 slug: trial.clone(),
-                extra_fields: vec![
-                    ("bench".to_owned(), tag.to_owned()),
-                    ("variant".to_owned(), config.to_owned()),
-                    ("base".to_owned(), base.clone()),
-                ],
+                extra_fields,
                 blocks,
             })?;
             written.push(trial);

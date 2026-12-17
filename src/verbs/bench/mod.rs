@@ -26,6 +26,12 @@ pub struct BenchArgs {
     #[arg(help = "The `bench::<tag>` every trial of this batch carries")]
     #[arg(long, value_name = "TAG", allow_hyphen_values = true)]
     pub tag: Option<String>,
+    #[arg(help = "Mark the trials `holdout::true`; `report` hides them unless given `--holdout`")]
+    #[arg(long)]
+    pub holdout: bool,
+    #[arg(help = "Group the report by `<tag>/<variant>`, one row per arm of a decay check")]
+    #[arg(long)]
+    pub arms: bool,
     #[arg(help = "Project folder or `project:` slug")]
     #[arg(long, value_name = "SLUG")]
     pub project: Option<String>,

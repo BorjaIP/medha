@@ -61,3 +61,72 @@ fn a_report_scoped_to_a_project_reads_only_that_project() -> TestResult {
     );
     Ok(())
 }
+
+fn costed(slug: &str, tag: &str, extra: &str, outcome: &str, tokens: u32) -> String {
+    format!(
+        "- [ ] #task owner::agent status::done priority::high type::chore slug::{slug} bench::{tag} variant::claude-code:sonnet{extra}\n  **Title:** {slug}\n  **Run:** started 2026-12-09 09:00 · ended 2026-12-09 10:00 · outcome {outcome} · confidence 80\n  **Budget:** opened 2026-12-09 09:00 · spent {tokens} tokens, 3 calls, 2 turns, peak 10, 60s\n\n"
+    )
+}
+
+#[test]
+fn cost_per_success_spread_and_the_held_out_split() -> TestResult {
+    let scratch = Scratch::new("bench-report-eval")?;
+    let mut tasks = String::new();
+    tasks.push_str(&costed("a-claude-code-sonnet-1", "full", "", "passed", 100));
+    tasks.push_str(&costed("a-claude-code-sonnet-2", "full", "", "failed", 300));
+    tasks.push_str(&costed("b-claude-code-sonnet-1", "full", "", "passed", 200));
+    tasks.push_str(&costed("b-claude-code-sonnet-2", "full", "", "passed", 200));
+    tasks.push_str(&costed(
+        "a-claude-code-sonnet-1",
+        "nogate",
+        "",
+        "failed",
+        50,
+    ));
+    tasks.push_str(&costed(
+        "c-claude-code-sonnet-1",
+        "full",
+        " holdout::true",
+        "passed",
+        9,
+    ));
+    scratch.project("atlas", &note("atlas", "", &tasks))?;
+    let out = scratch.run(&["bench", "report", "--tag", "full"])?;
+    assert_eq!(out.code, 0, "{}{}", out.stdout, out.stderr);
+    assert!(
+        out.stdout
+            .contains("cost claude-code:sonnet: 266 tokens per success\n"),
+        "{}",
+        out.stdout
+    );
+    assert!(
+        out.stdout
+            .contains("2 case(s): 1 passed every run, 0 passed none, 1 mixed"),
+        "{}",
+        out.stdout
+    );
+    let held = scratch.run(&["bench", "report", "--holdout", "--tag", "full"])?;
+    assert!(
+        held.stdout.contains("claude-code:sonnet | 1 |"),
+        "{}",
+        held.stdout
+    );
+    assert!(
+        held.stdout
+            .contains("cost claude-code:sonnet: 9 tokens per success\n"),
+        "{}",
+        held.stdout
+    );
+    let arms = scratch.run(&["bench", "report", "--arms"])?;
+    assert!(
+        arms.stdout.contains("full/claude-code:sonnet | 4 |"),
+        "{}",
+        arms.stdout
+    );
+    assert!(
+        arms.stdout.contains("nogate/claude-code:sonnet | 1 |"),
+        "{}",
+        arms.stdout
+    );
+    Ok(())
+}

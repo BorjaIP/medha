@@ -62,6 +62,48 @@ for having no receipt. A trial groups under its `variant::<config>` when it carr
 actually ran; a trial with neither groups under `unknown`, never dropped silently. `--json` prints
 the same numbers.
 
+## The eval that tests the harness
+
+A model benchmark measures somebody else's harness. This one holds the model fixed and varies the
+harness. The fixtures are twenty tasks that closed `done` with a receipt, cloned once and never
+edited afterwards: a case that looks too hard is reported as failed, not rewritten.
+
+```
+medha bench clone <slug> --configs claude-code:sonnet --runs 3 --tag full
+medha bench clone <slug> --configs claude-code:sonnet --runs 3 --tag full --holdout
+medha bench report --tag full
+medha bench report --tag full --holdout
+```
+
+- **Three runs per case.** `report` prints `runs <variant>: N case(s): X passed every run, Y passed
+  none, Z mixed`, so a case that passes two runs out of three shows as mixed instead of averaging
+  into a pass rate.
+- **Cost per success** is the sum of the `spent <tokens>` of every trial's `**Budget:**` line over
+  the trials that passed, printed as `cost <variant>: N tokens per success`. A trial with no budget
+  line adds nothing, so run the trials through `medha exec` for the number to mean something.
+- **Human corrections** are the `rework` column: trials whose `**Trace:**` names more than one PR.
+- **Five of the twenty are held out.** Clone them with `--holdout`. Trials carry `holdout::true`,
+  and `report` leaves them out unless it is given `--holdout`, so tuning against the plain report
+  never shows them. Read the held-out report once, after the change is frozen, as the only check that
+  the harness improved and did not memorise the fixture.
+
+### The decay check
+
+A component stays only while removing it makes the numbers worse. For each candidate (the review
+gate, `touch::`, the pre-run check):
+
+1. Replay the twenty with the component on, tag `full`.
+2. Disable it, replay the same twenty with another tag, for example `no-review-gate`.
+3. `medha bench report --arms` prints one row per `<tag>/<variant>`; compare pass rate, cost per
+   success and rework between the arms.
+4. If the arm without the component is not worse on pass rate or cost per success, delete the
+   component. If it is worse, name it in the section of [`protocol.md`](protocol.md) that specifies it
+   and write the two reports into the task's `**Trace:**`.
+
+No component has been through this check yet: the replay needs sixty agent runs per arm, which an
+unattended turn cannot spend. Until the numbers are written down, no component is declared to have
+survived and none has been removed.
+
 ## Three limits, stated up front
 
 - **Correlation, not an experiment.** The harness that ran a task was chosen by availability, not
