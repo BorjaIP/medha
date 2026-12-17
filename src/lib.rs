@@ -7,6 +7,7 @@ pub mod config;
 pub mod error;
 pub mod exit;
 pub mod harness;
+pub mod lease;
 pub mod ledger;
 pub mod lock;
 pub mod loop_contract;
