@@ -7,6 +7,7 @@ use crate::common::{Out, Scratch, TestResult, collect, note, read, task};
 mod branch;
 mod checkout;
 mod foreign;
+mod independence;
 
 const RUNNING: &str = "owner::agent status::in-progress priority::high type::feature slug::wire-it";
 const BASELINE: &str = "**Baseline:** waived · docs only · 2026-12-09 09:00";

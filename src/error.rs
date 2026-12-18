@@ -90,6 +90,8 @@ pub enum MedhaError {
     Lesson(String),
     #[error("{0}")]
     Findings(String),
+    #[error("{0}")]
+    NotIndependent(String),
     #[error("{message}")]
     LoopStop { reason: LoopStop, message: String },
     #[error("{0}")]
@@ -112,6 +114,7 @@ impl MedhaError {
             MedhaError::Budget(_) => exit::BUDGET,
             MedhaError::Lesson(_) => exit::LESSON,
             MedhaError::Findings(_) => exit::FINDINGS,
+            MedhaError::NotIndependent(_) => exit::NOT_INDEPENDENT,
             MedhaError::LoopStop { reason, .. } => reason.code(),
             MedhaError::Untrusted(_) => exit::UNTRUSTED,
             MedhaError::Interrupted(_) => exit::INTERRUPTED,
@@ -131,6 +134,7 @@ impl MedhaError {
             MedhaError::Budget(_) => "budget",
             MedhaError::Lesson(_) => "lesson",
             MedhaError::Findings(_) => "findings",
+            MedhaError::NotIndependent(_) => "not-independent",
             MedhaError::LoopStop { reason, .. } => reason.as_str(),
             MedhaError::Untrusted(_) => "untrusted",
             MedhaError::Interrupted(_) => "interrupted",

@@ -110,3 +110,38 @@ fn a_run_ended_with_no_date_is_still_open() -> TestResult {
     );
     Ok(())
 }
+
+#[test]
+fn the_unknown_sentinel_is_a_review_of_lint_accepts() -> TestResult {
+    let scratch = Scratch::new("lint-review-of-unknown")?;
+    let (code, out) = lint(
+        &scratch,
+        &task(
+            "owner::agent status::in-progress priority::high type::chore slug::a \
+             review_model::codex:gpt-5 review_of::unknown",
+            &["**Title:** A", "**Run:** started 2026-12-09 09:00"],
+        ),
+    )?;
+    assert_eq!(code, 0, "{out}");
+    assert!(!out.contains("outside the harness vocabulary"), "{out}");
+    Ok(())
+}
+
+#[test]
+fn a_review_of_outside_the_vocabulary_is_an_error() -> TestResult {
+    let scratch = Scratch::new("lint-review-of-turbo")?;
+    let (code, out) = lint(
+        &scratch,
+        &task(
+            "owner::agent status::in-progress priority::high type::chore slug::a \
+             review_of::turbo",
+            &["**Title:** A", "**Run:** started 2026-12-09 09:00"],
+        ),
+    )?;
+    assert_ne!(code, 0, "{out}");
+    assert!(
+        out.contains("review_of::turbo is outside the harness vocabulary"),
+        "{out}"
+    );
+    Ok(())
+}

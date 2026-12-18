@@ -165,6 +165,12 @@ pub struct ReviewArgs {
     #[arg(help = "The **Trace:** evidence; merged into the one already there")]
     #[arg(long, value_name = "TEXT", allow_hyphen_values = true)]
     pub trace: Option<String>,
+    #[arg(help = "The reviewing model, `<type>[:<model>]`; defaults to `MEDHA_REVIEW_MODEL`")]
+    #[arg(long, value_name = "SPEC")]
+    pub model: Option<String>,
+    #[arg(help = "Exit 0 although the review model is the harness that ran the task")]
+    #[arg(long)]
+    pub allow_same_model: bool,
 }
 #[derive(Debug, Args)]
 pub struct BlockArgs {

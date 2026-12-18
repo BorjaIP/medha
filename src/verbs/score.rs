@@ -54,6 +54,17 @@ fn tally(doc: &Document) -> BTreeMap<String, Row> {
     rows
 }
 
+fn independence(doc: &Document) -> (u64, u64) {
+    let mut paired = (0, 0);
+    for task in doc.tasks() {
+        if let (Some(model), Some(of)) = (task.field("review_model"), task.field("review_of")) {
+            paired.1 += 1;
+            paired.0 += u64::from(!crate::harness::same_model(&model.value, &of.value));
+        }
+    }
+    paired
+}
+
 fn after(value: &str, word: &str) -> Option<String> {
     let start = value.find(word)? + word.len();
     let rest = &value[start..];
@@ -91,6 +102,8 @@ pub fn run(
     let file = find_project_in_vault(&vault, &args.project)?;
     let doc = Document::from_bytes(&read_snapshot(&file)?)?;
     let rows = tally(&doc);
+    let (independent, n) = independence(&doc);
+    let rate = (n > 0).then(|| independent as f64 / n as f64);
     if cli.json {
         let body: Vec<_> = rows
             .iter()
@@ -106,7 +119,11 @@ pub fn run(
                 })
             })
             .collect();
-        return Ok(VerbOutput::new(json_pretty(&json!(body)), String::new()));
+        let body = json!({
+            "harnesses": body,
+            "verifier_independence": {"independent": independent, "n": n, "rate": rate},
+        });
+        return Ok(VerbOutput::new(json_pretty(&body), String::new()));
     }
     let mut out = String::from("harness        runs  done  review  blocked  pass  median\n");
     for (harness, row) in &rows {
@@ -130,6 +147,8 @@ pub fn run(
             row.runs, row.done, row.review, row.blocked
         ));
     }
+    let shown = rate.map_or_else(|| "-".to_owned(), |rate| format!("{:.0}%", rate * 100.0));
+    out.push_str(&format!("verifier independence  {shown} (n={n})\n"));
     Ok(VerbOutput::new(out, String::new()))
 }
 

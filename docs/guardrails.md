@@ -24,6 +24,7 @@
 | The project file is well formed | vault | `medha lint` | `exit 1` | nobody | Nothing lints a vault on every write, so it holds only when somebody runs it. |
 | A blocker resolves and there is no cycle | vault | `medha lint` | `exit 1` | nobody | An `external:<name>` blocker is never checked, and with several files only the last one is. |
 | Review and done carry a Trace | vault | `medha lint` | `exit 1` | nobody | `owner::me` is exempt and the Trace only has to exist, so lint never asks a `done` task for a passing receipt. |
+| A review is not signed off by the model that built it | task | `medha review` | `exit 21` | `--allow-same-model` | It runs only when a review model is named (`--model` or `MEDHA_REVIEW_MODEL`); with none named nothing is compared. The task still moves to `review` and the fields are written, so the refusal is the exit code and not a hold. Two names of one model through different harnesses compare as different, and a status edited by hand goes around it. |
 | A review in the ledger carries a Baseline | vault | `medha lint` | `exit 1` | `--no-baseline "<reason>"` | A `done` task without one only warns. |
 | No review with a failed outcome | vault | `medha lint` | `exit 1` | nobody | `budget-stop`, `aborted` and no outcome all pass, and with several files only the last one is checked. |
 | A KPI says what it makes invisible | vault | `medha lint` | `exit 1` | nobody | It counts the words of `blind::` rather than judging them, and it only sees the one KPI the frontmatter declares. |
