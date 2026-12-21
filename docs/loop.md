@@ -32,6 +32,7 @@ Prose for humans only.
 | frontmatter | `night-days: <list or range>` | optional: the days a window may open on, `mon-fri` or `mon,wed,sat`. A window that crosses midnight belongs to the day it opens. Left out, every day |
 | frontmatter | `night-tasks: <n>` | optional: at most this many tasks per night, 1 to 999 |
 | frontmatter | `night-harness: <list>` | optional: the harnesses the night may drive, in order, such as `claude-code,codex` |
+| frontmatter | `plateau: <n>` | optional: an integer of 2 or more. `medha loop iter-end` records one KPI reading per iteration, and `medha loop check` stops with `21 plateau` when the last `n` readings of the round show no improvement in the KPI's direction. An unreadable reading counts as no movement |
 | body | `- blind:: <sentence>` | **what the number cannot see.** Six words minimum, because a placeholder is a decision not to answer |
 
 `medha loop`, `medha lint`, `medha queue --weekly` and `medha preflight` read the command from that
@@ -112,7 +113,7 @@ with the task's title, description and acceptance under `<repo>/.medha/briefs/`;
 touches nothing.
 
 The run ends on its first stop: `drained` (nothing ready), `tasks` (`--tasks` attempted, default 1),
-`stop-file` (`<project>/.medha/stop` exists) or `review-cap` (exit 21: the project already holds
+`stop-file` (`<project>/.medha/stop` exists) or `review-cap` (exit 22: the project already holds
 `review_wip_cap` tasks in review; the runner never passes `--override-wip`). Today whatever else
 runs the rounds (a person, a harness's own loop, `/goal`) still decides how the work inside a round
 happens. What Medha adds is that the condition is written down, checked every round, and named in
@@ -169,7 +170,8 @@ done
 ```
 
 `integrations/night/run.sh` is that loop written down for an unattended night: `queue
---accept-merged` first so a pull request somebody else merged is absorbed instead of lingering in
+--accept-merged` first, without `--yes`, so a pull request somebody else merged is listed in the
+digest as a row a person can close instead of lingering in
 review, one worktree per task cut from `origin/main` — or from the `base::<sha>` token the task
 carries, so a trial runs at the commit it names and its commit count is measured from there —
 recorded on the task with `start --worktree`, one receipt per task

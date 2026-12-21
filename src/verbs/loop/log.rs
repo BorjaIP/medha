@@ -22,6 +22,7 @@ pub(super) struct Logged {
     pub(super) end_kpi: String,
     pub(super) previous: String,
     pub(super) counts: Vec<String>,
+    pub(super) iters: Vec<String>,
 }
 
 fn after(text: &str, word: &str) -> String {
@@ -59,6 +60,7 @@ pub(super) fn read_log(path: &Path, want: u64) -> Option<Logged> {
     let mut calls: HashMap<u64, Option<f64>> = HashMap::new();
     let mut attempts: HashMap<u64, i64> = HashMap::new();
     let mut failing: HashMap<u64, String> = HashMap::new();
+    let mut iters: HashMap<u64, Vec<String>> = HashMap::new();
     let mut current = 0u64;
 
     for raw in text.split('\n') {
@@ -99,6 +101,11 @@ pub(super) fn read_log(path: &Path, want: u64) -> Option<Logged> {
                 spent.remove(&round);
                 calls.remove(&round);
                 attempts.remove(&round);
+                iters.remove(&round);
+            }
+            "**Iter:**" => {
+                let reading = after(rest.get(1).copied().unwrap_or(""), "kpi");
+                iters.entry(current).or_default().push(reading);
             }
             "**Round-baseline:**" => {
                 if let Some(round) = round_of {
@@ -166,6 +173,7 @@ pub(super) fn read_log(path: &Path, want: u64) -> Option<Logged> {
         end_kpi: closing.get(&want).cloned().unwrap_or_default(),
         previous,
         counts,
+        iters: iters.remove(&want).unwrap_or_default(),
     })
 }
 

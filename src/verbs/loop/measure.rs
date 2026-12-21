@@ -10,6 +10,7 @@ use crate::verbs::{
 
 use super::contract::Contract;
 use super::format::{digits, is_number, number, whole};
+use super::iter::plateaued;
 use super::log::Logged;
 use super::stop_line;
 use super::world::World;
@@ -102,6 +103,10 @@ pub(super) fn measure(
             (line.to_owned(), met)
         }
         LoopStop::Gate => (format!("{}/0", logged.gates), logged.gates > 0),
+        LoopStop::Plateau => match contract.plateau {
+            Some(window) => plateaued(&logged.iters, window, &contract.direction),
+            None => (String::new(), false),
+        },
     }
 }
 

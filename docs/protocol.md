@@ -733,7 +733,7 @@ a missing clone is not evidence of drift.
 | `medha queue --accept atlas wire-it --force --lesson "..."` | closes it even when the verdict is `[stale]` or failed |
 | `medha queue --accept-merged atlas` | prints the tasks already on `origin/main`; writes nothing |
 | `medha queue --accept-merged atlas --yes --lesson "..."` | closes those and only those (`--dry-run` wins over `--yes`); a row whose cited sha is not in the clone or whose cited `PR #N` cannot be resolved, and that nothing else proves landed, is refused with exit 9, never closed on trust |
-| `medha queue --land atlas [slug...] --lesson "..."` | lands every named task (or every task in review) whose confidence is at or above `land.threshold` and whose pull request judges that commit with every check finished and green, then closes it through the same path as `--accept-merged`. A check that is still running is not a green check, and neither is a legacy commit status with `state: PENDING`. `--poll N` waits up to N seconds for a running check instead of refusing at once, with backoff capped at 30 s and a sleep that never runs past the deadline |
+| `medha queue --land atlas [slug...] --lesson "..."` | lands every named task (or every task in review) whose confidence is at or above `land.threshold` and whose pull request judges that commit with every check finished and green, then closes it through the same path as `--accept-merged`. A check that is still running is not a green check, and neither is a legacy commit status with `state: PENDING`. `--poll N` waits up to N seconds for a running check instead of refusing at once, with backoff capped at 30 s and a sleep that never runs past the deadline. The owner runs `--land` on a terminal; the night never passes `--yes` or `--land` |
 | `medha queue --weekly [atlas]` | the lessons of the last seven days, then the older ones that are candidates for a rule, then the projects whose anti-vision carries a sentence dated this week |
 | `medha queue --back atlas wire-it "reason"` | returns it to `in-progress` and appends `· back: reason` to the `**Run:**` |
 
@@ -1194,6 +1194,7 @@ The command runs in the project's `repo:`, must exit 0 and print one number.
 | `kpi` | Prints `<value> <direction> <delta-vs-previous-round>`; the delta is `unknown` before the first round. |
 | `round-start` | Runs the KPI and `bash tests/run.sh`, then, under the vault lock, adds one to `round` (nothing else writes it) and appends `**Round:** N · started <date> · kpi <value>` to `.medha/loop-log.md`. |
 | `round-end --kpi <value> [--failing <n>]` | Appends `**Round:** N · failing K · sha <7>` and the value with its delta. Without `--failing` it runs `bash tests/run.sh` to [count](#the-stall-rule). |
+| `iter-end` | Runs the KPI under the `MEDHA_LOOP_TIMEOUT` cap and appends `**Iter:** <n> · <date> · kpi <value\|unreadable> · <ok\|failed>` to the open round, then prints `iter <n> · kpi <value> · <outcome>`. A command that prints no number is `unreadable`, and one that exits non-zero or hits the cap is also `failed`; neither moves the reading. A round that already ended is refused (exit 2). |
 | `status` | One line per round. A round with no `round-end` is still counted and says `incomplete`. |
 | `contract` | Prints the KPI and every `boundary:` line with its enforcement. It never runs anything. |
 | `check` | Prints one line, `go` or `stop <condition> · <detail>`, and exits with the code below. The detail is `<spent>/<cap>`, except for `stall`. |
@@ -1228,6 +1229,7 @@ Nothing is normalised: a changed blank line is a changed plan.
 | 16 | `red-baseline` | `bash tests/run.sh` exited non-zero at `round-start`. |
 | 17 | `gate` | During the round `medha queue` refused a close (5 or 6), or `medha start` refused on the review WIP cap (7). |
 | 19 | `goal` | The `stop:` line of `loop.md` exited 0: the objective the loop was declared for is met. It runs capped by `MEDHA_LOOP_TIMEOUT` seconds (300 by default), and a line still running at the cap is not the goal. |
+| 21 | `plateau` | `plateau: N` is declared in `loop.md` and the last N `**Iter:**` readings of the round show no improvement on the first of them, in the `--direction` of the KPI (any change counts as movement when the direction is `none`). `unreadable` readings do not move, and N or more of them in a row are a plateau. Checked last, so `goal` wins. |
 
 The `goal` line is the only stop decided by a command the project writes, so it runs under the
 same watchdog as every other command `medha` starts: `MEDHA_LOOP_TIMEOUT` sets its cap in

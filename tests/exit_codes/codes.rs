@@ -36,6 +36,7 @@ fn loop_stop_reasons_map_to_10_through_17_and_19() {
         (LoopStop::RedBaseline, 16, "red-baseline"),
         (LoopStop::Gate, 17, "gate"),
         (LoopStop::Goal, 19, "goal"),
+        (LoopStop::Plateau, 21, "plateau"),
     ];
     assert_eq!(expected.len(), LoopStop::ALL.len());
     for (reason, code, name) in expected {
@@ -49,6 +50,9 @@ fn loop_stop_reasons_map_to_10_through_17_and_19() {
     assert_eq!(exit::LOOP_FIRST, 10);
     assert_eq!(exit::LOOP_LAST, 17);
     assert_eq!(exit::LOOP_GOAL, 19);
+    assert_eq!(exit::LOOP_PLATEAU, 21);
+    assert_eq!(exit::RUN_REVIEW_CAP, 22);
+    assert_ne!(exit::RUN_REVIEW_CAP, exit::LOOP_PLATEAU);
 }
 
 #[test]
