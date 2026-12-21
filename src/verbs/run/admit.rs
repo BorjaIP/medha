@@ -89,6 +89,9 @@ impl Plan {
     }
 
     pub fn next(&mut self, ctx: &Ctx, file: &Path) -> Result<Admission, MedhaError> {
+        if let Err(stop) = ctx.quota.wait(ctx) {
+            return Ok(Admission::Stop(stop));
+        }
         let dir = dir_of(file);
         if lock::is_interrupted() {
             return Ok(Admission::Stop(Stop::Interrupted));

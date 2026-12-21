@@ -6,6 +6,7 @@ use crate::paths;
 
 mod drivers;
 mod words;
+pub(crate) use drivers::quota_terms;
 pub use drivers::{Driver, expand_argument, read_drivers};
 mod land;
 pub use land::{LandPolicy, Transport, parse_land, read_land};

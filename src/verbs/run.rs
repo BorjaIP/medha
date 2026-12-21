@@ -22,6 +22,7 @@ mod orphan;
 mod pool;
 mod preset;
 mod publish;
+mod quota;
 mod recipe;
 mod recovery;
 mod retry;
@@ -49,10 +50,11 @@ pub fn run(
     if args.tasks == Some(0) {
         return Err(MedhaError::Usage("--tasks needs at least 1".to_owned()));
     }
-    let mut fallback = match args.budget.as_deref() {
-        Some(spec) => parse_budget(spec).map_err(MedhaError::Usage)?,
-        None => Budget::default(),
+    let budget = |spec| match spec {
+        Some(spec) => parse_budget(spec).map_err(MedhaError::Usage),
+        None => Ok(Budget::default()),
     };
+    let mut fallback = budget(args.budget.as_deref())?;
     let vault = config::resolve_vault(cli.vault.as_deref(), env)?;
     let file = find_project_in_vault(&vault, &args.project)?;
     let project_dir = dir_of(&file);
@@ -64,7 +66,7 @@ pub fn run(
     let mut command = if args.resume {
         Vec::new()
     } else {
-        recipe::resolve(&args, env)?
+        recipe::resolve(&mut args, env)?
     };
     let repo = repo_root()?;
     let doc = Document::read_file(&file)?;
@@ -113,16 +115,10 @@ pub fn run(
                 args.preset.clone_from(&journal.preset);
                 deadline = preset::apply(&mut args, &project_dir, clock)?;
             }
-            command = recipe::resolve(&args, env)?;
+            command = recipe::resolve(&mut args, env)?;
             args.parallel = args.parallel.or(journal.parallel);
             args.no_pr |= journal.no_pr;
-            fallback = journal
-                .budget
-                .as_deref()
-                .map(parse_budget)
-                .transpose()
-                .map_err(MedhaError::Usage)?
-                .unwrap_or_default();
+            fallback = budget(journal.budget.as_deref())?;
             resolve_base(&repo, Some(&journal.base))?
         }
     };
@@ -140,6 +136,7 @@ pub fn run(
     );
     let mut rows = Vec::new();
     let mut ctx = Ctx {
+        quota: &quota::Gate::new(&args, &project_dir, env),
         deadline,
         spend: Vec::new(),
         command,
@@ -156,7 +153,6 @@ pub fn run(
     if args.parallel.unwrap_or(1) > 1 {
         return pool::run(&mut ctx, &file, stderr);
     }
-    let stop_file = state_file(&project_dir, "stop");
     let mut report = journal.report.clone();
     let mut seen: Vec<_> = journal.workers.iter().map(|w| w.0.clone()).collect();
     let mut attempted = seen.len();
@@ -166,7 +162,7 @@ pub fn run(
         if lock::is_interrupted() {
             break Stop::Interrupted;
         }
-        if stop_file.exists() {
+        if state_file(&project_dir, "stop").exists() {
             break Stop::Halted;
         }
         if deadline.is_some_and(|end| clock.now() >= end) {
@@ -232,6 +228,10 @@ pub fn run(
         stderr.push_str(&warning);
         let now = stamp(clock);
         let (name, detail) = match verdict {
+            Verdict::Paused(stop) => {
+                report.push_str(&format!("{}: in-progress (quota)\n", pick.slug));
+                break stop;
+            }
             Verdict::NoSlot => {
                 break Stop::ReviewCap {
                     in_review: cap,
@@ -280,7 +280,7 @@ pub fn run(
             env,
         ));
     };
-    if !stop.recoverable(args.resume) {
+    if !stop.recoverable(args.resume || ctx.quota.stopped()) {
         journal.finish(&stamp(clock), env)?;
     }
     let mut out = stop.finish(report, reviewed, blocked);
