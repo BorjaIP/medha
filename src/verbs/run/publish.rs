@@ -1,0 +1,47 @@
+use crate::verbs::pr;
+use crate::worktree::{self, Worktree};
+
+use super::fault::{Fail, fail, judged, tag};
+use super::select::Pick;
+use super::text::pr_args;
+use super::worker::Ctx;
+
+fn uncommitted(tree: &Worktree) -> Result<Option<String>, Fail> {
+    let status = worktree::git(&tree.path, &["status", "--porcelain"]).map_err(fail("git"))?;
+    let names: Vec<&str> = status.lines().filter_map(|line| line.get(3..)).collect();
+    if names.is_empty() {
+        return Ok(None);
+    }
+    let shown = names.iter().take(5).copied().collect::<Vec<_>>().join(", ");
+    let more = names.len().saturating_sub(5);
+    let tail = if more > 0 {
+        format!(" (+{more} more)")
+    } else {
+        String::new()
+    };
+    Ok(Some(format!(
+        "uncommitted changes the PR would not carry: {shown}{tail}"
+    )))
+}
+
+pub(super) fn publish(ctx: &Ctx, pick: &Pick, tree: &Worktree, sha: &str) -> Result<String, Fail> {
+    if let Some(why) = uncommitted(tree)? {
+        return Err(Fail::Task(why));
+    }
+    if ctx.args.no_pr {
+        return Ok(format!("commit {sha}"));
+    }
+    worktree::git(&tree.path, &["push", "-u", "origin", &tree.branch]).map_err(fail("push"))?;
+    ctx.phase(pick, "pushed", 0, "").map_err(fail("journal"))?;
+    let pushed = format!("left behind: branch {} pushed to origin", tree.branch);
+    let args = pr_args(ctx, pick, sha).map_err(|failure| tag(failure, &pushed))?;
+    let opened =
+        judged(pr::run_in(&args, &tree.path), "pr").map_err(|failure| tag(failure, &pushed))?;
+    ctx.phase(pick, "pr", 0, "").map_err(fail("journal"))?;
+    Ok(
+        match opened.stdout.lines().find(|line| !line.trim().is_empty()) {
+            Some(url) => format!("PR {}", url.trim()),
+            None => "PR opened".to_owned(),
+        },
+    )
+}
