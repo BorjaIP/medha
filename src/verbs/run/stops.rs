@@ -23,6 +23,15 @@ fn ended(report: String, exit_code: i32) -> VerbOutput {
 }
 
 impl Stop {
+    pub(super) fn pause_reason(&self) -> &'static str {
+        match self {
+            Self::BudgetUsd(_) => "budget-usd",
+            Self::Interrupted => "interrupted",
+            Self::Stuck => "block-failed",
+            _ => "quota",
+        }
+    }
+
     pub(super) fn recoverable(&self, resume: bool) -> bool {
         matches!(self, Self::Interrupted | Self::Stuck | Self::Quota)
             || resume

@@ -69,6 +69,10 @@ pub struct NightlyArgs {
 }
 #[derive(Clone, Debug, Args)]
 pub struct RunArgs {
+    #[arg(long, value_name = "SLUG", conflicts_with_all = ["preset", "tasks", "list_runs"], help = "Iterate one mode::goal task until stop: holds")]
+    pub goal: Option<String>,
+    #[arg(long, value_name = "N", requires = "goal", value_parser = clap::value_parser!(u8).range(1..=100), help = "Maximum goal iterations (1 to 100; default 10)")]
+    pub iterations: Option<u8>,
     #[arg(help = "Project folder or `project:` slug")]
     #[arg(long, value_name = "SLUG")]
     pub project: String,

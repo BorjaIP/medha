@@ -168,7 +168,10 @@ pub(super) fn dispatch(
                 world.contract.round
             )
         }
-        "iter-end" => iter::iter_end(world, cli, now, env, &mut stderr)?,
+        "iter-end" => {
+            let (iteration, reading, outcome) = iter::iter_end(world, cli, now, env, &mut stderr)?;
+            format!("iter {iteration} · kpi {reading} · {outcome}\n")
+        }
         "status" => {
             if !world.log.is_file() {
                 "no round has been started\n".to_owned()
@@ -191,27 +194,19 @@ pub(super) fn dispatch(
             out
         }
         "check" => {
-            let logged = current_round(world)?;
-            let wall = round_wall(&logged, now)?;
-            let cap = stop_line::stop_timeout(env);
-            let out = "go\n".to_owned();
-            for reason in LoopStop::ALL {
-                let (detail, stop) =
-                    measure(reason, &logged, wall, &world.contract, cap, &mut stderr);
-                if stop {
-                    let note = if reason == LoopStop::Stall {
-                        STALL_NOTE
-                    } else {
-                        ""
-                    };
-                    return Ok(VerbOutput {
-                        stdout: format!("stop {} · {detail}{note}\n", reason.as_str()),
-                        stderr,
-                        exit_code: u8::try_from(reason.code()).unwrap_or(1),
-                    });
-                }
+            if let Some((reason, detail)) = check(world, now, env, &mut stderr)? {
+                let note = if reason == LoopStop::Stall {
+                    STALL_NOTE
+                } else {
+                    ""
+                };
+                return Ok(VerbOutput {
+                    stdout: format!("stop {} · {detail}{note}\n", reason.as_str()),
+                    stderr,
+                    exit_code: u8::try_from(reason.code()).unwrap_or(1),
+                });
             }
-            out
+            "go\n".to_owned()
         }
         "stop" => {
             let condition = operand.unwrap_or_default();
@@ -256,4 +251,30 @@ pub(super) fn dispatch(
         stderr,
         exit_code: 0,
     })
+}
+
+pub(super) fn check(
+    world: &World,
+    now: &str,
+    env: &dyn Fn(&str) -> Option<OsString>,
+    stderr: &mut String,
+) -> Result<Option<(LoopStop, String)>, MedhaError> {
+    let logged = current_round(world)?;
+    let wall = round_wall(&logged, now)?;
+    let cap = stop_line::stop_timeout(env);
+    if let (Some(tree), Some(line)) = (&world.tree, &world.contract.stop)
+        && stop_line::goal_in(line, Some(tree), cap, stderr)
+    {
+        return Ok(Some((LoopStop::Goal, line.clone())));
+    }
+    for reason in LoopStop::ALL {
+        if reason == LoopStop::Goal && world.tree.is_some() {
+            continue;
+        }
+        let (detail, stop) = measure(reason, &logged, wall, &world.contract, cap, stderr);
+        if stop {
+            return Ok(Some((reason, detail)));
+        }
+    }
+    Ok(None)
 }
