@@ -109,7 +109,7 @@ impl Journal {
             pid,
             repo: repo.into(),
             base: base.into(),
-            tasks: args.tasks,
+            tasks: args.tasks.unwrap_or(1),
             budget: args.budget.clone(),
             no_pr: args.no_pr,
             harness: args.harness.clone(),

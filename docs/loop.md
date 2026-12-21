@@ -5,7 +5,7 @@ means, so that a nightly round can be judged instead of admired.
 
 ## One declaration
 
-The **frontmatter** is the contract of a round (`kpi:`, `budget:`, `stages:`), read only by
+The **frontmatter** is the contract of a round (`kpi:`, `budget:`, `stages:`), read by
 `medha loop` and described in [protocol.md, "The loop"](protocol.md#the-loop).
 `medha init` scaffolds it. The KPI is declared there once.
 
@@ -31,7 +31,8 @@ Prose for humans only.
 | frontmatter | `night: <HH:MM>-<HH:MM>` | optional: the window the night loop may run in, in the machine's clock. `22:00-06:00` crosses midnight. See [nightly.md](nightly.md) |
 | frontmatter | `night-days: <list or range>` | optional: the days a window may open on, `mon-fri` or `mon,wed,sat`. A window that crosses midnight belongs to the day it opens. Left out, every day |
 | frontmatter | `night-tasks: <n>` | optional: at most this many tasks per night, 1 to 999 |
-| frontmatter | `night-harness: <list>` | optional: the harnesses the night may drive, in order, such as `claude-code,codex` |
+| frontmatter | `night-harness: <label>` | the night preset's declared driver, such as `hermes`; only the first label of a legacy list is used |
+| frontmatter | `usd: 5usd` under `budget:` | optional: `medha loop check` and `medha run` stop with `23 budget-usd` when reported spend reaches the limit or a launch reports no cost. With a $5 cap, two $3 launches can finish but a third cannot start in that open round. |
 | frontmatter | `plateau: <n>` | optional: an integer of 2 or more. `medha loop iter-end` records one KPI reading per iteration, and `medha loop check` stops with `21 plateau` when the last `n` readings of the round show no improvement in the KPI's direction. An unreadable reading counts as no movement, but a window with fewer than two numeric readings is a plateau only when every reading in it is unreadable |
 | frontmatter | `discovered: <per-task>/<per-run>` | optional: how many tasks `medha add --discovered-by` may file, per source task and per run. Two integers of 1 or more, `3/10` when left out |
 | frontmatter | `discovered-owner: me\|agent` | optional: who owns a discovered task, `me` when left out. `agent` puts it on the ready queue; an explicit `--owner` wins |
@@ -140,7 +141,32 @@ wall or token cap and no `--budget` carrying one is reported `skipped: no budget
 launched. A task with an invalid slug is blocked before the run builds a worktree path.
 `--dry-run` prints the schedule and touches nothing.
 
-The run ends on its first stop: `drained` (nothing ready), `tasks` (`--tasks` attempted, default 1),
+`medha run --project atlas --preset night` uses the [night settings](nightly.md#when-the-night-runs)
+for the driver, task limit and window. A window end or an explicit `--until HH:MM` stops dispatch
+between tasks with `stop: window` (exit 0), without interrupting the current task.
+
+`medha run` is the native runner. It takes the ready tasks one at a time, in the order `medha ready` lists them. It refuses to start,
+with exit 6, when `verify.md` is missing or its command is not approved, when the base branch does not exist, or when another `medha
+run` already holds the project (a lease file in `<project>/.medha/run.lock` with the holder's pid; a lease whose process is gone is
+taken over). For each task it checks that a review slot is free, creates `<repo>/.medha/wt/<slug>` on branch `task/<slug>`, cut from
+`origin/<base>` (else the local `<base>`), where `<base>` is `--base` or the repository's default branch (`main` when it cannot be
+read), and never from the directory the run was started in. A `.gitignore` of `*` in `<repo>/.medha/` keeps all of it out of commits. It
+starts the task there with a baseline measured in that worktree, and a task whose baseline was skipped is blocked before the command
+runs. The selected command runs under the task's `budget::`, then the runner verifies, refuses a worktree with uncommitted files, and
+pushes, opens the pull request against `<base>` with `--no-auto` and moves the task to `review`. Any failure after the start, a push
+included, leaves the task `blocked` with the reason, which names the branch or pull request left behind, and deletes nothing remote. A
+task another writer started first is skipped, not blocked, and the worktree and branch the run created for it are removed. `--no-pr`
+skips the push and the pull request and reviews with the commit as the trace. `{slug}`, `{worktree}` and `{brief}` in the arguments are
+replaced, `{brief}` being a file with the task's title, description and acceptance under `<repo>/.medha/briefs/`; the command gets
+`MEDHA_RUN`, `MEDHA_TASK` and `MEDHA_PROJECT` in its environment. When the command after `--` is a single shell string the placeholders
+are substituted unquoted, so a path with spaces or shell characters breaks it: pass the command as separate arguments after `--`. A task
+with no `budget::` wall, token or USD cap and no `--budget` carrying one is reported `skipped: no budget` and never launched, and a slug
+that is not a task slug is skipped. `--dry-run` prints the schedule and touches nothing.
+
+`budget::12.5usd` or `--budget 12.5usd` caps one launch (0–10000 dollars, at most two decimals).
+The check is post-hoc: a [driver](configuration.md#declared-drivers) reports the cost at the end. Medha cannot stop it mid-launch or calculate prices.
+
+The run ends on its first stop: `budget-usd` (exit 23, before the next launch), `drained` (nothing ready), `tasks` (`--tasks` attempted, default 1),
 `stop-file` (`<project>/.medha/stop` exists), `review-cap` (exit 22: the project already holds
 `review_wip_cap` tasks in review; the runner never passes `--override-wip`), `interrupted` (exit
 130: Ctrl-C ends the run at once and touches no other task; the interrupted task is left `blocked`
@@ -246,7 +272,9 @@ while slug=$(medha ready --project p --json | jq -r '.[0].slug'); do
 done
 ```
 
-`integrations/night/run.sh` is that loop written down for an unattended night: `queue
+### The superseded Bash loop
+
+`integrations/night/run.sh` is the old implementation, no longer started by the timer: `queue
 --accept-merged` first, without `--yes`, so a pull request somebody else merged is listed in the
 digest as a row a person can close instead of lingering in
 review, one worktree per task cut from `origin/main` — or from the `base::<sha>` token the task
@@ -255,7 +283,7 @@ recorded on the task with `start --worktree`, one receipt per task
 carrying both exit codes, a pull request only after the loop re-runs both suites itself, and a stop
 when the board empties, a cap is reached, `MAX_FAILS` tasks in a row come out red, or `<out>/stop`
 exists. A `base::` that names no commit in the checkout is written down as `bad-base` and skipped
-instead of running somewhere else. The script never merges and never closes a task.
+instead of running somewhere else. Only the script can arm auto-merge with `night-merge: auto`.
 
 Four things are the binary's and are calls to it: `preflight` before the first task, `harness` for
 the driver order, `cleanup` for the trees a finished task no longer needs, and `pr` for the pull

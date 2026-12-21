@@ -37,6 +37,7 @@ fn loop_stop_reasons_map_to_10_through_17_and_19() {
         (LoopStop::Gate, 17, "gate"),
         (LoopStop::Goal, 19, "goal"),
         (LoopStop::Plateau, 21, "plateau"),
+        (LoopStop::BudgetUsd, 23, "budget-usd"),
     ];
     assert_eq!(expected.len(), LoopStop::ALL.len());
     for (reason, code, name) in expected {

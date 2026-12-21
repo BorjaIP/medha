@@ -26,6 +26,7 @@ pub(super) fn measure(
     stderr: &mut String,
 ) -> (String, bool) {
     match reason {
+        LoopStop::BudgetUsd => super::usd::measure(logged, contract),
         LoopStop::BudgetTokens => match logged.tokens {
             Some(tokens) => {
                 let detail = format!("{}/{}", whole(tokens), contract.tokens);
