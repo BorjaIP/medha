@@ -10,6 +10,17 @@ pub struct HarnessArgs {
     pub names: Vec<String>,
 }
 #[derive(Debug, Args)]
+pub struct SkillsArgs {
+    #[arg(help = "`check` compares installed skills with the embedded ones and writes nothing")]
+    #[arg(value_name = "COMMAND")]
+    pub command: String,
+    #[arg(
+        help = "A skills directory to check, repeatable (default: ~/.claude/skills and ~/.hermes/skills)"
+    )]
+    #[arg(long, value_name = "DIR")]
+    pub dir: Vec<std::path::PathBuf>,
+}
+#[derive(Debug, Args)]
 pub struct CleanupArgs {
     #[arg(help = "Only this project (folder or `project:` slug)")]
     #[arg(long, value_name = "SLUG")]

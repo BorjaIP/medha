@@ -28,6 +28,8 @@ print(json.dumps([{"slug": rows[0], "description": "do it"}] if rows else []))'
   cleanup|verify) : ;;
   pr)
     echo used >> "$d/pr-rendered"
+    echo "$*" >> "$d/pr-args"
+    case " $* " in *" --no-auto "*) ;; *) gh pr merge 7 --auto --squash --delete-branch ;; esac
     while [ $# -gt 0 ]; do
       [ "$1" = --verified-file ] && verified=$2
       shift

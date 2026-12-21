@@ -225,7 +225,7 @@ one() {
         "$cargo_rc" "$suite_rc" "$wt"
       tail -3 "$LOG/$slug.suite"
     } > "$LOG/$slug.verified"
-    ( cd "$wt" && "$MEDHA" pr --base main --title "$(git log -1 --pretty=%s | cut -c1-72)" \
+    ( cd "$wt" && "$MEDHA" pr $(merge_flag) --base main --title "$(git log -1 --pretty=%s | cut -c1-72)" \
       --what-file "$LOG/$slug.what" --why-file "$LOG/$slug.why" --verified-file "$LOG/$slug.verified" ) \
       >>"$LOG/$slug.log" 2>&1
     pr=$( cd "$wt" && gh pr view --head "$br" --json number --jq .number 2>/dev/null )

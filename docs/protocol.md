@@ -125,6 +125,7 @@ A blank line does not close a task: a `**Field:**` below it is still that task's
   **Optimizing:** <what a failed run was actually pursuing, in one sentence>
   **Budget:** opened <YYYY-MM-DD HH:MM> · <caps> · spent <tokens> tokens, <calls> calls, <turns> turns, peak <tokens>, <seconds>s
   **Plan:** sha256:<64 hex> · <YYYY-MM-DD HH:MM>
+  **Origin:** discovered by <slug> · run <id|unknown> · <harness> · <YYYY-MM-DD HH:MM>
 ```
 
 `**Optimizing:**` is the sentence a failed run gave when asked what it was actually
@@ -1101,7 +1102,7 @@ closed, not a property of every intermediate commit.
 
 ## 13. What the loop promises
 
-Seven decisions from `notes/decisions.md` (D9-D15) change what a user is promised, so they are
+Eight decisions from `notes/decisions.md` (D9-D16) change what a user is promised, so they are
 written here next to the mechanism that enforces each. A promise without a mechanism is the thing
 this section exists to prevent.
 
@@ -1112,8 +1113,9 @@ this section exists to prevent.
 | **D11** A budget stop is its own outcome | `**Budget:** … · stop <dimension>`, status `blocked`. Never `review`: dressing a stop as a success is how a morning review loses its meaning |
 | **D12** Acceptance is authored by the human | `verify.md` sits next to the project note, names its author on `written-by:`, and `medha verify` refuses anything but a declared person's command (exit 18); `medha start` skips a baseline it does not trust, so a worker can ask for verification and cannot choose what it means |
 | **D13** One executor host per project | the lock is a directory under the vault; Syncthing is transport. Two hosts is a `*.sync-conflict-*`, and `medha lint` reports it rather than merging |
-| **D14** No daemon, no scheduler, no self-grading | there is no process to install: every entry point is a `medha` verb, run by whoever asks. Only `me` moves a task to `done` |
-| **D15** Parallelism arrives last | worktrees and leases exist in the skills; the ledger only guarantees one writer at a time |
+| **D14** No daemon, no resident scheduler, no self-grading | there is no process to install: every entry point is a `medha` verb, run by whoever asks, and a foreground verb ends when its work ends. Scheduling stays in systemd. Only `me` moves a task to `done` |
+| **D15** N worktrees, one ledger writer at a time | parallel work runs in N worktrees, the ledger admits one writer at a time, and a budget is reserved before a launch, never after it |
+| **D16** A native runner launches only what the owner declared | discovered work enters the backlog with an `**Origin:**` and never starts itself; `medha run` (planned, not yet in the binary) launches only the command the owner declared; what happens inside a launch is the harness's business, and no harness name is compiled into the binary because drivers are declared in `config.md` |
 
 What this section does **not** promise: that a skill is followed, that a model obeys a refusal in
 prose, or that a transcript cannot contain an instruction. Those are data problems, and the answer

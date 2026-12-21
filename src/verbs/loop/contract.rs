@@ -81,6 +81,7 @@ pub(super) fn contract(path: &Path, text: &str) -> Result<Contract, MedhaError> 
                     | "night-days"
                     | "night-tasks"
                     | "night-harness"
+                    | "night-merge"
             ) {
                 return Err(fail(line, &format!("unknown key {key}")));
             }

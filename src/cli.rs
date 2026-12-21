@@ -15,7 +15,7 @@ mod report;
 mod task;
 
 pub use delivery::{LoopArgs, PrArgs, QueueArgs, RoundArgs};
-pub use ops::{CleanupArgs, HarnessArgs, NightlyArgs};
+pub use ops::{CleanupArgs, HarnessArgs, NightlyArgs, SkillsArgs};
 pub use project::{AcceptanceArgs, ArchiveArgs, InitArgs, MigrateArgs, NoteArgs, VerifyArgs};
 pub use report::{
     AuditArgs, DailyArgs, IndexArgs, LintArgs, ListArgs, ReadyArgs, ScoreArgs, StatusArgs,
@@ -139,6 +139,10 @@ pub enum Command {
     Queue(QueueArgs),
     #[command(about = "The harness preference order, and the one config line that sets it")]
     Harness(HarnessArgs),
+    #[command(
+        about = "Report installed skills that differ from the embedded ones, or call a retired script (read-only)"
+    )]
+    Skills(SkillsArgs),
     #[command(about = "Remove the worktrees that done and review tasks no longer need")]
     Cleanup(CleanupArgs),
     #[command(

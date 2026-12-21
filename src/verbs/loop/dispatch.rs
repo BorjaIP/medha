@@ -10,7 +10,7 @@ use super::contract::contract;
 use super::format::{delta_of, digits, is_number};
 use super::log::{current_round, read_log, round_wall, status};
 use super::measure::{
-    SUITE, append_log, bump_round, failing_count, head_sha, measure, run_kpi, run_suite,
+    append_log, bump_round, failing_count, head_sha, measure, run_kpi, run_suite, suite_command,
 };
 use super::plan;
 use super::stop_line;
@@ -32,7 +32,7 @@ pub(super) fn dispatch(
     let mut stderr = String::new();
     let stdout = match command {
         "kpi" => {
-            let value = run_kpi(world, &mut stderr)?;
+            let value = run_kpi(world, stop_line::stop_timeout(env), &mut stderr)?;
             let mut previous = String::new();
             if world.contract.round >= 1
                 && let Some(logged) = read_log(&world.log, world.contract.round)
@@ -52,13 +52,15 @@ pub(super) fn dispatch(
             )
         }
         "round-start" => {
-            let value = run_kpi(world, &mut stderr)?;
+            let cap = stop_line::stop_timeout(env);
+            let value = run_kpi(world, cap, &mut stderr)?;
             let dir = world.run_dir();
+            let suite = suite_command(world)?;
             stderr.push_str(&format!(
-                "medha: running the baseline in {}: bash {SUITE}\n",
+                "medha: running the baseline in {}: {suite}\n",
                 dir.display()
             ));
-            let baseline = run_suite(&dir, None)?;
+            let baseline = run_suite(&dir, &suite, cap, None)?;
             let options = world.options(cli, env)?;
             let guard = lock::acquire_with(&world.dir, &options, env)?;
             let before = read_snapshot(&world.loop_md)?;
@@ -126,11 +128,12 @@ pub(super) fn dispatch(
                         .parent()
                         .unwrap_or_else(|| Path::new("."))
                         .join(format!("loop-suite-{}.log", world.contract.round));
+                    let suite = suite_command(world)?;
                     stderr.push_str(&format!(
-                        "medha: running the suite in {}: bash {SUITE}\n",
+                        "medha: running the suite in {}: {suite}\n",
                         dir.display()
                     ));
-                    let code = run_suite(&dir, Some(&log))?;
+                    let code = run_suite(&dir, &suite, stop_line::stop_timeout(env), Some(&log))?;
                     failing_count(&log, code)?
                 }
             };

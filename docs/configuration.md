@@ -71,6 +71,21 @@ The skills call `medha` verbs, so nothing else is installed: no helper scripts a
 plugin install carries `templates/Project.md` at the plugin root, which is where `/medha-init` reads
 it; the copy under `~/.config/medha/templates/` is not written by any installer.
 
+## Checking installed skills
+
+`medha skills check [--dir <DIR>]...` compares the nine skills in each directory (default
+`~/.claude/skills` and `~/.hermes/skills`) with the ones compiled into the binary and writes nothing.
+It prints one line per problem and exits 6 when there is any, 0 otherwise:
+
+| Line | Meaning |
+|---|---|
+| `missing <path>` | the skill's `SKILL.md` is not there |
+| `stale <path>` | the file differs from the embedded copy |
+| `legacy-script <path>` | a file in the skill folder names `medha-*.sh`, `mdn-*.sh` or `~/.config/medha/scripts` |
+| `no-medha-on-path` | no `medha` executable is on `PATH` |
+
+Fix a report by running `medha init --skills <DIR>` again.
+
 ## Model hints
 
 The skills carry no `model:` hint: each harness runs them on the model the session already uses.

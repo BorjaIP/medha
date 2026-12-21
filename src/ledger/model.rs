@@ -102,6 +102,7 @@ pub enum BlockKind {
     Note,
     Budget,
     Plan,
+    Origin,
     Unknown(String),
 }
 
@@ -122,6 +123,7 @@ impl BlockKind {
             "Note" => Self::Note,
             "Budget" => Self::Budget,
             "Plan" => Self::Plan,
+            "Origin" => Self::Origin,
             other => Self::Unknown(other.to_string()),
         }
     }
@@ -142,6 +144,7 @@ impl BlockKind {
             Self::Note => "Note",
             Self::Budget => "Budget",
             Self::Plan => "Plan",
+            Self::Origin => "Origin",
             Self::Unknown(s) => s.as_str(),
         }
     }
@@ -163,6 +166,7 @@ impl BlockKind {
             Self::Budget => 11,
             Self::Plan => 12,
             Self::Unknown(_) => 13,
+            Self::Origin => 14,
         }
     }
 }

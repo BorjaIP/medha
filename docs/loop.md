@@ -69,6 +69,12 @@ because a clock ran out or a budget did. It runs under a cap of `MEDHA_LOOP_TIME
 by default), because a check sits between tasks: a line that hangs is killed at the cap, and a
 timed-out line is the goal not met, never a refusal.
 
+The same cap bounds the commands a round runs. `kpi`, `round-start` and `round-end` kill the KPI
+command, or the suite, and its whole process group at `MEDHA_LOOP_TIMEOUT` seconds and refuse with
+exit 4, naming the command and the cap. The suite is the `command:` line of the project's
+`verify.md` when a person approved it (an unapproved one is refused, exit 4), and `bash tests/run.sh`
+when the project has no such line.
+
 ```yaml
 stop: bash tests/goal.sh          # exits 0 when the objective is met
 ```
@@ -81,9 +87,10 @@ Three declarations worth writing down, all of them the same line:
 | **these five tasks**, then stop | `stop: test "$(grep -c '^- \[x\] #task.*slug::\(a\|b\|c\|d\|e\)' medha/atlas/project.md)" -ge 5` |
 | **the whole backlog**, until it is empty | `stop: test "$(grep -c '^- \[ \] #task.*owner::agent' medha/atlas/project.md)" -eq 0` |
 
-Medha does not loop on its own: the line is a condition, and whatever runs the rounds (a person, a
-harness's own loop, `/goal`) decides how the work inside a round happens. What Medha adds is that
-the condition is written down, checked every round, and named in the receipt when it fires.
+`medha run` launches the command the owner declared; what happens inside a launch is the harness's
+business. `medha run` is planned and not yet in the binary: today whatever runs the rounds (a
+person, a harness's own loop, `/goal`) decides how the work inside a round happens. What Medha adds
+is that the condition is written down, checked every round, and named in the receipt when it fires.
 
 ## Why `blind::` is an error when it is missing
 
@@ -120,7 +127,8 @@ warns, without failing, when a project folder has none.
 
 ## The board loop: the harness iterates, Medha answers
 
-Medha does not drive an agent, and it does not decide how a harness loops *inside* a task. It
+A run never merges and never closes a task, and Medha does not decide how a harness loops
+*inside* a task. It
 answers the two questions a loop needs, and nothing else: **what may start now** (`ready`) and
 **whether the loop should still be going** (`loop check`, `stop:`). Everything between those two is
 the harness's business.
@@ -142,7 +150,7 @@ recorded on the task with `start --worktree`, one receipt per task
 carrying both exit codes, a pull request only after the loop re-runs both suites itself, and a stop
 when the board empties, a cap is reached, `MAX_FAILS` tasks in a row come out red, or `<out>/stop`
 exists. A `base::` that names no commit in the checkout is written down as `bad-base` and skipped
-instead of running somewhere else. It never merges.
+instead of running somewhere else. The script never merges and never closes a task.
 
 Four things are the binary's and are calls to it: `preflight` before the first task, `harness` for
 the driver order, `cleanup` for the trees a finished task no longer needs, and `pr` for the pull
