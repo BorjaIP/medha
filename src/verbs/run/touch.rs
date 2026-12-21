@@ -60,7 +60,7 @@ fn star(pattern: &[u8]) -> usize {
 }
 
 fn overlap(left: &str, right: &str) -> bool {
-    let mut pending = vec![(left.as_bytes(), right.as_bytes())];
+    let mut pending = vec![(left, right)];
     let mut seen = HashSet::new();
     while let Some((a, b)) = pending.pop() {
         if !seen.insert((a.len(), b.len())) {
@@ -69,24 +69,32 @@ fn overlap(left: &str, right: &str) -> bool {
         if seen.len() > 65536 || (a.is_empty() && b.is_empty()) {
             return true;
         }
-        let (x, y) = (star(a), star(b));
+        let (x, y) = (star(a.as_bytes()), star(b.as_bytes()));
         if x > 0 {
             pending.push((&a[x..], b));
         }
         if y > 0 {
             pending.push((a, &b[y..]));
         }
-        let (Some(&l), Some(&r)) = (a.first(), b.first()) else {
+        if let Some(rest) = a.strip_prefix("**/") {
+            pending.push((rest, b));
+        }
+        if let Some(rest) = b.strip_prefix("**/") {
+            pending.push((a, rest));
+        }
+        let (Some(l), Some(r)) = (a.chars().next(), b.chars().next()) else {
             continue;
         };
         let matches = match (l, r) {
-            (b'?' | b'*', b'/') => x == 2,
-            (b'/', b'?' | b'*') => y == 2,
-            (b'?' | b'*', _) | (_, b'?' | b'*') => true,
+            ('?' | '*', '/') => x == 2,
+            ('/', '?' | '*') => y == 2,
+            ('?' | '*', _) | (_, '?' | '*') => true,
             _ => l == r,
         };
         if matches {
-            pending.push((&a[usize::from(x == 0)..], &b[usize::from(y == 0)..]));
+            let next_a = if x == 0 { &a[l.len_utf8()..] } else { a };
+            let next_b = if y == 0 { &b[r.len_utf8()..] } else { b };
+            pending.push((next_a, next_b));
         }
     }
     false
@@ -94,7 +102,20 @@ fn overlap(left: &str, right: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::overlap;
+    use super::{Touch, overlap};
+
+    #[test]
+    fn question_mark_consumes_one_unicode_scalar() {
+        let one = Touch::Globs("d?.txt".into());
+        let two = Touch::Globs("d??.txt".into());
+        for scalar in ['e', 'é', '界', '🦀'] {
+            let path = Touch::Globs(format!("d{scalar}.txt"));
+            assert!(one.conflicts(&path), "d?.txt vs d{scalar}.txt");
+            assert!(path.conflicts(&one));
+            assert!(!two.conflicts(&path));
+            assert!(!path.conflicts(&two));
+        }
+    }
 
     #[test]
     fn intersection_tracks_segments_empty_matches_and_suffixes() {
@@ -107,9 +128,12 @@ mod tests {
             ("*.rs", "*.md", false),
             ("src/*a?", "src/b*b", true),
             ("**", "x/y/z", true),
+            ("**/x", "x", true),
+            ("a/**/b", "a/b", true),
+            ("src/**/main.rs", "src/main.rs", true),
         ] {
-            assert_eq!(overlap(left, right), expected);
-            assert_eq!(overlap(right, left), expected);
+            assert_eq!(overlap(left, right), expected, "{left} vs {right}");
+            assert_eq!(overlap(right, left), expected, "{right} vs {left}");
         }
     }
 }
