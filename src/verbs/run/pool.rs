@@ -133,14 +133,14 @@ pub(super) fn run(
         Ok(())
     })?;
     ctx.spend = spend;
-    let stop = if lock::is_interrupted() {
-        Stop::Interrupted
-    } else if let Some(err) = error {
-        return Err(err);
-    } else {
-        stop.ok_or_else(|| MedhaError::Failure("the stop reason is missing".into()))?
-    };
-    if !stop.recoverable(ctx.args.resume || ctx.quota.stopped()) {
+    if lock::is_interrupted() {
+        stop = Some(Stop::Interrupted);
+        error = None;
+    }
+    if error.is_none()
+        && let Some(reason) = &stop
+        && !reason.recoverable(ctx.args.resume || ctx.quota.stopped())
+    {
         ctx.journal.finish(&stamp(ctx.clock), ctx.env)?;
     }
     let mut report = plan.report;
@@ -175,7 +175,17 @@ pub(super) fn run(
         report.push_str(&format!("{slug}: {summary}\n"));
         rows.push((slug, verdict));
     }
-    let mut out = stop.finish(report, reviewed, blocked);
+    if let Some(err) = error {
+        report.push_str("stop: admission-error\n");
+        let mut out = VerbOutput::new(report, stderr);
+        digest::finish(ctx, file, &ctx.journal.started, &rows, &mut out);
+        let _ = write!(std::io::stdout().lock(), "{}", out.stdout);
+        let _ = write!(std::io::stderr().lock(), "{}", out.stderr);
+        return Err(err);
+    }
+    let mut out = stop
+        .ok_or_else(|| MedhaError::Failure("the stop reason is missing".into()))?
+        .finish(report, reviewed, blocked);
     out.stderr = stderr;
     digest::finish(ctx, file, &ctx.journal.started, &rows, &mut out);
     Ok(out)

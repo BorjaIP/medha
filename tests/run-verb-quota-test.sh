@@ -34,10 +34,11 @@ case "$slug" in
     if [ ! -e "$dir/hit.times" ]; then
       stamp hit
       echo 429
-      exit 0
+      exit 7
     fi ;;
   pool-2|pool-3) stamp "$slug"; await_file hit; sleep 0.3 ;;
   pool-*) stamp "$slug" ;;
+  t-success) echo 'example: 429' ;;
   t-tail) printf '429%65536s' ' '; exit 7 ;;
   t-backoff)
     stamp "$slug"
@@ -78,6 +79,13 @@ raw="$dir/.verify/t-hit.runs.log"
 grep -q '^## Quota$' "$digest" && grep -Eq 'hits: 1 .*paused: [0-9.]+s .*ended on quota: no' "$digest" &&
   [[ "$out" != *private-value* ]] && [ -s "$raw" ] && ! grep -q 'private-value' "$runs/hit.md" "$digest" "$note" "$raw"
 check "the digest reports quota usage without exposing driver output" "$?"
+
+task backlog high t-success ' budget::1m' | proj 5
+out="$(MEDHA_RUN=success run --harness hermes --quota-total 1s)"
+[ "$?" = 0 ] && [ "$(status_of t-success)" = status::review ] &&
+  [ "$(grep -c 't-success · driver' "$runs/success.md")" = 1 ] &&
+  grep -q 'example: 429' "$dir/.verify/t-success.runs.log"
+check "successful output matching a quota term is logged without retry" "$?"
 
 task backlog high t-plain ' budget::1m' | proj 5
 out="$(MEDHA_RUN=plain run --harness codex)"
@@ -130,7 +138,7 @@ for i in (4, 5):
     started, = times(f"pool-{i}")
     assert started >= hit + 3
 PY
-check "one hit on exit zero pauses new launches and the retry, not running peers" "$?"
+check "one hit on nonzero exit pauses new launches and the retry, not running peers" "$?"
 
 paused() {
   task backlog high "$1" ' budget::1m,1a' | proj 5

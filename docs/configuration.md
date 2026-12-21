@@ -53,9 +53,9 @@ drivers:
 Indent each label by two spaces and its fields by four. Use each label once: `claude-code`,
 `codex`, `hermes`, `opencode`, `cursor`, `human` or `unknown`. Each needs one `command`.
 Optional `quota` lists one to eight literal substrings separated by `|`, each 1–80 characters
-after trimming spaces. Control characters are forbidden. After each launch, `medha run` checks
-the last 64 KiB of that launch's combined stdout and stderr, ignoring case. Any match, even on
-exit 0, [pauses the run](loop.md#driver-quota) without spending a task attempt. Without a list
+after trimming spaces. Control characters are forbidden. After a nonzero driver exit, `medha run` checks
+the last 64 KiB of that launch's combined stdout and stderr, ignoring case. A match
+[pauses the run](loop.md#driver-quota) without spending a task attempt. Without a list
 or a match, normal exit handling applies. Choose distinctive terms: even a quoted example counts.
 With quota detection enabled, Medha holds output until the command ends, then discards it on a hit
 or appends it to the task log otherwise. For an ad hoc command, supply the same list with
@@ -87,6 +87,7 @@ For a dollar budget, report the launch total as a non-negative JSON number, for 
 `{"type":"result","total_cost_usd":1.23}` or `{"usage":{"cost_usd":1.23}}`. Either field works
 on the event, `message`, `result`, or their `usage` objects. Repeated totals count once: the
 largest wins, rounded to the nearest cent (half up). Medha never derives prices from tokens.
+Negative, nonfinite or overflowing costs count as over budget, not as missing reports.
 
 ## Vault layout
 

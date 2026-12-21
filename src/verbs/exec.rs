@@ -30,7 +30,7 @@ pub fn run(
     run_with(cli, args, clock, env, &Launch::default()).map(|(output, _, _)| output)
 }
 
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Spend {
     pub quota: bool,
     pub cents: Option<u64>,
@@ -198,7 +198,9 @@ pub(crate) fn run_with(
         eprintln!("medha: warning: {slug}: usage unknown; the driver reported no tokens as JSON");
     }
     let line = format!("**Budget:** {spent_line} · {slug} · {now}");
-    if let Some(warning) = vault::record_spend(project_dir, &options, env, &line) {
+    if !result.quota
+        && let Some(warning) = vault::record_spend(project_dir, &options, env, &line)
+    {
         stderr.push_str(&warning);
     }
 
@@ -265,6 +267,7 @@ pub(crate) fn run_with(
     }
 
     if declared
+        && !result.quota
         && close(
             file,
             project_dir,

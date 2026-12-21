@@ -121,6 +121,12 @@ printf 'written-by: me\ncommand: test ! -f done.txt\n' > "$dir/verify.md"
 goal --iterations 1
 [ "$(numbers)" = 1 ] && [ "$(status_of "$slug")" = status::blocked ] && [ ! -s "$GHLOG" ]
 check "red verification blocks a stopped goal without a PR" "$?"
+setup_goal t-red-stop 'grep -qx 1 done.txt'
+goal
+[ "$rc" = 6 ] && [ "$(numbers)" = 1 ] && [ "$(status_of "$slug")" = status::blocked ] &&
+  [ ! -s "$GHLOG" ] && [[ "$out" == *'stop: blocked'* ]] &&
+  grep -qx 'Reached: no' "$digest" && grep -qx 'Stop: blocked' "$digest"
+check "a passing stop with red verification refuses the goal (exit $rc)" "$?"
 printf 'written-by: me\ncommand: true\n' > "$dir/verify.md"
 
 setup_goal t-usd false
@@ -187,8 +193,9 @@ check "the digest shows discovered work and the refused second finding" "$?"
 
 setup_goal t-held true
 goal
-[ "$rc" = 19 ] && [ ! -s "$LOG" ]
-check "a goal that holds initially never launches a driver" "$?"
+[ "$rc" = 6 ] && [ ! -s "$LOG" ] && [ "$(status_of "$slug")" = status::blocked ] &&
+  grep -qx 'Reached: no' "$digest" && grep -qx 'Stop: blocked' "$digest"
+check "an initially met goal skips the driver but still requires review (exit $rc)" "$?"
 
 cat > "$tmp/stop.sh" <<'STOP'
 if grep -qx 2 done.txt && [ ! -e "$HUNG" ]; then

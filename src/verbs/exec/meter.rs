@@ -111,7 +111,10 @@ impl Meter {
     }
 
     pub(super) fn feed(&mut self, line: &str, caps: &Budget, turn_caps: &TurnCaps) {
-        let Ok(event) = serde_json::from_str::<serde_json::Value>(line) else {
+        let Some(event) = serde_json::from_str::<serde_json::Value>(line)
+            .ok()
+            .or_else(|| super::cost::recover_nonfinite(line))
+        else {
             return;
         };
         if !event.is_object() {
@@ -228,7 +231,12 @@ mod tests {
             assert_eq!(metered(&[line]).cents, Some(123));
         }
         assert_eq!(metered(&[r#"{"cost_usd":0}"#]).cents, Some(0));
-        assert_eq!(metered(&[r#"{"cost_usd":-1}"#]).cents, None);
+        assert_eq!(metered(&[r#"{"cost_usd":-1}"#]).cents, Some(u64::MAX));
+        assert_eq!(metered(&[r#"{"cost_usd":"1.50"}"#]).cents, None);
+        assert_eq!(
+            metered(&[r#"{"cost_usd":NaN,"usage":{"cost_usd":1e500}}"#]).cents,
+            Some(u64::MAX)
+        );
         assert_eq!(metered(&[r#"{"cost":3}"#]).cents, None);
         assert_eq!(metered(&[READ]).cents, None);
     }

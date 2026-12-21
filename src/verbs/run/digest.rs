@@ -107,6 +107,47 @@ fn attempts(doc: &Document, rows: &[(String, Verdict)]) -> (String, String) {
     (table, needs)
 }
 
+fn prior_spend(budget: &str) -> Option<Spend> {
+    let (_, usage) = budget.rsplit_once(" · spent ")?;
+    let (tokens, rest) = usage.split_once(" tokens, ")?;
+    let (calls, rest) = rest.split_once(" calls")?;
+    let (_, wall) = rest.rsplit_once(", ")?;
+    Some(Spend {
+        tokens: tokens.parse().ok(),
+        calls: calls.parse().ok(),
+        seconds: wall.strip_suffix('s')?.parse().ok()?,
+        quota: false,
+        cents: None,
+    })
+}
+
+fn history(ctx: &Ctx, doc: &Document) -> (Vec<(String, Verdict)>, Vec<Spend>) {
+    let mut rows = Vec::new();
+    let mut usage: Vec<_> = ctx.journal.spend.iter().map(|(_, s)| s.clone()).collect();
+    for (slug, phase, _) in &ctx.journal.workers {
+        let task = doc.find_task(slug).ok().flatten();
+        let value = |kind| task.map_or("", |t| block_of(t, &kind));
+        let verdict = match phase.as_str() {
+            "reviewed" => Verdict::Review(value(BlockKind::Trace).to_owned()),
+            "blocked" => Verdict::Blocked(
+                value(BlockKind::Note)
+                    .rsplit_once("blocked: ")
+                    .map_or("blocked", |(_, reason)| reason)
+                    .to_owned(),
+            ),
+            _ => continue,
+        };
+        rows.push((slug.clone(), verdict));
+        if ctx.journal.launches(slug) > 0
+            && !ctx.journal.spend.iter().any(|(s, _)| s == slug)
+            && let Some(entry) = prior_spend(value(BlockKind::Budget))
+        {
+            usage.push(entry);
+        }
+    }
+    (rows, usage)
+}
+
 fn write(
     ctx: &Ctx,
     file: &Path,
@@ -134,8 +175,11 @@ fn write(
     .and_then(|name| name.to_str())
     .unwrap_or("shell");
     let doc = Document::read_file(file)?;
-    let (table, needs) = attempts(&doc, rows);
-    let usage = spend(&ctx.spend);
+    let (mut combined, mut entries) = history(ctx, &doc);
+    combined.extend_from_slice(rows);
+    entries.extend_from_slice(&ctx.spend);
+    let (table, needs) = attempts(&doc, &combined);
+    let usage = spend(&entries);
     let count = capped(&dir_of(file), &id, start, &end)?;
     let mut body = format!(
         "Run ID: {id}\n\nStart: {start}\n\nEnd: {end}\n\n{stop}\n\nCommand: {program}\n\n## Attempts\n\n{table}\nSpend: {usage}\n\n## Discovered\n\ndiscovered-capped: {count}\n\n"
@@ -181,7 +225,9 @@ pub(super) fn finish(
         return;
     }
     let stop = out.stdout.lines().next_back().unwrap_or_default();
-    match write(ctx, file, start, rows, stop) {
+    match super::retry::step(stop == "stop: admission-error", || {
+        write(ctx, file, start, rows, stop)
+    }) {
         Ok(note) => {
             out.stdout.push_str(&note.stdout);
             out.stderr.push_str(&note.stderr);

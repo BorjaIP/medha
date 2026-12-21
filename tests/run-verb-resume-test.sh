@@ -102,8 +102,10 @@ calls() { grep -cx "$1" "$tmp/calls"; }
   task backlog medium t-stubborn ' budget::5m'
   task backlog low t-extra ' budget::5m'
 } | proj 5
-crash t-stubborn 3
-[ -z "$(find "$MEDHA_LOCK_DIR" -name '*.driver' -print)" ] && ! grep -Fq "$tmp/pause" "$state"
+crash t-stubborn 3 -- "$tmp/pause" '{slug}' '{worktree}' ad-hoc-secret
+mkdir -p "$XDG_STATE_HOME"
+grep -rF -e "$tmp/pause" -e ad-hoc-secret "$repo/.medha" "${runs%/*}" "$MEDHA_LOCK_DIR" "$XDG_STATE_HOME"
+[ "$?" = 1 ] && [ -f "$state" ] && [ -z "$(find "$MEDHA_LOCK_DIR" -name '*.driver' -print)" ]
 check "ad hoc launch arguments are never cached" "$?"
 in_repo run --project atlas --list-runs | grep -F "$id" | grep -q 'dead.*driver'
 check "--list-runs shows the interrupted run" "$?"
@@ -135,8 +137,17 @@ task backlog high t-capped ' budget::1m,1a' | proj 5
 crash t-capped 1
 out="$(in_repo run --project atlas --resume -- "$tmp/pause" '{slug}' '{worktree}')"
 gone
-[ "$(calls t-capped)" = 1 ] && [ "$(status_of t-capped)" != status::review ] && grep -q 'attempt .* of 1' <<< "$out"
+[ "$(calls t-capped)" = 1 ] && [ "$(status_of t-capped)" = status::blocked ] &&
+  grep -q 'attempt .* of 1' <<< "$out" && block t-capped | grep -q 'blocked: .*attempt .* of 1'
 check "resume cannot exceed the attempts cap" "$?"
+
+task backlog high t-no-orphan ' budget::1m,1a' | proj 5
+crash t-no-orphan 1
+cleanup_driver
+in_repo run --project atlas --resume -- "$tmp/pause" '{slug}' '{worktree}'
+[ "$(calls t-no-orphan)" = 1 ] && [ "$(status_of t-no-orphan)" = status::blocked ] &&
+  block t-no-orphan | grep -q 'blocked: .*attempt .* of 1'
+check "resume blocks an exhausted attempt even after the driver has died" "$?"
 
 task backlog high t-reused ' budget::5m' | proj 5
 crash t-reused 1
@@ -148,8 +159,26 @@ done
 [ "$(cat "$tmp/new-pid")" = "$orphan" ]
 check "exec changed the command but retained the pid and start time" "$?"
 in_repo run --project atlas --resume -- "$tmp/pause" '{slug}' '{worktree}'
-[ "$?" = 0 ] && alive "$orphan" && [ "$(status_of t-reused)" = status::review ]
-check "a mismatched command on the recorded pgid is not killed" "$?"
+[ "$?" = 0 ] && ! alive "$orphan" && [ "$(status_of t-reused)" = status::review ]
+check "exec does not evade orphan cleanup" "$?"
+gone
+
+task backlog high t-newpid ' budget::5m' | proj 5
+crash t-newpid 1
+old="$(printf '%s' 'Mon Jan 12 12:00:00 2004' | shasum -a 256 | cut -d' ' -f1)"
+sed -i "s/identity .*/identity lstart:$old/" "$state"
+in_repo run --project atlas --resume -- "$tmp/pause" '{slug}' '{worktree}'
+[ "$?" = 0 ] && alive "$orphan" && [ "$(status_of t-newpid)" = status::review ]
+check "a different start time on the recorded pgid is not killed" "$?"
+cleanup_driver
+
+task backlog high t-unknown ' budget::5m' | proj 5
+crash t-unknown 1
+sed -i 's/identity .*/identity unknown/' "$state"
+in_repo run --project atlas --resume -- "$tmp/pause" '{slug}' '{worktree}'
+[ "$(calls t-unknown)" = 1 ] && alive "$orphan" && [ "$(status_of t-unknown)" = status::blocked ] &&
+  block t-unknown | grep -q 'cannot identify driver'
+check "an unidentifiable live driver blocks relaunch" "$?"
 cleanup_driver
 task backlog high t-adhoc ' budget::5m' | proj 5
 crash t-adhoc 1 --no-digest -- "$tmp/pause" '{slug}' '{worktree}'

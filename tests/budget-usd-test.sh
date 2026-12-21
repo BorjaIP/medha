@@ -21,7 +21,7 @@ stages:
 ---
 CONTRACT
 {
-  task backlog high t-one ' budget::4usd'
+  task backlog high t-one ' budget::5m,4usd'
   task backlog medium t-two ''
   task backlog low t-three ' budget::5m'
 } | proj 5
@@ -34,7 +34,7 @@ DRIVER
 
 loop() { in_repo loop --project atlas "$@"; }
 loop round-start >/dev/null
-out="$(in_repo run --project atlas --tasks 3 --no-pr --budget 4usd -- bash "$tmp/priced.sh" "${driver[@]}")"; rc=$?
+out="$(in_repo run --project atlas --tasks 3 --no-pr --budget 5m,4usd -- bash "$tmp/priced.sh" "${driver[@]}")"; rc=$?
 [ "$rc" = 23 ] && [[ $out == *budget-usd* ]] && [ "$(cut -d'|' -f1 "$LOG" | paste -sd, -)" = t-one,t-two ] && [ "$(status_of t-three)" = status::backlog ]
 check "two three-dollar launches fit before run refuses the third with exit 23" "$?"
 block t-one | grep -F '**Budget:**' | grep -qF '$3.00'
@@ -66,4 +66,29 @@ task in-progress high t-over ' budget::1usd' | proj 5
 in_repo exec "$note" t-over -- echo '{"usage":{"cost_usd":2}}' >/dev/null; rc=$?
 [ "$rc" = 8 ] && [ "$(status_of t-over)" = status::blocked ] && block t-over | grep -qF 'stop usd · $2.00/$1.00'
 check "the task is blocked post-hoc with the reported cost and limit" "$?"
+task backlog high t-quota ' budget::1m,1a' | proj 5
+loop round-start >/dev/null
+cat > "$tmp/quota.sh" <<'DRIVER'
+if [ ! -e "$LOG.hit" ]; then
+  touch "$LOG.hit"
+  echo 429
+  exit 7
+fi
+exec bash "$@"
+DRIVER
+out="$(MEDHA_QUOTA_SCALE=0.001 in_repo run --project atlas --no-pr --quota 429 --quota-wait 1s -- bash "$tmp/quota.sh" "$tmp/priced.sh" "${driver[@]}")"; rc=$?
+[ "$rc" = 0 ] && [ "$(status_of t-quota)" = status::review ] &&
+  [ "$(grep -Fc ' · t-quota · ' "$dir/.medha/loop-log.md" | tr -d ' ')" = 1 ]
+check "quota retry under a USD cap charges only the success (exit $rc)" "$?"
+
+loop round-start >/dev/null
+for cost in -1 '"NaN"' NaN 1e100 1e500; do
+  task in-progress high t-cost ' budget::1usd' | proj 5
+  in_repo exec "$note" t-cost -- echo "{\"cost_usd\":$cost}" >/dev/null; rc=$?
+  [ "$rc" = 8 ] && [ "$(status_of t-cost)" = status::blocked ] && block t-cost | grep -qF 'stop usd · $184467440737095516.15/$1.00'
+  check "hostile cost $cost saturates above the task cap (exit $rc)" "$?"
+done
+out="$(loop check)"; rc=$?
+[ "$rc" = 23 ] && [[ $out == 'stop budget-usd · $184467440737095516.15/$5.00' ]]
+check "saturated costs stay over-cap when added together" "$?"
 finish "all USD budget checks passed"

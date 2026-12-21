@@ -10,7 +10,9 @@ use crate::verbs::exec::{Launch, Spend};
 use crate::verbs::{review, stamp, start, verify};
 use crate::worktree::{self, Worktree};
 
-use super::fault::{Early, Fail, block_task, broke, fail, judged, said, tag};
+use super::fault::{
+    Early, Fail, block_task, broke, fail, interrupted_reason, interrupted_state, judged, said, tag,
+};
 use super::gate::Base;
 use super::publish::publish;
 use super::retry;
@@ -114,8 +116,15 @@ fn discard(ctx: &Ctx, tree: &Worktree) {
 }
 
 fn prepare(ctx: &Ctx, pick: &Pick, mode: Mode) -> Result<Prepared, Early> {
+    for (slug, reason) in &ctx.journal.unsafe_drivers {
+        if slug == &pick.slug {
+            return Err(Early::Skip(reason.clone()));
+        }
+    }
     if mode == Mode::Relaunch
-        && let Some(reason) = pick.attempt_refusal(&ctx.fallback, ctx.journal.launches(&pick.slug))
+        && let Some(reason) = pick
+            .attempt_refusal(&ctx.fallback, ctx.journal.launches(&pick.slug))
+            .or_else(|| super::skip_reason(pick, super::caps_a_run(&ctx.fallback)))
     {
         return Err(Early::Skip(reason));
     }
@@ -250,8 +259,13 @@ fn drive(ctx: &mut Ctx, pick: &Pick, prepared: &Prepared) -> Result<String, Fail
 }
 
 pub(super) fn work(ctx: &mut Ctx, pick: &Pick, mode: Mode) -> (Verdict, String) {
-    let prepared = match prepare(ctx, pick, mode) {
-        Ok(prepared) => prepared,
+    let mut left_behind = (String::new(), std::path::PathBuf::new());
+    let result = match prepare(ctx, pick, mode) {
+        Ok(prepared) => {
+            left_behind = (prepared.tree.branch.clone(), prepared.tree.path.clone());
+            drive(ctx, pick, &prepared)
+        }
+        Err(Early::Skip(why)) if mode != Mode::Fresh => Err(Fail::Task(why)),
         Err(Early::NoSlot) => return (Verdict::NoSlot, String::new()),
         Err(Early::Skip(why)) => return (Verdict::Skipped(why), String::new()),
         Err(Early::Interrupted) => {
@@ -259,23 +273,15 @@ pub(super) fn work(ctx: &mut Ctx, pick: &Pick, mode: Mode) -> (Verdict, String) 
             return (Verdict::Interrupted(state), String::new());
         }
     };
-    match drive(ctx, pick, &prepared) {
+    match result {
         Err(Fail::Task(why)) if super::goal_drive::missing_driver(ctx) => {
             (Verdict::Skipped(why), String::new())
         }
         Ok(trace) => (Verdict::Review(trace), String::new()),
         Err(Fail::Paused(stop)) => (Verdict::Paused(stop), String::new()),
         Err(Fail::Interrupted(note)) => {
-            let tree = &prepared.tree;
-            let leftover = note.unwrap_or_else(|| format!("left behind: branch {}", tree.branch));
-            let reason = format!(
-                "interrupted · {leftover} · worktree {}",
-                tree.path.display()
-            );
-            let state = match block_task(ctx, pick, &reason) {
-                Ok(()) => format!("blocked: {reason}"),
-                Err(err) => format!("still in-progress: could not block it ({err}); {reason}"),
-            };
+            let reason = interrupted_reason(note, &left_behind);
+            let state = interrupted_state(block_task(ctx, pick, &reason), &reason);
             (Verdict::Interrupted(state), String::new())
         }
         Err(Fail::Task(reason)) => match block_task(ctx, pick, &reason) {

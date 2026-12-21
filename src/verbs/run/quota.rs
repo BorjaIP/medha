@@ -164,8 +164,13 @@ impl<'a> Gate<'a> {
             let (out, code, spend) =
                 run_with(ctx.cli, args, ctx.clock, ctx.env, launch).map_err(broke("driver"))?;
             let hit = spend.as_ref().is_some_and(|s| s.quota);
-            usage.extend(spend);
             if !hit {
+                if let Some(entry) = &spend
+                    && let Err(err) = ctx.journal.usage(&pick.slug, entry, ctx.env)
+                {
+                    eprintln!("medha: warning: could not record the usage: {err}");
+                }
+                usage.extend(spend);
                 return Ok((out, code));
             }
             self.pause(ctx, pick)?;
