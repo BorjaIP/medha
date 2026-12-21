@@ -78,31 +78,35 @@ check.
 them beside the KPI. `medha lint` prints one line per project that declares boundaries,
 `N enforced, M wish`, and prints nothing when a `loop.md` has none.
 
-## A loop can be declared for a goal
+## Goal mode
 
-`stop:` is one shell line in the frontmatter. `medha loop check` runs it at every check and stops
-with `19 goal` when it exits 0, so a loop ends because the work it was declared for is done, not
-because a clock ran out or a budget did. It runs under a cap of `MEDHA_LOOP_TIMEOUT` seconds (300
-by default), because a check sits between tasks: a line that hangs is killed at the cap, and a
-timed-out line is the goal not met, never a refusal.
+`medha run --project atlas --goal trim-latency --iterations 8 --budget 25m --harness hermes`
+iterates one unblocked `owner::agent mode::goal` task. Its title and description state the goal.
+Use a task cap or `--budget` per launch. Replace `--harness hermes` with `-- ./driver.sh '{brief}'`
+for a custom driver. Do not combine `--goal` with `--tasks`, `--preset` or `--parallel` above 1.
 
-The same cap bounds the commands a round runs. `kpi`, `round-start` and `round-end` kill the KPI
-command, or the suite, and its whole process group at `MEDHA_LOOP_TIMEOUT` seconds and refuse with
-exit 4, naming the command and the cap. The suite is the `command:` line of the project's
-`verify.md` when a person approved it (an unapproved one is refused, exit 4), and `bash tests/run.sh`
-when the project has no such line.
+Add `stop: bash tests/goal.sh` to the [round contract](protocol.md#the-loop). Medha reuses the open round
+or starts one and leaves it open. It tests `stop:` in the task worktree before launching and after each
+`loop iter-end` KPI reading. Exit 0 means `goal` (19), even at startup. A timeout means not met
+(`MEDHA_LOOP_TIMEOUT`, default 300 seconds). A red round baseline prevents a launch (16).
+Other [loop stops](protocol.md#the-loop-stops) include round budgets (including USD) and `plateau:`.
+Medha also checks `--until`, the stop file and `--iterations` (default 10, maximum 100; `iterations`, exit 25).
 
-```yaml
-stop: bash tests/goal.sh          # exits 0 when the objective is met
-```
+Each launch gets fresh context in the same `task/<slug>` worktree. Read `{brief}` for the goal,
+acceptance, iteration, remaining budget and state note path. Commit on the task branch, append **Did**,
+**Learned** and **Next** to the note and file discoveries only via `medha add --discovered-by <slug>`.
+Medha records the iteration number, time, KPI and spend. Two consecutive driver failures block the task.
+A [quota hit](#driver-quota) counts as neither a failure nor an iteration. After the pause or a
+`--resume` following exit 24, the driver retries the same iteration in the same worktree.
 
-Three declarations worth writing down, all of them the same line:
+An orderly stop runs verification. Failure blocks the task; success leads to review with the PR URL
+and stop reason. The PR uses `--no-auto` and is a draft unless the goal held. **D14: only a person closes.**
 
-| You want | The line |
-|---|---|
-| **this task**, until its acceptance passes | `stop: bash tests/run.sh` |
-| **these five tasks**, then stop | `stop: test "$(grep -c '^- \[x\] #task.*slug::\(a\|b\|c\|d\|e\)' medha/atlas/project.md)" -ge 5` |
-| **the whole backlog**, until it is empty | `stop: test "$(grep -c '^- \[ \] #task.*owner::agent' medha/atlas/project.md)" -eq 0` |
+In the morning read the digest's **Goal** table and `notes/goal-<slug>.md`. For a killed run, edit
+the goal or `stop:` and [resume](#resume-an-interrupted-run) with `medha run --project atlas --resume`.
+Unlike ordinary runs, commits do not end iteration: resume checks the goal before the next unrecorded launch.
+
+## Running the board
 
 `medha run` launches the command the owner declared; what happens inside a launch is the harness's business.
 
@@ -232,11 +236,8 @@ warns, without failing, when a project folder has none.
 
 ## The board loop: the harness iterates, Medha answers
 
-A run never merges and never closes a task, and Medha does not decide how a harness loops
-*inside* a task. It
-answers the two questions a loop needs, and nothing else: **what may start now** (`ready`) and
-**whether the loop should still be going** (`loop check`, `stop:`). Everything between those two is
-the harness's business.
+A run never merges and never closes a task. A harness can also ask what may start (`ready`) and
+whether to keep going (`loop check`, `stop:`) itself.
 
 ```bash
 while slug=$(medha ready --project p --json | jq -r '.[0].slug'); do

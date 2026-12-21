@@ -23,6 +23,11 @@ pub(super) fn resolve(
     args: &mut RunArgs,
     env: &dyn Fn(&str) -> Option<OsString>,
 ) -> Result<Vec<String>, MedhaError> {
+    if args.goal.is_some() && args.parallel.unwrap_or(1) > 1 {
+        return Err(MedhaError::Usage(
+            "--goal does not support --parallel above 1".into(),
+        ));
+    }
     let command = match (&args.harness, args.command.is_empty()) {
         (Some(label), true) => {
             let driver = config::read_drivers(env)?

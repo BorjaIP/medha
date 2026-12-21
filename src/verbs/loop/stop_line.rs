@@ -16,7 +16,20 @@ pub(super) fn stop_timeout(env: &dyn Fn(&str) -> Option<OsString>) -> u64 {
 }
 
 pub(super) fn goal_met(line: &str, cap: u64, stderr: &mut String) -> bool {
-    match run_with_timeout(shell(line), Duration::from_secs(cap), false) {
+    goal_in(line, None, cap, stderr)
+}
+
+pub(super) fn goal_in(
+    line: &str,
+    tree: Option<&std::path::Path>,
+    cap: u64,
+    stderr: &mut String,
+) -> bool {
+    let mut command = shell(line);
+    if let Some(tree) = tree {
+        command.current_dir(tree);
+    }
+    match run_with_timeout(command, Duration::from_secs(cap), false) {
         Ran::Exited { code, .. } => code == 0,
         Ran::TimedOut => {
             stderr.push_str(&format!(

@@ -12,6 +12,9 @@ use crate::verbs::{VerbOutput, commit, io_failure, read_snapshot};
 
 use super::orphan;
 
+#[path = "journal_parse.rs"]
+mod parse;
+
 type Env<'a> = &'a dyn Fn(&str) -> Option<OsString>;
 
 #[derive(Serialize, Deserialize)]
@@ -23,6 +26,8 @@ pub(super) struct Journal {
     repo: PathBuf,
     pub base: String,
     pub tasks: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub goal: Option<super::goal::Spec>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parallel: Option<u8>,
     pub budget: Option<String>,
@@ -50,13 +55,12 @@ impl Journal {
         state_file(&self.dir, "runs").join(format!("{}.md", self.id))
     }
 
-    fn append(&self, line: &str, env: Env<'_>, terminal: bool) -> Result<(), MedhaError> {
+    pub fn append(&self, line: &str, env: Env<'_>, terminal: bool) -> Result<(), MedhaError> {
         let options = LockOptions::from_env(env, None)?;
         let _guard = lock::acquire(&self.dir, &options, env, terminal)?;
         let path = self.path();
         let before = read_snapshot(&path)?;
-        let mut after = before.clone();
-        after.extend_from_slice(line.as_bytes());
+        let after = [before.as_slice(), line.as_bytes()].concat();
         commit(&path, &after, Some(&before))
     }
 
@@ -85,6 +89,7 @@ impl Journal {
                 .into_iter()
                 .find(|r| r.state() == "dead")
                 .ok_or_else(|| MedhaError::Refusal("no interrupted run to resume".into()))?;
+            super::goal::validate_resume(args, run.goal.as_ref())?;
             if repo != run.repo {
                 return Err(MedhaError::Refusal(
                     "interrupted run belongs to another checkout".into(),
@@ -118,6 +123,7 @@ impl Journal {
             repo: repo.into(),
             base: base.into(),
             tasks: args.tasks.unwrap_or(1),
+            goal: super::goal::Spec::new(args),
             parallel: args.parallel.filter(|n| *n > 1),
             budget: args.budget.clone(),
             no_pr: args.no_pr,
@@ -238,61 +244,5 @@ impl Journal {
         }
         runs.sort_by_key(|r| std::cmp::Reverse(r.created));
         Ok(runs)
-    }
-
-    fn parse(dir: &Path, text: &str) -> Option<Self> {
-        let mut lines = text.lines();
-        let mut run: Self = serde_json::from_str(lines.next()?.strip_prefix("**Run:** ")?).ok()?;
-        if !super::recipe::safe_id(&run.id)
-            || run.pid == 0
-            || run.tasks == 0
-            || run.parallel.is_some_and(|n| !(1..=8).contains(&n))
-        {
-            return None;
-        }
-        run.dir = dir.into();
-        for line in lines {
-            if run.finished {
-                return None;
-            }
-            if let Some(next) = line.strip_prefix("**Runner:** ") {
-                run.pid = next.split_once(" · ")?.0.parse().ok()?;
-            } else if line.starts_with("**Stop:** ") {
-                run.finished = true;
-            } else {
-                let mut fields = line.strip_prefix("**Worker:** ")?.split(" · ");
-                let slug = fields.next()?;
-                let phase = fields.next()?;
-                let pgid = fields.next()?.strip_prefix("pgid ")?.parse().ok()?;
-                let _time = fields.next()?;
-                if !crate::worktree::is_task_slug(slug) {
-                    return None;
-                }
-                if phase == "driver" && pgid > 0 {
-                    run.drivers.push((
-                        slug.into(),
-                        pgid,
-                        fields.next()?.strip_prefix("identity ")?.into(),
-                    ));
-                }
-                if phase == "paused" {
-                    let i = run.drivers.iter().rposition(|d| d.0 == slug)?;
-                    run.drivers.remove(i);
-                }
-                if let Some(worker) = run.workers.iter_mut().find(|w| w.0 == slug) {
-                    worker.1 = phase.into();
-                } else if phase == "blocked" && pgid == 0 {
-                    run.workers.push((slug.into(), phase.into(), String::new()));
-                } else {
-                    let sha = fields.next()?.strip_prefix("base ")?;
-                    if !matches!(sha.len(), 40 | 64) || !sha.bytes().all(|b| b.is_ascii_hexdigit())
-                    {
-                        return None;
-                    }
-                    run.workers.push((slug.into(), phase.into(), sha.into()));
-                }
-            }
-        }
-        Some(run)
     }
 }

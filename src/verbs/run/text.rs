@@ -85,7 +85,10 @@ pub(super) fn pr_args(ctx: &Ctx, pick: &Pick, sha: &str) -> Result<PrArgs, Fail>
         )?,
         closes: None,
         base: ctx.base.name.clone(),
-        draft: false,
+        draft: ctx
+            .goal
+            .as_ref()
+            .is_some_and(|g| g.code != crate::exit::LOOP_GOAL),
         no_auto: true,
         dry_run: false,
     })

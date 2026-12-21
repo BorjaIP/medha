@@ -152,6 +152,9 @@ fn write(
         }
     }
     body.push_str(&ctx.quota.digest(stop));
+    if let Some(goal) = &ctx.goal {
+        body.push_str(&goal.digest());
+    }
     body.push_str(&format!("\n## Needs you\n\n{needs}"));
     let args = NoteArgs {
         project: ctx.args.project.clone(),
