@@ -17,6 +17,8 @@ mod digest;
 mod events;
 mod fault;
 mod gate;
+mod goal;
+mod goal_drive;
 mod journal;
 mod orphan;
 mod pool;
@@ -39,7 +41,7 @@ use select::{caps_a_run, ordered, repo_root, review_state, same_repo, schedule, 
 use stops::Stop;
 use worker::{Ctx, Mode, Verdict, work};
 
-const USAGE: &str = "usage: medha run --project P [--preset night] [--until HH:MM] [--tasks N] [--parallel N] [--budget SPEC] [--base BRANCH] [--no-pr] [--no-digest] [--dry-run] [--harness LABEL [--model ID] | -- <command...>]";
+const USAGE: &str = "usage: medha run --project P [--goal SLUG [--iterations N] | --preset night] [--until HH:MM] [--tasks N] [--parallel N] [--budget SPEC] [--base BRANCH] [--no-pr] [--no-digest] [--dry-run] [--harness LABEL [--model ID] | -- <command...>]";
 
 pub fn run(
     cli: &Cli,
@@ -77,18 +79,9 @@ pub fn run(
             repo.display()
         )));
     }
-    let has_fallback = caps_a_run(&fallback);
-    if args.dry_run {
-        let plan = schedule(
-            &doc,
-            &args.project,
-            &repo,
-            has_fallback,
-            args.tasks.unwrap_or(1),
-        );
-        return Ok(VerbOutput::new(plan, String::new()));
+    if let Some(plan) = goal::preflight(&args, &doc, &project_dir, &repo, &fallback)? {
+        return Ok(plan);
     }
-
     acceptance_ready(&project_dir)?;
     let now = stamp(clock);
     let _lease = RunLease::take(&project_dir, &now)?;
@@ -137,6 +130,7 @@ pub fn run(
     let mut rows = Vec::new();
     let mut ctx = Ctx {
         quota: &quota::Gate::new(&args, &project_dir, env),
+        goal: None,
         deadline,
         spend: Vec::new(),
         command,
@@ -150,6 +144,9 @@ pub fn run(
         fallback,
         base: &base,
     };
+    if let Some(spec) = &journal.goal {
+        return goal::run(&mut ctx, &file, spec, stderr);
+    }
     if args.parallel.unwrap_or(1) > 1 {
         return pool::run(&mut ctx, &file, stderr);
     }

@@ -33,6 +33,7 @@ pub fn run(
 #[derive(Clone)]
 pub(crate) struct Spend {
     pub quota: bool,
+    pub cents: Option<u64>,
     pub tokens: Option<u64>,
     pub calls: Option<u64>,
     pub seconds: u128,
@@ -59,7 +60,6 @@ pub(crate) fn run_with(
     )?;
     let (file, slug, project_dir) = (&target.file, &target.slug, &target.project_dir);
     let now = stamp(clock);
-
     let options = LockOptions::from_env(env, cli.wait.as_deref())?;
     let guard = lock::acquire_with(project_dir, &options, env)?;
     let before = read_snapshot(file)?;
@@ -185,6 +185,7 @@ pub(crate) fn run_with(
         .map_or_else(|| "unknown".to_owned(), |value| value.to_string());
     let spend = Some(Spend {
         quota: result.quota,
+        cents: result.cents,
         tokens: result.tokens,
         calls: result.tokens.and(result.calls),
         seconds,

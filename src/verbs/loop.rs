@@ -10,6 +10,7 @@ mod contract;
 mod dispatch;
 mod format;
 mod frontmatter;
+mod goal;
 mod iter;
 mod log;
 mod measure;
@@ -18,6 +19,7 @@ mod stop_line;
 pub(crate) mod usd;
 mod world;
 
+pub(crate) use goal::GoalRound;
 pub(crate) use world::find_project;
 use world::{World, project_setting};
 
@@ -115,6 +117,7 @@ pub fn run(
     let contract = contract::contract(&loop_md, &text)?;
     let doc = Document::read_file(&note)?;
     let world = World {
+        tree: None,
         log: crate::paths::state_file(&dir, "loop-log.md"),
         dir,
         note,

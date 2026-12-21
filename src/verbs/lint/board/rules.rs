@@ -32,6 +32,11 @@ impl Scan {
                 Some(_) => {}
             }
         }
+        if let Some(mode) = task.field("mode")
+            && mode != "goal"
+        {
+            self.err(at, format!("Invalid mode: mode::{mode}; use mode::goal"));
+        }
         match task.field("slug") {
             None => self.err(at, "missing field \"slug\""),
             Some(slug) => {

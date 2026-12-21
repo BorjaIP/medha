@@ -95,6 +95,7 @@ Fields use `key::value` syntax. Order is not significant. All five are required.
 | `slug` | kebab-case, unique within the project | Stable task identity. Also used as the feature name of the `odd/` document. Pattern: `^[a-z0-9]+(-[a-z0-9]+)*$`. |
 | `blocked_by` | `slug[,slug...]`, optional | Tasks in the same project that must be settled first, or `external:<name>` for something only the owner can change (a credential, a decision, a third party). An unknown slug or a cycle is a lint error; an `external:` entry is not and keeps the task out of `ready` for ever, because no run can make it true. |
 | `milestone` | kebab-case, optional | The milestone this task belongs to, declared in `loop.md`. |
+| `mode` | `goal`, optional | Opts an agent task into [goal mode](loop.md#goal-mode). Only `medha run --goal <slug>` requests iteration. Reaching the goal does not close the task (D14). |
 | `budget` | `80k,25m,3a,120c,5usd`, optional | The caps `medha exec` enforces. See [The budget](#the-budget-budget). |
 | `model` | `haiku`, `sonnet`, `opus` or `top`, optional | The most expensive tier that may run it. `medha start` refuses a run above it unless `--escalate "<reason>"` is passed, and that only after two failed fixes. The project default is `model:` in `loop.md`. See [The tier](#the-tier-model). |
 
@@ -1192,15 +1193,18 @@ there are none, and exits 1 — its existing error exit, no new code — when a 
 outside the six or has no `enforcement:`, naming the line and the unknown check.
 
 The `--direction` at the end of `kpi` is read by `medha loop` and **not passed** to the command.
-The command runs in the project's `repo:`, must exit 0 and print one number.
+The command runs in the project's `repo:` (the task worktree for `run --goal`), must exit 0 and print one number.
+The suite is the approved `command:` in `verify.md` or, for standalone rounds without that line,
+`bash tests/run.sh`. An unapproved command is refused. A timeout on `kpi`, `round-start` or `round-end`
+kills the command group and refuses with exit 4; the goal test instead treats a timeout as not met.
 
 ### A round
 
 | Command | What it does |
 |---|---|
 | `kpi` | Prints `<value> <direction> <delta-vs-previous-round>`; the delta is `unknown` before the first round. |
-| `round-start` | Runs the KPI and `bash tests/run.sh`, then, under the vault lock, adds one to `round` (nothing else writes it) and appends `**Round:** N · started <date> · kpi <value>` to `.medha/loop-log.md`. |
-| `round-end --kpi <value> [--failing <n>]` | Appends `**Round:** N · failing K · sha <7>` and the value with its delta. Without `--failing` it runs `bash tests/run.sh` to [count](#the-stall-rule). |
+| `round-start` | Runs the KPI and suite, then, under the vault lock, adds one to `round` (nothing else writes it) and appends `**Round:** N · started <date> · kpi <value>` to `.medha/loop-log.md`. |
+| `round-end --kpi <value> [--failing <n>]` | Appends `**Round:** N · failing K · sha <7>` and the value with its delta. Without `--failing` it runs the suite to [count](#the-stall-rule). |
 | `iter-end` | Runs the KPI under the `MEDHA_LOOP_TIMEOUT` cap and appends `**Iter:** <n> · <date> · kpi <value\|unreadable> · <ok\|failed>` to the open round, then prints `iter <n> · kpi <value> · <outcome>`. A command that prints no number is `unreadable`, and one that exits non-zero or hits the cap is also `failed`; neither moves the reading. A round that already ended is refused (exit 2). |
 | `status` | One line per round. A round with no `round-end` is still counted and says `incomplete`. |
 | `contract` | Prints the KPI and every `boundary:` line with its enforcement. It never runs anything. |
@@ -1223,7 +1227,8 @@ Nothing is normalised: a changed blank line is a changed plan.
 
 ### The loop stops
 
-`check` evaluates them in this order and reports the first one that holds.
+`check` evaluates the round stops in this order and reports the first one that holds.
+`run --goal` tests the goal first and also enforces its own iteration limit.
 
 | Exit | Condition | Decided by |
 |---|---|---|
@@ -1234,10 +1239,19 @@ Nothing is normalised: a changed blank line is a changed plan.
 | 13 | `budget-attempts` | Runs `medha exec` launched in the round ≥ `budget.attempts`. |
 | 14 | `stall` | The newest failing count is above 0 and not below the count two recorded rounds ago ([the stall rule](#the-stall-rule)). |
 | 15 | `regression` | The round's KPI moved against `--direction` from the previous round's (for the first round, from its own start). |
-| 16 | `red-baseline` | `bash tests/run.sh` exited non-zero at `round-start`. |
+| 16 | `red-baseline` | The suite exited non-zero at `round-start`. |
 | 17 | `gate` | During the round `medha queue` refused a close (5 or 6), or `medha start` refused on the review WIP cap (7). |
 | 19 | `goal` | The `stop:` line of `loop.md` exited 0: the objective the loop was declared for is met. It runs capped by `MEDHA_LOOP_TIMEOUT` seconds (300 by default), and a line still running at the cap is not the goal. |
 | 21 | `plateau` | `plateau: N` is declared in `loop.md` and the last N `**Iter:**` readings of the round show no improvement on the first of them, in the `--direction` of the KPI (any change counts as movement when the direction is `none`). `unreadable` readings do not move, and N or more of them in a row are a plateau. Checked last, so `goal` wins. |
+| 25 | `iterations` | `run --goal` only: the run has completed `--iterations N` launches (default 10, range 1–100). The cap applies across resumes. |
+
+Examples of `stop:` for standalone `medha loop check`:
+
+| You want | The line |
+|---|---|
+| **this task**, until its acceptance passes | `stop: bash tests/run.sh` |
+| **these five tasks**, then stop | `stop: test "$(grep -c '^- \[x\] #task.*slug::\(a\|b\|c\|d\|e\)' medha/atlas/project.md)" -ge 5` |
+| **the whole backlog**, until it is empty | `stop: test "$(grep -c '^- \[ \] #task.*owner::agent' medha/atlas/project.md)" -eq 0` |
 
 The `goal` line is the only stop decided by a command the project writes, so it runs under the
 same watchdog as every other command `medha` starts: `MEDHA_LOOP_TIMEOUT` sets its cap in

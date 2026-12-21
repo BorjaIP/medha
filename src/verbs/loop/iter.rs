@@ -57,7 +57,7 @@ pub(super) fn iter_end(
     now: &str,
     env: &dyn Fn(&str) -> Option<OsString>,
     stderr: &mut String,
-) -> Result<String, MedhaError> {
+) -> Result<(usize, String, &'static str), MedhaError> {
     if !current_round(world)?.end.is_empty() {
         return Err(already_ended(world));
     }
@@ -74,7 +74,7 @@ pub(super) fn iter_end(
         &format!("**Iter:** {iteration} · {now} · kpi {reading} · {outcome}\n"),
     )?;
     drop(guard);
-    Ok(format!("iter {iteration} · kpi {reading} · {outcome}\n"))
+    Ok((iteration, reading, outcome))
 }
 
 fn moved(direction: &str, value: f64, base: f64) -> bool {

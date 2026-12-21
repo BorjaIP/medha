@@ -20,6 +20,7 @@ use super::text::{substitute, unmeasured, write_brief};
 #[derive(Clone)]
 pub(super) struct Ctx<'a> {
     pub(super) quota: &'a super::quota::Gate<'a>,
+    pub(super) goal: Option<super::goal::State>,
     pub(super) deadline: Option<chrono::NaiveDateTime>,
     pub(super) command: Vec<String>,
     pub(super) cli: &'a Cli,
@@ -47,23 +48,9 @@ impl Ctx<'_> {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Mode {
-    Fresh,
-    Relaunch,
-    Verify,
-}
-
-#[derive(Clone)]
-pub(super) enum Verdict {
-    Paused(super::Stop),
-    Review(String),
-    Blocked(String),
-    Skipped(String),
-    Interrupted(String),
-    Stuck(String),
-    NoSlot,
-}
+#[path = "worker_types.rs"]
+mod types;
+pub(super) use types::{Mode, Verdict};
 
 struct Prepared {
     tree: Worktree,
@@ -143,7 +130,7 @@ fn prepare(ctx: &Ctx, pick: &Pick, mode: Mode) -> Result<Prepared, Early> {
     if mode == Mode::Verify {
         return Ok(Prepared {
             tree,
-            brief: None,
+            brief: super::goal_drive::resume_brief(ctx, pick)?,
             unmeasured: None,
         });
     }
@@ -185,10 +172,12 @@ fn drive(ctx: &mut Ctx, pick: &Pick, prepared: &Prepared) -> Result<String, Fail
                 }
             })
             .collect::<Result<Vec<_>, _>>()?;
+        let (journal, clock, env) = (ctx.journal, ctx.clock, ctx.env);
+        let record = |pid| journal.phase(slug, "driver", pid, "", &stamp(clock), env);
         let launch = Launch {
             quota: ctx.args.quota.as_deref().unwrap_or_default(),
             direct: ctx.args.harness.is_some(),
-            on_spawn: Some(&|pid| ctx.phase(pick, "driver", pid, "")),
+            on_spawn: Some(&record),
             caps: ctx.fallback.clone(),
             dir: Some(tree.path.clone()),
             env: vec![
@@ -204,15 +193,19 @@ fn drive(ctx: &mut Ctx, pick: &Pick, prepared: &Prepared) -> Result<String, Fail
             optimizing: None,
             command,
         };
-        let mut spend = Vec::new();
-        let result = ctx.quota.launch(ctx, pick, &exec, &launch, &mut spend);
-        ctx.spend.extend(spend);
-        let (out, code) = result?;
-        if out.exit_code != 0 {
-            return Err(Fail::Task(format!("driver stopped: {}", said(&out))));
-        }
-        if code != 0 {
-            return Err(Fail::Task(format!("driver exited {code}")));
+        if ctx.goal.is_some() {
+            super::goal_drive::iterate(ctx, pick, brief, &exec, &launch)?;
+        } else {
+            let mut spend = Vec::new();
+            let result = ctx.quota.launch(ctx, pick, &exec, &launch, &mut spend);
+            ctx.spend.extend(spend);
+            let (out, code) = result?;
+            if out.exit_code != 0 {
+                return Err(Fail::Task(format!("driver stopped: {}", said(&out))));
+            }
+            if code != 0 {
+                return Err(Fail::Task(format!("driver exited {code}")));
+            }
         }
     }
     ctx.phase(pick, "verify", 0, "").map_err(broke("journal"))?;
@@ -232,7 +225,7 @@ fn drive(ctx: &mut Ctx, pick: &Pick, prepared: &Prepared) -> Result<String, Fail
     )?;
 
     let sha = worktree::git(&tree.path, &["rev-parse", "--short", "HEAD"]).map_err(fail("git"))?;
-    let trace = publish(ctx, pick, tree, &sha)?;
+    let trace = super::goal_drive::trace(ctx, publish(ctx, pick, tree, &sha)?);
     let pushed =
         (!ctx.args.no_pr).then(|| format!("left behind: {trace} on branch {}", tree.branch));
     judged(
@@ -267,6 +260,9 @@ pub(super) fn work(ctx: &mut Ctx, pick: &Pick, mode: Mode) -> (Verdict, String) 
         }
     };
     match drive(ctx, pick, &prepared) {
+        Err(Fail::Task(why)) if super::goal_drive::missing_driver(ctx) => {
+            (Verdict::Skipped(why), String::new())
+        }
         Ok(trace) => (Verdict::Review(trace), String::new()),
         Err(Fail::Paused(stop)) => (Verdict::Paused(stop), String::new()),
         Err(Fail::Interrupted(note)) => {
