@@ -25,7 +25,8 @@ impl Journal {
                 run.spend.push(serde_json::from_str(row).ok()?);
             } else if let Some(next) = line.strip_prefix("**Runner:** ") {
                 run.pid = next.split_once(" · ")?.0.parse().ok()?;
-            } else if line.starts_with("**Stop:** ") {
+            } else if let Some(stop) = line.strip_prefix("**Stop:** ") {
+                run.stopped = stop.to_owned();
                 run.finished = true;
             } else {
                 let mut fields = line.strip_prefix("**Worker:** ")?.split(" · ");

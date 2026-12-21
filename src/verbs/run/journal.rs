@@ -21,6 +21,8 @@ mod resume;
 
 type Env<'a> = &'a dyn Fn(&str) -> Option<OsString>;
 
+pub(super) mod agents;
+
 #[derive(Serialize, Deserialize)]
 pub(super) struct Journal {
     pub id: String,
@@ -58,6 +60,8 @@ pub(super) struct Journal {
     pub unsafe_drivers: Vec<(String, String)>,
     #[serde(skip)]
     finished: bool,
+    #[serde(skip)]
+    stopped: String,
 }
 
 impl Journal {
@@ -156,6 +160,7 @@ impl Journal {
             unsafe_drivers: Vec::new(),
             spend: Vec::new(),
             finished: false,
+            stopped: String::new(),
         };
         let header =
             serde_json::to_string(&run).map_err(|err| MedhaError::Failure(err.to_string()))?;

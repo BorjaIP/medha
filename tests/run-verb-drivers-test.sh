@@ -65,4 +65,58 @@ out="$(MEDHA_RUN=spaces run --harness hermes)"
 check "a single executable with spaces runs directly and reports usage" "$?"
 grep -Fxq 'Command: one word' "${note%/*}/notes/run-spaces.md"
 check "the digest keeps spaces in a driver basename" "$?"
+
+printf "  codex:\n    command: '%s/one word'\n  cursor:\n    command: true\n" "$tmp" >> "$config"
+runs="${note%/*}/.medha/runs"
+sha="$(git -C "$repo" rev-parse HEAD)"
+record() {
+  printf '**Run:** {"id":"%s","started":"2026-10-01 09:00","created":1,"pid":%s,"repo":"repo","base":"main","tasks":2,"parallel":2,"no_pr":true,"harness":"%s"}\n' "$1" "$2" "$3"
+}
+{
+  record wave "$$" hermes
+  for slug in t-a t-b; do
+    echo "**Worker:** $slug · started · pgid 0 · 2026-10-01 09:00 · base $sha"
+  done
+  echo "**Worker:** t-a · driver · pgid 42 · 2026-10-01 09:01 · identity x"
+} > "$runs/wave.md"
+{
+  record sleeping 999999 codex
+  echo "**Worker:** t-c · started · pgid 0 · 2026-10-01 09:00 · base $sha"
+  echo "**Worker:** t-c · driver · pgid 42 · 2026-10-01 09:01 · identity x"
+  echo "**Worker:** t-c · paused · pgid 0 · 2026-10-01 09:02 · quota · wake 1234"
+} > "$runs/sleeping.md"
+record orphan 999999 opencode > "$runs/orphan.md"
+mkdir -p "$MEDHA_VAULT/medha/other/.medha/runs"
+printf -- '---\nproject: other\n---\n' > "$MEDHA_VAULT/medha/other/project.md"
+{
+  echo '**Run:** {"id":"spaces","started":"2026-10-01 09:00","created":2,"pid":1,"repo":"repo","base":"main","tasks":1,"goal":{"slug":"t-goal","limit":2},"no_pr":true,"harness":"hermes"}'
+  echo "**Stop:** 2026-10-01 09:01"
+} > "$MEDHA_VAULT/medha/other/.medha/runs/spaces.md"
+: > "$GHLOG"
+cp -R "$MEDHA_VAULT" "$tmp/before"
+out="$(in_repo status --agents)"
+[ "$?" = 0 ] && [[ "$out" == *"atlas hermes"*"spaces"*"tasks"*"t-second"*"review"*"13 tokens"*"stop=tasks"*"needs-person=yes"* && "$out" != *"t-first"* ]]
+check "last completed run joins its digest and usage, not older history" "$?"
+[[ "$out" == *"atlas hermes"*"wave"*"t-a"*"driver"*"atlas hermes"*"wave"*"t-b"*"started"* ]]
+check "parallel workers retain separate current phases" "$?"
+[[ "$out" == *"atlas codex"*"sleeping"*"t-c"*"paused"* && "$out" == *"atlas cursor idle"* && "$out" == *"atlas opencode"*"orphan"*"interrupted"* ]]
+check "shared executable labels, idle declarations and interrupted undeclared runs are distinct" "$?"
+in_repo status --agents --json | python3 -c '
+import json, sys
+rows = json.load(sys.stdin)["agents"]
+other = [row for row in rows if row["project"] == "other" and row["harness"] == "hermes"]
+assert len(other) == 1
+goal = other[0]
+assert (goal["mode"], goal["slug"], goal["state"], goal["stop"]) == ("goal", "t-goal", "last", "unknown")
+assert goal["evidence"].endswith("other/.medha/runs/spaces.md")
+assert [r["slug"] for r in rows if r.get("id") == "wave" and r["state"] == "running"] == ["t-a", "t-b"]
+'
+check "JSON keeps identical IDs in different projects separate and reports goals before launch" "$?"
+in_repo status --agents --check >/dev/null
+[ "$?" != 0 ] && [ ! -s "$GHLOG" ] && diff -r "$tmp/before" "$MEDHA_VAULT"
+check "agent status excludes check, writes nothing and never queries the forge" "$?"
+mv "${note%/*}/notes/run-spaces.md" "$tmp/missing"
+out="$(in_repo status --agents)"
+echo "$out" | grep -q 'spaces.*13 tokens.*stop=unknown.*needs-person=unknown' && echo "$out" | grep -q 'sleeping.*spend=unknown'
+check "missing digest preserves recorded usage and missing evidence is unknown" "$?"
 finish "all driver checks passed"

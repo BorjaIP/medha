@@ -28,7 +28,7 @@ pub(super) struct Row {
 
 #[derive(Serialize, Deserialize)]
 pub(super) struct Spec {
-    slug: String,
+    pub(super) slug: String,
     limit: usize,
     until: Option<String>,
     #[serde(skip)]

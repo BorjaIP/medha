@@ -48,6 +48,12 @@ pub struct DailyArgs {
 #[derive(Debug, Args)]
 pub struct StatusArgs {
     #[arg(
+        long,
+        conflicts_with = "check",
+        help = "Show recorded runs by project and harness without writing or querying the forge"
+    )]
+    pub agents: bool,
+    #[arg(
         help = "Also write `<vault>/medha/.board.json`: stale claims and the state of each PR in review"
     )]
     #[arg(long)]
