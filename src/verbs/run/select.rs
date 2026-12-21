@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use crate::budget::{budget_of_line, turn_caps_of_line};
+use crate::budget::{Budget, budget_of_line, turn_caps_of_line};
 use crate::error::MedhaError;
 use crate::ledger::{BlockKind, Document};
 use crate::verbs::ready::ready_tasks;
@@ -30,12 +30,7 @@ pub(super) fn ordered(doc: &Document) -> Vec<Pick> {
             let (capped, problem) = match (budget_of_line(header), turn_caps_of_line(header)) {
                 (Err(why), _) | (_, Err(why)) => (false, Some(why)),
                 (Ok(budget), Ok(turns)) => {
-                    let declared = budget.is_some_and(|b| {
-                        b.tokens.is_some()
-                            || b.wall.is_some()
-                            || b.attempts.is_some()
-                            || b.calls.is_some()
-                    });
+                    let declared = budget.is_some_and(|b| b.tokens.is_some() || b.wall.is_some());
                     (declared || turns.is_some(), None)
                 }
             };
@@ -58,6 +53,10 @@ pub(super) fn skip_reason(pick: &Pick, fallback: bool) -> Option<String> {
         None if !pick.capped && !fallback => Some("skipped: no budget".to_owned()),
         None => None,
     }
+}
+
+pub(super) fn caps_a_run(fallback: &Budget) -> bool {
+    fallback.tokens.is_some() || fallback.wall.is_some()
 }
 
 pub(super) fn review_state(doc: &Document) -> (usize, usize) {

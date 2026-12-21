@@ -1,17 +1,19 @@
 use std::ffi::OsString;
-use std::fmt::Display;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::budget::Budget;
-use crate::cli::{BlockArgs, Cli, ExecArgs, PrArgs, ReviewArgs, RunArgs, StartArgs, VerifyArgs};
+use crate::cli::{BlockArgs, Cli, ExecArgs, ReviewArgs, RunArgs, StartArgs, VerifyArgs};
 use crate::clock::Clock;
 use crate::error::MedhaError;
 use crate::exit;
 use crate::verbs::exec::{Launch, run_with};
-use crate::verbs::{VerbOutput, block, git_output, pr, review, start, verify};
-use crate::worktree;
+use crate::verbs::{VerbOutput, block, pr, review, start, verify};
+use crate::worktree::{self, Worktree};
 
+use super::fault::{Early, Fail, broke, fail, judged, said, tag};
+use super::gate::Base;
 use super::select::{Pick, worktree_path};
+use super::text::{pr_args, substitute, write_brief};
 
 pub(super) struct Ctx<'a> {
     pub(super) cli: &'a Cli,
@@ -21,135 +23,42 @@ pub(super) struct Ctx<'a> {
     pub(super) repo: &'a Path,
     pub(super) run_id: &'a str,
     pub(super) fallback: Budget,
+    pub(super) base: &'a Base,
 }
 
 pub(super) enum Verdict {
-    Skipped(String),
     Review(String),
     Blocked(String),
+    Skipped(String),
+    Interrupted(String),
+    Stuck(String),
     NoSlot,
 }
 
-enum Fail {
-    Skip(String),
-    NoSlot,
-    Task(String),
+struct Prepared {
+    tree: Worktree,
+    brief: PathBuf,
+    unmeasured: Option<String>,
 }
 
-fn fail<E: Display>(what: &str) -> impl FnOnce(E) -> Fail + '_ {
-    move |err| Fail::Task(format!("{what}: {err}"))
-}
-
-fn said(out: &VerbOutput) -> String {
-    let text = if out.stderr.trim().is_empty() {
-        &out.stdout
-    } else {
-        &out.stderr
-    };
-    text.lines()
-        .map(str::trim)
-        .find(|line| !line.is_empty())
-        .map_or_else(|| format!("exit {}", out.exit_code), str::to_owned)
-}
-
-fn judged(result: Result<VerbOutput, MedhaError>, what: &str) -> Result<VerbOutput, Fail> {
-    let out = result.map_err(fail(what))?;
-    if out.exit_code == 0 {
-        Ok(out)
-    } else {
-        Err(Fail::Task(format!("{what}: {}", said(&out))))
-    }
-}
-
-fn substitute(arg: &str, slug: &str, tree: &Path, brief: &Path) -> String {
-    arg.replace("{slug}", slug)
-        .replace("{worktree}", &tree.display().to_string())
-        .replace("{brief}", &brief.display().to_string())
-}
-
-fn write_brief(ctx: &Ctx, pick: &Pick) -> Result<std::path::PathBuf, Fail> {
-    let state = ctx.repo.join(".medha");
-    let briefs = state.join("briefs");
-    std::fs::create_dir_all(&briefs).map_err(fail("cannot create .medha/briefs"))?;
-    let ignore = state.join(".gitignore");
-    if !ignore.exists() {
-        std::fs::write(&ignore, "*\n").map_err(fail("cannot write .medha/.gitignore"))?;
-    }
-    let path = briefs.join(format!("{}.md", pick.slug));
-    let text = format!(
-        "# {}\n\nslug: {}\nproject: {}\n\n## Description\n\n{}\n\n## Acceptance\n\n{}\n",
-        pick.title, pick.slug, ctx.args.project, pick.description, pick.acceptance
-    );
-    std::fs::write(&path, text).map_err(fail("cannot write the brief"))?;
-    Ok(path)
-}
-
-fn default_base(repo: &Path) -> String {
-    git_output(
-        repo,
-        &["symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
-    )
-    .and_then(|head| head.strip_prefix("origin/").map(str::to_owned))
-    .filter(|name| !name.is_empty())
-    .unwrap_or_else(|| "main".to_owned())
-}
-
-fn pr_args(ctx: &Ctx, pick: &Pick, sha: &str) -> Result<PrArgs, Fail> {
-    let dir = ctx.repo.join(".medha").join("pr").join(&pick.slug);
-    std::fs::create_dir_all(&dir).map_err(fail("cannot create .medha/pr"))?;
-    let kind = match pick.kind.as_str() {
-        "feature" => "feat",
-        "fix" => "fix",
-        "research" => "docs",
-        _ => "chore",
-    };
-    let title = pick.title.split_whitespace().collect::<Vec<_>>().join(" ");
-    let subject = if title.is_empty() {
-        pick.slug.clone()
-    } else {
-        title
-    };
-    let write = |name: &str, text: String| {
-        let path = dir.join(name);
-        std::fs::write(&path, text)
-            .map(|()| path)
-            .map_err(fail("cannot write the pull request text"))
-    };
-    let why = if pick.description.is_empty() {
-        pick.title.clone()
-    } else {
-        pick.description.clone()
-    };
-    Ok(PrArgs {
-        title: format!("{kind}({}): {subject}", pick.slug),
-        what_file: write(
-            "what.md",
-            format!(
-                "{subject}\n\nTask `{}` of {}.\n",
-                pick.slug, ctx.args.project
-            ),
-        )?,
-        why_file: write("why.md", format!("{why}\n"))?,
-        verified_file: write(
-            "verified.md",
-            format!("ok  {} acceptance command passed at {sha}\n", pick.slug),
-        )?,
-        closes: None,
-        base: default_base(ctx.repo),
-        draft: false,
-        no_auto: true,
-        dry_run: false,
+fn unmeasured(out: &VerbOutput) -> Option<String> {
+    let line = out
+        .stdout
+        .lines()
+        .find_map(|line| line.strip_prefix("baseline: "))?;
+    line.starts_with("skipped").then(|| {
+        let mut parts = line.split(" · ");
+        let verdict = parts.next().unwrap_or_default();
+        let cause = parts.next().unwrap_or_default();
+        format!("baseline {verdict}: {cause}")
     })
 }
 
-fn attempt(ctx: &Ctx, pick: &Pick) -> Result<String, Fail> {
+fn begin(ctx: &Ctx, pick: &Pick, tree: &Worktree) -> Result<(PathBuf, Option<String>), Early> {
     let slug = pick.slug.as_str();
-    let project = ctx.args.project.as_str();
     let brief = write_brief(ctx, pick)?;
-    let base_dir = ctx.repo.join(".medha").join("wt");
-    let tree = worktree::create(ctx.repo, &base_dir, slug, "HEAD").map_err(fail("worktree"))?;
-    let base = worktree::git(&tree.path, &["rev-parse", "HEAD"]).map_err(fail("worktree"))?;
-    let shown = worktree_path(ctx.repo, slug);
+    let base = worktree::git(&tree.path, &["rev-parse", "HEAD"])
+        .map_err(|err| Early::Skip(format!("worktree: {err}")))?;
     let body = format!(
         "repo {} · branch {} · base {base} · checkout:{}",
         ctx.repo.display(),
@@ -162,12 +71,12 @@ fn attempt(ctx: &Ctx, pick: &Pick) -> Result<String, Fail> {
             first: Some(slug.to_owned()),
             second: None,
             third: None,
-            project: Some(project.to_owned()),
+            project: Some(ctx.args.project.clone()),
             run: Some(body),
             override_wip: None,
             no_baseline: None,
             resume: false,
-            worktree: Some(shown.display().to_string()),
+            worktree: Some(worktree_path(ctx.repo, slug).display().to_string()),
             harness: None,
             tier: None,
             escalate: None,
@@ -178,17 +87,51 @@ fn attempt(ctx: &Ctx, pick: &Pick) -> Result<String, Fail> {
         ctx.env,
     );
     match started {
-        Err(err) if err.code() == exit::REVIEW_CAP => return Err(Fail::NoSlot),
-        Err(err) => return Err(Fail::Skip(format!("start: {err}"))),
-        Ok(out) if out.exit_code != 0 => return Err(Fail::Skip(format!("start: {}", said(&out)))),
-        Ok(_) => {}
+        Err(err) if err.code() == exit::REVIEW_CAP => Err(Early::NoSlot),
+        Err(MedhaError::Interrupted(_)) => Err(Early::Interrupted),
+        Err(err) => Err(Early::Skip(format!("start: {err}"))),
+        Ok(out) if out.exit_code != 0 => Err(Early::Skip(format!("start: {}", said(&out)))),
+        Ok(out) => Ok((brief, unmeasured(&out))),
     }
+}
 
+fn discard(ctx: &Ctx, tree: &Worktree) {
+    if worktree::remove(ctx.repo, &tree.path).is_ok() {
+        let _ = worktree::git(ctx.repo, &["branch", "-d", &tree.branch]);
+    }
+}
+
+fn prepare(ctx: &Ctx, pick: &Pick) -> Result<Prepared, Early> {
+    let base_dir = ctx.repo.join(".medha").join("wt");
+    let tree = worktree::create(ctx.repo, &base_dir, &pick.slug, &ctx.base.from)
+        .map_err(|err| Early::Skip(format!("worktree: {err}")))?;
+    match begin(ctx, pick, &tree) {
+        Ok((brief, unmeasured)) => Ok(Prepared {
+            tree,
+            brief,
+            unmeasured,
+        }),
+        Err(early) => {
+            if tree.created {
+                discard(ctx, &tree);
+            }
+            Err(early)
+        }
+    }
+}
+
+fn drive(ctx: &Ctx, pick: &Pick, prepared: &Prepared) -> Result<String, Fail> {
+    let slug = pick.slug.as_str();
+    let project = ctx.args.project.as_str();
+    let tree = &prepared.tree;
+    if let Some(why) = &prepared.unmeasured {
+        return Err(Fail::Task(why.clone()));
+    }
     let command = ctx
         .args
         .command
         .iter()
-        .map(|arg| substitute(arg, slug, &tree.path, &brief))
+        .map(|arg| substitute(arg, slug, &tree.path, &prepared.brief))
         .collect();
     let launch = Launch {
         caps: ctx.fallback.clone(),
@@ -207,7 +150,7 @@ fn attempt(ctx: &Ctx, pick: &Pick) -> Result<String, Fail> {
         command,
     };
     let (out, code) =
-        run_with(ctx.cli, &exec, ctx.clock, ctx.env, &launch).map_err(fail("driver"))?;
+        run_with(ctx.cli, &exec, ctx.clock, ctx.env, &launch).map_err(broke("driver"))?;
     if out.exit_code != 0 {
         return Err(Fail::Task(format!("driver stopped: {}", said(&out))));
     }
@@ -231,16 +174,9 @@ fn attempt(ctx: &Ctx, pick: &Pick) -> Result<String, Fail> {
     )?;
 
     let sha = worktree::git(&tree.path, &["rev-parse", "--short", "HEAD"]).map_err(fail("git"))?;
-    let trace = if ctx.args.no_pr {
-        format!("commit {sha}")
-    } else {
-        worktree::git(&tree.path, &["push", "-u", "origin", &tree.branch]).map_err(fail("push"))?;
-        let opened = judged(pr::run_in(&pr_args(ctx, pick, &sha)?, &tree.path), "pr")?;
-        match opened.stdout.lines().find(|line| !line.trim().is_empty()) {
-            Some(url) => format!("PR {}", url.trim()),
-            None => "PR opened".to_owned(),
-        }
-    };
+    let trace = publish(ctx, pick, tree, &sha)?;
+    let pushed =
+        (!ctx.args.no_pr).then(|| format!("left behind: {trace} on branch {}", tree.branch));
     judged(
         review::run(
             ctx.cli,
@@ -254,32 +190,103 @@ fn attempt(ctx: &Ctx, pick: &Pick) -> Result<String, Fail> {
             ctx.env,
         ),
         "review",
-    )?;
+    )
+    .map_err(|failure| match &pushed {
+        Some(note) => tag(failure, note),
+        None => failure,
+    })?;
     Ok(trace)
 }
 
+fn uncommitted(tree: &Worktree) -> Result<Option<String>, Fail> {
+    let status = worktree::git(&tree.path, &["status", "--porcelain"]).map_err(fail("git"))?;
+    let names: Vec<&str> = status.lines().filter_map(|line| line.get(3..)).collect();
+    if names.is_empty() {
+        return Ok(None);
+    }
+    let shown = names.iter().take(5).copied().collect::<Vec<_>>().join(", ");
+    let more = names.len().saturating_sub(5);
+    let tail = if more > 0 {
+        format!(" (+{more} more)")
+    } else {
+        String::new()
+    };
+    Ok(Some(format!(
+        "uncommitted changes the PR would not carry: {shown}{tail}"
+    )))
+}
+
+fn publish(ctx: &Ctx, pick: &Pick, tree: &Worktree, sha: &str) -> Result<String, Fail> {
+    if let Some(why) = uncommitted(tree)? {
+        return Err(Fail::Task(why));
+    }
+    if ctx.args.no_pr {
+        return Ok(format!("commit {sha}"));
+    }
+    worktree::git(&tree.path, &["push", "-u", "origin", &tree.branch]).map_err(fail("push"))?;
+    let pushed = format!("left behind: branch {} pushed to origin", tree.branch);
+    let args = pr_args(ctx, pick, sha).map_err(|failure| tag(failure, &pushed))?;
+    let opened =
+        judged(pr::run_in(&args, &tree.path), "pr").map_err(|failure| tag(failure, &pushed))?;
+    Ok(
+        match opened.stdout.lines().find(|line| !line.trim().is_empty()) {
+            Some(url) => format!("PR {}", url.trim()),
+            None => "PR opened".to_owned(),
+        },
+    )
+}
+
+fn block_task(ctx: &Ctx, pick: &Pick, reason: &str) -> Result<(), MedhaError> {
+    block::run(
+        ctx.cli,
+        &BlockArgs {
+            first: Some(pick.slug.clone()),
+            second: None,
+            project: Some(ctx.args.project.clone()),
+            reason: Some(reason.to_owned()),
+            force: false,
+        },
+        ctx.env,
+    )
+    .map(|_| ())
+}
+
 pub(super) fn work(ctx: &Ctx, pick: &Pick) -> (Verdict, String) {
-    match attempt(ctx, pick) {
-        Ok(trace) => (Verdict::Review(trace), String::new()),
-        Err(Fail::Skip(why)) => (Verdict::Skipped(why), String::new()),
-        Err(Fail::NoSlot) => (Verdict::NoSlot, String::new()),
-        Err(Fail::Task(reason)) => {
-            let blocked = block::run(
-                ctx.cli,
-                &BlockArgs {
-                    first: Some(pick.slug.clone()),
-                    second: None,
-                    project: Some(ctx.args.project.clone()),
-                    reason: Some(reason.clone()),
-                    force: false,
-                },
-                ctx.env,
-            );
-            let warning = match blocked {
-                Ok(_) => String::new(),
-                Err(err) => format!("could not block {}: {err}\n", pick.slug),
-            };
-            (Verdict::Blocked(reason), warning)
+    let prepared = match prepare(ctx, pick) {
+        Ok(prepared) => prepared,
+        Err(Early::NoSlot) => return (Verdict::NoSlot, String::new()),
+        Err(Early::Skip(why)) => return (Verdict::Skipped(why), String::new()),
+        Err(Early::Interrupted) => {
+            let state = "not started; the task is untouched".to_owned();
+            return (Verdict::Interrupted(state), String::new());
         }
+    };
+    match drive(ctx, pick, &prepared) {
+        Ok(trace) => (Verdict::Review(trace), String::new()),
+        Err(Fail::Interrupted(note)) => {
+            let tree = &prepared.tree;
+            let leftover = note.unwrap_or_else(|| format!("left behind: branch {}", tree.branch));
+            let reason = format!(
+                "interrupted · {leftover} · worktree {}",
+                tree.path.display()
+            );
+            let state = match block_task(ctx, pick, &reason) {
+                Ok(()) => format!("blocked: {reason}"),
+                Err(err) => format!("still in-progress: could not block it ({err}); {reason}"),
+            };
+            (Verdict::Interrupted(state), String::new())
+        }
+        Err(Fail::Task(reason)) => match block_task(ctx, pick, &reason) {
+            Ok(()) => (Verdict::Blocked(reason), String::new()),
+            Err(err) => {
+                let warning = format!("could not block {}: {err}\n", pick.slug);
+                (
+                    Verdict::Stuck(format!(
+                        "still in-progress: could not block it ({err}); {reason}"
+                    )),
+                    warning,
+                )
+            }
+        },
     }
 }

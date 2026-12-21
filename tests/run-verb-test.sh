@@ -1,62 +1,6 @@
 #!/usr/bin/env bash
 set -u
-root="$(cd "$(dirname "$0")/.." && pwd)"
-bin="${MEDHA_BIN:-$root/target/release/medha}"
-tmp="$(cd "$(mktemp -d)" && pwd -P)"
-trap 'rm -rf "$tmp"' EXIT
-export XDG_CONFIG_HOME="$tmp/config" XDG_STATE_HOME="$tmp/state" MEDHA_VAULT="$tmp/vault" NO_COLOR=1
-export MEDHA_LOCK_DIR="$tmp/locks" MEDHA_HARNESS=codex PATH="$tmp/bin:$PATH" LOG="$tmp/driver.log" GHLOG="$tmp/gh.log"
-export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.invalid GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.invalid
-unset MEDHA_RUN MEDHA_TASK MEDHA_PROJECT
-mkdir -p "$XDG_CONFIG_HOME/medha" "$MEDHA_VAULT/medha/atlas/notes" "$tmp/bin"
-printf 'vault: %s\n' "$MEDHA_VAULT" > "$XDG_CONFIG_HOME/medha/config.md"
-note="$MEDHA_VAULT/medha/atlas/project.md"
-printf 'written-by: me\ncommand: test -f done.txt\n' > "$MEDHA_VAULT/medha/atlas/verify.md"
-git init -q --bare -b main "$tmp/origin.git"
-git init -q -b main "$tmp/repo"
-repo="$(cd "$tmp/repo" && pwd -P)"
-echo base > "$repo/a.txt"
-git -C "$repo" add -A && git -C "$repo" commit -qm "chore: base"
-git -C "$repo" remote add origin "$tmp/origin.git"
-git -C "$repo" push -q -u origin main
-cat > "$tmp/driver.sh" <<'EOF'
-#!/usr/bin/env bash
-slug="$1"
-printf '%s|%s|%s|%s|%s\n' "$slug" "$(pwd -P)" "${MEDHA_RUN:-}" "${MEDHA_TASK:-}" "${MEDHA_PROJECT:-}" >> "$LOG"
-case "$slug" in
-  t-fail) exit 3 ;;
-  t-red) echo x > other.txt ;;
-  *) echo done > done.txt ;;
-esac
-git add -A && git commit -qm "feat: $slug"
-EOF
-cat > "$tmp/bin/gh" <<'EOF'
-#!/usr/bin/env bash
-printf '%s\n' "$*" >> "$GHLOG"
-case "$1 $2" in
-  "pr create") echo "https://github.com/o/r/pull/7" ;;
-esac
-EOF
-chmod +x "$tmp/driver.sh" "$tmp/bin/gh"
-: > "$LOG"; : > "$GHLOG"
-
-fails=0
-ok()  { printf 'ok   %s\n' "$1"; }
-bad() { printf 'FAIL %s\n' "$1"; fails=$((fails + 1)); }
-check() { [ "$2" = 0 ] && ok "$1" || bad "$1"; }
-task() { printf -- '- [ ] #task owner::agent status::%s priority::%s type::chore slug::%s%s\n  **Title:** %s\n' "$1" "$2" "$3" "$4" "$3"; }
-proj() {
-  {
-    printf -- '---\ntitle: Atlas\nproject: atlas\nstatus: active\nrepo: %s\nreview_wip_cap: %s\n---\n\n' "$repo" "$1"
-    printf -- '- [x] #task owner::agent status::done priority::low type::chore slug::old-done\n  **Title:** old\n  **Run:** started 2026-11-30 09:00 · ended 2026-11-30 10:00 · repo owner/atlas · branch main\n  **Trace:** commits abc1234\n'
-    cat
-  } > "$note"
-}
-block() { awk -v s="slug::$1" '/^- \[/ { on = ($0 ~ (s "( |$)")) } on' "$note"; }
-status_of() { block "$1" | head -1 | grep -o 'status::[a-z-]*'; }
-done_rows() { grep -E 'status::done' "$note"; }
-in_repo() { (cd "$repo" && "$bin" "$@" 2>&1); }
-driver=("$tmp/driver.sh" '{slug}' '{worktree}')
+. "$(dirname "${BASH_SOURCE[0]}")/run-verb-env.sh"
 
 { task backlog high t-ok ' budget::5m'; } | proj 5
 cp "$note" "$tmp/before.md"
@@ -111,7 +55,13 @@ out="$(in_repo run --project atlas --tasks 5 -- "${driver[@]}")"; rc=$?
 check "an uncapped task is reported skipped: no budget and the queue drains" "$?"
 out="$(in_repo run --project atlas --tasks 1 --budget 5m -- "${driver[@]}")"; rc=$?
 [ "$rc" = 0 ] && [ "$(status_of t-nocap)" = status::review ]
-check "--budget caps a task that declares none" "$?"
+check "--budget lets a task that declares none reach review" "$?"
+{ task backlog high t-slow ''; } | proj 5
+start_ts="$(date +%s)"
+out="$(in_repo run --project atlas --tasks 1 --budget 1s -- "${driver[@]}")"; rc=$?
+elapsed=$(( $(date +%s) - start_ts ))
+[ "$(status_of t-slow)" = status::blocked ] && [ "$elapsed" -lt 7 ]
+check "--budget caps a task that declares none: the 1s wall cap stops the driver" "$?"
 
 {
   task review 'high' t-held ''
@@ -131,13 +81,16 @@ check "--no-pr reviews with the commit as the trace" "$?"
 check "--no-pr neither pushes nor calls gh" "$?"
 
 { task backlog high t-push ' budget::5m'; } | proj 5
-git -C "$repo" remote set-url origin "$tmp/missing.git"
+printf '#!/bin/sh\nexit 1\n' > "$tmp/origin.git/hooks/pre-receive"
+chmod +x "$tmp/origin.git/hooks/pre-receive"
+refs_before="$(git --git-dir="$tmp/origin.git" for-each-ref)"
 out="$(in_repo run --project atlas -- "${driver[@]}")"; rc=$?
-git -C "$repo" remote set-url origin "$tmp/origin.git"
-[ "$rc" = 0 ] && [ "$(status_of t-push)" = status::blocked ] && block t-push | grep -q 'blocked: push'
+refs_after="$(git --git-dir="$tmp/origin.git" for-each-ref)"
+rm -f "$tmp/origin.git/hooks/pre-receive"
+[ "$(status_of t-push)" = status::blocked ] && block t-push | grep -q 'blocked: push'
 check "a failed push blocks the task with the reason" "$?"
-git --git-dir="$tmp/origin.git" rev-parse --verify -q refs/heads/task/t-ok > /dev/null
-check "a failed push deletes nothing on the remote" "$?"
+[ -n "$refs_before" ] && [ "$refs_before" = "$refs_after" ]
+check "a failed push deletes nothing on the remote and leaves its refs unchanged" "$?"
 
 git -C "$repo" update-ref refs/remotes/origin/trunk HEAD
 git -C "$repo" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/trunk
@@ -183,4 +136,4 @@ check "a stop file ends the run before the next task" "$?"
 out="$("$bin" --help)"
 printf '%s\n' "$out" | grep -qE '^  run '; check "medha --help lists run" "$?"
 
-if [ "$fails" -eq 0 ]; then echo "all run verb checks passed"; else echo "$fails check(s) failed"; exit 1; fi
+finish "all run verb checks passed"

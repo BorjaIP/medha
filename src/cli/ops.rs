@@ -73,6 +73,9 @@ pub struct RunArgs {
     #[arg(help = "The cap for a task that declares none, for example `80k,25m,3a`")]
     #[arg(long, value_name = "SPEC", allow_hyphen_values = true)]
     pub budget: Option<String>,
+    #[arg(help = "The branch to cut each task from and open pull requests against")]
+    #[arg(long, value_name = "BRANCH")]
+    pub base: Option<String>,
     #[arg(help = "Do not push or open a pull request; review with the commit as the trace")]
     #[arg(long = "no-pr")]
     pub no_pr: bool,

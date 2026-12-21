@@ -32,7 +32,7 @@ Prose for humans only.
 | frontmatter | `night-days: <list or range>` | optional: the days a window may open on, `mon-fri` or `mon,wed,sat`. A window that crosses midnight belongs to the day it opens. Left out, every day |
 | frontmatter | `night-tasks: <n>` | optional: at most this many tasks per night, 1 to 999 |
 | frontmatter | `night-harness: <list>` | optional: the harnesses the night may drive, in order, such as `claude-code,codex` |
-| frontmatter | `plateau: <n>` | optional: an integer of 2 or more. `medha loop iter-end` records one KPI reading per iteration, and `medha loop check` stops with `21 plateau` when the last `n` readings of the round show no improvement in the KPI's direction. An unreadable reading counts as no movement |
+| frontmatter | `plateau: <n>` | optional: an integer of 2 or more. `medha loop iter-end` records one KPI reading per iteration, and `medha loop check` stops with `21 plateau` when the last `n` readings of the round show no improvement in the KPI's direction. An unreadable reading counts as no movement, but a window with fewer than two numeric readings is a plateau only when every reading in it is unreadable |
 | body | `- blind:: <sentence>` | **what the number cannot see.** Six words minimum, because a placeholder is a decision not to answer |
 
 `medha loop`, `medha lint`, `medha queue --weekly` and `medha preflight` read the command from that
@@ -96,25 +96,38 @@ medha run --project atlas --tasks 3 --budget 25m -- ./driver.sh {slug} {worktree
 ```
 
 `medha run` is the native runner. It takes the ready tasks one at a time, in the order `medha ready`
-lists them, and for each one: checks that a review slot is free, creates `<repo>/.medha/wt/<slug>`
-on branch `task/<slug>` (and a `.gitignore` of `*` in `<repo>/.medha/`, so none of it is committed),
-starts the task there with a baseline, runs the command after `--` under the task's `budget::`,
-verifies, and then pushes, opens the pull request with `--no-auto` and moves the task to `review`.
-The pull request targets the branch named by the local `origin/HEAD`, or `main` if unset.
-The runner blocks an invalid task slug before writing a brief or creating a worktree. If
-`start` refuses the task, the runner skips it without spending an attempt or blocking another
-writer's work, except that a full review queue stops the run. Failures after starting, a push
-included, leave the task `blocked` with the reason and delete nothing remote.
-`--no-pr` skips the push and the pull request and reviews with the commit as the
-trace. `{slug}`, `{worktree}` and `{brief}` in the arguments are replaced, `{brief}` being a file
-with the task's title, description and acceptance under `<repo>/.medha/briefs/`; the command gets
-`MEDHA_RUN`, `MEDHA_TASK` and `MEDHA_PROJECT` in its environment. A task with no `budget::` and no
-`--budget` is reported `skipped: no budget` and never launched. `--dry-run` prints the schedule and
-touches nothing.
+lists them. It refuses to start, with exit 6, when `verify.md` is missing or its command is not
+approved, when the base branch does not exist, or when another `medha run` already holds the
+project (a lease file in `<project>/.medha/run.lock` with the holder's pid; a lease whose process is
+gone is taken over). For each task it checks that a review slot is free, creates
+`<repo>/.medha/wt/<slug>` on branch `task/<slug>`, cut from `origin/<base>` (else the local
+`<base>`), where `<base>` is `--base` or the repository's default branch (`main` when it cannot be
+read), and never from the directory the run was started in. A `.gitignore` of `*` in
+`<repo>/.medha/` keeps all of it out of commits. It starts the task there with a baseline measured
+in that worktree, and a task whose baseline was skipped is blocked before the command runs. The
+command after `--` runs under the task's `budget::`, then the runner verifies, refuses a worktree
+with uncommitted files, and pushes, opens the pull request against `<base>` with `--no-auto` and
+moves the task to `review`. Any failure after the start, a push included, leaves the task `blocked`
+with the reason, which names the branch or pull request left behind, and deletes nothing remote.
+A task another writer started first is skipped, not blocked, and the worktree and branch the run
+created for it are removed. `--no-pr` skips the push and the pull request and reviews with the
+commit as the trace. `{slug}`, `{worktree}` and `{brief}` in the arguments are replaced, `{brief}`
+being a file with the task's title, description and acceptance under `<repo>/.medha/briefs/`; the
+command gets `MEDHA_RUN`, `MEDHA_TASK` and `MEDHA_PROJECT` in its environment. When the command is a
+single shell string the placeholders are substituted unquoted, so a path with spaces or shell
+characters breaks it: pass the command as separate arguments after `--`. A task with no `budget::`
+wall or token cap and no `--budget` carrying one is reported `skipped: no budget` and never
+launched. A task with an invalid slug is blocked before the run builds a worktree path.
+`--dry-run` prints the schedule and touches nothing.
 
 The run ends on its first stop: `drained` (nothing ready), `tasks` (`--tasks` attempted, default 1),
-`stop-file` (`<project>/.medha/stop` exists) or `review-cap` (exit 22: the project already holds
-`review_wip_cap` tasks in review; the runner never passes `--override-wip`). Today whatever else
+`stop-file` (`<project>/.medha/stop` exists), `review-cap` (exit 22: the project already holds
+`review_wip_cap` tasks in review; the runner never passes `--override-wip`), `interrupted` (exit
+130: Ctrl-C ends the run at once and touches no other task; the interrupted task is left `blocked`
+with the reason `interrupted` when the lock can be taken, else `in-progress`. The report and any
+block reason name the worktree, branch and any known pull request left behind) or `block-failed`
+(exit 1: a task failed and could not be blocked). A run whose every
+attempted task ended blocked exits 6. Today whatever else
 runs the rounds (a person, a harness's own loop, `/goal`) still decides how the work inside a round
 happens. What Medha adds is that the condition is written down, checked every round, and named in
 the receipt when it fires.
