@@ -4,7 +4,7 @@
 
 Medha is a **human traceability ledger** over agent work. It answers three questions about every task: what was asked, when did it run and where is the evidence.
 
-It deliberately does not plan, schedule or execute. Those jobs belong to other tools:
+The harness plans the work. Medha can launch a command you declare and record the result:
 
 | Concern | Owner |
 |---|---|
@@ -12,7 +12,7 @@ It deliberately does not plan, schedule or execute. Those jobs belong to other t
 | Agent memory | Engram |
 | Human record: request, run, evidence, review | **Medha** (a Markdown note in your vault) |
 
-There are no workflow commands of Medha's to learn. You describe the work; your harness decides how it happens; Medha records it. What each side produces is in the README section [How Medha uses gentle-ai](../README.md#how-medha-uses-gentle-ai) and the flow is drawn in [workflow.md](workflow.md).
+What each side produces is in the README section [How Medha uses gentle-ai](../README.md#how-medha-uses-gentle-ai) and the flow is drawn in [workflow.md](workflow.md).
 
 ## The vault and the repository
 
@@ -34,21 +34,19 @@ backlog -> in-progress -> review -> done        (+ blocked)
 |---|---|
 | `backlog` | Recorded, not started. |
 | `in-progress` | A run started; the task has a `**Run:**` block. |
-| `review` | The run ended; the human should look at the result. |
-| `done` | The human accepted it (`/medha-done`). |
+| `review` | The run ended; the result awaits acceptance or merge. |
+| `done` | The task was accepted or its merge was proved and recorded. |
 | `blocked` | Cannot continue; a `**Note:**` says why. |
 
-There is no approval gate before execution. The checkpoint is `review`, after the work, and who
-moves a task past it is a **policy the project declares**, not a law of the tool:
+Today you can accept a task after reading its trace (`/medha-done`) or
+[close it after a verified merge](github.md#4-the-lifecycle-in-commands).
+Only the owner runs `medha queue --land` from a terminal. The
+[confidence score](review-contract.md) must reach `land.threshold`; it is a check, not an actor.
 
-| Policy | Who closes | How |
-|---|---|---|
-| **review first** (default) | you | `/medha-done`, after reading the trace |
-| **threshold** | the score | `medha queue --land` when `confidence` reaches `land.threshold`, over `land.transport` |
-
-The second one is not trust: the score is a weighted checklist of files and exit codes
-([review-contract](review-contract.md)), so a task lands on evidence that can be re-read
-tomorrow, not on an agent's word. The full transition table is in [protocol.md](protocol.md).
+**Loop policy (planned: run-merge-close-loop).** The [loop](loop.md) always arms squash auto-merge
+for PRs targeting the default branch only. With `close: merged` in the project's `loop.md`, the
+loop also closes the task itself once the merge is on `origin/main`, using the PR title as a
+one-line lesson.
 
 ## Owners
 

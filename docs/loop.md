@@ -235,15 +235,27 @@ warns, without failing, when a project folder has none.
 
 ## The board loop: the harness iterates, Medha answers
 
-A run never merges and never closes a task. A harness can also ask what may start (`ready`) and
-whether to keep going (`loop check`, `stop:`) itself.
+**Loop policy (planned: run-merge-close-loop).** The loop always arms squash auto-merge, but only
+for PRs targeting the default branch. GitHub waits for required checks. If the project's `loop.md`
+frontmatter says `close: merged`, the loop closes the task once the PR's merge commit is on
+`origin/main`. It uses `medha done --merged <n>` or `medha queue --accept-merged --yes` with
+a one-line lesson from the PR title. Without that setting, closing stays manual; arming does not
+depend on it.
+
+Today `medha run` passes `--no-auto` and stops at `review`. The separate night script arms
+auto-merge only with `night-merge: auto` in the project's `loop.md`. See [GitHub](github.md#4-the-lifecycle-in-commands)
+for the current close commands.
+
+The harness decides how to work *inside* a task. Medha tells it **what may start now** (`ready`)
+and **whether to keep going** (`loop check`, `stop:`). In this sketch, the harness opens the PR
+after verification passes and sets `$pr` to its number before calling `medha review`.
 
 ```bash
 while slug=$(medha ready --project p --json | jq -r '.[0].slug'); do
   medha start --project p "$slug" --no-baseline --worktree "$wt" "round $round"
   # the harness does the task its own way: a prompt, a skill, /goal, subagents.
-  medha verify --project p --slug "$slug"
-  medha queue p --land
+  medha verify --project p "$slug"
+  medha review --project p "$slug" --trace "PR #$pr"
 done
 ```
 
@@ -258,7 +270,7 @@ recorded on the task with `start --worktree`, one receipt per task
 carrying both exit codes, a pull request only after the loop re-runs both suites itself, and a stop
 when the board empties, a cap is reached, `MAX_FAILS` tasks in a row come out red, or `<out>/stop`
 exists. A `base::` that names no commit in the checkout is written down as `bad-base` and skipped
-instead of running somewhere else. Only the script can arm auto-merge with `night-merge: auto`.
+instead of running somewhere else.
 
 Four things are the binary's and are calls to it: `preflight` before the first task, `harness` for
 the driver order, `cleanup` for the trees a finished task no longer needs, and `pr` for the pull
