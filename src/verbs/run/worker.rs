@@ -263,16 +263,19 @@ pub(super) fn work(ctx: &Ctx, pick: &Pick) -> (Verdict, String) {
     };
     match drive(ctx, pick, &prepared) {
         Ok(trace) => (Verdict::Review(trace), String::new()),
-        Err(Fail::Interrupted) => match block_task(ctx, pick, "interrupted") {
-            Ok(()) => (
-                Verdict::Interrupted("blocked: interrupted".to_owned()),
-                String::new(),
-            ),
-            Err(err) => {
-                let state = format!("still in-progress: could not block it ({err})");
-                (Verdict::Interrupted(state), String::new())
-            }
-        },
+        Err(Fail::Interrupted(note)) => {
+            let tree = &prepared.tree;
+            let leftover = note.unwrap_or_else(|| format!("left behind: branch {}", tree.branch));
+            let reason = format!(
+                "interrupted · {leftover} · worktree {}",
+                tree.path.display()
+            );
+            let state = match block_task(ctx, pick, &reason) {
+                Ok(()) => format!("blocked: {reason}"),
+                Err(err) => format!("still in-progress: could not block it ({err}); {reason}"),
+            };
+            (Verdict::Interrupted(state), String::new())
+        }
         Err(Fail::Task(reason)) => match block_task(ctx, pick, &reason) {
             Ok(()) => (Verdict::Blocked(reason), String::new()),
             Err(err) => {

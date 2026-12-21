@@ -17,6 +17,8 @@ case "$(status_of t-hang)" in
   *) false ;;
 esac
 check "the report names the real state of the interrupted task" "$?"
+grep -Fq "$repo/.medha/wt/t-hang" "$tmp/int.out" && grep -Fq 'task/t-hang' "$tmp/int.out"
+check "the interrupt report names the local worktree and branch left behind" "$?"
 
 { task backlog high t-race ' budget::5m'; } | proj 5
 rm -f "$SHIM_HIT"

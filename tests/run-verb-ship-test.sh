@@ -8,6 +8,20 @@ out="$(GH_AFTER_CREATE=t-orphan in_repo run --project atlas -- "${driver[@]}")";
 grep -q '^pr create' "$GHLOG" && [ "$(status_of t-orphan)" = status::blocked ] && block t-orphan | grep -q 'https://github.com/o/r/pull/7'
 check "a failure after the pull request opened names the pull request in the block reason" "$?"
 
+{ task backlog high t-interrupt ' budget::5m'; } | proj 5
+out="$(cd "$repo" && bash -c 'export GH_INTERRUPT=$$; exec "$@"' _ "$bin" run --project atlas -- "${driver[@]}" 2>&1)"; rc=$?
+[ "$rc" = 130 ] && printf '%s\n' "$out" | grep -q 't-interrupt: interrupted'
+check "an interrupt after opening the pull request stops the run with exit 130" "$?"
+orphan='left behind: PR https://github.com/o/r/pull/7 on branch task/t-interrupt'
+printf '%s\n' "$out" | grep -Fq "$orphan"
+check "the interrupt report names the pull request and branch left behind" "$?"
+case "$(status_of t-interrupt)" in
+  status::blocked) block t-interrupt | grep -Fq "blocked: interrupted · $orphan" ;;
+  status::in-progress) printf '%s\n' "$out" | grep -q 'still in-progress' ;;
+  *) false ;;
+esac
+check "the block reason names the orphan unless the interrupt prevented blocking" "$?"
+
 { task backlog high t-dirty ' budget::5m'; } | proj 5
 : > "$GHLOG"
 out="$(in_repo run --project atlas -- "${driver[@]}")"; rc=$?

@@ -44,6 +44,10 @@ printf '%s\n' "$*" >> "$GHLOG"
 case "$1 $2" in
   "pr create")
     echo "https://github.com/o/r/pull/7"
+    if [ "${GH_INTERRUPT:-}" = "$PPID" ]; then
+      kill -INT "$PPID"
+      sleep 0.2
+    fi
     if [ -n "${GH_AFTER_CREATE:-}" ]; then
       sed -i "s/status::in-progress\(.*slug::$GH_AFTER_CREATE\)/status::blocked\1/" "$NOTE"
     fi ;;
