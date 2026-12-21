@@ -42,7 +42,7 @@ pub(super) fn resume(
             "{slug}: the worktree or base no longer matches the interrupted run"
         )));
     }
-    let mode = if git(&path, &["rev-parse", "HEAD"])? == *base {
+    let mode = if phase == "paused" || git(&path, &["rev-parse", "HEAD"])? == *base {
         Mode::Relaunch
     } else {
         Mode::Verify

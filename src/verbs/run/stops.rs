@@ -1,7 +1,9 @@
 use crate::exit;
 use crate::verbs::VerbOutput;
 
+#[derive(Clone)]
 pub(super) enum Stop {
+    Quota,
     BudgetUsd(String),
     Drained,
     Tasks(usize),
@@ -22,7 +24,7 @@ fn ended(report: String, exit_code: i32) -> VerbOutput {
 
 impl Stop {
     pub(super) fn recoverable(&self, resume: bool) -> bool {
-        matches!(self, Self::Interrupted | Self::Stuck)
+        matches!(self, Self::Interrupted | Self::Stuck | Self::Quota)
             || resume
                 && matches!(
                     self,
@@ -32,6 +34,10 @@ impl Stop {
 
     pub(super) fn finish(&self, mut report: String, reviewed: usize, blocked: usize) -> VerbOutput {
         match self {
+            Stop::Quota => {
+                report.push_str("stop: quota\n");
+                return ended(report, exit::RUN_QUOTA);
+            }
             Stop::BudgetUsd(detail) => {
                 report.push_str(&format!("stop: budget-usd ({detail})\n"));
                 return ended(report, exit::LOOP_BUDGET_USD);

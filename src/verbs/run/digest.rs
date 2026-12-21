@@ -67,6 +67,7 @@ fn attempts(doc: &Document, rows: &[(String, Verdict)]) -> (String, String) {
                 ("skipped", state.as_str())
             }
             Verdict::Stuck(state) | Verdict::Interrupted(state) => ("in-progress", state.as_str()),
+            Verdict::Paused(_) => ("in-progress", "quota"),
             Verdict::NoSlot => continue,
         };
         let reason = cell(reason);
@@ -150,6 +151,7 @@ fn write(
             }
         }
     }
+    body.push_str(&ctx.quota.digest(stop));
     body.push_str(&format!("\n## Needs you\n\n{needs}"));
     let args = NoteArgs {
         project: ctx.args.project.clone(),

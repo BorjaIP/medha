@@ -73,6 +73,7 @@ fn constants_match_the_table() {
         (exit::LOOP_LAST, 17),
         (exit::UNTRUSTED, 18),
         (exit::LOOP_GOAL, 19),
+        (exit::RUN_QUOTA, 24),
         (exit::INTERRUPTED, 130),
     ];
     for (constant, documented) in table {

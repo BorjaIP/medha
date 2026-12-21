@@ -171,6 +171,8 @@ impl Journal {
     ) -> Result<(), MedhaError> {
         let extra = if pgid > 0 {
             format!(" · identity {}", orphan::capture(pgid))
+        } else if phase == "paused" {
+            format!(" · quota · wake {sha}")
         } else if !sha.is_empty() {
             format!(" · base {sha}")
         } else {
@@ -179,7 +181,7 @@ impl Journal {
         self.append(
             &format!("**Worker:** {slug} · {phase} · pgid {pgid} · {now}{extra}\n"),
             env,
-            matches!(phase, "reviewed" | "blocked"),
+            matches!(phase, "reviewed" | "blocked" | "paused"),
         )
     }
 
@@ -200,10 +202,7 @@ impl Journal {
     pub fn list(dir: &Path) -> Result<VerbOutput, MedhaError> {
         let mut text = String::new();
         for run in Self::all(dir)? {
-            let phase = run
-                .workers
-                .last()
-                .map_or("start", |worker| worker.1.as_str());
+            let phase = run.workers.last().map_or("start", |w| w.1.as_str());
             text.push_str(&format!("{} {} {phase}\n", run.id, run.state()));
         }
         Ok(VerbOutput::new(text, String::new()))
@@ -275,6 +274,10 @@ impl Journal {
                         pgid,
                         fields.next()?.strip_prefix("identity ")?.into(),
                     ));
+                }
+                if phase == "paused" {
+                    let i = run.drivers.iter().rposition(|d| d.0 == slug)?;
+                    run.drivers.remove(i);
                 }
                 if let Some(worker) = run.workers.iter_mut().find(|w| w.0 == slug) {
                     worker.1 = phase.into();

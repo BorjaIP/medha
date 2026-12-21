@@ -44,6 +44,7 @@ fn completed(
         Verdict::Review(trace) => ("review", Some(("reviewed", trace))),
         Verdict::Blocked(reason) => ("blocked", Some(("blocked", reason))),
         Verdict::Skipped(_) => ("skipped", None),
+        Verdict::Paused(_) => ("paused", None),
         Verdict::Interrupted(state) if state.starts_with("blocked:") => {
             ("blocked", Some(("blocked", state)))
         }
@@ -117,6 +118,7 @@ pub(super) fn run(
                 result.unwrap_or_else(|_| (panic_verdict(ctx, &pick), String::new()));
             stderr.push_str(&warning);
             match &verdict {
+                Verdict::Paused(reason) => stop = Some(reason.clone()),
                 Verdict::Interrupted(_) => stop = Some(Stop::Interrupted),
                 Verdict::Stuck(_) => stop = Some(Stop::Stuck),
                 _ => {}
@@ -138,7 +140,7 @@ pub(super) fn run(
     } else {
         stop.ok_or_else(|| MedhaError::Failure("the stop reason is missing".into()))?
     };
-    if !stop.recoverable(ctx.args.resume) {
+    if !stop.recoverable(ctx.args.resume || ctx.quota.stopped()) {
         ctx.journal.finish(&stamp(ctx.clock), ctx.env)?;
     }
     let mut report = plan.report;
@@ -167,6 +169,7 @@ pub(super) fn run(
             Verdict::Skipped(why) => format!("skipped: {}", why.trim_start_matches("skipped: ")),
             Verdict::Interrupted(state) => format!("interrupted ({state})"),
             Verdict::Stuck(state) => state.clone(),
+            Verdict::Paused(_) => "in-progress (quota)".into(),
             Verdict::NoSlot => "review-cap".into(),
         };
         report.push_str(&format!("{slug}: {summary}\n"));
