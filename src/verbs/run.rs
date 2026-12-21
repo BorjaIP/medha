@@ -9,7 +9,7 @@ use crate::ledger::Document;
 use crate::lock::{self, LockOptions};
 use crate::paths::state_file;
 use crate::verbs::log::month_of;
-use crate::verbs::{VerbOutput, dir_of, find_project_in_vault, run_dir, stamp};
+use crate::verbs::{VerbOutput, dir_of, find_project_in_vault, queue, run_dir, stamp};
 use crate::worktree;
 
 mod admit;
@@ -37,12 +37,12 @@ mod touch;
 mod worker;
 
 use events::record;
-use gate::{RunLease, acceptance_ready, resolve_base};
+use gate::{RunLease, acceptance_ready, resolve_base, work};
 use journal::Journal;
 pub(super) use journal::agents::report as agents;
 use select::{caps_a_run, ordered, repo_root, review_state, same_repo, schedule, skip_reason};
 use stops::Stop;
-use worker::{Ctx, Mode, Verdict, work};
+use worker::{Ctx, Mode, Verdict};
 
 const USAGE: &str = "usage: medha run --project P [--goal SLUG [--iterations N] | --preset night] [--until HH:MM] [--tasks N] [--parallel N] [--budget SPEC] [--base BRANCH] [--no-pr] [--no-digest] [--dry-run] [--harness LABEL [--model ID] | -- <command...>]";
 
@@ -124,7 +124,9 @@ pub fn run(
         }
     };
     let has_fallback = caps_a_run(&fallback);
-    let mut stderr = record(
+    let merged = queue::reconcile(cli, &vault, &args.project, clock, env)?;
+    let mut stderr = merged.stdout + &merged.stderr;
+    stderr.push_str(&record(
         cli,
         &project_dir,
         &now,
@@ -134,7 +136,7 @@ pub fn run(
             &format!("run {id} · up to {} task(s)", journal.tasks),
         ),
         env,
-    );
+    ));
     let mut rows = Vec::new();
     let mut ctx = Ctx {
         quota: &quota::Gate::new(&args, &project_dir, env),

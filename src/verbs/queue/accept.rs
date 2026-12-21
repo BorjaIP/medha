@@ -15,6 +15,7 @@ use super::evidence::classify;
 use super::loading::{open_rows, repo_of, row_of};
 use super::model::{Ctx, Say};
 use super::prs::Prs;
+use super::reconcile::{landed_pr, permits_close, reviews};
 
 pub(super) fn accept(
     ctx: &Ctx,
@@ -39,6 +40,8 @@ pub(super) fn accept(
     let mut closing: Vec<(&str, String)> = Vec::new();
     let mut seen: Vec<&str> = Vec::new();
     let mut prs = Prs::default();
+    let auto_close = ctx.from_run
+        && Document::read_file(&dir.join("loop.md")).is_ok_and(|doc| permits_close(&doc));
     for slug in slugs.iter().map(String::as_str) {
         if seen.contains(&slug) {
             continue;
@@ -48,6 +51,22 @@ pub(super) fn accept(
             say.refuse(3, slug, &format!("{slug} not found in {project}"));
             continue;
         };
+        if ctx.from_run {
+            if task.status() == Some("review")
+                && let Some(title) = repo
+                    .as_deref()
+                    .and_then(|repo| landed_pr(repo, block_of(task, &BlockKind::Trace)))
+            {
+                if auto_close {
+                    closing.push((slug, title));
+                } else {
+                    say.out.push_str(&format!(
+                        "{slug}: would close ({title}); set close: merged in loop.md\n"
+                    ));
+                }
+            }
+            continue;
+        }
         match task.status() {
             Some("done") => {
                 say.out.push_str(&format!("{slug}: already done\n"));
@@ -192,6 +211,10 @@ pub(super) fn accept_merged(
 ) -> Result<VerbOutput, MedhaError> {
     let file = find_project_in_vault(&ctx.vault, project)?;
     let doc = Document::from_bytes(&read_snapshot(&file)?)?;
+    let candidates = ctx.from_run.then(|| reviews(&doc));
+    if candidates.as_ref().is_some_and(Vec::is_empty) {
+        return Ok(VerbOutput::default());
+    }
     let Some(repo) = repo_of(&file, &doc, ctx.env) else {
         return Ok(VerbOutput {
             stderr: format!(
@@ -214,6 +237,9 @@ pub(super) fn accept_merged(
             });
         }
     };
+    if let Some(slugs) = candidates {
+        return accept(ctx, project, false, true, &slugs, lesson);
+    }
     let mut prs = Prs::default();
     let mut say = Say::default();
     let mut merged: Vec<(String, String)> = Vec::new();

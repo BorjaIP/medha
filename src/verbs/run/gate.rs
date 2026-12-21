@@ -123,3 +123,18 @@ pub(super) fn acceptance_ready(project_dir: &Path) -> Result<(), MedhaError> {
     command_trust(&text)
         .map_err(|why| refuse(format!("the acceptance command is not trusted ({why})")))
 }
+
+pub(super) fn work(
+    ctx: &mut super::Ctx,
+    pick: &super::select::Pick,
+    mode: super::Mode,
+) -> (super::Verdict, String) {
+    if !ctx.args.no_pr
+        && let Some(parent) = pick
+            .waiting_for_merge(|trace| crate::verbs::queue::landed_pr(ctx.repo, trace).is_some())
+    {
+        let why = format!("waiting for {parent} to land on origin/main");
+        return (super::Verdict::Skipped(why), String::new());
+    }
+    super::worker::work(ctx, pick, mode)
+}

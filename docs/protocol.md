@@ -1115,12 +1115,12 @@ this section exists to prevent.
 
 | Decision | What it means in the files |
 |---|---|
-| **D9** The loop advances on `review` **with** a passing receipt | `blocked_by` resolves on `done`, or on `review` when the last `**Run:**` says `outcome passed`. `medha review` is the only sanctioned way into `review` and exits 6 without that word |
+| **D9** A passing review satisfies readiness; stacked PRs also require the predecessor on `origin/main` | `blocked_by` resolves on `done`, or on `review` when the last `**Run:**` says `outcome passed`. `medha review` is the only sanctioned way into `review` and exits 6 without that word |
 | **D10** Budgets are enforced outside the model | `budget::` on the task line, written by a person and enforced by `medha exec`: a deadline for wall, the JSON the harness prints for tokens, calls and USD, `· back:` and `**Rejected:**` for attempts. A task run without the runner has no wall, token or call cap |
 | **D11** A budget stop is its own outcome | `**Budget:** … · stop <dimension>`, status `blocked`. Never `review`: dressing a stop as a success is how a morning review loses its meaning |
 | **D12** Acceptance is authored by the human | `verify.md` sits next to the project note, names its author on `written-by:`, and `medha verify` refuses anything but a declared person's command (exit 18); `medha start` skips a baseline it does not trust, so a worker can ask for verification and cannot choose what it means |
 | **D13** One executor host per project | the lock is a directory under the vault; Syncthing is transport. Two hosts is a `*.sync-conflict-*`, and `medha lint` reports it rather than merging |
-| **D14** No daemon, no resident scheduler, no self-grading | there is no process to install: every entry point is a `medha` verb, run by whoever asks, and a foreground verb ends when its work ends. Scheduling stays in systemd. Only `me` moves a task to `done` |
+| **D14** No daemon, no resident scheduler, no self-grading | there is no process to install: every entry point is a `medha` verb, run by whoever asks, and a foreground verb ends when its work ends. Scheduling stays in systemd. Only `me` moves a task to `done`, except that the loop may close a review on merge evidence when project `loop.md` declares `close: merged`. The traced PR must be `MERGED` with its merge commit on `origin/main`; the PR title supplies the lesson. |
 | **D15** N worktrees, one ledger writer at a time | parallel work runs in N worktrees, the ledger admits one writer at a time, and a budget is reserved before a launch, never after it |
 | **D16** A native runner launches only what the owner declared | discovered work enters the backlog with an `**Origin:**` and never starts itself; `medha run` launches only the command the owner declared; what happens inside a launch is the harness's business, and no harness name is compiled into the binary because drivers are declared in `config.md` |
 

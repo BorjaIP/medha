@@ -101,7 +101,7 @@ A [quota hit](#driver-quota) counts as neither a failure nor an iteration. After
 `--resume` following exit 24, the driver retries the same iteration in the same worktree.
 
 An orderly stop runs verification. Failure blocks the task; success leads to review with the PR URL
-and stop reason. The PR uses `--no-auto` and is a draft unless the goal held. **D14: only a person closes.**
+and stop reason. An unmet goal produces an unarmed draft. Meeting the goal alone never closes the task.
 
 In the morning read the digest's **Goal** table and `notes/goal-<slug>.md`. For a killed run, edit
 the goal or `stop:` and [resume](#resume-an-interrupted-run) with `medha run --project atlas --resume`.
@@ -133,9 +133,9 @@ For each free review slot it creates `<repo>/.medha/wt/<slug>` on `task/<slug>` 
 never the starting directory. The base is `--base` or the repository default (fallback `main`). A `.gitignore` of
 `*` in `<repo>/.medha/` keeps it out of commits. A competing start skips the task and removes the new worktree and branch.
 The runner measures the baseline there, blocks on a skipped baseline, runs the command under `budget::`, verifies,
-refuses uncommitted changes, pushes and opens a pull request against the base with `--no-auto` before moving to `review`.
+refuses uncommitted changes, pushes and opens a PR before moving to `review`. It arms `gh pr merge N --auto --squash --delete-branch` only when the requested and actual bases match the repository default. Otherwise the trace explains why: a clean PR could merge immediately into its parent. A `blocked_by` predecessor with a PR must land on `origin/main` before the child starts, even after a passing review.
 Failures after start, including push failures, leave the task `blocked` with the reason and any branch or pull request
-left behind; nothing remote is deleted. `--no-pr` skips push and pull request and uses the commit as the review trace.
+left behind. GitHub may delete the branch on merge. `--no-pr` skips push and pull request and uses the commit as the review trace.
 
 Arguments expand `{slug}`, `{worktree}` and `{brief}` (title, description and acceptance under `<repo>/.medha/briefs/`).
 The command receives `MEDHA_RUN`, `MEDHA_TASK` and `MEDHA_PROJECT`. Pass separate arguments after `--`: a single shell
@@ -236,20 +236,8 @@ warns, without failing, when a project folder has none.
 
 ## The board loop: the harness iterates, Medha answers
 
-**Loop policy (planned: run-merge-close-loop).** The loop always arms squash auto-merge, but only
-for PRs targeting the default branch. GitHub waits for required checks. If the project's `loop.md`
-frontmatter says `close: merged`, the loop closes the task once the PR's merge commit is on
-`origin/main`. It uses `medha done --merged <n>` or `medha queue --accept-merged --yes` with
-a one-line lesson from the PR title. Without that setting, closing stays manual; arming does not
-depend on it.
-
-Today `medha run` passes `--no-auto` and stops at `review`. The separate night script arms
-auto-merge only with `night-merge: auto` in the project's `loop.md`. See [GitHub](github.md#4-the-lifecycle-in-commands)
-for the current close commands.
-
-The harness decides how to work *inside* a task. Medha tells it **what may start now** (`ready`)
-and **whether to keep going** (`loop check`, `stop:`). In this sketch, the harness opens the PR
-after verification passes and sets `$pr` to its number before calling `medha review`.
+At the start of each live run, Medha checks review traces (`PR #N` or `PR <url>`) against GitHub and the fetched `origin/main`. With `close: merged` in the project’s `loop.md` frontmatter, it closes all proven merges through the queue and saves each PR title as a one-line lesson. Otherwise it only reports what would close.
+A harness can also ask what may start (`ready`) and whether to keep going (`loop check`, `stop:`) itself.
 
 ```bash
 while slug=$(medha ready --project p --json | jq -r '.[0].slug'); do

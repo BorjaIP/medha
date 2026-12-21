@@ -94,12 +94,12 @@ gh pr checks <n>          # and read the review comment for the verdict behind t
 
 ## 4. The lifecycle, in commands
 
-**Loop policy (planned: run-merge-close-loop).** The loop always arms squash auto-merge for PRs
+**Loop policy.** The loop always arms squash auto-merge for PRs
 targeting the default branch only. With `close: merged` in the project's `loop.md`, the loop
 closes the task itself once the merge commit is on `origin/main`, taking a one-line lesson from
 the PR title.
 
-Today the [native runner](loop.md) passes `--no-auto`. Here is the standalone workflow:
+The [native runner](loop.md) arms auto-merge itself. Here is the standalone workflow:
 
 | Step | Who | Command | What it proves |
 |---|---|---|---|

@@ -20,6 +20,7 @@ pub(super) struct Pick {
     pub(super) kind: String,
     pub(super) description: String,
     pub(super) acceptance: String,
+    predecessors: Vec<(String, String)>,
     attempt: u64,
     budget: Option<Budget>,
     pub(super) problem: Option<String>,
@@ -28,6 +29,13 @@ pub(super) struct Pick {
 impl Pick {
     pub(super) fn tokens(&self, fallback: &Budget) -> Option<u64> {
         self.budget.as_ref().unwrap_or(fallback).tokens
+    }
+
+    pub(super) fn waiting_for_merge(&self, landed: impl Fn(&str) -> bool) -> Option<&str> {
+        self.predecessors
+            .iter()
+            .find(|(_, trace)| !landed(trace))
+            .map(|(slug, _)| slug.as_str())
     }
 
     pub(super) fn attempt_refusal(&self, fallback: &Budget, launches: u64) -> Option<String> {
@@ -56,6 +64,16 @@ pub(super) fn pick(doc: &Document, task: &TaskBlock) -> Pick {
         description: block_of(task, &BlockKind::Description).to_owned(),
         acceptance: block_of(task, &BlockKind::Acceptance).to_owned(),
         budget,
+        predecessors: crate::verbs::split_blockers(task)
+            .0
+            .into_iter()
+            .filter_map(|slug| {
+                let parent = doc.find_task(&slug).ok().flatten()?;
+                let trace = block_of(parent, &BlockKind::Trace);
+                (parent.status() != Some("done") || !crate::verbs::queue::prs_of(trace).is_empty())
+                    .then(|| (slug, trace.to_owned()))
+            })
+            .collect(),
         attempt: next_attempt(doc, task),
         problem,
     }
@@ -163,5 +181,20 @@ pub(super) fn block_invalid(
     ) {
         Ok(_) => Ok(format!("blocked: {INVALID_SLUG}; execution skipped\n")),
         Err(err) => Err(format!("could not block invalid slug: {err}\n")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn passing_review_does_not_release_a_stacked_pr_before_landing()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let doc = Document::from_bytes(b"- [ ] #task owner::agent status::review slug::parent\n  **Run:** outcome passed\n  **Trace:** PR #7\n- [ ] #task owner::agent status::backlog slug::child blocked_by::parent\n")?;
+        let child = pick(&doc, doc.require_task("child")?);
+        assert_eq!(child.waiting_for_merge(|_| false), Some("parent"));
+        assert_eq!(child.waiting_for_merge(|trace| trace == "PR #7"), None);
+        Ok(())
     }
 }
