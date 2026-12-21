@@ -8,6 +8,7 @@ use crate::verbs::{VerbOutput, commit, read_snapshot};
 
 use super::contract::contract;
 use super::format::{delta_of, digits, is_number};
+use super::iter;
 use super::log::{current_round, read_log, round_wall, status};
 use super::measure::{
     append_log, bump_round, failing_count, head_sha, measure, run_kpi, run_suite, suite_command,
@@ -167,6 +168,7 @@ pub(super) fn dispatch(
                 world.contract.round
             )
         }
+        "iter-end" => iter::iter_end(world, cli, now, env, &mut stderr)?,
         "status" => {
             if !world.log.is_file() {
                 "no round has been started\n".to_owned()

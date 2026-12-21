@@ -55,6 +55,7 @@ for path in prose[:-4] + sorted((root / "skills").glob("*/SKILL.md")):
 
 protocol = " ".join((root / "docs" / "protocol.md").read_text().split())
 loop = " ".join((root / "docs" / "loop.md").read_text().split())
+nightly = " ".join((root / "docs" / "nightly.md").read_text().split())
 required = (
     (protocol, "docs/protocol.md", "**D14** No daemon, no resident scheduler, no self-grading"),
     (protocol, "docs/protocol.md", "Scheduling stays in systemd. Only `me` moves a task to `done`"),
@@ -66,10 +67,20 @@ required = (
     (loop, "docs/loop.md", "`medha run` launches the command the owner declared; what happens inside a launch is the harness's business."),
     (loop, "docs/loop.md", "`medha run` is the native runner. It takes the ready tasks one at a time"),
     (loop, "docs/loop.md", "A run never merges and never closes a task"),
+    (nightly, "docs/nightly.md", "two runs with different `OUT` share no lock"),
+    (nightly, "docs/nightly.md", "under `## Rows a person can close`, the plan `medha queue --accept-merged` printed"),
+    (protocol, "docs/protocol.md", "The owner runs `--land` on a terminal; the night never passes `--yes` or `--land`"),
 )
 for text, name, sentence in required:
     if sentence not in text:
         bad(f"{name} lost the sentence {sentence!r}")
+if "there is no night lease" in nightly:
+    bad("docs/nightly.md says there is no night lease")
+digest_script = (root / "integrations" / "night" / "digest.sh").read_text()
+if "## Rows a person can close" not in digest_script:
+    bad("integrations/night/digest.sh lost the heading '## Rows a person can close'")
+if "## Rows closed" in digest_script:
+    bad("integrations/night/digest.sh says the night closes rows")
 
 ci = root / "docs" / "ci.md"
 jobs = 0

@@ -74,12 +74,12 @@ codes() {
     return
   fi
   code "$1" | tr -s ' \n' ' ' \
-    | grep -oE 'VerbOutput::new|MedhaError::[A-Za-z]+|exit_code: u8::from|(exit_code: |refuse\( ?|else \{ )([0-9]+|exit::BUDGET)' \
+    | grep -oE 'VerbOutput::new|MedhaError::[A-Za-z]+|exit_code: u8::from|exit_code: u8::try_from\(exit::RUN_REVIEW_CAP\)|(exit_code: |refuse\( ?|else \{ )([0-9]+|exit::BUDGET)' \
     | sed -E 's/^VerbOutput::new$/0/; s/^exit_code: u8::from$/1/
         s/^MedhaError::Failure$/1/; s/^MedhaError::Usage$/2/; s/^MedhaError::Conflict$/3/
         s/^MedhaError::Contract$/4/; s/^MedhaError::Verification$/5/; s/^MedhaError::Refusal$/6/
         s/^MedhaError::ReviewCap$/7/; s/^(MedhaError::Budget|.*exit::BUDGET)$/8/
-        s/^MedhaError::Lesson$/9/; s/^MedhaError::Untrusted$/18/; s/^MedhaError::Findings$/20/;
+        s/^MedhaError::Lesson$/9/; s/^.*RUN_REVIEW_CAP.*$/22/; s/^MedhaError::Untrusted$/18/; s/^MedhaError::Findings$/20/;
         s/^.*[^0-9]([0-9]+)$/\1/' \
     | grep -E '^[0-9]+$'
 }
