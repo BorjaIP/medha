@@ -20,7 +20,7 @@ impl Journal {
             .ok_or_else(|| {
                 MedhaError::Refusal(format!("{id}: there is no interrupted run with that id"))
             })?;
-        run.finish(&format!("{now} · abandoned"), env)?;
+        run.append(&format!("**Stop:** {now} · abandoned\n"), env, false)?;
         Ok(VerbOutput::new(format!("{id}: abandoned\n"), String::new()))
     }
 

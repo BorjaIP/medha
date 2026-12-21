@@ -197,8 +197,8 @@ replaces that digest, never an unrelated note. Non-kebab or overlong ids use a h
 filename. The note reports the program without arguments, times, stop reason, attempts,
 discoveries and cap refusals. Spend sums the figures behind the driver's `**Budget:**` records;
 missing usage makes token and call totals unknown, not zero. **Needs you** lists work to review
-or unblock. Use `--no-digest` to skip the note; `--dry-run` never writes it. A write failure
-warns without changing the run's exit code. On interruption the digest does not wait for a lock.
+or unblock. `--no-digest` and `--dry-run` skip the note. Write failures warn without changing the exit code.
+The final journal entry and digest allow at least three seconds for the lock even with `--wait 0`. An interrupted digest never waits.
 
 ## Why `blind::` is an error when it is missing
 

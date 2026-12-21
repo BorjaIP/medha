@@ -141,7 +141,8 @@ pub(super) fn run(
         && let Some(reason) = &stop
         && !reason.recoverable(ctx.args.resume || ctx.quota.stopped())
     {
-        ctx.journal.finish(&stamp(ctx.clock), ctx.env)?;
+        ctx.journal
+            .finish(&stamp(ctx.clock), ctx.env, ctx.cli.wait.as_deref())?;
     }
     let mut report = plan.report;
     let mut rows = Vec::new();
