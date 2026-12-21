@@ -24,7 +24,7 @@ pub use run::run;
 
 const DEFAULT_REVIEW_CAP: usize = 5;
 
-fn review_cap(doc: &Document) -> (usize, Option<String>) {
+pub(crate) fn review_cap(doc: &Document) -> (usize, Option<String>) {
     match frontmatter_value(doc, "review_wip_cap") {
         None | Some("") => (DEFAULT_REVIEW_CAP, None),
         Some(value) if value.bytes().all(|b| b.is_ascii_digit()) => {

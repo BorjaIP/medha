@@ -2,7 +2,7 @@ use std::ffi::OsString;
 use std::fs::OpenOptions;
 use std::io::Write;
 
-use crate::budget::{budget_of_line, parse_budget, turn_caps_of_line};
+use crate::budget::{budget_of_line, turn_caps_of_line};
 use crate::cli::{Cli, ExecArgs};
 use crate::clock::Clock;
 use crate::error::MedhaError;
@@ -16,36 +16,28 @@ mod meter;
 mod vault;
 mod watch;
 
-use vault::{close, write_budget, write_optimizing};
+use vault::{close, raw_caps, write_budget, write_optimizing};
 use watch::execute;
 
-fn raw_caps(line: &str) -> (Option<String>, Option<String>) {
-    let (mut tokens, mut wall) = (None, None);
-    for value in line
-        .split([' ', '\t', '\r'])
-        .filter_map(|token| token.strip_prefix("budget::"))
-    {
-        for item in value.split(',') {
-            if let Ok(budget) = parse_budget(item) {
-                if budget.tokens.is_some() {
-                    tokens = Some(item.to_owned());
-                }
-                if budget.wall.is_some() {
-                    wall = Some(item.to_owned());
-                }
-            }
-        }
-    }
-    (tokens, wall)
-}
+pub(crate) use watch::Launch;
 
-#[allow(clippy::too_many_lines)]
 pub fn run(
     cli: &Cli,
     args: &ExecArgs,
     clock: &dyn Clock,
     env: &dyn Fn(&str) -> Option<OsString>,
 ) -> Result<VerbOutput, MedhaError> {
+    run_with(cli, args, clock, env, &Launch::default()).map(|(output, _)| output)
+}
+
+#[allow(clippy::too_many_lines)]
+pub(crate) fn run_with(
+    cli: &Cli,
+    args: &ExecArgs,
+    clock: &dyn Clock,
+    env: &dyn Fn(&str) -> Option<OsString>,
+    launch: &Launch,
+) -> Result<(VerbOutput, i32), MedhaError> {
     if args.command.is_empty() {
         return Err(MedhaError::Usage(
             "usage: medha exec <project.md> <slug> -- <command...>".to_owned(),
@@ -81,7 +73,7 @@ pub fn run(
     }
     let caps = budget_of_line(header)
         .map_err(|err| MedhaError::Contract(format!("{slug}: {err}")))?
-        .unwrap_or_default();
+        .unwrap_or_else(|| launch.caps.clone());
     let turn_caps = turn_caps_of_line(header)
         .map_err(|err| MedhaError::Contract(format!("{slug}: {err}")))?
         .unwrap_or_default();
@@ -100,11 +92,14 @@ pub fn run(
             &format!("stop attempts · {attempt}/{cap}"),
             false,
         )?;
-        return Ok(VerbOutput {
-            stdout: format!("refused: attempt {attempt} of {cap}\n"),
-            stderr: String::new(),
-            exit_code: 8,
-        });
+        return Ok((
+            VerbOutput {
+                stdout: format!("refused: attempt {attempt} of {cap}\n"),
+                stderr: String::new(),
+                exit_code: 8,
+            },
+            1,
+        ));
     }
 
     let (raw_tokens, raw_wall) = raw_caps(header);
@@ -162,7 +157,7 @@ pub fn run(
     if let Some(prior) = &carried {
         eprintln!("optimizing: {prior}");
     }
-    let result = execute(&args.command, &log, header_len, &caps, &turn_caps)?;
+    let result = execute(&args.command, &log, header_len, &caps, &turn_caps, launch)?;
     let failed = result.reason.is_some() || result.code != 0;
     if failed
         && let Some(optimizing) = &args.optimizing
@@ -246,11 +241,14 @@ pub fn run(
                 file.display()
             ));
         }
-        return Ok(VerbOutput {
-            stdout: format!("budget: {slug} stopped on {reason} at {over}{extra}\n"),
-            stderr,
-            exit_code: 8,
-        });
+        return Ok((
+            VerbOutput {
+                stdout: format!("budget: {slug} stopped on {reason} at {over}{extra}\n"),
+                stderr,
+                exit_code: 8,
+            },
+            result.code,
+        ));
     }
 
     if declared
@@ -274,9 +272,12 @@ pub fn run(
         "{slug} finished inside budget in {seconds}s (command exited {}, log .verify/{slug}.runs.log)\n",
         result.code
     ));
-    Ok(VerbOutput {
-        stdout: String::new(),
-        stderr,
-        exit_code: 0,
-    })
+    Ok((
+        VerbOutput {
+            stdout: String::new(),
+            stderr,
+            exit_code: 0,
+        },
+        result.code,
+    ))
 }

@@ -1,6 +1,6 @@
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -13,6 +13,13 @@ use super::meter;
 
 const TIMED_OUT: i32 = 124;
 const KILLED: i32 = 137;
+
+#[derive(Default)]
+pub(crate) struct Launch {
+    pub(crate) caps: Budget,
+    pub(crate) dir: Option<PathBuf>,
+    pub(crate) env: Vec<(String, String)>,
+}
 
 pub(super) struct Execution {
     pub(super) tokens: Option<u64>,
@@ -61,6 +68,7 @@ pub(super) fn execute(
     offset: u64,
     caps: &Budget,
     turn_caps: &TurnCaps,
+    launch: &Launch,
 ) -> Result<Execution, MedhaError> {
     let io = |err: std::io::Error| MedhaError::Failure(err.to_string());
     let handle = OpenOptions::new()
@@ -74,7 +82,11 @@ pub(super) fn execute(
         direct.args(&command[1..]);
         direct
     };
+    if let Some(dir) = &launch.dir {
+        process.current_dir(dir);
+    }
     process
+        .envs(launch.env.iter().cloned())
         .stdin(Stdio::null())
         .stdout(Stdio::from(handle.try_clone().map_err(io)?))
         .stderr(Stdio::from(handle));

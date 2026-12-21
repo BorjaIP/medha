@@ -89,6 +89,10 @@ fn guard_existing_branch(repo: &Path, branch: &str, base_ref: &str) -> Result<()
     )))
 }
 
+pub fn git(dir: &Path, args: &[&str]) -> Result<String, MedhaError> {
+    git::run(dir, args)
+}
+
 pub fn status(path: &Path) -> Result<WorktreeStatus, MedhaError> {
     let changes = git::run(path, &["status", "--porcelain", "--untracked-files=all"])?;
     let branch = git::run(path, &["symbolic-ref", "--short", "-q", "HEAD"]).ok();
