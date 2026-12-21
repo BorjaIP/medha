@@ -39,4 +39,14 @@ check "a review slot taken during the pick ends the run with review-cap, exit 22
 [ ! -e "$repo/.medha/wt/t-more" ] && ! git -C "$repo" rev-parse --verify -q refs/heads/task/t-more > /dev/null
 check "no slot leaves no worktree and no branch behind" "$?"
 
+for width in 1 2; do
+  slug="paused-$width"
+  task backlog high "$slug" ' budget::5m' | proj 5
+  MEDHA_RUN="$slug" in_repo run --project atlas --parallel "$width" --quota limit --quota-total 1s -- 'echo limit; exit 1' > "$tmp/pause"
+  [ "$?" = 24 ] && sed -i 's/ budget::5m//' "$note" &&
+  in_repo run --project atlas --resume -- true > "$tmp/resumed"
+  [ "$?" = 6 ] && [ "$(status_of "$slug")" = status::blocked ] && block "$slug" | grep -q 'no budget'
+  check "resume blocks an in-progress task whose cap was removed (width $width)" "$?"
+done
+
 finish "all run guard checks passed"

@@ -69,6 +69,21 @@ code() {
 }
 
 codes() {
+  if [[ $1 == */src/verbs/run.rs ]] && code "$1" | grep -qF 'exit_code: u8::try_from(state.code)'; then
+    local src="${1%/verbs/run.rs}"
+    awk '
+      /^pub const LOOP_/ { sub(/:$/, "", $3); value["exit::" $3] = $6 + 0 }
+      /pub const ALL: \[LoopStop;/, /\];/ {
+        if ($1 ~ /^LoopStop::/) { sub(/,$/, "", $1); stop[$1] = 1 }
+      }
+      $1 in stop && $2 == "=>" {
+        sub(/,$/, "", $NF)
+        if ($3 == "return") print value[$NF]
+        else print value["exit::LOOP_FIRST"] + $3
+        delete stop[$1]
+      }
+    ' "$src/exit.rs" "$src/error.rs"
+  fi
   if [[ $1 == */src/verbs/loop.rs ]] \
     && code "$1" | grep -qF 'exit_code: u8::try_from(reason.code())' \
     && code "${1%/verbs/loop.rs}/error.rs" | grep -qF 'LoopStop::Plateau => return exit::LOOP_PLATEAU'; then
@@ -126,6 +141,15 @@ check() {
 
   [ -f "$doc" ] || { echo "docs/guardrails.md is missing"; return 1; }
   grep -qxF "$header" "$doc" || { echo "the table header is not: $header"; return 1; }
+  local run_codes
+  run_codes="$(codes "$repo/src/verbs/run.rs")"
+  signals_for() {
+    if [[ $1 == "$repo/src/verbs/run.rs" ]]; then
+      printf '%s\n' "$run_codes"
+    else
+      codes "$1"
+    fi
+  }
 
   while IFS=$'\037' read -r name scope path signals override blind; do
     if [ "$name" = MALFORMED ]; then problem "row does not have six cells: $scope"; continue; fi
@@ -152,7 +176,7 @@ check() {
       token="${BASH_REMATCH[1]}"
       rest="${rest/"\`$token\`"/}"
       if [[ $token =~ ^exit\ ([0-9]+)$ ]]; then
-        codes "$repo/$path" | grep -qx "${token#exit }" \
+        signals_for "$repo/$path" | grep -qx "${token#exit }" \
           || problem "$name: $path never says \"$token\""
         documented="$documented$path:${token#exit } "
       else
@@ -177,7 +201,7 @@ check() {
         problem "src/verbs/$verb.rs: exit $code appears $count time(s), the allowlist says $want"
       fi
       used="$used$verb:$code "
-    done < <(codes "$file" | sort -n | uniq -c)
+    done < <(signals_for "$file" | sort -n | uniq -c)
   done
   while read -r verb code _; do
     [ -n "$verb" ] || continue
@@ -254,6 +278,8 @@ breaks "an undocumented plateau stop" "src/verbs/loop.rs: exit 21 is in no guard
   'sed -i.bak "/\`exit 21\`/d" docs/guardrails.md'
 breaks "an undocumented iteration cap" "src/verbs/run.rs: exit 25 is in no guardrail row" \
   'sed -i.bak "/\`exit 25\`/d" docs/guardrails.md'
+breaks "an undocumented goal stop" "src/verbs/run.rs: exit 19 is in no guardrail row" \
+  'sed -i.bak "/medha run.*\`exit 19\`/d" docs/guardrails.md'
 breaks "a plateau stop with no dispatch" 'loop.rs never says "exit 21"' \
   'sed -i.bak "s/reason.code()/0/" src/verbs/loop/dispatch.rs'
 breaks "a new use of an allowlisted exit" "exit 4 appears 2 time(s), the allowlist says 1" \

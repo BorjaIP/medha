@@ -20,7 +20,6 @@ pub(super) struct Pick {
     pub(super) kind: String,
     pub(super) description: String,
     pub(super) acceptance: String,
-    pub(super) capped: bool,
     attempt: u64,
     budget: Option<Budget>,
     pub(super) problem: Option<String>,
@@ -42,12 +41,9 @@ pub(super) fn ordered(doc: &Document) -> Vec<Pick> {
 
 pub(super) fn pick(doc: &Document, task: &TaskBlock) -> Pick {
     let header = header_of(doc, task);
-    let (budget, capped, problem) = match (budget_of_line(header), turn_caps_of_line(header)) {
-        (Err(why), _) | (_, Err(why)) => (None, false, Some(why)),
-        (Ok(budget), Ok(turns)) => {
-            let declared = budget.as_ref().is_some_and(caps_a_run);
-            (budget, declared || turns.is_some(), None)
-        }
+    let (budget, problem) = match (budget_of_line(header), turn_caps_of_line(header)) {
+        (Err(why), _) | (_, Err(why)) => (None, Some(why)),
+        (Ok(budget), Ok(_)) => (budget, None),
     };
     Pick {
         slug: field_of(task, "slug").to_owned(),
@@ -57,7 +53,6 @@ pub(super) fn pick(doc: &Document, task: &TaskBlock) -> Pick {
         acceptance: block_of(task, &BlockKind::Acceptance).to_owned(),
         budget,
         attempt: next_attempt(doc, task),
-        capped,
         problem,
     }
 }
@@ -65,13 +60,15 @@ pub(super) fn pick(doc: &Document, task: &TaskBlock) -> Pick {
 pub(super) fn skip_reason(pick: &Pick, fallback: bool) -> Option<String> {
     match &pick.problem {
         Some(why) => Some(format!("skipped: {why}")),
-        None if !pick.capped && !fallback => Some("skipped: no budget".to_owned()),
+        None if !pick.budget.as_ref().map_or(fallback, caps_a_run) => {
+            Some("skipped: no budget".to_owned())
+        }
         None => None,
     }
 }
 
 pub(super) fn caps_a_run(fallback: &Budget) -> bool {
-    fallback.tokens.is_some() || fallback.wall.is_some() || fallback.cents.is_some()
+    fallback.tokens.is_some() || fallback.wall.is_some()
 }
 
 pub(super) fn review_state(doc: &Document) -> (usize, usize) {

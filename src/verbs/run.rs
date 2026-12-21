@@ -60,8 +60,8 @@ pub fn run(
     let vault = config::resolve_vault(cli.vault.as_deref(), env)?;
     let file = find_project_in_vault(&vault, &args.project)?;
     let project_dir = dir_of(&file);
-    if args.list_runs {
-        return Journal::list(&project_dir);
+    if args.list_runs || args.abandon.is_some() {
+        return Journal::manage(&project_dir, args.abandon.as_deref(), &stamp(clock), env);
     }
     let mut args = args.clone();
     let mut deadline = preset::apply(&mut args, &project_dir, clock)?;
@@ -193,7 +193,7 @@ pub fn run(
             }
             continue;
         }
-        if !matches!(mode, Mode::Verify)
+        if mode == Mode::Fresh
             && let Some(why) = skip_reason(&pick, has_fallback)
         {
             rows.push((pick.slug.clone(), Verdict::Skipped(why.clone())));
@@ -278,7 +278,7 @@ pub fn run(
         ));
     };
     if !stop.recoverable(args.resume || ctx.quota.stopped()) {
-        journal.finish(&stamp(clock), env)?;
+        journal.finish(&stamp(clock), env, cli.wait.as_deref())?;
     }
     let mut out = stop.finish(report, reviewed, blocked);
     out.stderr = stderr;

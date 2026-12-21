@@ -34,7 +34,7 @@ pub(super) fn step<T>(
             }
             std::thread::sleep(BACKOFF * attempt);
             if lock::is_interrupted() {
-                return Err(MedhaError::Interrupted("interrumpido".into()));
+                return Err(MedhaError::Interrupted("interrupted".into()));
             }
             result = op();
         }

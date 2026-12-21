@@ -241,6 +241,7 @@ pub(super) fn run(
     };
     let state = ctx.goal.as_mut().ok_or_else(missing)?;
     stderr.push_str(&state.warnings);
+    let rejected = state.reason == "goal" && !matches!(verdict, Verdict::Review(_));
     let (name, detail) = match &verdict {
         Verdict::Paused(stop) => {
             state.reason = stop.pause_reason().into();
@@ -266,7 +267,9 @@ pub(super) fn run(
             ("review-cap", slug)
         }
     };
-    if state.reason.is_empty() {
+    if rejected {
+        (state.reason, state.code) = ("blocked".into(), exit::REFUSAL);
+    } else if state.reason.is_empty() {
         state.reason = name.into();
     }
     let now = stamp(ctx.clock);
@@ -281,7 +284,7 @@ pub(super) fn run(
         stderr.push_str(&record(ctx.cli, &dir, &now, (name, slug, &event), ctx.env));
     }
     if !matches!(name, "interrupted" | "block-failed") && state.reason != "missing-driver" {
-        ctx.journal.finish(&now, ctx.env)?;
+        ctx.journal.finish(&now, ctx.env, ctx.cli.wait.as_deref())?;
     }
     report.push_str(&format!(
         "{slug}: {name} ({detail})\nstop: {}\n",

@@ -116,6 +116,11 @@ pub(super) fn write(
     let file = find_project_in_vault(&vault, &args.project)?;
     let project_dir = dir_of(&file);
     let options = LockOptions::from_env(env, cli.wait.as_deref())?;
+    let options = if digest {
+        options.for_run_finish()
+    } else {
+        options
+    };
     let _guard = lock::acquire(&project_dir, &options, env, digest)?;
 
     let project_before = read_snapshot(&file)?;

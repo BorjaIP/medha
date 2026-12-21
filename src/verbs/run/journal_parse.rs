@@ -21,6 +21,8 @@ impl Journal {
             }
             if let Some(row) = line.strip_prefix("**Iteration:** ") {
                 run.goal.as_mut()?.restore(row)?;
+            } else if let Some(row) = line.strip_prefix("**Usage:** ") {
+                run.spend.push(serde_json::from_str(row).ok()?);
             } else if let Some(next) = line.strip_prefix("**Runner:** ") {
                 run.pid = next.split_once(" · ")?.0.parse().ok()?;
             } else if line.starts_with("**Stop:** ") {

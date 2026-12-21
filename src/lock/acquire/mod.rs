@@ -38,6 +38,12 @@ pub struct LockOptions {
 }
 
 impl LockOptions {
+    pub(crate) fn for_run_finish(mut self) -> Self {
+        const RUN_FINISH_GRACE: Duration = Duration::from_secs(3);
+        self.timeout = self.timeout.max(RUN_FINISH_GRACE);
+        self
+    }
+
     pub fn from_env(
         env: &dyn Fn(&str) -> Option<OsString>,
         wait: Option<&str>,

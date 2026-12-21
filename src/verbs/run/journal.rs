@@ -10,10 +10,14 @@ use crate::lock::{self, LockOptions, ProcessLiveness, check_pid_liveness};
 use crate::paths::state_file;
 use crate::verbs::{VerbOutput, commit, io_failure, read_snapshot};
 
+use crate::verbs::exec::Spend;
+
 use super::orphan;
 
 #[path = "journal_parse.rs"]
 mod parse;
+#[path = "journal_resume.rs"]
+mod resume;
 
 type Env<'a> = &'a dyn Fn(&str) -> Option<OsString>;
 
@@ -47,6 +51,10 @@ pub(super) struct Journal {
     #[serde(skip)]
     drivers: Vec<(String, u32, String)>,
     #[serde(skip)]
+    pub spend: Vec<(String, Spend)>,
+    #[serde(skip)]
+    pub unsafe_drivers: Vec<(String, String)>,
+    #[serde(skip)]
     finished: bool,
 }
 
@@ -56,7 +64,16 @@ impl Journal {
     }
 
     pub fn append(&self, line: &str, env: Env<'_>, terminal: bool) -> Result<(), MedhaError> {
-        let options = LockOptions::from_env(env, None)?;
+        self.append_with(line, env, terminal, LockOptions::from_env(env, None)?)
+    }
+
+    fn append_with(
+        &self,
+        line: &str,
+        env: Env<'_>,
+        terminal: bool,
+        options: LockOptions,
+    ) -> Result<(), MedhaError> {
         let _guard = lock::acquire(&self.dir, &options, env, terminal)?;
         let path = self.path();
         let before = read_snapshot(&path)?;
@@ -85,21 +102,21 @@ impl Journal {
         };
         let pid = std::process::id();
         if args.resume {
-            let mut run = Self::all(dir)?
-                .into_iter()
-                .find(|r| r.state() == "dead")
-                .ok_or_else(|| MedhaError::Refusal("no interrupted run to resume".into()))?;
-            super::goal::validate_resume(args, run.goal.as_ref())?;
-            if repo != run.repo {
-                return Err(MedhaError::Refusal(
-                    "interrupted run belongs to another checkout".into(),
-                ));
-            }
+            let mut run = Self::candidate(dir, repo, args, env)?;
             if args.parallel.or(run.parallel).unwrap_or(1) > 1 {
                 drop(guard(args.parallel.or(run.parallel))?);
             }
-            for (_, pgid, identity) in &run.drivers {
-                orphan::cleanup(*pgid, identity, &mut run.report)?;
+            for (slug, pgid, identity) in &run.drivers {
+                if run
+                    .workers
+                    .iter()
+                    .any(|w| w.0 == *slug && matches!(w.1.as_str(), "reviewed" | "blocked"))
+                {
+                    continue;
+                }
+                if let Err(err) = orphan::cleanup(*pgid, identity, &mut run.report) {
+                    run.unsafe_drivers.push((slug.clone(), err.to_string()));
+                }
             }
             run.append(&format!("**Runner:** {pid} · {now}\n"), env, false)?;
             run.pid = pid;
@@ -133,6 +150,8 @@ impl Journal {
             workers: Vec::new(),
             drivers: Vec::new(),
             report: String::new(),
+            unsafe_drivers: Vec::new(),
+            spend: Vec::new(),
             finished: false,
         };
         let header =
@@ -160,6 +179,12 @@ impl Journal {
             before.as_deref(),
         )?;
         Ok(run)
+    }
+
+    pub fn usage(&self, slug: &str, spend: &Spend, env: Env<'_>) -> Result<(), MedhaError> {
+        let json = serde_json::to_string(&(slug, spend))
+            .map_err(|e| MedhaError::Failure(e.to_string()))?;
+        self.append(&format!("**Usage:** {json}\n"), env, false)
     }
 
     pub fn launches(&self, slug: &str) -> u64 {
@@ -191,8 +216,9 @@ impl Journal {
         )
     }
 
-    pub fn finish(&self, now: &str, env: Env<'_>) -> Result<(), MedhaError> {
-        self.append(&format!("**Stop:** {now}\n"), env, false)
+    pub fn finish(&self, now: &str, env: Env<'_>, wait: Option<&str>) -> Result<(), MedhaError> {
+        let options = LockOptions::from_env(env, wait)?.for_run_finish();
+        self.append_with(&format!("**Stop:** {now}\n"), env, false, options)
     }
 
     fn state(&self) -> &'static str {
@@ -205,7 +231,7 @@ impl Journal {
         }
     }
 
-    pub fn list(dir: &Path) -> Result<VerbOutput, MedhaError> {
+    fn list(dir: &Path) -> Result<VerbOutput, MedhaError> {
         let mut text = String::new();
         for run in Self::all(dir)? {
             let phase = run.workers.last().map_or("start", |w| w.1.as_str());

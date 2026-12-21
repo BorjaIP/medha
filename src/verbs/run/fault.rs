@@ -85,3 +85,22 @@ pub(super) fn block_task(ctx: &Ctx, pick: &Pick, reason: &str) -> Result<(), Med
     )
     .map(|_| ())
 }
+
+pub(super) fn interrupted_reason(
+    note: Option<String>,
+    left_behind: &(String, std::path::PathBuf),
+) -> String {
+    let (branch, path) = left_behind;
+    let leftover = note.unwrap_or_else(|| format!("left behind: branch {branch}"));
+    format!("interrupted · {leftover} · worktree {}", path.display())
+}
+
+pub(super) fn interrupted_state(
+    blocked: Result<(), impl std::fmt::Display>,
+    reason: &str,
+) -> String {
+    match blocked {
+        Ok(()) => format!("blocked: {reason}"),
+        Err(err) => format!("still in-progress: could not block it ({err}); {reason}"),
+    }
+}
