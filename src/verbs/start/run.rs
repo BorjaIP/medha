@@ -122,7 +122,11 @@ pub fn run(
         escalate,
         &harness,
     )?;
-    let checkout = checkout::checkout_token(project_dir, &doc);
+    let checkout = if carries(&body, "checkout:") {
+        String::new()
+    } else {
+        checkout::checkout_token(project_dir, &doc)
+    };
     let run_body = if body.starts_with("started ") {
         format!("{body} · {harness}{}{checkout}", placement.segment)
     } else if body.is_empty() {

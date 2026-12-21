@@ -1,14 +1,12 @@
 use std::path::{Path, PathBuf};
 
-use crate::budget::{budget_of_line, turn_caps_of_line};
+use crate::budget::{Budget, budget_of_line, turn_caps_of_line};
 use crate::error::MedhaError;
 use crate::ledger::{BlockKind, Document};
 use crate::verbs::ready::ready_tasks;
 use crate::verbs::start::review_cap;
 use crate::verbs::{block_of, field_of, git_output, header_of, priority_rank};
 use crate::worktree;
-
-pub(super) const INVALID_SLUG: &str = "the slug is not a task slug";
 
 pub(super) struct Pick {
     pub(super) slug: String,
@@ -30,12 +28,7 @@ pub(super) fn ordered(doc: &Document) -> Vec<Pick> {
             let (capped, problem) = match (budget_of_line(header), turn_caps_of_line(header)) {
                 (Err(why), _) | (_, Err(why)) => (false, Some(why)),
                 (Ok(budget), Ok(turns)) => {
-                    let declared = budget.is_some_and(|b| {
-                        b.tokens.is_some()
-                            || b.wall.is_some()
-                            || b.attempts.is_some()
-                            || b.calls.is_some()
-                    });
+                    let declared = budget.is_some_and(|b| b.tokens.is_some() || b.wall.is_some());
                     (declared || turns.is_some(), None)
                 }
             };
@@ -55,9 +48,16 @@ pub(super) fn ordered(doc: &Document) -> Vec<Pick> {
 pub(super) fn skip_reason(pick: &Pick, fallback: bool) -> Option<String> {
     match &pick.problem {
         Some(why) => Some(format!("skipped: {why}")),
+        None if !worktree::is_task_slug(&pick.slug) => {
+            Some("skipped: the slug is not a task slug".to_owned())
+        }
         None if !pick.capped && !fallback => Some("skipped: no budget".to_owned()),
         None => None,
     }
+}
+
+pub(super) fn caps_a_run(fallback: &Budget) -> bool {
+    fallback.tokens.is_some() || fallback.wall.is_some()
 }
 
 pub(super) fn review_state(doc: &Document) -> (usize, usize) {
@@ -111,10 +111,6 @@ pub(super) fn schedule(
         out.push_str("nothing is ready\n");
     }
     for (at, pick) in picks.iter().enumerate() {
-        if !worktree::is_task_slug(&pick.slug) {
-            out.push_str(&format!("{}. skipped: {INVALID_SLUG}\n", at + 1));
-            continue;
-        }
         let note = skip_reason(pick, fallback).map_or_else(String::new, |why| format!(" ({why})"));
         out.push_str(&format!(
             "{}. {} -> {}{note}\n",
