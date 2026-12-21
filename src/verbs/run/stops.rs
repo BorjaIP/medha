@@ -5,6 +5,7 @@ use crate::verbs::VerbOutput;
 pub(super) enum Stop {
     Quota,
     BudgetUsd(String),
+    BudgetTokens,
     Drained,
     Tasks(usize),
     Failures(usize),
@@ -27,6 +28,7 @@ impl Stop {
     pub(super) fn pause_reason(&self) -> &'static str {
         match self {
             Self::BudgetUsd(_) => "budget-usd",
+            Self::BudgetTokens => "budget-tokens",
             Self::Interrupted => "interrupted",
             Self::Stuck => "block-failed",
             _ => "quota",
@@ -38,7 +40,11 @@ impl Stop {
             || resume
                 && matches!(
                     self,
-                    Self::Halted | Self::Window | Self::ReviewCap { .. } | Self::BudgetUsd(_)
+                    Self::Halted
+                        | Self::Window
+                        | Self::ReviewCap { .. }
+                        | Self::BudgetUsd(_)
+                        | Self::BudgetTokens
                 )
     }
 
@@ -51,6 +57,10 @@ impl Stop {
             Stop::BudgetUsd(detail) => {
                 report.push_str(&format!("stop: budget-usd ({detail})\n"));
                 return ended(report, exit::LOOP_BUDGET_USD);
+            }
+            Stop::BudgetTokens => {
+                report.push_str("stop: budget-tokens\n");
+                return ended(report, crate::error::LoopStop::BudgetTokens.code());
             }
             Stop::Drained => report.push_str("stop: drained\n"),
             Stop::Failures(count) => {

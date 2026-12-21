@@ -142,10 +142,11 @@ The command receives `MEDHA_RUN`, `MEDHA_TASK` and `MEDHA_PROJECT`. Pass separat
 string substitutes unquoted, so spaces or shell characters break paths. An invalid slug is blocked before a worktree path is built; tasks without
 a wall or token cap in `budget::` (or `--budget` if absent) are skipped. USD, attempts, calls and turns alone do not qualify. `--dry-run` only prints the schedule.
 
+In an open round, each launch reserves its token cap until the batch drains, then reported spend counts. Wall-only tasks reserve no tokens.
 `budget::25m,12.5usd` adds a per-launch cost cap (0–10000 dollars, at most two decimals). [Drivers](configuration.md#declared-drivers) report cost only at exit.
-With a round cap, the pool checks spend before admission and drains active workers before refilling. Concurrent launches can overshoot together.
+With a USD round cap, the pool checks spend before admission and drains active workers before refilling. Concurrent launches can overshoot together.
 
-The run ends on its first stop: `budget-usd` (exit 23, before the next launch), `drained` (nothing ready), `tasks` (`--tasks` attempted, default 1),
+The run ends on its first stop: `budget-tokens` (exit 10, the next cap does not fit), `budget-usd` (exit 23, before the next launch), `drained` (nothing ready), `tasks` (`--tasks` attempted, default 1),
 `stop-file` (`<project>/.medha/stop` exists), `review-cap` (exit 22 at `review_wip_cap`; no `--override-wip`), or `failures` (exit 6 at `max-fails`).
 Count blocked workers in completion order, including journaled outcomes on resume. Review resets the count; skips do not. Admitted workers drain.
 SIGINT or SIGTERM stops admission, signals active driver groups and waits (`interrupted`, exit 130). The report lists task states, worktrees, branches and known pull requests.

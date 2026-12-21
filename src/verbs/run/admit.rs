@@ -3,6 +3,7 @@ use std::path::Path;
 
 use crate::verbs::r#loop::usd;
 
+use super::reservation::Reservation;
 use super::select::Pick;
 use super::touch::Touch;
 use super::{
@@ -24,6 +25,7 @@ pub(super) struct Plan {
     prior: usize,
     reserved: usize,
     draining: bool,
+    reservation: Reservation,
     running: HashMap<String, Touch>,
     pub rows: Vec<(String, Option<Verdict>, Mode)>,
     pub report: String,
@@ -47,6 +49,9 @@ impl Plan {
         let (slug, result, mode) = &mut self.rows[slot];
         self.running.remove(slug);
         self.draining = !self.running.is_empty();
+        if !self.draining {
+            self.reservation = Reservation::default();
+        }
         let transient = slot >= self.reserved
             && *mode == Mode::Fresh
             && matches!(&verdict, Verdict::Skipped(why) if super::retry::transient(why));
@@ -197,12 +202,13 @@ impl Plan {
                 continue;
             }
             if mode != Mode::Verify {
-                match usd::admission(&dir)? {
-                    usd::Admission::Stop(detail) => {
-                        return Ok(Admission::Stop(Stop::BudgetUsd(detail)));
-                    }
-                    usd::Admission::Open if self.draining => return Ok(Admission::Wait),
-                    _ => {}
+                let tokens = pick.tokens(&ctx.fallback);
+                let budget = usd::admission(&dir, tokens.is_some())?;
+                if self.draining && matches!(budget, usd::Admission::Open { .. }) {
+                    return Ok(Admission::Wait);
+                }
+                if let Some(stop) = self.reservation.reserve(budget, tokens) {
+                    return Ok(Admission::Stop(stop));
                 }
             }
             if mode != Mode::Verify && ctx.command.is_empty() {

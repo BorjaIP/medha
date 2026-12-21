@@ -28,6 +28,7 @@ mod publish;
 mod quota;
 mod recipe;
 mod recovery;
+mod reservation;
 mod retry;
 mod select;
 mod stops;
@@ -218,9 +219,9 @@ pub fn run(
             break Stop::ReviewCap { in_review, cap };
         }
         if !matches!(mode, Mode::Verify)
-            && let Some(detail) = crate::verbs::r#loop::usd::stop(&project_dir)?
+            && let Some(stop) = reservation::single(&ctx, &project_dir, &pick)?
         {
-            break Stop::BudgetUsd(detail);
+            break stop;
         }
         if !matches!(mode, Mode::Verify) && ctx.command.is_empty() {
             return Err(MedhaError::Refusal(format!(

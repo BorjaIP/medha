@@ -26,6 +26,10 @@ pub(super) struct Pick {
 }
 
 impl Pick {
+    pub(super) fn tokens(&self, fallback: &Budget) -> Option<u64> {
+        self.budget.as_ref().unwrap_or(fallback).tokens
+    }
+
     pub(super) fn attempt_refusal(&self, fallback: &Budget, launches: u64) -> Option<String> {
         let cap = self.budget.as_ref().unwrap_or(fallback).attempts?;
         let attempt = self.attempt.saturating_add(launches);

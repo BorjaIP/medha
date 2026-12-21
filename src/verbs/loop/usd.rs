@@ -8,7 +8,7 @@ use super::contract::{Contract, contract};
 use super::frontmatter::key_at;
 use super::log::{Logged, read_log};
 
-fn declared(dir: &Path) -> Result<Option<Contract>, MedhaError> {
+fn declared(dir: &Path, tokens: bool) -> Result<Option<Contract>, MedhaError> {
     let path = dir.join("loop.md");
     let text = match std::fs::read_to_string(&path) {
         Ok(text) => text,
@@ -19,7 +19,11 @@ fn declared(dir: &Path) -> Result<Option<Contract>, MedhaError> {
         .lines()
         .skip(1)
         .take_while(|line| line.trim_end() != "---")
-        .any(|line| matches!(key_at(line, true), Some(("usd", _))))
+        .any(|line| match key_at(line, true) {
+            Some(("usd", _)) => true,
+            Some(("tokens", _)) => tokens,
+            _ => false,
+        })
     {
         return Ok(None);
     }
@@ -27,7 +31,7 @@ fn declared(dir: &Path) -> Result<Option<Contract>, MedhaError> {
 }
 
 pub(crate) fn capped(dir: &Path) -> bool {
-    declared(dir)
+    declared(dir, false)
         .ok()
         .flatten()
         .is_some_and(|c| c.cents.is_some())
@@ -45,15 +49,15 @@ pub(super) fn measure(logged: &Logged, contract: &Contract) -> (String, bool) {
 
 pub(crate) enum Admission {
     Uncapped,
-    Open,
+    Open { tokens_left: u64 },
     Stop(String),
 }
 
-pub(crate) fn admission(dir: &Path) -> Result<Admission, MedhaError> {
-    let Some(contract) = declared(dir)? else {
+pub(crate) fn admission(dir: &Path, tokens: bool) -> Result<Admission, MedhaError> {
+    let Some(contract) = declared(dir, tokens)? else {
         return Ok(Admission::Uncapped);
     };
-    if contract.round == 0 || contract.cents.is_none() {
+    if contract.round == 0 || (!tokens && contract.cents.is_none()) {
         return Ok(Admission::Uncapped);
     }
     let path = state_file(dir, "loop-log.md");
@@ -71,12 +75,15 @@ pub(crate) fn admission(dir: &Path) -> Result<Admission, MedhaError> {
     Ok(if stop {
         Admission::Stop(detail)
     } else {
-        Admission::Open
+        let tokens_left = logged.tokens.map_or(0, |spent| {
+            contract.tokens.saturating_sub(spent.ceil() as u64)
+        });
+        Admission::Open { tokens_left }
     })
 }
 
 pub(crate) fn stop(dir: &Path) -> Result<Option<String>, MedhaError> {
-    Ok(match admission(dir)? {
+    Ok(match admission(dir, false)? {
         Admission::Stop(detail) => Some(detail),
         _ => None,
     })
