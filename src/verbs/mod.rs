@@ -30,6 +30,7 @@ pub mod queue;
 pub mod ready;
 pub mod review;
 pub mod round;
+pub mod run;
 pub mod score;
 pub mod skills;
 pub mod start;

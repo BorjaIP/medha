@@ -62,3 +62,26 @@ pub struct NightlyArgs {
     #[arg(long)]
     pub print: bool,
 }
+#[derive(Debug, Args)]
+pub struct RunArgs {
+    #[arg(help = "Project folder or `project:` slug")]
+    #[arg(long, value_name = "SLUG")]
+    pub project: String,
+    #[arg(help = "Stop after this many tasks were attempted")]
+    #[arg(long, value_name = "N", default_value_t = 1)]
+    pub tasks: usize,
+    #[arg(help = "The cap for a task that declares none, for example `80k,25m,3a`")]
+    #[arg(long, value_name = "SPEC", allow_hyphen_values = true)]
+    pub budget: Option<String>,
+    #[arg(help = "Do not push or open a pull request; review with the commit as the trace")]
+    #[arg(long = "no-pr")]
+    pub no_pr: bool,
+    #[arg(help = "Print the schedule and change nothing")]
+    #[arg(long = "dry-run")]
+    pub dry_run: bool,
+    #[arg(
+        help = "The command to run, after `--`; `{slug}`, `{worktree}` and `{brief}` in its arguments are replaced"
+    )]
+    #[arg(last = true, allow_hyphen_values = true, value_name = "COMMAND")]
+    pub command: Vec<String>,
+}

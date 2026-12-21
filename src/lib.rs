@@ -160,6 +160,7 @@ pub fn run(cli: &Cli, env: &dyn Fn(&str) -> Option<OsString>) -> Result<RunOutco
         Some(Command::Harness(args)) => verbs::harness::run(args, env).map(Into::into),
         Some(Command::Skills(args)) => verbs::skills::run(args, env).map(Into::into),
         Some(Command::Cleanup(args)) => verbs::cleanup::run(cli, args, env).map(Into::into),
+        Some(Command::Run(args)) => verbs::run::run(cli, args, clock.as_ref(), env).map(Into::into),
         Some(Command::Bench(args)) => verbs::bench::run(cli, args, env).map(Into::into),
     }
 }

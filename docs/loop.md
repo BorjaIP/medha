@@ -88,9 +88,35 @@ Three declarations worth writing down, all of them the same line:
 | **the whole backlog**, until it is empty | `stop: test "$(grep -c '^- \[ \] #task.*owner::agent' medha/atlas/project.md)" -eq 0` |
 
 `medha run` launches the command the owner declared; what happens inside a launch is the harness's
-business. `medha run` is planned and not yet in the binary: today whatever runs the rounds (a
-person, a harness's own loop, `/goal`) decides how the work inside a round happens. What Medha adds
-is that the condition is written down, checked every round, and named in the receipt when it fires.
+business.
+
+```sh
+medha run --project atlas --tasks 3 --budget 25m -- ./driver.sh {slug} {worktree} {brief}
+```
+
+`medha run` is the native runner. It takes the ready tasks one at a time, in the order `medha ready`
+lists them, and for each one: checks that a review slot is free, creates `<repo>/.medha/wt/<slug>`
+on branch `task/<slug>` (and a `.gitignore` of `*` in `<repo>/.medha/`, so none of it is committed),
+starts the task there with a baseline, runs the command after `--` under the task's `budget::`,
+verifies, and then pushes, opens the pull request with `--no-auto` and moves the task to `review`.
+The pull request targets the branch named by the local `origin/HEAD`, or `main` if unset.
+The runner blocks an invalid task slug before writing a brief or creating a worktree. If
+`start` refuses the task, the runner skips it without spending an attempt or blocking another
+writer's work, except that a full review queue stops the run. Failures after starting, a push
+included, leave the task `blocked` with the reason and delete nothing remote.
+`--no-pr` skips the push and the pull request and reviews with the commit as the
+trace. `{slug}`, `{worktree}` and `{brief}` in the arguments are replaced, `{brief}` being a file
+with the task's title, description and acceptance under `<repo>/.medha/briefs/`; the command gets
+`MEDHA_RUN`, `MEDHA_TASK` and `MEDHA_PROJECT` in its environment. A task with no `budget::` and no
+`--budget` is reported `skipped: no budget` and never launched. `--dry-run` prints the schedule and
+touches nothing.
+
+The run ends on its first stop: `drained` (nothing ready), `tasks` (`--tasks` attempted, default 1),
+`stop-file` (`<project>/.medha/stop` exists) or `review-cap` (exit 21: the project already holds
+`review_wip_cap` tasks in review; the runner never passes `--override-wip`). Today whatever else
+runs the rounds (a person, a harness's own loop, `/goal`) still decides how the work inside a round
+happens. What Medha adds is that the condition is written down, checked every round, and named in
+the receipt when it fires.
 
 ## Why `blind::` is an error when it is missing
 

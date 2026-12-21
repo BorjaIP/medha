@@ -22,6 +22,10 @@ fn usage(message: String) -> MedhaError {
 }
 
 pub fn run(args: &PrArgs) -> Result<VerbOutput, MedhaError> {
+    run_in(args, Path::new("."))
+}
+
+pub(crate) fn run_in(args: &PrArgs, dir: &Path) -> Result<VerbOutput, MedhaError> {
     if !is_conventional(&args.title) {
         return Err(usage(
             "--title is not a Conventional Commit subject (feat|fix|docs|test|refactor|chore, then \"(scope): what moved\")"
@@ -65,13 +69,14 @@ pub fn run(args: &PrArgs) -> Result<VerbOutput, MedhaError> {
         return Ok(VerbOutput::new(body, String::new()));
     }
 
-    let branch = git_output(Path::new("."), &["branch", "--show-current"])
+    let branch = git_output(dir, &["branch", "--show-current"])
         .filter(|name| !name.is_empty())
         .ok_or_else(|| {
             usage("not on a branch: check out the branch the pull request is for".to_owned())
         })?;
     let file = TempBody::create(&body)?;
     let mut gh = Command::new("gh");
+    gh.current_dir(dir);
     gh.args(["pr", "create", "--body-file"]).arg(&file.0).args([
         "--title",
         &args.title,
