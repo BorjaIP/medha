@@ -1,11 +1,15 @@
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use crate::budget::{Budget, budget_of_line, turn_caps_of_line};
+use crate::cli::Cli;
 use crate::error::MedhaError;
-use crate::ledger::{BlockKind, Document};
+use crate::ledger::{BlockKind, Document, TaskBlock};
 use crate::verbs::ready::ready_tasks;
 use crate::verbs::start::review_cap;
-use crate::verbs::{block_of, field_of, git_output, header_of, priority_rank};
+use crate::verbs::{
+    Target, block, block_of, field_of, git_output, header_of, next_attempt, priority_rank,
+};
 use crate::worktree;
 
 pub(super) const INVALID_SLUG: &str = "the slug is not a task slug";
@@ -17,34 +21,47 @@ pub(super) struct Pick {
     pub(super) description: String,
     pub(super) acceptance: String,
     pub(super) capped: bool,
+    attempt: u64,
+    budget: Option<Budget>,
     pub(super) problem: Option<String>,
+}
+
+impl Pick {
+    pub(super) fn attempt_refusal(&self, fallback: &Budget, launches: u64) -> Option<String> {
+        let cap = self.budget.as_ref().unwrap_or(fallback).attempts?;
+        let attempt = self.attempt.saturating_add(launches);
+        (attempt > cap).then(|| format!("refused: attempt {attempt} of {cap}"))
+    }
 }
 
 pub(super) fn ordered(doc: &Document) -> Vec<Pick> {
     let mut tasks = ready_tasks(doc);
     tasks.sort_by_key(|task| (priority_rank(field_of(task, "priority")), task.header_line));
-    tasks
-        .into_iter()
-        .map(|task| {
-            let header = header_of(doc, task);
-            let (capped, problem) = match (budget_of_line(header), turn_caps_of_line(header)) {
-                (Err(why), _) | (_, Err(why)) => (false, Some(why)),
-                (Ok(budget), Ok(turns)) => {
-                    let declared = budget.is_some_and(|b| b.tokens.is_some() || b.wall.is_some());
-                    (declared || turns.is_some(), None)
-                }
-            };
-            Pick {
-                slug: field_of(task, "slug").to_owned(),
-                title: block_of(task, &BlockKind::Title).to_owned(),
-                kind: field_of(task, "type").to_owned(),
-                description: block_of(task, &BlockKind::Description).to_owned(),
-                acceptance: block_of(task, &BlockKind::Acceptance).to_owned(),
-                capped,
-                problem,
-            }
-        })
-        .collect()
+    tasks.into_iter().map(|task| pick(doc, task)).collect()
+}
+
+pub(super) fn pick(doc: &Document, task: &TaskBlock) -> Pick {
+    let header = header_of(doc, task);
+    let (budget, capped, problem) = match (budget_of_line(header), turn_caps_of_line(header)) {
+        (Err(why), _) | (_, Err(why)) => (None, false, Some(why)),
+        (Ok(budget), Ok(turns)) => {
+            let declared = budget
+                .as_ref()
+                .is_some_and(|b| b.tokens.is_some() || b.wall.is_some());
+            (budget, declared || turns.is_some(), None)
+        }
+    };
+    Pick {
+        slug: field_of(task, "slug").to_owned(),
+        title: block_of(task, &BlockKind::Title).to_owned(),
+        kind: field_of(task, "type").to_owned(),
+        description: block_of(task, &BlockKind::Description).to_owned(),
+        acceptance: block_of(task, &BlockKind::Acceptance).to_owned(),
+        budget,
+        attempt: next_attempt(doc, task),
+        capped,
+        problem,
+    }
 }
 
 pub(super) fn skip_reason(pick: &Pick, fallback: bool) -> Option<String> {
@@ -123,4 +140,22 @@ pub(super) fn schedule(
         ));
     }
     out
+}
+
+pub(super) fn block_invalid(
+    cli: &Cli,
+    file: &Path,
+    project_dir: &Path,
+    slug: String,
+    env: &dyn Fn(&str) -> Option<OsString>,
+) -> Result<String, String> {
+    let target = Target {
+        file: file.to_path_buf(),
+        project_dir: project_dir.to_path_buf(),
+        slug,
+    };
+    match block::apply(cli, &target, INVALID_SLUG, block::Policy::BacklogOnly, env) {
+        Ok(_) => Ok(format!("blocked: {INVALID_SLUG}; execution skipped\n")),
+        Err(err) => Err(format!("could not block invalid slug: {err}\n")),
+    }
 }

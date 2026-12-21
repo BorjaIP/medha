@@ -9,21 +9,27 @@ use crate::ledger::Document;
 use crate::lock::{self, LockOptions};
 use crate::paths::state_file;
 use crate::verbs::log::{Prepared, append_event_locked, month_of, prepare_event};
-use crate::verbs::{Target, VerbOutput, block, dir_of, find_project_in_vault, run_dir, stamp};
+use crate::verbs::{VerbOutput, dir_of, find_project_in_vault, run_dir, stamp};
 use crate::worktree;
 
 mod digest;
 mod fault;
 mod gate;
+mod journal;
+mod orphan;
+mod publish;
+mod recipe;
+mod recovery;
 mod select;
 mod stops;
 mod text;
 mod worker;
 
 use gate::{RunLease, acceptance_ready, resolve_base};
+use journal::Journal;
 use select::{caps_a_run, ordered, repo_root, review_state, same_repo, schedule, skip_reason};
 use stops::Stop;
-use worker::{Ctx, Verdict, work};
+use worker::{Ctx, Mode, Verdict, work};
 
 const USAGE: &str = "usage: medha run --project P [--tasks N] [--budget SPEC] [--base BRANCH] [--no-pr] [--no-digest] [--dry-run] (--harness LABEL [--model ID] | -- <command...>)";
 
@@ -67,37 +73,24 @@ pub fn run(
     clock: &dyn Clock,
     env: &dyn Fn(&str) -> Option<OsString>,
 ) -> Result<VerbOutput, MedhaError> {
-    let command = match (&args.harness, args.command.is_empty()) {
-        (Some(label), true) => {
-            let driver = config::read_drivers(env)?
-                .into_iter()
-                .find(|d| d.name == *label)
-                .ok_or_else(|| {
-                    MedhaError::Usage(format!("config.md: driver not declared: {label}"))
-                })?;
-            if driver.argv.iter().any(|arg| arg.contains("{model}"))
-                && args
-                    .model
-                    .as_deref()
-                    .is_none_or(|model| model.trim().is_empty())
-            {
-                return Err(MedhaError::Usage(format!("{label} needs --model")));
-            }
-            driver.argv
-        }
-        (None, false) => args.command.clone(),
-        _ => return Err(MedhaError::Usage(USAGE.to_owned())),
+    let mut command = if args.resume {
+        Vec::new()
+    } else {
+        recipe::resolve(args, env)?
     };
     if args.tasks == 0 {
         return Err(MedhaError::Usage("--tasks needs at least 1".to_owned()));
     }
-    let fallback = match args.budget.as_deref() {
+    let mut fallback = match args.budget.as_deref() {
         Some(spec) => parse_budget(spec).map_err(MedhaError::Usage)?,
         None => Budget::default(),
     };
     let vault = config::resolve_vault(cli.vault.as_deref(), env)?;
     let file = find_project_in_vault(&vault, &args.project)?;
     let project_dir = dir_of(&file);
+    if args.list_runs {
+        return Journal::list(&project_dir);
+    }
     let repo = repo_root()?;
     let doc = Document::read_file(&file)?;
     if !same_repo(&repo, &run_dir(&project_dir, &doc)) {
@@ -114,10 +107,42 @@ pub fn run(
     }
 
     acceptance_ready(&project_dir)?;
-    let base = resolve_base(&repo, args.base.as_deref())?;
     let now = stamp(clock);
     let _lease = RunLease::take(&project_dir, &now)?;
-    let id = run_id(&now, env);
+    let mut args = args.clone();
+    let fresh_base = if args.resume {
+        None
+    } else {
+        Some(resolve_base(&repo, args.base.as_deref())?)
+    };
+    let journal = Journal::open(
+        &project_dir,
+        &repo,
+        &args,
+        &run_id(&now, env),
+        fresh_base.as_ref().map_or("", |base| base.name.as_str()),
+        &now,
+        env,
+    )?;
+    let id = journal.id.as_str();
+    let base = match fresh_base {
+        Some(base) => base,
+        None => {
+            recipe::restore(&mut args, &journal)?;
+            command = recipe::resolve(&args, env)?;
+            args.tasks = journal.tasks;
+            args.no_pr |= journal.no_pr;
+            fallback = journal
+                .budget
+                .as_deref()
+                .map(parse_budget)
+                .transpose()
+                .map_err(MedhaError::Usage)?
+                .unwrap_or_default();
+            resolve_base(&repo, Some(&journal.base))?
+        }
+    };
+    let has_fallback = caps_a_run(&fallback);
     let mut stderr = record(
         cli,
         &project_dir,
@@ -134,16 +159,20 @@ pub fn run(
         spend: Vec::new(),
         command,
         cli,
-        args,
+        args: &args,
         clock,
         env,
         repo: &repo,
-        run_id: &id,
+        run_id: id,
+        journal: &journal,
         fallback,
         base: &base,
     };
     let stop_file = state_file(&project_dir, "stop");
-    let (mut report, mut seen, mut attempted) = (String::new(), Vec::<String>::new(), 0);
+    let mut report = journal.report.clone();
+    let mut seen: Vec<_> = journal.workers.iter().map(|w| w.0.clone()).collect();
+    let mut attempted = seen.len();
+    let mut pending = journal.workers.iter();
     let (mut reviewed, mut blocked) = (0usize, 0usize);
     let stop = loop {
         if lock::is_interrupted() {
@@ -152,39 +181,37 @@ pub fn run(
         if stop_file.exists() {
             break Stop::Halted;
         }
-        if attempted >= args.tasks {
-            break Stop::Tasks(attempted);
-        }
         let doc = Document::read_file(&file)?;
-        let Some(pick) = ordered(&doc)
-            .into_iter()
-            .find(|pick| !seen.contains(&pick.slug))
-        else {
-            break Stop::Drained;
+        let prior = pending.next();
+        let (pick, mode) = if let Some(worker) = prior {
+            let Some(recovered) = recovery::resume(&doc, &repo, worker, &mut report)? else {
+                continue;
+            };
+            recovered
+        } else {
+            if attempted >= args.tasks {
+                break Stop::Tasks(attempted);
+            }
+            let Some(pick) = ordered(&doc)
+                .into_iter()
+                .find(|pick| !seen.contains(&pick.slug))
+            else {
+                break Stop::Drained;
+            };
+            seen.push(pick.slug.clone());
+            (pick, Mode::Fresh)
         };
         seen.push(pick.slug.clone());
         if !worktree::is_task_slug(&pick.slug) {
-            let target = Target {
-                file: file.clone(),
-                project_dir: project_dir.clone(),
-                slug: pick.slug,
-            };
-            match block::apply(
-                cli,
-                &target,
-                select::INVALID_SLUG,
-                block::Policy::BacklogOnly,
-                env,
-            ) {
-                Ok(_) => report.push_str(&format!(
-                    "blocked: {}; execution skipped\n",
-                    select::INVALID_SLUG
-                )),
-                Err(err) => stderr.push_str(&format!("could not block invalid slug: {err}\n")),
+            match select::block_invalid(cli, &file, &project_dir, pick.slug, env) {
+                Ok(line) => report.push_str(&line),
+                Err(line) => stderr.push_str(&line),
             }
             continue;
         }
-        if let Some(why) = skip_reason(&pick, has_fallback) {
+        if !matches!(mode, Mode::Verify)
+            && let Some(why) = skip_reason(&pick, has_fallback)
+        {
             rows.push((pick.slug.clone(), Verdict::Skipped(why.clone())));
             report.push_str(&format!("{}: {why}\n", pick.slug));
             continue;
@@ -193,7 +220,18 @@ pub fn run(
         if in_review >= cap {
             break Stop::ReviewCap { in_review, cap };
         }
-        let (verdict, warning) = work(&mut ctx, &pick);
+        if !matches!(mode, Mode::Verify) && ctx.command.is_empty() {
+            return Err(MedhaError::Refusal(format!(
+                "{report}{}: supply the driver after -- to resume",
+                pick.slug
+            )));
+        }
+        let action = match mode {
+            Mode::Fresh => None,
+            Mode::Relaunch => Some("relaunched"),
+            Mode::Verify => Some("continued at verify"),
+        };
+        let (verdict, warning) = work(&mut ctx, &pick, mode);
         rows.push((pick.slug.clone(), verdict.clone()));
         stderr.push_str(&warning);
         let now = stamp(clock);
@@ -225,7 +263,18 @@ pub fn run(
                 ("blocked", reason)
             }
         };
-        attempted += 1;
+        if prior.is_none() {
+            attempted += 1;
+        }
+        if let Some(action) = action {
+            report.push_str(&format!("{}: {action}\n", pick.slug));
+        }
+        let phase = if name == "review" {
+            "reviewed"
+        } else {
+            "blocked"
+        };
+        journal.phase(&pick.slug, phase, 0, "", &now, env)?;
         report.push_str(&format!("{}: {name} ({detail})\n", pick.slug));
         stderr.push_str(&record(
             cli,
@@ -235,8 +284,13 @@ pub fn run(
             env,
         ));
     };
+    let recoverable = matches!(stop, Stop::Interrupted | Stop::Stuck)
+        || args.resume && matches!(stop, Stop::Halted | Stop::ReviewCap { .. });
+    if !recoverable {
+        journal.finish(&stamp(clock), env)?;
+    }
     let mut out = stop.finish(report, reviewed, blocked);
     out.stderr = stderr;
-    digest::finish(&ctx, &file, &now, &rows, &mut out);
+    digest::finish(&ctx, &file, &journal.started, &rows, &mut out);
     Ok(out)
 }

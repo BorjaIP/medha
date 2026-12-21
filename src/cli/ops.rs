@@ -64,11 +64,19 @@ pub struct NightlyArgs {
     #[arg(long)]
     pub print: bool,
 }
-#[derive(Debug, Args)]
+#[derive(Clone, Debug, Args)]
 pub struct RunArgs {
     #[arg(help = "Project folder or `project:` slug")]
     #[arg(long, value_name = "SLUG")]
     pub project: String,
+    #[arg(
+        long,
+        conflicts_with = "dry_run",
+        help = "Resume the newest interrupted run using its original task limit"
+    )]
+    pub resume: bool,
+    #[arg(long, conflicts_with_all = ["resume", "dry_run", "command"], help = "List run states without starting a worker")]
+    pub list_runs: bool,
     #[arg(help = "Stop after this many tasks were attempted")]
     #[arg(long, value_name = "N", default_value_t = 1)]
     pub tasks: usize,

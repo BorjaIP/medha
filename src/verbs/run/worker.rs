@@ -2,18 +2,19 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use crate::budget::Budget;
-use crate::cli::{BlockArgs, Cli, ExecArgs, ReviewArgs, RunArgs, StartArgs, VerifyArgs};
+use crate::cli::{Cli, ExecArgs, ReviewArgs, RunArgs, StartArgs, VerifyArgs};
 use crate::clock::Clock;
 use crate::error::MedhaError;
 use crate::exit;
 use crate::verbs::exec::{Launch, Spend, run_with};
-use crate::verbs::{block, pr, review, start, verify};
+use crate::verbs::{review, stamp, start, verify};
 use crate::worktree::{self, Worktree};
 
-use super::fault::{Early, Fail, broke, fail, judged, said, tag};
+use super::fault::{Early, Fail, block_task, broke, fail, judged, said, tag};
 use super::gate::Base;
+use super::publish::publish;
 use super::select::{Pick, worktree_path};
-use super::text::{pr_args, substitute, unmeasured, write_brief};
+use super::text::{substitute, unmeasured, write_brief};
 
 pub(super) struct Ctx<'a> {
     pub(super) command: Vec<String>,
@@ -22,10 +23,31 @@ pub(super) struct Ctx<'a> {
     pub(super) clock: &'a dyn Clock,
     pub(super) env: &'a dyn Fn(&str) -> Option<OsString>,
     pub(super) repo: &'a Path,
+    pub(super) journal: &'a super::journal::Journal,
     pub(super) run_id: &'a str,
     pub(super) fallback: Budget,
     pub(super) spend: Vec<Spend>,
     pub(super) base: &'a Base,
+}
+
+impl Ctx<'_> {
+    pub(super) fn phase(
+        &self,
+        pick: &Pick,
+        phase: &str,
+        pgid: u32,
+        sha: &str,
+    ) -> Result<(), MedhaError> {
+        self.journal
+            .phase(&pick.slug, phase, pgid, sha, &stamp(self.clock), self.env)
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Mode {
+    Fresh,
+    Relaunch,
+    Verify,
 }
 
 #[derive(Clone)]
@@ -40,15 +62,24 @@ pub(super) enum Verdict {
 
 struct Prepared {
     tree: Worktree,
-    brief: PathBuf,
+    brief: Option<PathBuf>,
     unmeasured: Option<String>,
 }
 
-fn begin(ctx: &Ctx, pick: &Pick, tree: &Worktree) -> Result<(PathBuf, Option<String>), Early> {
+fn begin(
+    ctx: &Ctx,
+    pick: &Pick,
+    tree: &Worktree,
+    mode: Mode,
+) -> Result<(PathBuf, Option<String>), Early> {
     let slug = pick.slug.as_str();
     let brief = write_brief(ctx, pick)?;
     let base = worktree::git(&tree.path, &["rev-parse", "HEAD"])
         .map_err(|err| Early::Skip(format!("worktree: {err}")))?;
+    if mode == Mode::Fresh {
+        ctx.phase(pick, "prepared", 0, &base)
+            .map_err(broke("journal"))?;
+    }
     let body = format!(
         "repo {} · branch {} · base {base} · checkout:{}",
         ctx.repo.display(),
@@ -65,7 +96,7 @@ fn begin(ctx: &Ctx, pick: &Pick, tree: &Worktree) -> Result<(PathBuf, Option<Str
             run: Some(body),
             override_wip: None,
             no_baseline: None,
-            resume: false,
+            resume: mode == Mode::Relaunch,
             worktree: Some(worktree_path(ctx.repo, slug).display().to_string()),
             harness: ctx.args.harness.clone(),
             tier: None,
@@ -91,14 +122,26 @@ fn discard(ctx: &Ctx, tree: &Worktree) {
     }
 }
 
-fn prepare(ctx: &Ctx, pick: &Pick) -> Result<Prepared, Early> {
+fn prepare(ctx: &Ctx, pick: &Pick, mode: Mode) -> Result<Prepared, Early> {
+    if mode == Mode::Relaunch
+        && let Some(reason) = pick.attempt_refusal(&ctx.fallback, ctx.journal.launches(&pick.slug))
+    {
+        return Err(Early::Skip(reason));
+    }
     let base_dir = ctx.repo.join(".medha").join("wt");
     let tree = worktree::create(ctx.repo, &base_dir, &pick.slug, &ctx.base.from)
         .map_err(|err| Early::Skip(format!("worktree: {err}")))?;
-    match begin(ctx, pick, &tree) {
+    if mode == Mode::Verify {
+        return Ok(Prepared {
+            tree,
+            brief: None,
+            unmeasured: None,
+        });
+    }
+    match begin(ctx, pick, &tree, mode) {
         Ok((brief, unmeasured)) => Ok(Prepared {
             tree,
-            brief,
+            brief: Some(brief),
             unmeasured,
         }),
         Err(early) => {
@@ -114,49 +157,54 @@ fn drive(ctx: &mut Ctx, pick: &Pick, prepared: &Prepared) -> Result<String, Fail
     let slug = pick.slug.as_str();
     let project = ctx.args.project.as_str();
     let tree = &prepared.tree;
-    if let Some(why) = &prepared.unmeasured {
-        return Err(Fail::Task(why.clone()));
+    if let Some(brief) = &prepared.brief {
+        ctx.phase(pick, "started", 0, "")
+            .map_err(broke("journal"))?;
+        if let Some(why) = &prepared.unmeasured {
+            return Err(Fail::Task(why.clone()));
+        }
+        let model = ctx.args.model.as_deref().unwrap_or_default();
+        let command = ctx
+            .command
+            .iter()
+            .map(|arg| {
+                if ctx.args.harness.is_some() {
+                    crate::config::expand_argument(arg, slug, &tree.path, brief, model)
+                        .ok_or_else(|| Fail::Task("unknown placeholder".to_owned()))
+                } else {
+                    Ok(substitute(arg, slug, &tree.path, brief))
+                }
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let launch = Launch {
+            direct: ctx.args.harness.is_some(),
+            on_spawn: Some(&|pid| ctx.phase(pick, "driver", pid, "")),
+            caps: ctx.fallback.clone(),
+            dir: Some(tree.path.clone()),
+            env: vec![
+                ("MEDHA_RUN".to_owned(), ctx.run_id.to_owned()),
+                ("MEDHA_TASK".to_owned(), slug.to_owned()),
+                ("MEDHA_PROJECT".to_owned(), project.to_owned()),
+            ],
+        };
+        let exec = ExecArgs {
+            first: Some(slug.to_owned()),
+            second: None,
+            project: Some(project.to_owned()),
+            optimizing: None,
+            command,
+        };
+        let (out, code, spend) =
+            run_with(ctx.cli, &exec, ctx.clock, ctx.env, &launch).map_err(broke("driver"))?;
+        ctx.spend.extend(spend);
+        if out.exit_code != 0 {
+            return Err(Fail::Task(format!("driver stopped: {}", said(&out))));
+        }
+        if code != 0 {
+            return Err(Fail::Task(format!("driver exited {code}")));
+        }
     }
-    let model = ctx.args.model.as_deref().unwrap_or_default();
-    let command = ctx
-        .command
-        .iter()
-        .map(|arg| {
-            if ctx.args.harness.is_some() {
-                crate::config::expand_argument(arg, slug, &tree.path, &prepared.brief, model)
-                    .ok_or_else(|| Fail::Task("unknown placeholder".to_owned()))
-            } else {
-                Ok(substitute(arg, slug, &tree.path, &prepared.brief))
-            }
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-    let launch = Launch {
-        direct: ctx.args.harness.is_some(),
-        caps: ctx.fallback.clone(),
-        dir: Some(tree.path.clone()),
-        env: vec![
-            ("MEDHA_RUN".to_owned(), ctx.run_id.to_owned()),
-            ("MEDHA_TASK".to_owned(), slug.to_owned()),
-            ("MEDHA_PROJECT".to_owned(), project.to_owned()),
-        ],
-    };
-    let exec = ExecArgs {
-        first: Some(slug.to_owned()),
-        second: None,
-        project: Some(project.to_owned()),
-        optimizing: None,
-        command,
-    };
-    let (out, code, spend) =
-        run_with(ctx.cli, &exec, ctx.clock, ctx.env, &launch).map_err(broke("driver"))?;
-    ctx.spend.extend(spend);
-    if out.exit_code != 0 {
-        return Err(Fail::Task(format!("driver stopped: {}", said(&out))));
-    }
-    if code != 0 {
-        return Err(Fail::Task(format!("driver exited {code}")));
-    }
-
+    ctx.phase(pick, "verify", 0, "").map_err(broke("journal"))?;
     judged(
         verify::run(
             ctx.cli,
@@ -197,61 +245,8 @@ fn drive(ctx: &mut Ctx, pick: &Pick, prepared: &Prepared) -> Result<String, Fail
     Ok(trace)
 }
 
-fn uncommitted(tree: &Worktree) -> Result<Option<String>, Fail> {
-    let status = worktree::git(&tree.path, &["status", "--porcelain"]).map_err(fail("git"))?;
-    let names: Vec<&str> = status.lines().filter_map(|line| line.get(3..)).collect();
-    if names.is_empty() {
-        return Ok(None);
-    }
-    let shown = names.iter().take(5).copied().collect::<Vec<_>>().join(", ");
-    let more = names.len().saturating_sub(5);
-    let tail = if more > 0 {
-        format!(" (+{more} more)")
-    } else {
-        String::new()
-    };
-    Ok(Some(format!(
-        "uncommitted changes the PR would not carry: {shown}{tail}"
-    )))
-}
-
-fn publish(ctx: &Ctx, pick: &Pick, tree: &Worktree, sha: &str) -> Result<String, Fail> {
-    if let Some(why) = uncommitted(tree)? {
-        return Err(Fail::Task(why));
-    }
-    if ctx.args.no_pr {
-        return Ok(format!("commit {sha}"));
-    }
-    worktree::git(&tree.path, &["push", "-u", "origin", &tree.branch]).map_err(fail("push"))?;
-    let pushed = format!("left behind: branch {} pushed to origin", tree.branch);
-    let args = pr_args(ctx, pick, sha).map_err(|failure| tag(failure, &pushed))?;
-    let opened =
-        judged(pr::run_in(&args, &tree.path), "pr").map_err(|failure| tag(failure, &pushed))?;
-    Ok(
-        match opened.stdout.lines().find(|line| !line.trim().is_empty()) {
-            Some(url) => format!("PR {}", url.trim()),
-            None => "PR opened".to_owned(),
-        },
-    )
-}
-
-fn block_task(ctx: &Ctx, pick: &Pick, reason: &str) -> Result<(), MedhaError> {
-    block::run(
-        ctx.cli,
-        &BlockArgs {
-            first: Some(pick.slug.clone()),
-            second: None,
-            project: Some(ctx.args.project.clone()),
-            reason: Some(reason.to_owned()),
-            force: false,
-        },
-        ctx.env,
-    )
-    .map(|_| ())
-}
-
-pub(super) fn work(ctx: &mut Ctx, pick: &Pick) -> (Verdict, String) {
-    let prepared = match prepare(ctx, pick) {
+pub(super) fn work(ctx: &mut Ctx, pick: &Pick, mode: Mode) -> (Verdict, String) {
+    let prepared = match prepare(ctx, pick, mode) {
         Ok(prepared) => prepared,
         Err(Early::NoSlot) => return (Verdict::NoSlot, String::new()),
         Err(Early::Skip(why)) => return (Verdict::Skipped(why), String::new()),
