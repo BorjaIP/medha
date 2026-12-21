@@ -92,6 +92,40 @@ check "a failed push blocks the task with the reason" "$?"
 [ -n "$refs_before" ] && [ "$refs_before" = "$refs_after" ]
 check "a failed push deletes nothing on the remote and leaves its refs unchanged" "$?"
 
+git -C "$repo" update-ref refs/remotes/origin/trunk HEAD
+git -C "$repo" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/trunk
+task backlog high t-base ' budget::5m' | proj 5
+: > "$GHLOG"
+out="$(in_repo run --project atlas -- "${driver[@]}")"; rc=$?
+[ "$rc" = 0 ] && grep -q '^pr create .*--base trunk' "$GHLOG"
+check "the pull request targets the default branch of origin" "$?"
+
+task backlog high ../escape ' budget::5m' | proj 5
+out="$(in_repo run --project atlas --dry-run -- "${driver[@]}")"; rc=$?
+[ "$rc" = 0 ] && [[ "$out" != *'/wt/../escape'* ]] && [[ "$out" == *'not a task slug'* ]]
+check "the schedule rejects unsafe slugs before constructing paths" "$?"
+: > "$LOG"
+out="$(in_repo run --project atlas -- "${driver[@]}")"; rc=$?
+[ "$rc" = 0 ] && [ ! -e "$repo/.medha/escape.md" ] && [ ! -s "$LOG" ]
+check "an unsafe slug cannot write a brief outside briefs or launch a driver" "$?"
+[ "$(status_of ../escape)" = status::blocked ] && block ../escape | grep -q 'blocked: .*not a task slug'
+check "an unsafe slug is blocked with the reason" "$?"
+
+{
+  task backlog high t-race ' budget::5m'
+  task backlog low t-next ' budget::5m'
+} | proj 5
+cat > "$repo/.git/hooks/post-checkout" <<'EOF'
+#!/usr/bin/env bash
+sed -i.bak '/slug::t-race /s/status::backlog/status::in-progress/' "$MEDHA_VAULT/medha/atlas/project.md"
+EOF
+chmod +x "$repo/.git/hooks/post-checkout"
+out="$(in_repo run --project atlas --tasks 1 --no-pr -- "${driver[@]}")"; rc=$?
+[ "$rc" = 0 ] && [ "$(status_of t-race)" = status::in-progress ] && [[ "$out" == *'t-race: skipped'* ]] && ! grep -q '^t-race|' "$LOG"
+check "a competing start is skipped without blocking the other writer" "$?"
+[ "$(status_of t-next)" = status::review ]
+check "a skipped start leaves the attempt available for the next task" "$?"
+
 mkdir -p "$MEDHA_VAULT/medha/atlas/.medha"
 : > "$MEDHA_VAULT/medha/atlas/.medha/stop"
 { task backlog high t-halt ' budget::5m'; } | proj 5

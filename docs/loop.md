@@ -117,8 +117,8 @@ command gets `MEDHA_RUN`, `MEDHA_TASK` and `MEDHA_PROJECT` in its environment. W
 single shell string the placeholders are substituted unquoted, so a path with spaces or shell
 characters breaks it: pass the command as separate arguments after `--`. A task with no `budget::`
 wall or token cap and no `--budget` carrying one is reported `skipped: no budget` and never
-launched, and a slug that is not a task slug is skipped. `--dry-run` prints the schedule and touches
-nothing.
+launched. A task with an invalid slug is blocked before the run builds a worktree path.
+`--dry-run` prints the schedule and touches nothing.
 
 The run ends on its first stop: `drained` (nothing ready), `tasks` (`--tasks` attempted, default 1),
 `stop-file` (`<project>/.medha/stop` exists), `review-cap` (exit 22: the project already holds
