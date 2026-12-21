@@ -35,7 +35,7 @@
 | Parallel workers require independent lock acquisition | vault | `medha run` | `exit 6` | run outside `medha lock run` | Workers and their drivers cannot safely borrow the same outer vault lock. |
 | Consecutive blocked tasks stop new admissions | vault | `medha run` | `exit 6` | raising `max-fails` in `loop.md` | The default is three. Already admitted workers can finish after `stop: failures` is triggered. |
 | The runner never starts into a full review queue | vault | `medha run` | `exit 6`, `exit 22` | a person reviewing a task, or raising `review_wip_cap:` | It counts the tasks in `review` when it picks the next one and never passes `--override-wip`; a task another writer moves into review while one is running is caught by `medha start`, which ends the run on the same stop. |
-| The night preset requires a compatible contract | task | `medha run` | `exit 4` | a person editing `loop.md` | `--preset night` rejects an invalid contract, `night-merge: auto` or a missing driver without an override. The native runner never arms auto-merge. It checks the closing time between tasks and reports `stop: window` with exit 0. |
+| The night preset requires a compatible contract | task | `medha run` | `exit 4` | a person editing `loop.md` | `--preset night` rejects an invalid contract, `night-merge: auto` or a missing driver without an override. The native runner arms squash auto-merge only for verified default-branch PRs. Unknown or different bases stay unarmed, even when clean. It checks the closing time between tasks and reports `stop: window` with exit 0. |
 | Resume requires an interrupted run | vault | `medha run` | `exit 6` | nobody | A live lease blocks recovery; a finished journal is never selected. |
 | Resume stays in the original checkout | repository | `medha run` | `exit 6` | nobody | A sibling checkout of the same repository is not enough. |
 | Resume checks the task worktree, branch and base | task | `medha run` | `exit 6` | nobody | A matching branch does not guarantee a clean worktree. |
@@ -98,6 +98,10 @@
 | Installed skills are the ones the binary embeds | repository | `medha skills` | `exit 6` | nobody | It reports a skill that is missing or differs, a file in a skill folder that names a `medha-*.sh` or `mdn-*.sh` script or `~/.config/medha/scripts`, and a `medha` that is not on `PATH`; it never rewrites anything, and only the nine skill folders under each directory are read. |
 | Only a clean worktree the ledger recorded is reaped | task | `medha cleanup` | `exit 1` | nobody | The path comes from a `**Worktree:**` block or a run's `checkout:`. `git status --porcelain` sees tracked and untracked files but not stashes, submodules or a worktree on another host; a path where `git status` fails, one `git worktree list` does not name, one an open task still names, or a review task's whose branch still has an open pull request (or `gh` cannot say) is refused. A repository checkout is refused when a `**Worktree:**` block names it and skipped when only a run's `checkout:` does. |
 | A review finding is answered before a task closes | task | `medha done` | `exit 20` | nobody | It reads `.medha/findings-<N>.md` for the pull requests the task's Run, Trace and Note lines name, so a pull request named nowhere, and a file somebody deleted, are both invisible; `--force` does not reach it. |
+
+`medha run` reports merged reviews unless project `loop.md` declares `close: merged` in frontmatter.
+Only a traced PR marked `MERGED` with its merge commit on fetched `origin/main` authorizes closure.
+A passing receipt alone cannot release a stacked PR.
 
 ## Outside the table
 

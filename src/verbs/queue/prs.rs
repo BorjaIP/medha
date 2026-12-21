@@ -84,33 +84,33 @@ pub(super) fn pr_state(repo: &Path, number: u64, cache: &mut Prs) -> PrState {
     state
 }
 
-pub(crate) fn gh_pr(repo: &Path, number: u64) -> PrState {
+pub(super) fn view_pr(repo: &Path, number: u64, fields: &str) -> Result<Value, String> {
     let out = Command::new("gh")
-        .args([
-            "pr",
-            "view",
-            &number.to_string(),
-            "--json",
-            "state,mergeCommit,headRefOid",
-        ])
+        .args(["pr", "view", &number.to_string(), "--json", fields])
         .current_dir(repo)
         .env("GIT_TERMINAL_PROMPT", "0")
         .stdin(Stdio::null())
         .output();
     let out = match out {
         Ok(out) => out,
-        Err(err) => return PrState::Unasked(format!("cannot run gh: {err}")),
+        Err(err) => return Err(format!("cannot run gh: {err}")),
     };
     if !out.status.success() {
         let why = one_line(&String::from_utf8_lossy(&out.stderr), true);
-        return PrState::Unasked(if why.is_empty() {
+        return Err(if why.is_empty() {
             format!("gh pr view {number} failed")
         } else {
             why
         });
     }
-    let Ok(view) = serde_json::from_slice::<Value>(&out.stdout) else {
-        return PrState::Unasked(format!("gh pr view {number} answered nothing usable"));
+    serde_json::from_slice(&out.stdout)
+        .map_err(|_| format!("gh pr view {number} answered nothing usable"))
+}
+
+pub(crate) fn gh_pr(repo: &Path, number: u64) -> PrState {
+    let view = match view_pr(repo, number, "state,mergeCommit,headRefOid") {
+        Ok(view) => view,
+        Err(why) => return PrState::Unasked(why),
     };
     let state = view.get("state").and_then(Value::as_str).unwrap_or("");
     let head = view

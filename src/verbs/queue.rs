@@ -20,6 +20,7 @@ mod list;
 mod loading;
 mod model;
 mod prs;
+mod reconcile;
 mod weekly;
 
 use accept::{accept, accept_merged};
@@ -28,6 +29,7 @@ use land::land;
 use list::list;
 use model::Ctx;
 pub(crate) use prs::{PrState, gh_pr, prs_of};
+pub(crate) use reconcile::{landed_pr, reconcile};
 
 fn back(ctx: &Ctx, project: &str, slug: &str, reason: &str) -> Result<VerbOutput, MedhaError> {
     let file = find_project_in_vault(&ctx.vault, project)?;
@@ -92,6 +94,7 @@ pub fn run(
         env,
         clock,
         wait: args.poll_seconds,
+        from_run: false,
     };
     let lesson = args
         .lesson

@@ -7,6 +7,8 @@ use std::io::ErrorKind;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
+use serde_json::Value;
+
 use crate::cli::PrArgs;
 use crate::error::MedhaError;
 use crate::verbs::{VerbOutput, git_output};
@@ -22,10 +24,14 @@ fn usage(message: String) -> MedhaError {
 }
 
 pub fn run(args: &PrArgs) -> Result<VerbOutput, MedhaError> {
-    run_in(args, Path::new("."))
+    create(args, Path::new("."), false)
 }
 
 pub(crate) fn run_in(args: &PrArgs, dir: &Path) -> Result<VerbOutput, MedhaError> {
+    create(args, dir, true)
+}
+
+fn create(args: &PrArgs, dir: &Path, default_only: bool) -> Result<VerbOutput, MedhaError> {
     if !is_conventional(&args.title) {
         return Err(usage(
             "--title is not a Conventional Commit subject (feat|fix|docs|test|refactor|chore, then \"(scope): what moved\")"
@@ -107,7 +113,7 @@ pub(crate) fn run_in(args: &PrArgs, dir: &Path) -> Result<VerbOutput, MedhaError
             why.to_owned()
         }));
     }
-    if args.draft || args.no_auto {
+    if args.draft || args.no_auto || (default_only && crate::lock::is_interrupted()) {
         return Ok(VerbOutput::new(stdout, stderr));
     }
     let url = stdout.trim();
@@ -115,8 +121,19 @@ pub(crate) fn run_in(args: &PrArgs, dir: &Path) -> Result<VerbOutput, MedhaError
         .rsplit('/')
         .next()
         .filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
+    if default_only && let Some(number) = number {
+        let repo = view(dir, &["repo", "view", "--json", "defaultBranchRef"]);
+        let pr = view(dir, &["pr", "view", number, "--json", "baseRefName"]);
+        if let Some(why) = base_refusal(&args.base, &repo, &pr) {
+            return Ok(VerbOutput::new(
+                format!("{url} · auto-merge not armed: {why}\n"),
+                stderr,
+            ));
+        }
+    }
     let armed = number.map(|number| {
         Command::new("gh")
+            .current_dir(dir)
             .args([
                 "pr",
                 "merge",
@@ -142,4 +159,52 @@ pub(crate) fn run_in(args: &PrArgs, dir: &Path) -> Result<VerbOutput, MedhaError
         Some(Err(err)) => format!("auto-merge not armed: cannot run gh: {err}"),
     };
     Ok(VerbOutput::new(format!("{url} · {note}\n"), stderr))
+}
+
+fn view(dir: &Path, args: &[&str]) -> Value {
+    Command::new("gh")
+        .current_dir(dir)
+        .args(args)
+        .stdin(Stdio::null())
+        .output()
+        .ok()
+        .filter(|out| out.status.success())
+        .and_then(|out| serde_json::from_slice(&out.stdout).ok())
+        .unwrap_or(Value::Null)
+}
+
+fn base_refusal(requested: &str, repo: &Value, pr: &Value) -> Option<String> {
+    let default = repo["defaultBranchRef"]["name"]
+        .as_str()
+        .unwrap_or_default();
+    let actual = pr["baseRefName"].as_str().unwrap_or_default();
+    if default.is_empty() || actual.is_empty() {
+        return Some("cannot verify the default branch and PR base".to_owned());
+    }
+    (requested != default || actual != default).then(|| {
+        format!("PR base {actual} (requested {requested}) must match default branch {default}")
+    })
+}
+
+#[cfg(test)]
+mod merge_guard {
+    use super::base_refusal;
+    use serde_json::json;
+
+    #[test]
+    fn only_a_verified_default_can_arm() {
+        let repo = json!({"defaultBranchRef":{"name":"trunk"}});
+        let pr = json!({"baseRefName":"trunk"});
+        assert_eq!(base_refusal("trunk", &repo, &pr), None);
+        assert!(base_refusal("trunk", &json!(null), &pr).is_some());
+        assert!(base_refusal("trunk", &repo, &json!(null)).is_some());
+    }
+
+    #[test]
+    fn a_clean_parent_must_never_merge_even_after_retargeting() {
+        let repo = json!({"defaultBranchRef":{"name":"main"}});
+        let pr = json!({"baseRefName":"parent", "mergeStateStatus":"CLEAN"});
+        assert!(base_refusal("parent", &repo, &pr).is_some());
+        assert!(base_refusal("main", &repo, &pr).is_some());
+    }
 }

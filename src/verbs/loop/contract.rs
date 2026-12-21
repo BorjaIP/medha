@@ -91,6 +91,7 @@ pub(super) fn contract(path: &Path, text: &str) -> Result<Contract, MedhaError> 
                     | "night-tasks"
                     | "night-harness"
                     | "night-merge"
+                    | "close"
                     | "discovered"
                     | "discovered-owner"
             ) {

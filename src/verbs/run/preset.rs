@@ -28,7 +28,7 @@ pub(super) fn apply(
         let night = declared_night(dir)?;
         if night.auto_merge {
             return Err(MedhaError::Contract(
-                "loop.md: night-merge: auto is incompatible with --preset night; medha run always uses --no-auto".into(),
+                "loop.md: night-merge: auto is incompatible with --preset night; the preset supports neither --no-auto nor a merge policy override".into(),
             ));
         }
         args.tasks.get_or_insert(night.tasks.unwrap_or(5) as usize);

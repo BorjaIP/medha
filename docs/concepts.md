@@ -43,7 +43,7 @@ Today you can accept a task after reading its trace (`/medha-done`) or
 Only the owner runs `medha queue --land` from a terminal. The
 [confidence score](review-contract.md) must reach `land.threshold`; it is a check, not an actor.
 
-**Loop policy (planned: run-merge-close-loop).** The [loop](loop.md) always arms squash auto-merge
+**Loop policy.** The [loop](loop.md) always arms squash auto-merge
 for PRs targeting the default branch only. With `close: merged` in the project's `loop.md`, the
 loop also closes the task itself once the merge is on `origin/main`, using the PR title as a
 one-line lesson.

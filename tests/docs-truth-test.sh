@@ -68,15 +68,14 @@ required = (
     (protocol, "docs/protocol.md", "no harness name is compiled into the binary because drivers are declared in `config.md`"),
     (loop, "docs/loop.md", "`medha run` launches the command the owner declared; what happens inside a launch is the harness's business."),
     (loop, "docs/loop.md", "`medha run` is the native runner. It takes the ready tasks one at a time"),
-    (loop, "docs/loop.md", "Today `medha run` passes `--no-auto`"),
-    (loop, "docs/loop.md", "`night-merge: auto`"),
-    (loop, "docs/loop.md", "The loop always arms squash auto-merge, but only for PRs targeting the default branch"),
-    (loop, "docs/loop.md", "the loop closes the task once the PR's merge commit is on `origin/main`"),
-    (loop, "docs/loop.md", "a one-line lesson from the PR title"),
     (github, "docs/github.md", "`medha queue <project> --accept-merged` previews"),
     (github, "docs/github.md", '`medha queue <project> --accept-merged --yes --lesson "<lesson>"`'),
     (github, "docs/github.md", '`medha done <slug> --merged <n> --lesson "<lesson>"`'),
     (concepts, "docs/concepts.md", "Only the owner runs `medha queue --land`"),
+    (loop, "docs/loop.md", "only when the requested and actual bases match the repository default"),
+    (loop, "docs/loop.md", "it closes all proven merges through the queue and saves each PR title as a one-line lesson"),
+    (loop, "docs/loop.md", "Otherwise it only reports what would close"),
+    (protocol, "docs/protocol.md", "the loop may close a review on merge evidence when project `loop.md` declares `close: merged`"),
     (nightly, "docs/nightly.md", "two runs with different `OUT` share no lock"),
     (nightly, "docs/nightly.md", "under `## Rows a person can close`, the plan `medha queue --accept-merged` printed"),
     (protocol, "docs/protocol.md", "The owner runs `--land` on a terminal; the night never passes `--yes` or `--land`"),
@@ -85,7 +84,7 @@ for text, name, sentence in required:
     if sentence not in text:
         bad(f"{name} lost the sentence {sentence!r}")
 for page, name in ((loop, "loop"), (github, "github"), (concepts, "concepts")):
-    for term in ("planned: run-merge-close-loop", "`close: merged`"):
+    for term in ("`close: merged`",):
         if term not in page:
             bad(f"docs/{name}.md lost {term!r}")
 

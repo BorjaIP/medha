@@ -89,7 +89,7 @@ pub(super) fn pr_args(ctx: &Ctx, pick: &Pick, sha: &str) -> Result<PrArgs, Fail>
             .goal
             .as_ref()
             .is_some_and(|g| g.code != crate::exit::LOOP_GOAL),
-        no_auto: true,
+        no_auto: false,
         dry_run: false,
     })
 }

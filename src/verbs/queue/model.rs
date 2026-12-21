@@ -18,6 +18,7 @@ pub(super) struct Ctx<'a> {
     pub(super) env: &'a dyn Fn(&str) -> Option<OsString>,
     pub(super) clock: &'a dyn Clock,
     pub(super) wait: u64,
+    pub(super) from_run: bool,
 }
 
 pub(super) struct Project {
