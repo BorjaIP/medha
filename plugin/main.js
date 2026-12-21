@@ -38,7 +38,7 @@ function parseRun(text) {
   const e = text.match(/ended (\d{4}-\d\d-\d\d(?: \d\d:\d\d)?)/);
   const b = text.match(/branch (\S+)/);
   const a = text.match(/agent (\S+)/);
-  const h = text.match(/harness:(\S+)/);
+  const h = text.match(/(?:^|\s)harness(?::|\s+)([^:\s]+)/);
   if (s) run.started = s[1];
   if (e) run.ended = e[1];
   if (b) run.branch = b[1];
@@ -51,7 +51,7 @@ function parseTrace(text) {
   const trace = { commits: [], pr: null };
   const c = text.match(/commits? ([0-9a-f, ]+?)(?: ·|$)/);
   if (c) trace.commits = c[1].split(/[,\s]+/).filter(Boolean);
-  const pr = text.match(/PR #(\d+)/);
+  const pr = text.match(/\/pull\/(\d+)/i) || text.match(/\bPR \[?#(\d+)/i);
   if (pr) trace.pr = pr[1];
   return trace;
 }
@@ -119,7 +119,10 @@ function summarize(projects) {
     for (const t of p.tasks) {
       byStatus[t.status] = (byStatus[t.status] || 0) + 1;
       if (t.status !== "done") open++;
-      if (t.status === "in-progress" && t.run.agent) agents.add(t.run.agent);
+      if (t.status === "in-progress") {
+        const label = t.run.harness || t.run.agent;
+        if (label) agents.add(label);
+      }
     }
   }
   return { projects: projects.filter((p) => p.status === "active").length, open, byStatus, agents: [...agents].sort() };
