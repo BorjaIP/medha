@@ -91,4 +91,21 @@ done
 out="$(loop check)"; rc=$?
 [ "$rc" = 23 ] && [[ $out == 'stop budget-usd · $184467440737095516.15/$5.00' ]]
 check "saturated costs stay over-cap when added together" "$?"
-finish "all USD budget checks passed"
+
+sed -i '/^  usd:/d' "$dir/loop.md"
+{
+  task backlog high t-first ' budget::200k'
+  task backlog medium t-second ''
+  task backlog low t-third ' budget::200k'
+} | proj 5
+: > "$LOG"
+loop round-start >/dev/null
+out="$(in_repo run --project atlas --tasks 3 --parallel 3 --budget 200k --no-pr -- bash "$tmp/priced.sh" "${driver[@]}")"; rc=$?
+[ "$rc" = 10 ] && [[ $out == *'stop: budget-tokens'* ]] && [ "$(status_of t-third)" = status::backlog ] &&
+  [ "$(cut -d'|' -f1 "$LOG" | sort | paste -sd, -)" = t-first,t-second ] || { echo "$out"; false; }
+check "three workers reserve two 200k launches against a 400k round" "$?"
+task backlog high t-full ' budget::400k' | proj 5
+out="$(in_repo run --project atlas --no-pr -- "${driver[@]}")"; rc=$?
+[ "$rc" = 10 ] && [[ $out == *'stop: budget-tokens'* ]] && [ "$(status_of t-full)" = status::backlog ]
+check "sequential admission subtracts reported usage before reserving" "$?"
+finish "all round budget checks passed"
