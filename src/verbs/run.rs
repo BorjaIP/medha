@@ -9,7 +9,8 @@ use crate::ledger::Document;
 use crate::lock::{self, LockOptions};
 use crate::paths::state_file;
 use crate::verbs::log::{Prepared, append_event_locked, month_of, prepare_event};
-use crate::verbs::{VerbOutput, dir_of, find_project_in_vault, run_dir, stamp};
+use crate::verbs::{Target, VerbOutput, block, dir_of, find_project_in_vault, run_dir, stamp};
+use crate::worktree;
 
 mod select;
 mod stops;
@@ -128,6 +129,24 @@ pub fn run(
             break Stop::Drained;
         };
         seen.push(pick.slug.clone());
+        if !worktree::is_task_slug(&pick.slug) {
+            let target = Target {
+                file: file.clone(),
+                project_dir: project_dir.clone(),
+                slug: pick.slug,
+            };
+            match block::apply(
+                cli,
+                &target,
+                select::INVALID_SLUG,
+                block::Policy::BacklogOnly,
+                env,
+            ) {
+                Ok(_) => report.push_str(&format!("blocked: {}\n", select::INVALID_SLUG)),
+                Err(err) => stderr.push_str(&format!("could not block invalid slug: {err}\n")),
+            }
+            continue;
+        }
         if let Some(why) = skip_reason(&pick, has_fallback) {
             report.push_str(&format!("{}: {why}\n", pick.slug));
             continue;
@@ -136,11 +155,14 @@ pub fn run(
         if in_review >= cap {
             break Stop::ReviewCap { in_review, cap };
         }
-        attempted += 1;
         let (verdict, warning) = work(&ctx, &pick);
         stderr.push_str(&warning);
         let now = stamp(clock);
         let (name, detail) = match verdict {
+            Verdict::Skipped(why) => {
+                report.push_str(&format!("{}: skipped: {why}\n", pick.slug));
+                continue;
+            }
             Verdict::NoSlot => {
                 break Stop::ReviewCap {
                     in_review: cap,
@@ -150,6 +172,7 @@ pub fn run(
             Verdict::Review(trace) => ("review", trace),
             Verdict::Blocked(reason) => ("blocked", reason),
         };
+        attempted += 1;
         report.push_str(&format!("{}: {name} ({detail})\n", pick.slug));
         stderr.push_str(&record(
             cli,

@@ -6,6 +6,9 @@ use crate::ledger::{BlockKind, Document};
 use crate::verbs::ready::ready_tasks;
 use crate::verbs::start::review_cap;
 use crate::verbs::{block_of, field_of, git_output, header_of, priority_rank};
+use crate::worktree;
+
+pub(super) const INVALID_SLUG: &str = "the slug is not a task slug";
 
 pub(super) struct Pick {
     pub(super) slug: String,
@@ -108,6 +111,10 @@ pub(super) fn schedule(
         out.push_str("nothing is ready\n");
     }
     for (at, pick) in picks.iter().enumerate() {
+        if !worktree::is_task_slug(&pick.slug) {
+            out.push_str(&format!("{}. skipped: {INVALID_SLUG}\n", at + 1));
+            continue;
+        }
         let note = skip_reason(pick, fallback).map_or_else(String::new, |why| format!(" ({why})"));
         out.push_str(&format!(
             "{}. {} -> {}{note}\n",
