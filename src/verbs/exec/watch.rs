@@ -17,6 +17,7 @@ const KILLED: i32 = 137;
 #[derive(Default)]
 pub(crate) struct Launch {
     pub(crate) caps: Budget,
+    pub(crate) direct: bool,
     pub(crate) dir: Option<PathBuf>,
     pub(crate) env: Vec<(String, String)>,
 }
@@ -75,7 +76,7 @@ pub(super) fn execute(
         .append(true)
         .open(log)
         .map_err(|err| MedhaError::Failure(format!("{}: {err}", log.display())))?;
-    let mut process = if command.len() == 1 {
+    let mut process = if command.len() == 1 && !launch.direct {
         shell(&command[0])
     } else {
         let mut direct = Command::new(&command[0]);

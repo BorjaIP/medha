@@ -12,6 +12,7 @@ use crate::verbs::log::{Prepared, append_event_locked, month_of, prepare_event};
 use crate::verbs::{Target, VerbOutput, block, dir_of, find_project_in_vault, run_dir, stamp};
 use crate::worktree;
 
+mod digest;
 mod fault;
 mod gate;
 mod select;
@@ -24,7 +25,7 @@ use select::{caps_a_run, ordered, repo_root, review_state, same_repo, schedule, 
 use stops::Stop;
 use worker::{Ctx, Verdict, work};
 
-const USAGE: &str = "usage: medha run --project P [--tasks N] [--budget SPEC] [--base BRANCH] [--no-pr] [--dry-run] -- <command...>";
+const USAGE: &str = "usage: medha run --project P [--tasks N] [--budget SPEC] [--base BRANCH] [--no-pr] [--no-digest] [--dry-run] (--harness LABEL [--model ID] | -- <command...>)";
 
 fn record(
     cli: &Cli,
@@ -66,9 +67,27 @@ pub fn run(
     clock: &dyn Clock,
     env: &dyn Fn(&str) -> Option<OsString>,
 ) -> Result<VerbOutput, MedhaError> {
-    if args.command.is_empty() {
-        return Err(MedhaError::Usage(USAGE.to_owned()));
-    }
+    let command = match (&args.harness, args.command.is_empty()) {
+        (Some(label), true) => {
+            let driver = config::read_drivers(env)?
+                .into_iter()
+                .find(|d| d.name == *label)
+                .ok_or_else(|| {
+                    MedhaError::Usage(format!("config.md: driver not declared: {label}"))
+                })?;
+            if driver.argv.iter().any(|arg| arg.contains("{model}"))
+                && args
+                    .model
+                    .as_deref()
+                    .is_none_or(|model| model.trim().is_empty())
+            {
+                return Err(MedhaError::Usage(format!("{label} needs --model")));
+            }
+            driver.argv
+        }
+        (None, false) => args.command.clone(),
+        _ => return Err(MedhaError::Usage(USAGE.to_owned())),
+    };
     if args.tasks == 0 {
         return Err(MedhaError::Usage("--tasks needs at least 1".to_owned()));
     }
@@ -110,7 +129,10 @@ pub fn run(
         ),
         env,
     );
-    let ctx = Ctx {
+    let mut rows = Vec::new();
+    let mut ctx = Ctx {
+        spend: Vec::new(),
+        command,
         cli,
         args,
         clock,
@@ -163,6 +185,7 @@ pub fn run(
             continue;
         }
         if let Some(why) = skip_reason(&pick, has_fallback) {
+            rows.push((pick.slug.clone(), Verdict::Skipped(why.clone())));
             report.push_str(&format!("{}: {why}\n", pick.slug));
             continue;
         }
@@ -170,7 +193,8 @@ pub fn run(
         if in_review >= cap {
             break Stop::ReviewCap { in_review, cap };
         }
-        let (verdict, warning) = work(&ctx, &pick);
+        let (verdict, warning) = work(&mut ctx, &pick);
+        rows.push((pick.slug.clone(), verdict.clone()));
         stderr.push_str(&warning);
         let now = stamp(clock);
         let (name, detail) = match verdict {
@@ -213,5 +237,6 @@ pub fn run(
     };
     let mut out = stop.finish(report, reviewed, blocked);
     out.stderr = stderr;
+    digest::finish(&ctx, &file, &now, &rows, &mut out);
     Ok(out)
 }

@@ -2,7 +2,9 @@ use clap::Args;
 
 #[derive(Debug, Args)]
 pub struct HarnessArgs {
-    #[arg(help = "`set` rewrites the `harnesses:` line of config.md; nothing prints the order")]
+    #[arg(
+        help = "`list` shows the drivers; `set` changes the order; with no arguments it shows the order"
+    )]
     #[arg(value_name = "COMMAND")]
     pub command: Option<String>,
     #[arg(help = "The names after `set`, comma-separated or one per argument")]
@@ -79,9 +81,23 @@ pub struct RunArgs {
     #[arg(help = "Do not push or open a pull request; review with the commit as the trace")]
     #[arg(long = "no-pr")]
     pub no_pr: bool,
+    #[arg(long, help = "Skip the run digest note")]
+    pub no_digest: bool,
     #[arg(help = "Print the schedule and change nothing")]
     #[arg(long = "dry-run")]
     pub dry_run: bool,
+    #[arg(
+        long,
+        conflicts_with = "command",
+        help = "Driver declared in config.md"
+    )]
+    pub harness: Option<String>,
+    #[arg(
+        long,
+        requires = "harness",
+        help = "Value of {model} in the driver command"
+    )]
+    pub model: Option<String>,
     #[arg(
         help = "The command to run, after `--`; `{slug}`, `{worktree}` and `{brief}` in its arguments are replaced"
     )]

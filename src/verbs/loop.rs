@@ -43,6 +43,23 @@ pub(crate) fn declared_night(dir: &std::path::Path) -> Result<crate::night::Nigh
     Ok(contract::contract(&path, &String::from_utf8_lossy(&bytes))?.night)
 }
 
+pub(crate) fn declared_discovered(
+    dir: &std::path::Path,
+) -> Result<crate::discovered_limits::Limits, MedhaError> {
+    let path = dir.join("loop.md");
+    let bytes = match std::fs::read(&path) {
+        Ok(bytes) => bytes,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(crate::discovered_limits::Limits::default());
+        }
+        Err(err) => {
+            return Err(MedhaError::Failure(format!("{}: {err}", path.display())));
+        }
+    };
+    crate::discovered_limits::Limits::from_frontmatter(&String::from_utf8_lossy(&bytes))
+        .map_err(|why| MedhaError::Contract(format!("{}: {why}", path.display())))
+}
+
 pub fn run(
     cli: &Cli,
     args: &LoopArgs,
