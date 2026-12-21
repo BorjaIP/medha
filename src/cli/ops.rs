@@ -79,11 +79,13 @@ pub struct RunArgs {
     #[arg(
         long,
         conflicts_with = "dry_run",
-        help = "Resume the newest interrupted run using its original task limit"
+        help = "Resume the newest compatible interrupted run using its original task limit"
     )]
     pub resume: bool,
     #[arg(long, conflicts_with_all = ["resume", "dry_run", "command"], help = "List run states without starting a worker")]
     pub list_runs: bool,
+    #[arg(long, value_name = "RUN_ID", conflicts_with_all = ["list_runs", "resume", "dry_run", "command", "goal", "harness", "preset"], help = "Mark an interrupted run as abandoned without stopping processes or changing tasks")]
+    pub abandon: Option<String>,
     #[arg(long, value_parser = ["night"], help = "Use the night settings from loop.md")]
     pub preset: Option<String>,
     #[arg(

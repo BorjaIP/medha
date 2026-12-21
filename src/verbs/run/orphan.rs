@@ -12,13 +12,7 @@ fn identity(pid: u32) -> Result<Option<String>, MedhaError> {
     let out = Command::new("/bin/ps")
         .env("LC_ALL", "C")
         .env("TZ", "UTC")
-        .args([
-            "-ww",
-            "-p",
-            &pid.to_string(),
-            "-o",
-            "pgid=,stat=,lstart=,command=",
-        ])
+        .args(["-ww", "-p", &pid.to_string(), "-o", "pgid=,stat=,lstart="])
         .output()
         .map_err(|_| unavailable())?;
     if !out.status.success() {
@@ -28,7 +22,18 @@ fn identity(pid: u32) -> Result<Option<String>, MedhaError> {
             Err(unavailable())
         };
     }
-    Ok(fingerprint(pid, &out.stdout))
+    if out
+        .stdout
+        .split(u8::is_ascii_whitespace)
+        .filter(|s| !s.is_empty())
+        .nth(1)
+        .is_some_and(|stat| stat.starts_with(b"Z"))
+    {
+        return Ok(None);
+    }
+    fingerprint(pid, &out.stdout)
+        .map(Some)
+        .ok_or_else(unavailable)
 }
 
 fn fingerprint(pid: u32, line: &[u8]) -> Option<String> {
@@ -40,14 +45,13 @@ fn fingerprint(pid: u32, line: &[u8]) -> Option<String> {
     if rest.starts_with(b"Z") {
         return None;
     }
-    let offset = rest.iter().position(u8::is_ascii_whitespace)?;
-    let command = rest[offset..].trim_ascii_start();
-    (command
+    let start = rest
         .split(u8::is_ascii_whitespace)
         .filter(|word| !word.is_empty())
-        .count()
-        >= 6)
-        .then(|| sha256_hex(command))
+        .skip(1)
+        .take(5)
+        .collect::<Vec<_>>();
+    (start.len() == 5).then(|| format!("lstart:{}", sha256_hex(&start.join(&b' '))))
 }
 
 pub(super) fn capture(pid: u32) -> String {
@@ -59,9 +63,19 @@ pub(super) fn capture(pid: u32) -> String {
 }
 
 pub(super) fn cleanup(pid: u32, recorded: &str, report: &mut String) -> Result<(), MedhaError> {
-    if pid < 2 || pid > i32::MAX as u32 || pid == std::process::id() || recorded.len() != 64 {
-        report.push_str(&format!("skipped pgid {pid} (unverified)\n"));
+    let unavailable = || MedhaError::Failure(format!("cannot identify driver pgid {pid}"));
+    if pid < 2 || pid > i32::MAX as u32 || pid == std::process::id() {
+        return Err(unavailable());
+    }
+    if check_pid_liveness(pid) == ProcessLiveness::Dead {
+        report.push_str(&format!("skipped pgid {pid} (gone)\n"));
         return Ok(());
+    }
+    if !recorded
+        .strip_prefix("lstart:")
+        .is_some_and(|hash| hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit()))
+    {
+        return Err(unavailable());
     }
     let matches = || identity(pid).map(|id| id.as_deref() == Some(recorded));
     let signal = |signal: &str| {
@@ -102,14 +116,14 @@ mod tests {
     use super::{fingerprint, terminate};
 
     #[test]
-    fn exact_leader_start_and_command_not_state() {
+    fn only_leader_start_matters_across_exec() {
         let id = fingerprint(42, b" 42 S Mon Jan 12 12:00:00 2026 driver \xff\n");
         assert!(id.is_some());
         assert_eq!(
             id,
             fingerprint(42, b"42 R+ Mon Jan 12 12:00:00 2026 driver \xff\n")
         );
-        assert_ne!(
+        assert_eq!(
             id,
             fingerprint(42, b"42 S Mon Jan 12 12:00:00 2026 driver \xfe\n")
         );

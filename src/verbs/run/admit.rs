@@ -22,6 +22,7 @@ pub(super) struct Plan {
     attempted: usize,
     seen: HashSet<String>,
     prior: usize,
+    reserved: usize,
     draining: bool,
     running: HashMap<String, Touch>,
     pub rows: Vec<(String, Option<Verdict>, Mode)>,
@@ -43,10 +44,12 @@ impl Plan {
     }
 
     pub fn complete(&mut self, slot: usize, verdict: Verdict) -> bool {
-        let (slug, result, _) = &mut self.rows[slot];
+        let (slug, result, mode) = &mut self.rows[slot];
         self.running.remove(slug);
         self.draining = !self.running.is_empty();
-        let transient = matches!(&verdict, Verdict::Skipped(why) if super::retry::transient(why));
+        let transient = slot >= self.reserved
+            && *mode == Mode::Fresh
+            && matches!(&verdict, Verdict::Skipped(why) if super::retry::transient(why));
         if transient {
             self.attempted -= 1;
         }
@@ -152,9 +155,9 @@ impl Plan {
                 (pick, Mode::Fresh)
             };
             let touch = Touch::read(&doc, &pick.slug);
-            let skip = if mode == Mode::Verify {
+            let skip = if mode != Mode::Fresh {
                 None
-            } else if mode == Mode::Fresh && matches!(touch, Touch::Unknown) {
+            } else if matches!(touch, Touch::Unknown) {
                 Some("skipped: touch:: missing or invalid".to_owned())
             } else {
                 skip_reason(&pick, caps_a_run(&ctx.fallback))
@@ -205,6 +208,7 @@ impl Plan {
             } else {
                 if prior.is_some() {
                     self.prior += 1;
+                    self.reserved = self.rows.len() + 1;
                 } else {
                     self.attempted += 1;
                     self.seen.insert(pick.slug.clone());
@@ -221,6 +225,20 @@ impl Plan {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn resumed_transient_skip_keeps_the_original_slot() {
+        let mut plan = Plan {
+            attempted: 1,
+            rows: vec![("one".into(), None, Mode::Relaunch)],
+            ..Plan::default()
+        };
+        plan.complete(
+            0,
+            Verdict::Skipped("start: lock timed out after 0s: vault".into()),
+        );
+        assert_eq!(plan.attempted, 1);
+    }
+
     #[test]
     fn transient_skips_free_budget_and_requeue_only_once() {
         let mut plan = Plan {

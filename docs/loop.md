@@ -120,12 +120,9 @@ Use either `-- <command...>` or a [declared driver](configuration.md#declared-dr
 `medha run --project atlas --preset night` uses the [night driver, window and shared `night-tasks` limit](nightly.md#when-the-night-runs).
 The window end or `--until HH:MM` stops new tasks (`stop: window`, exit 0) without interrupting active workers.
 
-With `--tasks 10 --parallel 3`, ten attempts share three slots (range 1–8). Before each launch it
-checks under the vault lock that both a worker and a review slot are free. Each unfinished task
-reserves one review slot. Slots refill on completion unless the open round has a USD cap.
-Above width 1 it prints elapsed seconds and any skip or block reason, then summarizes in launch order.
-Parallel workers serialize Git ref changes and retry preparation lock contention three times.
-A transient skip gets another admission check without spending an attempt.
+With `--tasks 10 --parallel 3`, ten attempts share three slots (width 1–8). Admission reserves a worker and a review slot under the vault lock.
+Slots refill on completion unless the round has a USD cap. Parallel runs report elapsed time and skip or block reasons, then summarize in launch order.
+Workers serialize Git ref changes and retry preparation lock contention three times. A transient skip gets one more admission check; resumed tasks keep their original slots.
 If any task declares `touch::`, parallel runs skip fresh tasks with missing or malformed scopes
 and defer overlapping globs. Use `--parallel 1` for unscoped tasks in mixed projects.
 
@@ -142,12 +139,10 @@ left behind; nothing remote is deleted. `--no-pr` skips push and pull request an
 Arguments expand `{slug}`, `{worktree}` and `{brief}` (title, description and acceptance under `<repo>/.medha/briefs/`).
 The command receives `MEDHA_RUN`, `MEDHA_TASK` and `MEDHA_PROJECT`. Pass separate arguments after `--`: a single shell
 string substitutes unquoted, so spaces or shell characters break paths. An invalid slug is blocked before a worktree path is built; tasks without
-a wall, token or USD cap in `budget::` or `--budget` are skipped (`skipped: no budget`). `--dry-run` only prints the schedule.
+a wall or token cap in `budget::` (or `--budget` if absent) are skipped. USD, attempts, calls and turns alone do not qualify. `--dry-run` only prints the schedule.
 
-`budget::12.5usd` or `--budget 12.5usd` caps one launch (0–10000 dollars, at most two decimals).
-A [driver](configuration.md#declared-drivers) reports cost only at the end. Medha cannot price or stop a launch mid-flight.
-For a capped round the pool checks recorded spend before each driver admission and waits for all active workers
-before refilling slots. Already admitted launches may overshoot the cap together; the cap is not a spending guarantee.
+`budget::25m,12.5usd` adds a per-launch cost cap (0–10000 dollars, at most two decimals). [Drivers](configuration.md#declared-drivers) report cost only at exit.
+With a round cap, the pool checks spend before admission and drains active workers before refilling. Concurrent launches can overshoot together.
 
 The run ends on its first stop: `budget-usd` (exit 23, before the next launch), `drained` (nothing ready), `tasks` (`--tasks` attempted, default 1),
 `stop-file` (`<project>/.medha/stop` exists), `review-cap` (exit 22: the project already holds
@@ -158,7 +153,8 @@ the task stays in progress (`block-failed`, exit 1). If all attempted tasks bloc
 
 ### Driver quota
 
-Use the driver's `quota:` list or `--quota 'rate limit|usage limit' -- ./driver.sh`. A match pauses all new launches, not running workers.
+Use the driver's `quota:` list or `--quota 'rate limit|usage limit' -- ./driver.sh`. Only a match on nonzero driver exit pauses new launches, not running workers.
+Successful output stays in the task log. A quota hit contributes no usage record to the round budget.
 The journal records `paused`, the reason and wake time. The runner retries in the same worktree and branch without charging the hit as an attempt.
 Waits start at `--quota-wait` (15m) and double per hit up to `--quota-max-wait` (2h). Use positive durations like `90s`, `15m` or `2h`.
 If a pause would exceed `--quota-total` (6h), or the window closes or the stop file appears while paused, `stop: quota` (exit 24)
@@ -174,22 +170,25 @@ medha run --project atlas --resume -- ./driver.sh '{slug}' '{worktree}' '{brief}
 ```
 
 `--list-runs` reads `<project>/.medha/runs/<run-id>.md` without a lease, listing id, state (`running`, `dead` or `finished`) and last phase, newest first.
-The journal stores pid, start, checkout, base, preset and limits, not argv. Phases append under lock. A terminal stop marks the run finished.
+The journal stores pid, start, checkout, base, preset, limits and usage, not argv. `--abandon RUN_ID` marks a dead run finished as `abandoned` without killing drivers or changing tasks.
 
-Run `--resume` from the original checkout. It leases the project and selects the newest dead runner
-without a terminal stop. It checks each driver's start time and command with `ps`, sends TERM to
-matching groups, then KILL after 250 ms only if the leader still matches. Check skipped groups yourself.
+Run `--resume` from the original checkout. It leases the project and tries dead journals newest first, skipping incompatible runs and missing worktrees.
+It matches driver group leaders by PID and `ps lstart`, even across an `exec`. A different start time means no signal.
+Matching groups receive TERM, then KILL after 250 ms if still matched. An unidentified or unkillable live driver blocks its task rather than risking a second launch.
+A failed resume preparation (including exhausted attempts) blocks the task with a reason. If blocking fails, the journal remains recoverable.
 
-Reviewed or blocked tasks stay put. Paused tasks retry even with new commits, with a fresh wait allowance.
-Other in-progress tasks with commits go straight to verification, publication and review; check for an existing
-pull request before retrying publication. Without commits, `start --resume` spends another attempt.
-The original task limit (less tasks attempted), base, preset, fallback budget, `--no-digest` and `--no-pr`
-carry over, as does width unless you repeat `--parallel`. Repeating `--tasks` has no effect.
+Reviewed and blocked tasks stay put. Paused tasks retry even with commits and get a fresh wait allowance.
+Other committed work goes straight to verification, publication and review; check for an existing PR first. Without commits, `start --resume` spends another attempt.
+The original task limit, base, preset, fallback budget, `--no-digest` and `--no-pr` carry over. Only width can be changed with `--parallel`.
+Resume looks up the saved harness in the current `config.md`; repeat `--harness LABEL --model ID` if needed. For ad hoc relaunches repeat `--quota` and the command after `--`.
+Verification alone needs neither. Resume keeps prior review and blocked rows and adds new spend to the same digest. Fresh runs may reuse only finished IDs.
 
-Resume resolves the saved harness label in the current `config.md` and refuses missing labels.
-Repeat `--harness LABEL --model ID` if needed. For an ad hoc relaunch, repeat any `--quota` and
-the command after `--`; verification alone needs neither. Resume updates the same digest under
-the original run id. A fresh run may reuse only a finished journal's id.
+### Known limits
+
+Lease and journal liveness use PID alone. PID reuse can make a dead runner look active; simultaneous stale-lease takeovers can race.
+
+Discovered ownership and budgets are defaults: a driver can pass `--owner` and `--budget` and change `MEDHA_RUN` to evade the per-run discovery cap.
+The per-source-task cap and the runner's `--tasks` limit still apply.
 
 ## The morning digest
 

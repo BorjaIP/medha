@@ -241,6 +241,7 @@ pub(super) fn run(
     };
     let state = ctx.goal.as_mut().ok_or_else(missing)?;
     stderr.push_str(&state.warnings);
+    let rejected = state.reason == "goal" && !matches!(verdict, Verdict::Review(_));
     let (name, detail) = match &verdict {
         Verdict::Paused(stop) => {
             state.reason = stop.pause_reason().into();
@@ -266,7 +267,9 @@ pub(super) fn run(
             ("review-cap", slug)
         }
     };
-    if state.reason.is_empty() {
+    if rejected {
+        (state.reason, state.code) = ("blocked".into(), exit::REFUSAL);
+    } else if state.reason.is_empty() {
         state.reason = name.into();
     }
     let now = stamp(ctx.clock);

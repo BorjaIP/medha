@@ -23,6 +23,11 @@ export GIT_SHIM="$tmp/git-shim"
 cat > "$tmp/bin/git" <<'GIT'
 #!/usr/bin/env bash
 case " $* " in
+  *" rev-parse --verify "*)
+    if [ -n "${LOCK_RUN:-}" ] && grep -q '^\*\*Runner:' "$LOCK_RUN" && [ ! -e "$TIMING/held" ]; then
+      "$MEDHA_SHIM_BIN" lock run "$MEDHA_VAULT" -- bash -c 'touch "$TIMING/held"; sleep 0.3' >/dev/null 2>&1 &
+      for i in {1..100}; do [ -e "$TIMING/held" ] && break; sleep 0.01; done
+    fi ;;
   *" worktree add -B task/busy "*)
     echo add >> "$TIMING/busy"
     echo "error: could not lock config file .git/config: File exists" >&2
@@ -39,6 +44,14 @@ esac
 exec "$GIT_SHIM" "$@"
 GIT
 chmod +x "$tmp/bin/git"
+journal="$(echo "${note%/*}"/.medha/runs/*.md)"
+sed -i '/^\*\*Stop:/d; s/"no_digest":true/"no_digest":false/' "$journal"
+LOCK_RUN="$journal" in_repo run --project atlas --resume --wait 0 -- true > "$tmp/timeout"
+[ "$?" = 3 ] && grep -q 'lock timed out' "$tmp/timeout" && grep -q 'stop: admission-error' "$tmp/timeout" &&
+grep -q 'stop: admission-error' "${note%/*}"/notes/run-*.md || { cat "$tmp/timeout"; false; }
+check "parallel admission timeout preserves the summary, digest and error" "$?"
+mv "${note%/*}"/notes/run-*.md "$tmp/timeout.md"
+
 {
   task backlog high retry ' budget::2m'
   task backlog low spare ' budget::2m'

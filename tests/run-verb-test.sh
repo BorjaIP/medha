@@ -2,6 +2,20 @@
 set -u
 . "$(dirname "${BASH_SOURCE[0]}")/run-verb-env.sh"
 
+{
+  task backlog high dollars ' budget::5usd'
+  task backlog high attempts ' budget::1a'
+  task backlog high calls ' budget::5c'
+  task backlog high turns ' turns::3'
+  task backlog high fallback ''
+} | proj 5
+out="$(in_repo run --project atlas --dry-run --budget 4usd -- true)"
+[ "$(grep -c 'skipped: no budget' <<< "$out")" = 5 ]
+check "only wall or token caps qualify a run" "$?"
+out="$(in_repo run --project atlas --dry-run --budget 5m -- true)"
+[ "$(grep -c 'skipped: no budget' <<< "$out")" = 3 ] && grep -q 'dollars .*skipped: no budget' <<< "$out"
+check "a declared task budget replaces the fallback just as in exec" "$?"
+
 { task backlog high t-ok ' budget::5m'; } | proj 5
 cp "$note" "$tmp/before.md"
 out="$(in_repo run --project atlas --dry-run -- "${driver[@]}")"; rc=$?

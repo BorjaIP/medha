@@ -62,4 +62,5 @@ done
 printf "personal\n" > "$dir/notes/run-owned.md"
 MEDHA_RUN=owned in_repo run --project atlas -- true >/dev/null && grep -qx personal "$dir/notes/run-owned.md"
 check "unrelated notes are never overwritten" "$?"
+. "$(dirname "${BASH_SOURCE[0]}")/run-verb-recovery.sh"
 finish "run digest checks passed"

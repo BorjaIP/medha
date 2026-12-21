@@ -133,7 +133,7 @@ pub(super) fn read_log(path: &Path, want: u64) -> Option<Logged> {
                             .split(", ")
                             .find_map(|part| part.strip_prefix('$'))
                             .and_then(crate::budget::usd::parse);
-                        cents = cents.and_then(|sum| sum.checked_add(cost?));
+                        cents = cents.zip(cost).map(|(sum, cost)| sum.saturating_add(cost));
                     }
                     let token_value = head.get(2).and_then(|text| amount(text));
                     let call_value = calls_in(first);

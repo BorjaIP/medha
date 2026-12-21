@@ -158,7 +158,6 @@ pub(super) fn execute(
     pump(&mut reader, &mut meter, caps, turn_caps, &mut pending, true);
 
     let millis = started.elapsed().as_millis();
-    let quota = capture::finish(log, &mut reader, launch.quota).map_err(io)?;
     let code = code.unwrap_or(1);
     if reason.is_none()
         && let Some(cap) = caps.wall
@@ -170,6 +169,13 @@ pub(super) fn execute(
     let reason = reason
         .or(meter.crossed)
         .or_else(|| (meter.cents? >= caps.cents?).then_some("usd"));
+    let quota = capture::finish(
+        log,
+        &mut reader,
+        launch.quota,
+        code != 0 && reason.is_none(),
+    )
+    .map_err(io)?;
     Ok(Execution {
         quota,
         cents: meter.cents,

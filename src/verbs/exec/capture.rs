@@ -47,17 +47,24 @@ pub(super) fn open(log: &Path, offset: u64, terms: &[String]) -> io::Result<(Fil
     Ok((writer, reader?))
 }
 
-pub(super) fn finish(log: &Path, reader: &mut File, terms: &[String]) -> io::Result<bool> {
+pub(super) fn finish(
+    log: &Path,
+    reader: &mut File,
+    terms: &[String],
+    failed: bool,
+) -> io::Result<bool> {
     if terms.is_empty() {
         return Ok(false);
     }
     let len = reader.metadata()?.len();
-    reader.seek(SeekFrom::Start(len.saturating_sub(TAIL)))?;
-    let mut tail = Vec::new();
-    reader.take(TAIL).read_to_end(&mut tail)?;
-    let text = String::from_utf8_lossy(&tail).to_lowercase();
-    if terms.iter().any(|term| text.contains(&term.to_lowercase())) {
-        return Ok(true);
+    if failed {
+        reader.seek(SeekFrom::Start(len.saturating_sub(TAIL)))?;
+        let mut tail = Vec::new();
+        reader.take(TAIL).read_to_end(&mut tail)?;
+        let text = String::from_utf8_lossy(&tail).to_lowercase();
+        if terms.iter().any(|term| text.contains(&term.to_lowercase())) {
+            return Ok(true);
+        }
     }
     reader.seek(SeekFrom::Start(0))?;
     let mut writer = OpenOptions::new().append(true).open(log)?;
@@ -82,12 +89,12 @@ mod tests {
         bytes[..marker.len()].copy_from_slice(marker);
         let (mut driver, mut reader) = open(&log, 0, &terms)?;
         driver.write_all(&bytes)?;
-        assert!(finish(&log, &mut reader, &terms)?);
+        assert!(finish(&log, &mut reader, &terms, true)?);
         assert_eq!(std::fs::read(&log)?, previous);
         let (mut driver, mut reader) = open(&log, 0, &terms)?;
         bytes.push(b'x');
         driver.write_all(&bytes)?;
-        assert!(!finish(&log, &mut reader, &terms)?);
+        assert!(!finish(&log, &mut reader, &terms, true)?);
         assert_eq!(std::fs::read(&log)?, [previous, &bytes].concat());
         std::fs::remove_file(log)
     }
