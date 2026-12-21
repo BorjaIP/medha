@@ -69,4 +69,27 @@ check "the declared hermes driver runs and writes a digest" "$?"
 out="$(preset --tasks 1)"
 [ "$?" = 0 ] && [[ "$out" == *'stop: tasks (1 attempted)'* ]] && [ "$(status_of t-three)" = status::review ]
 check "explicit --tasks 1 overrides night-tasks" "$?"
+{
+  task backlog high t-four ' budget::5m'
+  task backlog medium t-five ' budget::5m'
+  task backlog low t-six ' budget::5m'
+} | proj 5
+: > "$LOG"
+out="$(MDN_NOW='2026-12-19 06:00' MEDHA_RUN=closed preset --parallel 3)"
+[ "$?" = 0 ] && [[ "$out" == *'stop: window'* ]] && [ ! -s "$LOG" ]
+check "parallel admission respects the night closing minute" "$?"
+journal="$project/.medha/runs/closed.md"
+grep -q '"preset":"night"' "$journal" && grep -q '"harness":"hermes"' "$journal"
+check "the journal preserves preset and driver identity" "$?"
+sed -i '/^\*\*Stop:/d' "$journal"
+out="$(MDN_NOW='2026-12-19 07:00' in_repo run --project atlas --resume)"
+[ "$?" = 0 ] && [[ "$out" == *'stop: window'* ]] && [ ! -s "$LOG" ] && ! grep -q '^\*\*Stop:' "$journal"
+check "resuming outside the original night window keeps the journal recoverable" "$?"
+out="$(in_repo run --project atlas --resume)"
+[ "$?" = 0 ] && [[ "$out" == *'stop: tasks (2 attempted)'* ]] && [ "$(grep -c '^t-' "$LOG")" = 2 ] &&
+  [ "$(status_of t-six)" = status::backlog ] && block t-four | grep -q 'harness hermes' && block t-five | grep -q 'harness hermes'
+check "parallel workers share the original night task total and declared driver" "$?"
+digest="$project/notes/run-closed.md"
+[ "$(grep -c '^Run ID: closed$' "$digest")" = 1 ] && [ "$(grep -c '^| t-.* | review |' "$digest")" = 2 ]
+check "both workers appear in one digest under the original id" "$?"
 finish "all night preset checks passed"

@@ -4,6 +4,10 @@ use std::process::{Command, Stdio};
 use crate::error::MedhaError;
 
 pub(super) fn run(dir: &Path, args: &[&str]) -> Result<String, MedhaError> {
+    execute(dir, args, false)
+}
+
+pub(super) fn execute(dir: &Path, args: &[&str], parallel: bool) -> Result<String, MedhaError> {
     let output = Command::new("git")
         .arg("-C")
         .arg(dir)
@@ -18,6 +22,9 @@ pub(super) fn run(dir: &Path, args: &[&str]) -> Result<String, MedhaError> {
             .to_owned());
     }
     let stderr = String::from_utf8_lossy(&output.stderr);
+    if parallel && let Some(line) = stderr.lines().find(|line| contention(line)) {
+        return Err(MedhaError::Failure(format!("git worktree add: {line}")));
+    }
     let why = stderr.trim().lines().last().unwrap_or("git failed");
     Err(MedhaError::Failure(format!(
         "git {}: {why}",
@@ -41,4 +48,10 @@ pub(super) fn checked_out_at(repo: &Path, path: &Path, branch: &str) -> Result<b
         }
     }
     Ok(false)
+}
+
+pub(crate) fn contention(line: &str) -> bool {
+    let message = line.to_ascii_lowercase();
+    message.contains("file exists")
+        && (message.contains(".lock") || message.contains("could not lock config file"))
 }

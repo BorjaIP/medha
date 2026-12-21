@@ -67,6 +67,14 @@ fn pump(
     }
 }
 
+struct Driver(std::process::Child);
+
+impl Drop for Driver {
+    fn drop(&mut self) {
+        kill_tree(&mut self.0);
+    }
+}
+
 pub(super) fn execute(
     command: &[String],
     log: &Path,
@@ -101,13 +109,14 @@ pub(super) fn execute(
         process.process_group(0);
     }
     let started = Instant::now();
-    let mut child = process
+    let child = process
         .spawn()
         .map_err(|err| MedhaError::Failure(format!("cannot start the command: {err}")))?;
+    let mut driver = Driver(child);
+    let child = &mut driver.0;
     if let Some(record) = launch.on_spawn
         && let Err(err) = record(child.id())
     {
-        kill_tree(&mut child);
         return Err(err);
     }
     let deadline = caps.wall.map(|secs| started + Duration::from_secs(secs));
@@ -124,13 +133,11 @@ pub(super) fn execute(
             break;
         }
         if lock::is_interrupted() {
-            kill_tree(&mut child);
             return Err(MedhaError::Interrupted(
                 "interrupted; the command was killed".to_owned(),
             ));
         }
         if deadline.is_some_and(|at| Instant::now() >= at) {
-            kill_tree(&mut child);
             reason = Some("wall");
             code = Some(TIMED_OUT);
             break;
@@ -144,24 +151,16 @@ pub(super) fn execute(
             false,
         );
         if let Some(crossed) = meter.crossed {
-            kill_tree(&mut child);
             reason = Some(crossed);
             break;
         }
         std::thread::sleep(POLL);
     }
-    kill_tree(&mut child);
+    drop(driver);
     pump(&mut reader, &mut meter, caps, turn_caps, &mut pending, true);
 
     let millis = started.elapsed().as_millis();
-    let code = code.unwrap_or_else(|| {
-        child
-            .try_wait()
-            .ok()
-            .flatten()
-            .and_then(|status| status.code())
-            .unwrap_or(1)
-    });
+    let code = code.unwrap_or(1);
     if reason.is_none()
         && let Some(cap) = caps.wall
         && millis >= u128::from(cap) * 1000

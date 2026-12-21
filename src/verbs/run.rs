@@ -6,25 +6,29 @@ use crate::clock::Clock;
 use crate::config;
 use crate::error::MedhaError;
 use crate::ledger::Document;
-use crate::lock;
+use crate::lock::{self, LockOptions};
 use crate::paths::state_file;
 use crate::verbs::log::month_of;
 use crate::verbs::{VerbOutput, dir_of, find_project_in_vault, run_dir, stamp};
 use crate::worktree;
 
+mod admit;
 mod digest;
 mod events;
 mod fault;
 mod gate;
 mod journal;
 mod orphan;
+mod pool;
 mod preset;
 mod publish;
 mod recipe;
 mod recovery;
+mod retry;
 mod select;
 mod stops;
 mod text;
+mod touch;
 mod worker;
 
 use events::record;
@@ -34,26 +38,13 @@ use select::{caps_a_run, ordered, repo_root, review_state, same_repo, schedule, 
 use stops::Stop;
 use worker::{Ctx, Mode, Verdict, work};
 
-const USAGE: &str = "usage: medha run --project P [--preset night] [--until HH:MM] [--tasks N] [--budget SPEC] [--base BRANCH] [--no-pr] [--no-digest] [--dry-run] [--harness LABEL [--model ID] | -- <command...>]";
-
-fn run_id(now: &str, env: &dyn Fn(&str) -> Option<OsString>) -> String {
-    match env("MEDHA_RUN").filter(|value| !value.is_empty()) {
-        Some(value) => value.to_string_lossy().into_owned(),
-        None => {
-            let digits: String = now.chars().filter(char::is_ascii_digit).collect();
-            let short = digits
-                .get(digits.len().saturating_sub(6)..)
-                .unwrap_or(&digits);
-            format!("run-{short}-{}", std::process::id())
-        }
-    }
-}
+const USAGE: &str = "usage: medha run --project P [--preset night] [--until HH:MM] [--tasks N] [--parallel N] [--budget SPEC] [--base BRANCH] [--no-pr] [--no-digest] [--dry-run] [--harness LABEL [--model ID] | -- <command...>]";
 
 pub fn run(
     cli: &Cli,
     args: &RunArgs,
-    clock: &dyn Clock,
-    env: &dyn Fn(&str) -> Option<OsString>,
+    clock: &(dyn Clock + Sync),
+    env: &(dyn Fn(&str) -> Option<OsString> + Sync),
 ) -> Result<VerbOutput, MedhaError> {
     if args.tasks == Some(0) {
         return Err(MedhaError::Usage("--tasks needs at least 1".to_owned()));
@@ -69,7 +60,7 @@ pub fn run(
         return Journal::list(&project_dir);
     }
     let mut args = args.clone();
-    let deadline = preset::apply(&mut args, &project_dir, clock)?;
+    let mut deadline = preset::apply(&mut args, &project_dir, clock)?;
     let mut command = if args.resume {
         Vec::new()
     } else {
@@ -108,7 +99,7 @@ pub fn run(
         &project_dir,
         &repo,
         &args,
-        &run_id(&now, env),
+        &recipe::run_id(&now, env),
         fresh_base.as_ref().map_or("", |base| base.name.as_str()),
         &now,
         env,
@@ -118,7 +109,12 @@ pub fn run(
         Some(base) => base,
         None => {
             recipe::restore(&mut args, &journal)?;
+            if args.preset.is_none() && journal.preset.is_some() {
+                args.preset.clone_from(&journal.preset);
+                deadline = preset::apply(&mut args, &project_dir, clock)?;
+            }
             command = recipe::resolve(&args, env)?;
+            args.parallel = args.parallel.or(journal.parallel);
             args.no_pr |= journal.no_pr;
             fallback = journal
                 .budget
@@ -144,6 +140,7 @@ pub fn run(
     );
     let mut rows = Vec::new();
     let mut ctx = Ctx {
+        deadline,
         spend: Vec::new(),
         command,
         cli,
@@ -156,6 +153,9 @@ pub fn run(
         fallback,
         base: &base,
     };
+    if args.parallel.unwrap_or(1) > 1 {
+        return pool::run(&mut ctx, &file, stderr);
+    }
     let stop_file = state_file(&project_dir, "stop");
     let mut report = journal.report.clone();
     let mut seen: Vec<_> = journal.workers.iter().map(|w| w.0.clone()).collect();

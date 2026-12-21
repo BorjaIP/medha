@@ -91,6 +91,8 @@ pub struct RunArgs {
         help = "Maximum tasks (default 1; at night 5 or night-tasks)"
     )]
     pub tasks: Option<usize>,
+    #[arg(long, value_name = "N", value_parser = clap::value_parser!(u8).range(1..=8), help = "Tasks at once (1 to 8; default 1)")]
+    pub parallel: Option<u8>,
     #[arg(help = "The cap for a task that declares none, for example `80k,25m,3a`")]
     #[arg(long, value_name = "SPEC", allow_hyphen_values = true)]
     pub budget: Option<String>,

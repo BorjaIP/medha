@@ -152,7 +152,14 @@ pub(super) fn block_invalid(
         project_dir: project_dir.to_path_buf(),
         slug,
     };
-    match block::apply(cli, &target, INVALID_SLUG, block::Policy::BacklogOnly, env) {
+    match block::apply(
+        cli,
+        &target,
+        INVALID_SLUG,
+        block::Policy::BacklogOnly,
+        env,
+        false,
+    ) {
         Ok(_) => Ok(format!("blocked: {INVALID_SLUG}; execution skipped\n")),
         Err(err) => Err(format!("could not block invalid slug: {err}\n")),
     }

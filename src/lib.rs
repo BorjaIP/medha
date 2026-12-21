@@ -50,7 +50,10 @@ impl From<verbs::VerbOutput> for RunOutcome {
     }
 }
 
-pub fn run(cli: &Cli, env: &dyn Fn(&str) -> Option<OsString>) -> Result<RunOutcome, MedhaError> {
+pub fn run(
+    cli: &Cli,
+    env: &(dyn Fn(&str) -> Option<OsString> + Sync),
+) -> Result<RunOutcome, MedhaError> {
     let env_now = match cli.now {
         Some(_) => None,
         None => env(clock::ENV_NOW)

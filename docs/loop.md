@@ -32,7 +32,7 @@ Prose for humans only.
 | frontmatter | `night-days: <list or range>` | optional: the days a window may open on, `mon-fri` or `mon,wed,sat`. A window that crosses midnight belongs to the day it opens. Left out, every day |
 | frontmatter | `night-tasks: <n>` | optional: at most this many tasks per night, 1 to 999 |
 | frontmatter | `night-harness: <label>` | the night preset's declared driver, such as `hermes`; only the first label of a legacy list is used |
-| frontmatter | `usd: 5usd` under `budget:` | optional: `medha loop check` and `medha run` stop with `23 budget-usd` when reported spend reaches the limit or a launch reports no cost. With a $5 cap, two $3 launches can finish but a third cannot start in that open round. |
+| frontmatter | `usd: 5usd` under `budget:` | optional: `medha loop check` and `medha run` stop with `23 budget-usd` when reported spend reaches the limit or a launch reports no cost. With `--parallel 2` and a $5 cap, two $3 launches can finish but no third starts in that open round. |
 | frontmatter | `plateau: <n>` | optional: an integer of 2 or more. `medha loop iter-end` records one KPI reading per iteration, and `medha loop check` stops with `21 plateau` when the last `n` readings of the round show no improvement in the KPI's direction. An unreadable reading counts as no movement, but a window with fewer than two numeric readings is a plateau only when every reading in it is unreadable |
 | frontmatter | `discovered: <per-task>/<per-run>` | optional: how many tasks `medha add --discovered-by` may file, per source task and per run. Two integers of 1 or more, `3/10` when left out |
 | frontmatter | `discovered-owner: me\|agent` | optional: who owns a discovered task, `me` when left out. `agent` puts it on the ready queue; an explicit `--owner` wins |
@@ -104,8 +104,7 @@ Three declarations worth writing down, all of them the same line:
 | **these five tasks**, then stop | `stop: test "$(grep -c '^- \[x\] #task.*slug::\(a\|b\|c\|d\|e\)' medha/atlas/project.md)" -ge 5` |
 | **the whole backlog**, until it is empty | `stop: test "$(grep -c '^- \[ \] #task.*owner::agent' medha/atlas/project.md)" -eq 0` |
 
-`medha run` launches the command the owner declared; what happens inside a launch is the harness's
-business.
+`medha run` launches the command the owner declared; what happens inside a launch is the harness's business.
 
 ```sh
 medha run --project atlas --tasks 3 --budget 25m -- ./driver.sh {slug} {worktree} {brief}
@@ -113,8 +112,7 @@ medha run --project atlas --tasks 3 --budget 25m -- ./driver.sh {slug} {worktree
 
 Instead of `-- <command...>`, use `medha run --project atlas --budget 25m --harness hermes --model example`
 to select a [declared driver](configuration.md#declared-drivers). Supply exactly one command source.
-A missing declaration or required model stops the run before the first task.
-The runner validates literal `quota` terms but does not yet act on them.
+Missing declarations or required models stop dispatch. Literal `quota` terms are validated but not enforced.
 
 `medha run` is the native runner. It takes the ready tasks one at a time, in the order `medha ready`
 lists them. It refuses to start, with exit 6, when `verify.md` is missing or its command is not
@@ -142,41 +140,45 @@ launched. A task with an invalid slug is blocked before the run builds a worktre
 `--dry-run` prints the schedule and touches nothing.
 
 `medha run --project atlas --preset night` uses the [night settings](nightly.md#when-the-night-runs)
-for the driver, task limit and window. A window end or an explicit `--until HH:MM` stops dispatch
-between tasks with `stop: window` (exit 0), without interrupting the current task.
+for the driver, window and total attempts across all workers (`night-tasks`). The window end or an explicit
+`--until HH:MM` stops dispatch with `stop: window` (exit 0), without interrupting active workers.
 
-`medha run` is the native runner. It takes the ready tasks one at a time, in the order `medha ready` lists them. It refuses to start,
-with exit 6, when `verify.md` is missing or its command is not approved, when the base branch does not exist, or when another `medha
-run` already holds the project (a lease file in `<project>/.medha/run.lock` with the holder's pid; a lease whose process is gone is
-taken over). For each task it checks that a review slot is free, creates `<repo>/.medha/wt/<slug>` on branch `task/<slug>`, cut from
-`origin/<base>` (else the local `<base>`), where `<base>` is `--base` or the repository's default branch (`main` when it cannot be
-read), and never from the directory the run was started in. A `.gitignore` of `*` in `<repo>/.medha/` keeps all of it out of commits. It
-starts the task there with a baseline measured in that worktree, and a task whose baseline was skipped is blocked before the command
-runs. The selected command runs under the task's `budget::`, then the runner verifies, refuses a worktree with uncommitted files, and
-pushes, opens the pull request against `<base>` with `--no-auto` and moves the task to `review`. Any failure after the start, a push
-included, leaves the task `blocked` with the reason, which names the branch or pull request left behind, and deletes nothing remote. A
-task another writer started first is skipped, not blocked, and the worktree and branch the run created for it are removed. `--no-pr`
-skips the push and the pull request and reviews with the commit as the trace. `{slug}`, `{worktree}` and `{brief}` in the arguments are
-replaced, `{brief}` being a file with the task's title, description and acceptance under `<repo>/.medha/briefs/`; the command gets
-`MEDHA_RUN`, `MEDHA_TASK` and `MEDHA_PROJECT` in its environment. When the command after `--` is a single shell string the placeholders
-are substituted unquoted, so a path with spaces or shell characters breaks it: pass the command as separate arguments after `--`. A task
-with no `budget::` wall, token or USD cap and no `--budget` carrying one is reported `skipped: no budget` and never launched, and a slug
-that is not a task slug is skipped. `--dry-run` prints the schedule and touches nothing.
+With `--tasks 10 --parallel 3`, ten attempts share three slots (range 1–8). Before each launch it
+checks under the vault lock that both a worker and a review slot are free. Each unfinished task
+reserves one review slot. Slots refill on completion unless the open round has a USD cap.
+Above width 1 it prints elapsed seconds and any skip or block reason, then summarizes in launch order.
+Parallel workers serialize Git ref changes and retry preparation lock contention three times.
+A transient skip gets another admission check without spending an attempt.
+If any task declares `touch::`, parallel runs skip fresh tasks with missing or malformed scopes
+and defer overlapping globs. Use `--parallel 1` for unscoped tasks in mixed projects.
+
+`medha run` is the native runner. It takes the ready tasks one at a time by default, in `medha ready` order.
+It exits 6 for missing or unapproved `verify.md`, a missing base, or a busy project (pid in `<project>/.medha/run.lock`; stale leases are reclaimed).
+For each free review slot it creates `<repo>/.medha/wt/<slug>` on `task/<slug>` from `origin/<base>` or local `<base>`,
+never the starting directory. The base is `--base` or the repository default (fallback `main`). A `.gitignore` of
+`*` in `<repo>/.medha/` keeps it out of commits. A competing start skips the task and removes the new worktree and branch.
+The runner measures the baseline there, blocks on a skipped baseline, runs the command under `budget::`, verifies,
+refuses uncommitted changes, pushes and opens a pull request against the base with `--no-auto` before moving to `review`.
+Failures after start, including push failures, leave the task `blocked` with the reason and any branch or pull request
+left behind; nothing remote is deleted. `--no-pr` skips push and pull request and uses the commit as the review trace.
+
+Arguments expand `{slug}`, `{worktree}` and `{brief}` (title, description and acceptance under `<repo>/.medha/briefs/`).
+The command receives `MEDHA_RUN`, `MEDHA_TASK` and `MEDHA_PROJECT`. Pass separate arguments after `--`: a single shell
+string substitutes unquoted, so spaces or shell characters break paths. Invalid slugs are skipped, as are tasks without
+a wall, token or USD cap in `budget::` or `--budget` (`skipped: no budget`). `--dry-run` only prints the schedule.
 
 `budget::12.5usd` or `--budget 12.5usd` caps one launch (0–10000 dollars, at most two decimals).
-The check is post-hoc: a [driver](configuration.md#declared-drivers) reports the cost at the end. Medha cannot stop it mid-launch or calculate prices.
+A [driver](configuration.md#declared-drivers) reports cost only at the end. Medha cannot price or stop a launch mid-flight.
+For a capped round the pool checks recorded spend before each driver admission and waits for all active workers
+before refilling slots. Already admitted launches may overshoot the cap together; the cap is not a spending guarantee.
 
 The run ends on its first stop: `budget-usd` (exit 23, before the next launch), `drained` (nothing ready), `tasks` (`--tasks` attempted, default 1),
 `stop-file` (`<project>/.medha/stop` exists), `review-cap` (exit 22: the project already holds
 `review_wip_cap` tasks in review; the runner never passes `--override-wip`), `interrupted` (exit
-130: Ctrl-C ends the run at once and touches no other task; the interrupted task is left `blocked`
-with the reason `interrupted` when the lock can be taken, else `in-progress`. The report and any
-block reason name the worktree, branch and any known pull request left behind) or `block-failed`
-(exit 1: a task failed and could not be blocked). A run whose every
-attempted task ended blocked exits 6. Today whatever else
-runs the rounds (a person, a harness's own loop, `/goal`) still decides how the work inside a round
-happens. What Medha adds is that the condition is written down, checked every round, and named in
-the receipt when it fires.
+130: SIGINT or SIGTERM stops admission, signals all active driver groups and waits for them).
+The report names each interrupted task's actual state: blocked when possible, otherwise still
+in progress if the lock was unavailable, and names the worktree, branch and any known pull request left behind. A failed worker blocks only its own task. Failure to block
+stops the run with `block-failed` (exit 1). If every attempted task ended blocked, the run exits 6.
 
 ### Resume an interrupted run
 
@@ -186,10 +188,9 @@ medha run --project atlas --resume
 medha run --project atlas --resume -- ./driver.sh '{slug}' '{worktree}' '{brief}'
 ```
 
-The first command reads `<project>/.medha/runs/<run-id>.md` without taking the lease. It lists
-each run's id, state (`running`, `dead` or `finished`) and last worker phase, newest first. The
-journal records the runner pid, start time, checkout, base and limits, not the command line.
-Each phase adds a line under the ledger lock. A terminal stop marks the run finished.
+The first command reads `<project>/.medha/runs/<run-id>.md` without a lease, listing id, state (`running`, `dead`
+or `finished`) and last phase, newest first. The journal stores pid, start, checkout, base, preset and limits, not argv.
+Each phase appends under the ledger lock. A terminal stop marks the run finished.
 
 Run `--resume` from the original checkout. It takes the project lease and selects the newest run
 whose runner is dead and whose journal has no terminal stop. Before touching tasks, it checks
@@ -198,13 +199,12 @@ each recorded driver group against a fingerprint of its leader's start time and 
 the leader still matches. Check skipped groups yourself: an
 unidentified or changed leader is not safe to signal.
 
-The report lists the groups and tasks it handled. Tasks already in review or blocked stay put.
-An in-progress task with commits beyond its recorded starting commit goes straight to verify,
-then publication and review. If the run died during publication, check the remote for a pull
+The report lists groups and tasks. Reviewed or blocked tasks stay put; in-progress tasks with new commits
+go straight to verify, publication and review. If the run died during publication, check the remote for a pull
 request before retrying. Without new commits, the driver starts again with `start --resume`
 and spends another attempt. The original task limit minus tasks already attempted determines
 how many new tasks may start. Passing `--tasks` again does not change it. The original base,
-fallback budget, `--no-digest` and `--no-pr` also carry over.
+preset, fallback budget, `--no-digest` and `--no-pr` carry over, as does width unless you repeat `--parallel`.
 
 For a declared driver, the journal stores only its harness label. Resume looks up that label
 in the current `config.md` and refuses if it is missing. If the driver requires a model, repeat

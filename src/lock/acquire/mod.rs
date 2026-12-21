@@ -59,6 +59,10 @@ pub struct VaultLockGuard {
 }
 
 impl VaultLockGuard {
+    pub(crate) fn borrowed(&self) -> bool {
+        self.borrowed
+    }
+
     #[must_use]
     pub fn lock_path(&self) -> &Path {
         &self.lock_path

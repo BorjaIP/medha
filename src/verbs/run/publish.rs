@@ -31,7 +31,10 @@ pub(super) fn publish(ctx: &Ctx, pick: &Pick, tree: &Worktree, sha: &str) -> Res
     if ctx.args.no_pr {
         return Ok(format!("commit {sha}"));
     }
-    worktree::git(&tree.path, &["push", "-u", "origin", &tree.branch]).map_err(fail("push"))?;
+    super::retry::refs(ctx, || {
+        worktree::git(&tree.path, &["push", "-u", "origin", &tree.branch])
+    })
+    .map_err(fail("push"))?;
     ctx.phase(pick, "pushed", 0, "").map_err(fail("journal"))?;
     let pushed = format!("left behind: branch {} pushed to origin", tree.branch);
     let args = pr_args(ctx, pick, sha).map_err(|failure| tag(failure, &pushed))?;

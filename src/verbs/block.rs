@@ -24,6 +24,15 @@ pub fn run(
     args: &BlockArgs,
     env: &dyn Fn(&str) -> Option<OsString>,
 ) -> Result<VerbOutput, MedhaError> {
+    run_with(cli, args, env, false)
+}
+
+pub(crate) fn run_with(
+    cli: &Cli,
+    args: &BlockArgs,
+    env: &dyn Fn(&str) -> Option<OsString>,
+    finalizing: bool,
+) -> Result<VerbOutput, MedhaError> {
     let Some(reason) = args
         .reason
         .as_deref()
@@ -46,7 +55,7 @@ pub fn run(
     } else {
         Policy::Normal
     };
-    apply(cli, &target, &reason, policy, env)
+    apply(cli, &target, &reason, policy, env, finalizing)
 }
 
 pub(super) fn apply(
@@ -55,10 +64,11 @@ pub(super) fn apply(
     reason: &str,
     policy: Policy,
     env: &dyn Fn(&str) -> Option<OsString>,
+    finalizing: bool,
 ) -> Result<VerbOutput, MedhaError> {
     let (file, slug, project_dir) = (&target.file, &target.slug, &target.project_dir);
     let options = LockOptions::from_env(env, cli.wait.as_deref())?;
-    let _guard = lock::acquire_with(project_dir, &options, env)?;
+    let _guard = lock::acquire(project_dir, &options, env, finalizing)?;
 
     let before = read_snapshot(file)?;
     let mut doc = Document::from_bytes(&before)?;
