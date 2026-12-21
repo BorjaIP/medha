@@ -45,9 +45,7 @@ pub(super) fn pick(doc: &Document, task: &TaskBlock) -> Pick {
     let (budget, capped, problem) = match (budget_of_line(header), turn_caps_of_line(header)) {
         (Err(why), _) | (_, Err(why)) => (None, false, Some(why)),
         (Ok(budget), Ok(turns)) => {
-            let declared = budget
-                .as_ref()
-                .is_some_and(|b| b.tokens.is_some() || b.wall.is_some());
+            let declared = budget.as_ref().is_some_and(caps_a_run);
             (budget, declared || turns.is_some(), None)
         }
     };
@@ -73,7 +71,7 @@ pub(super) fn skip_reason(pick: &Pick, fallback: bool) -> Option<String> {
 }
 
 pub(super) fn caps_a_run(fallback: &Budget) -> bool {
-    fallback.tokens.is_some() || fallback.wall.is_some()
+    fallback.tokens.is_some() || fallback.wall.is_some() || fallback.cents.is_some()
 }
 
 pub(super) fn review_state(doc: &Document) -> (usize, usize) {

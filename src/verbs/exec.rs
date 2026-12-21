@@ -2,7 +2,7 @@ use std::ffi::OsString;
 use std::fs::OpenOptions;
 use std::io::Write;
 
-use crate::budget::{budget_of_line, turn_caps_of_line};
+use crate::budget::{Budget, budget_of_line, turn_caps_of_line, usd};
 use crate::cli::{Cli, ExecArgs};
 use crate::clock::Clock;
 use crate::error::MedhaError;
@@ -12,6 +12,7 @@ use crate::verbs::{
     VerbOutput, header_of, loop_record, next_attempt, read_snapshot, resolve_target, stamp,
 };
 
+mod cost;
 mod meter;
 mod vault;
 mod watch;
@@ -110,12 +111,7 @@ pub(crate) fn run_with(
     }
 
     let (raw_tokens, raw_wall) = raw_caps(header);
-    let declared = caps.tokens.is_some()
-        || caps.wall.is_some()
-        || caps.attempts.is_some()
-        || caps.calls.is_some()
-        || turn_caps.turns.is_some()
-        || turn_caps.size.is_some();
+    let declared = caps != Budget::default() || turn_caps != Default::default();
     let mut opened = format!("opened {now}");
     if let Some(raw) = &raw_wall {
         opened.push_str(&format!(" · wall {raw}"));
@@ -128,6 +124,9 @@ pub(crate) fn run_with(
     }
     if let Some(cap) = caps.calls {
         opened.push_str(&format!(" · calls {cap}"));
+    }
+    if let Some(cap) = caps.cents {
+        opened.push_str(&format!(" · usd ${}", usd::amount(cap)));
     }
     if let Some(raw) = &turn_caps.raw_turns {
         opened.push_str(&format!(" · turns {raw}"));
@@ -182,11 +181,8 @@ pub(crate) fn run_with(
     let reported_calls = result
         .calls
         .map_or_else(|| "unknown".to_owned(), |value| value.to_string());
-    let used_calls = if result.tokens.is_some() {
-        reported_calls.as_str()
-    } else {
-        "unknown"
-    };
+    let used_calls = result.tokens.map_or("unknown", |_| reported_calls.as_str());
+    let cost = cost::field(project_dir, result.cents, caps.cents);
     let peak = result
         .peak
         .map_or_else(|| "unknown".to_owned(), |value| value.to_string());
@@ -196,7 +192,7 @@ pub(crate) fn run_with(
         seconds,
     });
     let spent_line = format!(
-        "spent {used_tokens} tokens, {used_calls} calls, {} turns, peak {peak}, {seconds}s",
+        "spent {used_tokens} tokens, {used_calls} calls{cost}, {} turns, peak {peak}, {seconds}s",
         result.turns
     );
     if launch.dir.is_some() && result.tokens.is_none() {
@@ -227,6 +223,10 @@ pub(crate) fn run_with(
                     .map_or_else(String::new, |loader| format!(" · loaded by {loader}"));
                 (format!("{loaded}/{cap}"), named)
             }
+            "usd" => (
+                usd::detail(result.cents, caps.cents.unwrap_or(0)),
+                String::new(),
+            ),
             "tokens" => (
                 format!("{used_tokens}/{}", caps.tokens.unwrap_or(0)),
                 String::new(),

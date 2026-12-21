@@ -26,6 +26,7 @@ pub(crate) struct Launch<'a> {
 }
 
 pub(super) struct Execution {
+    pub(super) cents: Option<u64>,
     pub(super) tokens: Option<u64>,
     pub(super) calls: Option<u64>,
     pub(super) turns: u64,
@@ -168,8 +169,11 @@ pub(super) fn execute(
     {
         reason = Some("wall");
     }
-    let reason = reason.or(meter.crossed);
+    let reason = reason
+        .or(meter.crossed)
+        .or_else(|| (meter.cents? >= caps.cents?).then_some("usd"));
     Ok(Execution {
+        cents: meter.cents,
         tokens: meter.saw_usage.then(|| meter.tokens()),
         calls: meter.saw_json.then(|| meter.calls()),
         turns: meter.turns,

@@ -6,17 +6,19 @@ use crate::clock::Clock;
 use crate::config;
 use crate::error::MedhaError;
 use crate::ledger::Document;
-use crate::lock::{self, LockOptions};
+use crate::lock;
 use crate::paths::state_file;
-use crate::verbs::log::{Prepared, append_event_locked, month_of, prepare_event};
+use crate::verbs::log::month_of;
 use crate::verbs::{VerbOutput, dir_of, find_project_in_vault, run_dir, stamp};
 use crate::worktree;
 
 mod digest;
+mod events;
 mod fault;
 mod gate;
 mod journal;
 mod orphan;
+mod preset;
 mod publish;
 mod recipe;
 mod recovery;
@@ -25,34 +27,14 @@ mod stops;
 mod text;
 mod worker;
 
+use events::record;
 use gate::{RunLease, acceptance_ready, resolve_base};
 use journal::Journal;
 use select::{caps_a_run, ordered, repo_root, review_state, same_repo, schedule, skip_reason};
 use stops::Stop;
 use worker::{Ctx, Mode, Verdict, work};
 
-const USAGE: &str = "usage: medha run --project P [--tasks N] [--budget SPEC] [--base BRANCH] [--no-pr] [--no-digest] [--dry-run] (--harness LABEL [--model ID] | -- <command...>)";
-
-fn record(
-    cli: &Cli,
-    dir: &std::path::Path,
-    now: &str,
-    event: (&str, &str, &str),
-    env: &dyn Fn(&str) -> Option<OsString>,
-) -> String {
-    let (name, slug, text) = event;
-    let Prepared::Line { line, .. } = prepare_event(now, name, slug, Some(text)) else {
-        return String::new();
-    };
-    let written = LockOptions::from_env(env, cli.wait.as_deref())
-        .map_err(MedhaError::from)
-        .and_then(|options| lock::acquire_with(dir, &options, env).map_err(MedhaError::from))
-        .and_then(|_guard| append_event_locked(dir, month_of(now), &line));
-    match written {
-        Ok(_) => String::new(),
-        Err(err) => format!("medha: warning: the {name} event of {slug} was not logged: {err}\n"),
-    }
-}
+const USAGE: &str = "usage: medha run --project P [--preset night] [--until HH:MM] [--tasks N] [--budget SPEC] [--base BRANCH] [--no-pr] [--no-digest] [--dry-run] [--harness LABEL [--model ID] | -- <command...>]";
 
 fn run_id(now: &str, env: &dyn Fn(&str) -> Option<OsString>) -> String {
     match env("MEDHA_RUN").filter(|value| !value.is_empty()) {
@@ -73,12 +55,7 @@ pub fn run(
     clock: &dyn Clock,
     env: &dyn Fn(&str) -> Option<OsString>,
 ) -> Result<VerbOutput, MedhaError> {
-    let mut command = if args.resume {
-        Vec::new()
-    } else {
-        recipe::resolve(args, env)?
-    };
-    if args.tasks == 0 {
+    if args.tasks == Some(0) {
         return Err(MedhaError::Usage("--tasks needs at least 1".to_owned()));
     }
     let mut fallback = match args.budget.as_deref() {
@@ -91,6 +68,13 @@ pub fn run(
     if args.list_runs {
         return Journal::list(&project_dir);
     }
+    let mut args = args.clone();
+    let deadline = preset::apply(&mut args, &project_dir, clock)?;
+    let mut command = if args.resume {
+        Vec::new()
+    } else {
+        recipe::resolve(&args, env)?
+    };
     let repo = repo_root()?;
     let doc = Document::read_file(&file)?;
     if !same_repo(&repo, &run_dir(&project_dir, &doc)) {
@@ -102,14 +86,19 @@ pub fn run(
     }
     let has_fallback = caps_a_run(&fallback);
     if args.dry_run {
-        let plan = schedule(&doc, &args.project, &repo, has_fallback, args.tasks);
+        let plan = schedule(
+            &doc,
+            &args.project,
+            &repo,
+            has_fallback,
+            args.tasks.unwrap_or(1),
+        );
         return Ok(VerbOutput::new(plan, String::new()));
     }
 
     acceptance_ready(&project_dir)?;
     let now = stamp(clock);
     let _lease = RunLease::take(&project_dir, &now)?;
-    let mut args = args.clone();
     let fresh_base = if args.resume {
         None
     } else {
@@ -130,7 +119,6 @@ pub fn run(
         None => {
             recipe::restore(&mut args, &journal)?;
             command = recipe::resolve(&args, env)?;
-            args.tasks = journal.tasks;
             args.no_pr |= journal.no_pr;
             fallback = journal
                 .budget
@@ -150,7 +138,7 @@ pub fn run(
         (
             "run-started",
             "-",
-            &format!("run {id} · up to {} task(s)", args.tasks),
+            &format!("run {id} · up to {} task(s)", journal.tasks),
         ),
         env,
     );
@@ -181,6 +169,9 @@ pub fn run(
         if stop_file.exists() {
             break Stop::Halted;
         }
+        if deadline.is_some_and(|end| clock.now() >= end) {
+            break Stop::Window;
+        }
         let doc = Document::read_file(&file)?;
         let prior = pending.next();
         let (pick, mode) = if let Some(worker) = prior {
@@ -189,7 +180,7 @@ pub fn run(
             };
             recovered
         } else {
-            if attempted >= args.tasks {
+            if attempted >= journal.tasks {
                 break Stop::Tasks(attempted);
             }
             let Some(pick) = ordered(&doc)
@@ -219,6 +210,11 @@ pub fn run(
         let (in_review, cap) = review_state(&doc);
         if in_review >= cap {
             break Stop::ReviewCap { in_review, cap };
+        }
+        if !matches!(mode, Mode::Verify)
+            && let Some(detail) = crate::verbs::r#loop::usd::stop(&project_dir)?
+        {
+            break Stop::BudgetUsd(detail);
         }
         if !matches!(mode, Mode::Verify) && ctx.command.is_empty() {
             return Err(MedhaError::Refusal(format!(
@@ -284,9 +280,7 @@ pub fn run(
             env,
         ));
     };
-    let recoverable = matches!(stop, Stop::Interrupted | Stop::Stuck)
-        || args.resume && matches!(stop, Stop::Halted | Stop::ReviewCap { .. });
-    if !recoverable {
+    if !stop.recoverable(args.resume) {
         journal.finish(&stamp(clock), env)?;
     }
     let mut out = stop.finish(report, reviewed, blocked);

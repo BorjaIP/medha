@@ -77,9 +77,20 @@ pub struct RunArgs {
     pub resume: bool,
     #[arg(long, conflicts_with_all = ["resume", "dry_run", "command"], help = "List run states without starting a worker")]
     pub list_runs: bool,
-    #[arg(help = "Stop after this many tasks were attempted")]
-    #[arg(long, value_name = "N", default_value_t = 1)]
-    pub tasks: usize,
+    #[arg(long, value_parser = ["night"], help = "Use the night settings from loop.md")]
+    pub preset: Option<String>,
+    #[arg(
+        long,
+        value_name = "HH:MM",
+        help = "Start no more tasks after this local time"
+    )]
+    pub until: Option<String>,
+    #[arg(
+        long,
+        value_name = "N",
+        help = "Maximum tasks (default 1; at night 5 or night-tasks)"
+    )]
+    pub tasks: Option<usize>,
     #[arg(help = "The cap for a task that declares none, for example `80k,25m,3a`")]
     #[arg(long, value_name = "SPEC", allow_hyphen_values = true)]
     pub budget: Option<String>,
@@ -102,7 +113,7 @@ pub struct RunArgs {
     pub harness: Option<String>,
     #[arg(
         long,
-        requires = "harness",
+        conflicts_with = "command",
         help = "Value of {model} in the driver command"
     )]
     pub model: Option<String>,

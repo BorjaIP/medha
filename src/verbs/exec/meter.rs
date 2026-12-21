@@ -55,6 +55,7 @@ fn tool_label(map: &serde_json::Map<String, serde_json::Value>) -> Option<String
 
 #[derive(Debug, Default)]
 pub(super) struct Meter {
+    pub(super) cents: Option<u64>,
     plain: u64,
     by_id: HashMap<String, u64>,
     total: u64,
@@ -117,6 +118,7 @@ impl Meter {
             return;
         }
         self.saw_json = true;
+        self.cents = self.cents.max(super::cost::reported(&event));
         if let Some(own) = usage_of(&event) {
             self.saw_usage = true;
             if event.get("type").and_then(serde_json::Value::as_str) == Some("result") {
@@ -213,6 +215,22 @@ mod tests {
             meter.feed(line, &caps, &turn_caps);
         }
         meter
+    }
+
+    #[test]
+    fn usd_reads_reported_cost_only() {
+        for line in [
+            r#"{"type":"result","total_cost_usd":1.23}"#,
+            r#"{"usage":{"cost_usd":1.23}}"#,
+            r#"{"message":{"usage":{"cost_usd":1.23}}}"#,
+            r#"{"result":{"usage":{"total_cost_usd":1.23}}}"#,
+        ] {
+            assert_eq!(metered(&[line]).cents, Some(123));
+        }
+        assert_eq!(metered(&[r#"{"cost_usd":0}"#]).cents, Some(0));
+        assert_eq!(metered(&[r#"{"cost_usd":-1}"#]).cents, None);
+        assert_eq!(metered(&[r#"{"cost":3}"#]).cents, None);
+        assert_eq!(metered(&[READ]).cents, None);
     }
 
     #[test]

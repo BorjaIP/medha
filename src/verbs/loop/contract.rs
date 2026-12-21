@@ -15,6 +15,7 @@ pub(super) struct Contract {
     pub(super) direction: String,
     pub(super) stop: Option<String>,
     pub(super) plateau: Option<u64>,
+    pub(super) cents: Option<u64>,
     pub(super) tokens: u64,
     pub(super) wall: u64,
     pub(super) calls: u64,
@@ -43,6 +44,7 @@ pub(super) fn contract(path: &Path, text: &str) -> Result<Contract, MedhaError> 
     let mut direction = None;
     let mut stop = None;
     let mut plateau = None;
+    let mut cents = None;
     let mut tokens = None;
     let mut wall = None;
     let mut calls = None;
@@ -157,6 +159,7 @@ pub(super) fn contract(path: &Path, text: &str) -> Result<Contract, MedhaError> 
                 "night-tasks" => {
                     night.tasks = Some(night::parse_tasks(&value).map_err(|why| fail(line, &why))?)
                 }
+                "night-merge" => night.auto_merge = value == "auto",
                 "night-harness" => {
                     night.harness = night::parse_harness(&value).map_err(|why| fail(line, &why))?
                 }
@@ -198,6 +201,12 @@ pub(super) fn contract(path: &Path, text: &str) -> Result<Contract, MedhaError> 
             let value = scalar(rest).map_err(|why| fail(line, &why))?;
             if section == Section::Budget {
                 match key {
+                    "usd" => {
+                        let amount = value.strip_suffix("usd").unwrap_or(&value);
+                        cents = Some(crate::budget::usd::cap(amount).ok_or_else(|| {
+                            fail(line, &format!("budget.usd: cannot read \"{value}\""))
+                        })?);
+                    }
                     "tokens" => {
                         tokens = Some(cap(path, line, "budget.tokens", Dim::Tokens, &value, "")?)
                     }
@@ -264,6 +273,7 @@ pub(super) fn contract(path: &Path, text: &str) -> Result<Contract, MedhaError> 
         direction: direction.unwrap_or_default(),
         stop,
         plateau,
+        cents,
         tokens: tokens.unwrap_or(0),
         wall: wall.unwrap_or(0),
         calls: calls.unwrap_or(0),
