@@ -6,16 +6,17 @@ use crate::cli::{BlockArgs, Cli, ExecArgs, ReviewArgs, RunArgs, StartArgs, Verif
 use crate::clock::Clock;
 use crate::error::MedhaError;
 use crate::exit;
-use crate::verbs::exec::{Launch, run_with};
-use crate::verbs::{VerbOutput, block, pr, review, start, verify};
+use crate::verbs::exec::{Launch, Spend, run_with};
+use crate::verbs::{block, pr, review, start, verify};
 use crate::worktree::{self, Worktree};
 
 use super::fault::{Early, Fail, broke, fail, judged, said, tag};
 use super::gate::Base;
 use super::select::{Pick, worktree_path};
-use super::text::{pr_args, substitute, write_brief};
+use super::text::{pr_args, substitute, unmeasured, write_brief};
 
 pub(super) struct Ctx<'a> {
+    pub(super) command: Vec<String>,
     pub(super) cli: &'a Cli,
     pub(super) args: &'a RunArgs,
     pub(super) clock: &'a dyn Clock,
@@ -23,9 +24,11 @@ pub(super) struct Ctx<'a> {
     pub(super) repo: &'a Path,
     pub(super) run_id: &'a str,
     pub(super) fallback: Budget,
+    pub(super) spend: Vec<Spend>,
     pub(super) base: &'a Base,
 }
 
+#[derive(Clone)]
 pub(super) enum Verdict {
     Review(String),
     Blocked(String),
@@ -39,19 +42,6 @@ struct Prepared {
     tree: Worktree,
     brief: PathBuf,
     unmeasured: Option<String>,
-}
-
-fn unmeasured(out: &VerbOutput) -> Option<String> {
-    let line = out
-        .stdout
-        .lines()
-        .find_map(|line| line.strip_prefix("baseline: "))?;
-    line.starts_with("skipped").then(|| {
-        let mut parts = line.split(" · ");
-        let verdict = parts.next().unwrap_or_default();
-        let cause = parts.next().unwrap_or_default();
-        format!("baseline {verdict}: {cause}")
-    })
 }
 
 fn begin(ctx: &Ctx, pick: &Pick, tree: &Worktree) -> Result<(PathBuf, Option<String>), Early> {
@@ -77,7 +67,7 @@ fn begin(ctx: &Ctx, pick: &Pick, tree: &Worktree) -> Result<(PathBuf, Option<Str
             no_baseline: None,
             resume: false,
             worktree: Some(worktree_path(ctx.repo, slug).display().to_string()),
-            harness: None,
+            harness: ctx.args.harness.clone(),
             tier: None,
             escalate: None,
             ask: Vec::new(),
@@ -120,20 +110,28 @@ fn prepare(ctx: &Ctx, pick: &Pick) -> Result<Prepared, Early> {
     }
 }
 
-fn drive(ctx: &Ctx, pick: &Pick, prepared: &Prepared) -> Result<String, Fail> {
+fn drive(ctx: &mut Ctx, pick: &Pick, prepared: &Prepared) -> Result<String, Fail> {
     let slug = pick.slug.as_str();
     let project = ctx.args.project.as_str();
     let tree = &prepared.tree;
     if let Some(why) = &prepared.unmeasured {
         return Err(Fail::Task(why.clone()));
     }
+    let model = ctx.args.model.as_deref().unwrap_or_default();
     let command = ctx
-        .args
         .command
         .iter()
-        .map(|arg| substitute(arg, slug, &tree.path, &prepared.brief))
-        .collect();
+        .map(|arg| {
+            if ctx.args.harness.is_some() {
+                crate::config::expand_argument(arg, slug, &tree.path, &prepared.brief, model)
+                    .ok_or_else(|| Fail::Task("unknown placeholder".to_owned()))
+            } else {
+                Ok(substitute(arg, slug, &tree.path, &prepared.brief))
+            }
+        })
+        .collect::<Result<Vec<_>, _>>()?;
     let launch = Launch {
+        direct: ctx.args.harness.is_some(),
         caps: ctx.fallback.clone(),
         dir: Some(tree.path.clone()),
         env: vec![
@@ -149,8 +147,9 @@ fn drive(ctx: &Ctx, pick: &Pick, prepared: &Prepared) -> Result<String, Fail> {
         optimizing: None,
         command,
     };
-    let (out, code) =
+    let (out, code, spend) =
         run_with(ctx.cli, &exec, ctx.clock, ctx.env, &launch).map_err(broke("driver"))?;
+    ctx.spend.extend(spend);
     if out.exit_code != 0 {
         return Err(Fail::Task(format!("driver stopped: {}", said(&out))));
     }
@@ -251,7 +250,7 @@ fn block_task(ctx: &Ctx, pick: &Pick, reason: &str) -> Result<(), MedhaError> {
     .map(|_| ())
 }
 
-pub(super) fn work(ctx: &Ctx, pick: &Pick) -> (Verdict, String) {
+pub(super) fn work(ctx: &mut Ctx, pick: &Pick) -> (Verdict, String) {
     let prepared = match prepare(ctx, pick) {
         Ok(prepared) => prepared,
         Err(Early::NoSlot) => return (Verdict::NoSlot, String::new()),

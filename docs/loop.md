@@ -33,12 +33,27 @@ Prose for humans only.
 | frontmatter | `night-tasks: <n>` | optional: at most this many tasks per night, 1 to 999 |
 | frontmatter | `night-harness: <list>` | optional: the harnesses the night may drive, in order, such as `claude-code,codex` |
 | frontmatter | `plateau: <n>` | optional: an integer of 2 or more. `medha loop iter-end` records one KPI reading per iteration, and `medha loop check` stops with `21 plateau` when the last `n` readings of the round show no improvement in the KPI's direction. An unreadable reading counts as no movement, but a window with fewer than two numeric readings is a plateau only when every reading in it is unreadable |
+| frontmatter | `discovered: <per-task>/<per-run>` | optional: how many tasks `medha add --discovered-by` may file, per source task and per run. Two integers of 1 or more, `3/10` when left out |
+| frontmatter | `discovered-owner: me\|agent` | optional: who owns a discovered task, `me` when left out. `agent` puts it on the ready queue; an explicit `--owner` wins |
 | body | `- blind:: <sentence>` | **what the number cannot see.** Six words minimum, because a placeholder is a decision not to answer |
 
 `medha loop`, `medha lint`, `medha queue --weekly` and `medha preflight` read the command from that
 one place. The last value a round recorded is not written back into `loop.md`: it lives in
 `.medha/loop-log.md`, which `medha loop round-start` and `round-end` write, and a report quotes it
 or says `unknown`.
+
+## A run cannot file work without end
+
+An agent files what it finds with `medha add --discovered-by <slug>`. Two caps keep a loop from feeding itself:
+
+```
+discovered: 3/10
+discovered-owner: me
+```
+
+`discovered:` is `<per-task>/<per-run>`. `add` counts the tasks whose `**Origin:**` names the same source, and, when the run id is known, the same run. At either cap it refuses with exit 6, names the cap and its value, writes nothing and logs one `discovered-capped` event. A repeat of a slug already filed stays a no-op, checked before the cap, so it never counts against it. Without the key the caps are `3/10`; without a `loop.md` the defaults apply. A value that is not two integers of 1 or more is a contract error (exit 4) for `medha loop` and for `add`.
+
+`discovered-owner: agent` makes a discovered task `owner::agent` instead of `me`, still in `backlog` and never started by `add`, so `medha ready` lists it. `--owner` on the command line wins.
 
 ## A boundary is a wall or a wish
 
@@ -95,6 +110,11 @@ business.
 medha run --project atlas --tasks 3 --budget 25m -- ./driver.sh {slug} {worktree} {brief}
 ```
 
+Instead of `-- <command...>`, use `medha run --project atlas --budget 25m --harness hermes --model example`
+to select a [declared driver](configuration.md#declared-drivers). Supply exactly one command source.
+A missing declaration or required model stops the run before the first task.
+The runner validates literal `quota` terms but does not yet act on them.
+
 `medha run` is the native runner. It takes the ready tasks one at a time, in the order `medha ready`
 lists them. It refuses to start, with exit 6, when `verify.md` is missing or its command is not
 approved, when the base branch does not exist, or when another `medha run` already holds the
@@ -105,7 +125,7 @@ gone is taken over). For each task it checks that a review slot is free, creates
 read), and never from the directory the run was started in. A `.gitignore` of `*` in
 `<repo>/.medha/` keeps all of it out of commits. It starts the task there with a baseline measured
 in that worktree, and a task whose baseline was skipped is blocked before the command runs. The
-command after `--` runs under the task's `budget::`, then the runner verifies, refuses a worktree
+selected command runs under the task's `budget::`, then the runner verifies, refuses a worktree
 with uncommitted files, and pushes, opens the pull request against `<base>` with `--no-auto` and
 moves the task to `review`. Any failure after the start, a push included, leaves the task `blocked`
 with the reason, which names the branch or pull request left behind, and deletes nothing remote.
@@ -113,7 +133,7 @@ A task another writer started first is skipped, not blocked, and the worktree an
 created for it are removed. `--no-pr` skips the push and the pull request and reviews with the
 commit as the trace. `{slug}`, `{worktree}` and `{brief}` in the arguments are replaced, `{brief}`
 being a file with the task's title, description and acceptance under `<repo>/.medha/briefs/`; the
-command gets `MEDHA_RUN`, `MEDHA_TASK` and `MEDHA_PROJECT` in its environment. When the command is a
+command gets `MEDHA_RUN`, `MEDHA_TASK` and `MEDHA_PROJECT` in its environment. When the command after `--` is a
 single shell string the placeholders are substituted unquoted, so a path with spaces or shell
 characters breaks it: pass the command as separate arguments after `--`. A task with no `budget::`
 wall or token cap and no `--budget` carrying one is reported `skipped: no budget` and never
@@ -131,6 +151,16 @@ attempted task ended blocked exits 6. Today whatever else
 runs the rounds (a person, a harness's own loop, `/goal`) still decides how the work inside a round
 happens. What Medha adds is that the condition is written down, checked every round, and named in
 the receipt when it fires.
+
+## The morning digest
+
+A run writes `notes/run-<run-id>.md` in the project and prints its path last. Reusing the id
+replaces that digest, never an unrelated note. Non-kebab or overlong ids use a hash in the
+filename. The note reports the program without arguments, times, stop reason, attempts,
+discoveries and cap refusals. Spend sums the figures behind the driver's `**Budget:**` records;
+missing usage makes token and call totals unknown, not zero. **Needs you** lists work to review
+or unblock. Use `--no-digest` to skip the note; `--dry-run` never writes it. A write failure
+warns without changing the run's exit code. On interruption the digest does not wait for a lock.
 
 ## Why `blind::` is an error when it is missing
 

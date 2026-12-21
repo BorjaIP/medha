@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 use std::path::Path;
 
+use crate::discovered_limits;
 use crate::error::MedhaError;
 use crate::loop_contract::{self, Boundary};
 use crate::night::{self, Night};
@@ -79,13 +80,14 @@ pub(super) fn contract(path: &Path, text: &str) -> Result<Contract, MedhaError> 
                     | "stop"
                     | "plateau"
                     | "model"
-                    | "discovered-owner"
                     | "boundary"
                     | "night"
                     | "night-days"
                     | "night-tasks"
                     | "night-harness"
                     | "night-merge"
+                    | "discovered"
+                    | "discovered-owner"
             ) {
                 return Err(fail(line, &format!("unknown key {key}")));
             }
@@ -157,6 +159,12 @@ pub(super) fn contract(path: &Path, text: &str) -> Result<Contract, MedhaError> 
                 }
                 "night-harness" => {
                     night.harness = night::parse_harness(&value).map_err(|why| fail(line, &why))?
+                }
+                "discovered" => {
+                    discovered_limits::parse_caps(&value).map_err(|why| fail(line, &why))?;
+                }
+                "discovered-owner" => {
+                    discovered_limits::parse_owner(&value).map_err(|why| fail(line, &why))?;
                 }
                 "boundary" => {
                     let (text, enforcement) =

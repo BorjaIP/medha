@@ -4,6 +4,7 @@ pub mod budget;
 pub mod cli;
 pub mod clock;
 pub mod config;
+pub mod discovered_limits;
 pub mod error;
 pub mod exit;
 pub mod harness;

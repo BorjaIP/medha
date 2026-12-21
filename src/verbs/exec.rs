@@ -27,7 +27,13 @@ pub fn run(
     clock: &dyn Clock,
     env: &dyn Fn(&str) -> Option<OsString>,
 ) -> Result<VerbOutput, MedhaError> {
-    run_with(cli, args, clock, env, &Launch::default()).map(|(output, _)| output)
+    run_with(cli, args, clock, env, &Launch::default()).map(|(output, _, _)| output)
+}
+
+pub(crate) struct Spend {
+    pub tokens: Option<u64>,
+    pub calls: Option<u64>,
+    pub seconds: u128,
 }
 
 #[allow(clippy::too_many_lines)]
@@ -37,7 +43,7 @@ pub(crate) fn run_with(
     clock: &dyn Clock,
     env: &dyn Fn(&str) -> Option<OsString>,
     launch: &Launch,
-) -> Result<(VerbOutput, i32), MedhaError> {
+) -> Result<(VerbOutput, i32, Option<Spend>), MedhaError> {
     if args.command.is_empty() {
         return Err(MedhaError::Usage(
             "usage: medha exec <project.md> <slug> -- <command...>".to_owned(),
@@ -99,6 +105,7 @@ pub(crate) fn run_with(
                 exit_code: 8,
             },
             1,
+            None,
         ));
     }
 
@@ -183,10 +190,18 @@ pub(crate) fn run_with(
     let peak = result
         .peak
         .map_or_else(|| "unknown".to_owned(), |value| value.to_string());
+    let spend = Some(Spend {
+        tokens: result.tokens,
+        calls: result.tokens.and(result.calls),
+        seconds,
+    });
     let spent_line = format!(
         "spent {used_tokens} tokens, {used_calls} calls, {} turns, peak {peak}, {seconds}s",
         result.turns
     );
+    if launch.dir.is_some() && result.tokens.is_none() {
+        eprintln!("medha: warning: {slug}: usage unknown; the driver reported no tokens as JSON");
+    }
     if let Some(warning) = loop_record(
         project_dir,
         &format!("**Budget:** {spent_line} · {slug} · {now}"),
@@ -248,6 +263,7 @@ pub(crate) fn run_with(
                 exit_code: 8,
             },
             result.code,
+            spend,
         ));
     }
 
@@ -279,5 +295,6 @@ pub(crate) fn run_with(
             exit_code: 0,
         },
         result.code,
+        spend,
     ))
 }

@@ -88,7 +88,7 @@ printf -- '---\ndiscovered-owner: me\n---\ndiscovered-owner: agent\n' > "$loop_m
 out="$(add "Body override" --slug body-override --discovered-by source --owner agent)"; rc=$?
 [ "$rc" = 6 ] && cmp -s "$note" "$tmp/before-owner.md"; check "loop body text cannot grant agent ownership" "$?"
 
-printf -- '---\ndiscovered-owner: agent\n---\n' > "$loop_md"
+printf -- '---\ndiscovered: 9/20\ndiscovered-owner: agent\n---\n' > "$loop_md"
 out="$(add "Delegated" --slug delegated --discovered-by source)"; rc=$?
 [ "$rc" = 0 ] && grep -q 'owner::agent status::backlog .* slug::delegated$' "$note"; check "loop opt-in defaults discoveries to agent" "$?"
 out="$(add "Explicit" --slug explicit --discovered-by source --owner agent)"; rc=$?
