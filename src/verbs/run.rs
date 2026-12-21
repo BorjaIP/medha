@@ -38,6 +38,7 @@ mod worker;
 use events::record;
 use gate::{RunLease, acceptance_ready, resolve_base};
 use journal::Journal;
+pub(super) use journal::agents::report as agents;
 use select::{caps_a_run, ordered, repo_root, review_state, same_repo, schedule, skip_reason};
 use stops::Stop;
 use worker::{Ctx, Mode, Verdict, work};

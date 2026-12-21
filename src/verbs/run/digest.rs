@@ -8,7 +8,7 @@ use crate::{lock, worktree};
 
 use super::{Ctx, MedhaError, VerbOutput, Verdict, dir_of, month_of, stamp};
 
-fn spend(entries: &[Spend]) -> String {
+pub(super) fn spend(entries: &[Spend]) -> String {
     let total = |field: fn(&Spend) -> Option<u64>| {
         entries
             .iter()
@@ -148,6 +148,14 @@ fn history(ctx: &Ctx, doc: &Document) -> (Vec<(String, Verdict)>, Vec<Spend>) {
     (rows, usage)
 }
 
+pub(super) fn topic(id: &str) -> String {
+    if is_kebab_slug(id) && id.len() < 240 {
+        format!("run-{id}")
+    } else {
+        format!("run-{}", lock::sha256_hex_32(id.as_bytes()))
+    }
+}
+
 fn write(
     ctx: &Ctx,
     file: &Path,
@@ -157,11 +165,7 @@ fn write(
 ) -> Result<VerbOutput, MedhaError> {
     let end = stamp(ctx.clock);
     let id = collapse(ctx.run_id);
-    let topic = if is_kebab_slug(&id) && id.len() < 240 {
-        format!("run-{id}")
-    } else {
-        format!("run-{}", lock::sha256_hex_32(id.as_bytes()))
-    };
+    let topic = topic(&id);
     let program = match ctx.command.as_slice() {
         [line] if ctx.args.harness.is_none() => line.split_whitespace().next(),
         [program, ..] => Some(program.as_str()),

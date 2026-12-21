@@ -65,6 +65,17 @@ or appends it to the task log otherwise. For an ad hoc command, supply the same 
 Keep credentials outside the template and quota list. Medha refuses `Bearer`, `--api-key` and
 `token=` in commands. Only declare trusted executables.
 
+`medha status --agents` lists each project's declared and observed driver labels, never
+the executable. Labels without journals are idle; an unlabeled run is unknown. Each unfinished
+run and the last completion per label have one row per task. The journal supplies the latest
+phase, recorded task spend and evidence path. Age is minutes since start or completion.
+Paused workers stay visible even if the runner has exited; other unfinished runs with a dead
+runner show as interrupted. A PID is not proof of identity.
+
+Outcome, stop reason and whether an attempt needed a person come from the matching digest,
+not live PR state. Missing evidence is unknown, not zero. Use `--json` for the `agents` array.
+This view neither writes files nor contacts the forge and cannot be combined with `--check`.
+
 Write `command` on one line. Unquoted whitespace separates arguments. An unquoted `#`
 at the start of a word begins a comment. Single quotes preserve every character inside.
 In double quotes, backslash escapes only `"`, `\` and `$`; outside quotes it escapes only
