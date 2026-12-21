@@ -43,7 +43,6 @@ for path in prose:
 
 help_text = subprocess.run([binary, "--help"], capture_output=True, text=True).stdout
 verbs = set(re.findall(r"^  ([a-z-]+)\s", help_text.split("Commands:")[1], re.M))
-planned = {"run"}
 fence = re.compile(r"^\s*(?:\$ )?(medha(?:-[a-z]+)?)\s+([a-z][a-z-]*)", re.M)
 span = re.compile(r"`(?:\$ )?(medha) ([a-z][a-z-]*)")
 for path in prose[:-4] + sorted((root / "skills").glob("*/SKILL.md")):
@@ -51,7 +50,7 @@ for path in prose[:-4] + sorted((root / "skills").glob("*/SKILL.md")):
     for pattern in (fence, span):
         for match in pattern.finditer(text):
             program, verb = match.groups()
-            if program != "medha" or (verb not in verbs and verb not in planned):
+            if program != "medha" or verb not in verbs:
                 bad(f"{path.relative_to(root)}: `{program} {verb}` is not a medha command")
 
 protocol = " ".join((root / "docs" / "protocol.md").read_text().split())
@@ -65,14 +64,12 @@ required = (
     (protocol, "docs/protocol.md", "discovered work enters the backlog with an `**Origin:**` and never starts itself"),
     (protocol, "docs/protocol.md", "no harness name is compiled into the binary because drivers are declared in `config.md`"),
     (loop, "docs/loop.md", "`medha run` launches the command the owner declared; what happens inside a launch is the harness's business."),
-    (loop, "docs/loop.md", "`medha run` is planned and not yet in the binary"),
+    (loop, "docs/loop.md", "`medha run` is the native runner. It takes the ready tasks one at a time"),
     (loop, "docs/loop.md", "A run never merges and never closes a task"),
 )
 for text, name, sentence in required:
     if sentence not in text:
         bad(f"{name} lost the sentence {sentence!r}")
-if re.search(r"medha run\b[^.]*\bin (?:the )?`?--help", protocol + loop):
-    bad("a doc claims `medha run` is already in --help")
 
 ci = root / "docs" / "ci.md"
 jobs = 0

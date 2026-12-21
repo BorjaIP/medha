@@ -1115,7 +1115,7 @@ this section exists to prevent.
 | **D13** One executor host per project | the lock is a directory under the vault; Syncthing is transport. Two hosts is a `*.sync-conflict-*`, and `medha lint` reports it rather than merging |
 | **D14** No daemon, no resident scheduler, no self-grading | there is no process to install: every entry point is a `medha` verb, run by whoever asks, and a foreground verb ends when its work ends. Scheduling stays in systemd. Only `me` moves a task to `done` |
 | **D15** N worktrees, one ledger writer at a time | parallel work runs in N worktrees, the ledger admits one writer at a time, and a budget is reserved before a launch, never after it |
-| **D16** A native runner launches only what the owner declared | discovered work enters the backlog with an `**Origin:**` and never starts itself; `medha run` (planned, not yet in the binary) launches only the command the owner declared; what happens inside a launch is the harness's business, and no harness name is compiled into the binary because drivers are declared in `config.md` |
+| **D16** A native runner launches only what the owner declared | discovered work enters the backlog with an `**Origin:**` and never starts itself; `medha run` launches only the command the owner declared; what happens inside a launch is the harness's business, and no harness name is compiled into the binary because drivers are declared in `config.md` |
 
 What this section does **not** promise: that a skill is followed, that a model obeys a refusal in
 prose, or that a transcript cannot contain an instruction. Those are data problems, and the answer

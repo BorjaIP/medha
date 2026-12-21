@@ -1,0 +1,165 @@
+use std::ffi::OsString;
+
+use crate::budget::{Budget, parse_budget};
+use crate::cli::{Cli, RunArgs};
+use crate::clock::Clock;
+use crate::config;
+use crate::error::MedhaError;
+use crate::ledger::Document;
+use crate::lock::{self, LockOptions};
+use crate::paths::state_file;
+use crate::verbs::log::{Prepared, append_event_locked, month_of, prepare_event};
+use crate::verbs::{VerbOutput, dir_of, find_project_in_vault, run_dir, stamp};
+
+mod select;
+mod stops;
+mod worker;
+
+use select::{ordered, repo_root, review_state, same_repo, schedule, skip_reason};
+use stops::Stop;
+use worker::{Ctx, Verdict, work};
+
+const USAGE: &str = "usage: medha run --project P [--tasks N] [--budget SPEC] [--no-pr] [--dry-run] -- <command...>";
+
+fn record(
+    cli: &Cli,
+    dir: &std::path::Path,
+    now: &str,
+    event: (&str, &str, &str),
+    env: &dyn Fn(&str) -> Option<OsString>,
+) -> String {
+    let (name, slug, text) = event;
+    let Prepared::Line { line, .. } = prepare_event(now, name, slug, Some(text)) else {
+        return String::new();
+    };
+    let written = LockOptions::from_env(env, cli.wait.as_deref())
+        .map_err(MedhaError::from)
+        .and_then(|options| lock::acquire_with(dir, &options, env).map_err(MedhaError::from))
+        .and_then(|_guard| append_event_locked(dir, month_of(now), &line));
+    match written {
+        Ok(_) => String::new(),
+        Err(err) => format!("medha: warning: the {name} event of {slug} was not logged: {err}\n"),
+    }
+}
+
+fn run_id(now: &str, env: &dyn Fn(&str) -> Option<OsString>) -> String {
+    match env("MEDHA_RUN").filter(|value| !value.is_empty()) {
+        Some(value) => value.to_string_lossy().into_owned(),
+        None => {
+            let digits: String = now.chars().filter(char::is_ascii_digit).collect();
+            let short = digits
+                .get(digits.len().saturating_sub(6)..)
+                .unwrap_or(&digits);
+            format!("run-{short}-{}", std::process::id())
+        }
+    }
+}
+
+pub fn run(
+    cli: &Cli,
+    args: &RunArgs,
+    clock: &dyn Clock,
+    env: &dyn Fn(&str) -> Option<OsString>,
+) -> Result<VerbOutput, MedhaError> {
+    if args.command.is_empty() {
+        return Err(MedhaError::Usage(USAGE.to_owned()));
+    }
+    if args.tasks == 0 {
+        return Err(MedhaError::Usage("--tasks needs at least 1".to_owned()));
+    }
+    let fallback = match args.budget.as_deref() {
+        Some(spec) => parse_budget(spec).map_err(MedhaError::Usage)?,
+        None => Budget::default(),
+    };
+    let vault = config::resolve_vault(cli.vault.as_deref(), env)?;
+    let file = find_project_in_vault(&vault, &args.project)?;
+    let project_dir = dir_of(&file);
+    let repo = repo_root()?;
+    let doc = Document::read_file(&file)?;
+    if !same_repo(&repo, &run_dir(&project_dir, &doc)) {
+        return Err(MedhaError::Usage(format!(
+            "the repo: of {} does not name the repository of this directory ({})",
+            file.display(),
+            repo.display()
+        )));
+    }
+    let has_fallback = args.budget.is_some();
+    if args.dry_run {
+        let plan = schedule(&doc, &args.project, &repo, has_fallback, args.tasks);
+        return Ok(VerbOutput::new(plan, String::new()));
+    }
+
+    let now = stamp(clock);
+    let id = run_id(&now, env);
+    let mut stderr = record(
+        cli,
+        &project_dir,
+        &now,
+        (
+            "run-started",
+            "-",
+            &format!("run {id} · up to {} task(s)", args.tasks),
+        ),
+        env,
+    );
+    let ctx = Ctx {
+        cli,
+        args,
+        clock,
+        env,
+        repo: &repo,
+        run_id: &id,
+        fallback,
+    };
+    let stop_file = state_file(&project_dir, "stop");
+    let (mut report, mut seen, mut attempted) = (String::new(), Vec::<String>::new(), 0);
+    let stop = loop {
+        if stop_file.exists() {
+            break Stop::Halted;
+        }
+        if attempted >= args.tasks {
+            break Stop::Tasks(attempted);
+        }
+        let doc = Document::read_file(&file)?;
+        let Some(pick) = ordered(&doc)
+            .into_iter()
+            .find(|pick| !seen.contains(&pick.slug))
+        else {
+            break Stop::Drained;
+        };
+        seen.push(pick.slug.clone());
+        if let Some(why) = skip_reason(&pick, has_fallback) {
+            report.push_str(&format!("{}: {why}\n", pick.slug));
+            continue;
+        }
+        let (in_review, cap) = review_state(&doc);
+        if in_review >= cap {
+            break Stop::ReviewCap { in_review, cap };
+        }
+        attempted += 1;
+        let (verdict, warning) = work(&ctx, &pick);
+        stderr.push_str(&warning);
+        let now = stamp(clock);
+        let (name, detail) = match verdict {
+            Verdict::NoSlot => {
+                break Stop::ReviewCap {
+                    in_review: cap,
+                    cap,
+                };
+            }
+            Verdict::Review(trace) => ("review", trace),
+            Verdict::Blocked(reason) => ("blocked", reason),
+        };
+        report.push_str(&format!("{}: {name} ({detail})\n", pick.slug));
+        stderr.push_str(&record(
+            cli,
+            &project_dir,
+            &now,
+            (name, &pick.slug, &format!("run {id} · {detail}")),
+            env,
+        ));
+    };
+    let mut out = stop.finish(report);
+    out.stderr = stderr;
+    Ok(out)
+}
