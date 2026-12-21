@@ -31,6 +31,7 @@ pub fn run(
     run_with(cli, args, clock, env, &Launch::default()).map(|(output, _, _)| output)
 }
 
+#[derive(Clone)]
 pub(crate) struct Spend {
     pub tokens: Option<u64>,
     pub calls: Option<u64>,
@@ -198,10 +199,8 @@ pub(crate) fn run_with(
     if launch.dir.is_some() && result.tokens.is_none() {
         eprintln!("medha: warning: {slug}: usage unknown; the driver reported no tokens as JSON");
     }
-    if let Some(warning) = loop_record(
-        project_dir,
-        &format!("**Budget:** {spent_line} · {slug} · {now}"),
-    ) {
+    let line = format!("**Budget:** {spent_line} · {slug} · {now}");
+    if let Some(warning) = vault::record_spend(project_dir, &options, env, &line) {
         stderr.push_str(&warning);
     }
 

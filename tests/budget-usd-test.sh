@@ -27,6 +27,7 @@ CONTRACT
 } | proj 5
 cat > "$tmp/priced.sh" <<'DRIVER'
 #!/usr/bin/env bash
+[ "$MEDHA_TASK" != t-late ] || sleep 2
 echo '{"type":"result","usage":{"input_tokens":10},"total_cost_usd":3}'
 exec "$@"
 DRIVER
@@ -41,6 +42,18 @@ check "total_cost_usd appears in the task Budget line" "$?"
 out="$(loop check)"; rc=$?
 [ "$rc" = 23 ] && [[ $out == 'stop budget-usd · $6.00/$5.00' ]]
 check "loop check sees the same six dollars" "$?"
+
+{
+  task backlog high t-fast ' budget::5m'
+  task backlog medium t-late ' budget::5m'
+  task backlog low t-extra ' budget::5m'
+} | proj 5
+: > "$LOG"
+loop round-start >/dev/null
+out="$(in_repo run --project atlas --tasks 3 --parallel 2 --no-pr -- bash "$tmp/priced.sh" "${driver[@]}")"; rc=$?
+[ "$rc" = 23 ] && [[ $out == *'budget-usd ($6.00/$5.00)'* ]] && [ "$(status_of t-extra)" = status::backlog ] &&
+  [ "$(cut -d'|' -f1 "$LOG" | sort | paste -sd, -)" = t-fast,t-late ]
+check "parallel admission waits for both costs and refuses a third launch" "$?"
 
 task in-progress high t-free ' budget::5m' | proj 5
 loop round-start >/dev/null

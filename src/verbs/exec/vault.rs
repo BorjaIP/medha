@@ -9,6 +9,18 @@ use crate::ledger::{BlockKind, Document};
 use crate::lock::{self, LockOptions};
 use crate::verbs::{commit, read_snapshot};
 
+pub(super) fn record_spend(
+    dir: &Path,
+    options: &LockOptions,
+    env: &dyn Fn(&str) -> Option<OsString>,
+    line: &str,
+) -> Option<String> {
+    match lock::acquire_with(dir, options, env) {
+        Ok(_guard) => crate::verbs::loop_record(dir, line),
+        Err(err) => Some(format!("medha: warning: {err}: {line}\n")),
+    }
+}
+
 const CLOSE_LOCK_SECS: u64 = 60;
 
 pub(super) fn raw_caps(line: &str) -> (Option<String>, Option<String>) {

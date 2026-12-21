@@ -51,7 +51,9 @@ pub(crate) fn run_captured(mut command: Command, timeout: Duration) -> std::io::
     let code = loop {
         match child.try_wait() {
             Ok(Some(status)) => break Some(status.code().unwrap_or(1)),
-            Ok(None) if Instant::now() < deadline => std::thread::sleep(POLL),
+            Ok(None) if !crate::lock::is_interrupted() && Instant::now() < deadline => {
+                std::thread::sleep(POLL)
+            }
             Ok(None) | Err(_) => {
                 kill_tree(&mut child);
                 break None;

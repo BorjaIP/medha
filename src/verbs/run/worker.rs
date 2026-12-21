@@ -13,15 +13,18 @@ use crate::worktree::{self, Worktree};
 use super::fault::{Early, Fail, block_task, broke, fail, judged, said, tag};
 use super::gate::Base;
 use super::publish::publish;
+use super::retry;
 use super::select::{Pick, worktree_path};
 use super::text::{substitute, unmeasured, write_brief};
 
+#[derive(Clone)]
 pub(super) struct Ctx<'a> {
+    pub(super) deadline: Option<chrono::NaiveDateTime>,
     pub(super) command: Vec<String>,
     pub(super) cli: &'a Cli,
     pub(super) args: &'a RunArgs,
-    pub(super) clock: &'a dyn Clock,
-    pub(super) env: &'a dyn Fn(&str) -> Option<OsString>,
+    pub(super) clock: &'a (dyn Clock + Sync),
+    pub(super) env: &'a (dyn Fn(&str) -> Option<OsString> + Sync),
     pub(super) repo: &'a Path,
     pub(super) journal: &'a super::journal::Journal,
     pub(super) run_id: &'a str,
@@ -74,10 +77,13 @@ fn begin(
 ) -> Result<(PathBuf, Option<String>), Early> {
     let slug = pick.slug.as_str();
     let brief = write_brief(ctx, pick)?;
-    let base = worktree::git(&tree.path, &["rev-parse", "HEAD"])
-        .map_err(|err| Early::Skip(format!("worktree: {err}")))?;
+    let parallel = ctx.args.parallel.unwrap_or(1) > 1;
+    let base = retry::step(parallel, || {
+        worktree::git(&tree.path, &["rev-parse", "HEAD"])
+    })
+    .map_err(|err| Early::Skip(format!("worktree: {err}")))?;
     if mode == Mode::Fresh {
-        ctx.phase(pick, "prepared", 0, &base)
+        retry::step(parallel, || ctx.phase(pick, "prepared", 0, &base))
             .map_err(broke("journal"))?;
     }
     let body = format!(
@@ -86,27 +92,23 @@ fn begin(
         tree.branch,
         tree.path.display()
     );
-    let started = start::run(
-        ctx.cli,
-        &StartArgs {
-            first: Some(slug.to_owned()),
-            second: None,
-            third: None,
-            project: Some(ctx.args.project.clone()),
-            run: Some(body),
-            override_wip: None,
-            no_baseline: None,
-            resume: mode == Mode::Relaunch,
-            worktree: Some(worktree_path(ctx.repo, slug).display().to_string()),
-            harness: ctx.args.harness.clone(),
-            tier: None,
-            escalate: None,
-            ask: Vec::new(),
-            answer: Vec::new(),
-        },
-        ctx.clock,
-        ctx.env,
-    );
+    let args = StartArgs {
+        first: Some(slug.to_owned()),
+        second: None,
+        third: None,
+        project: Some(ctx.args.project.clone()),
+        run: Some(body),
+        override_wip: None,
+        no_baseline: None,
+        resume: mode == Mode::Relaunch,
+        worktree: Some(worktree_path(ctx.repo, slug).display().to_string()),
+        harness: ctx.args.harness.clone(),
+        tier: None,
+        escalate: None,
+        ask: Vec::new(),
+        answer: Vec::new(),
+    };
+    let started = retry::step(parallel, || start::run(ctx.cli, &args, ctx.clock, ctx.env));
     match started {
         Err(err) if err.code() == exit::REVIEW_CAP => Err(Early::NoSlot),
         Err(MedhaError::Interrupted(_)) => Err(Early::Interrupted),
@@ -129,8 +131,13 @@ fn prepare(ctx: &Ctx, pick: &Pick, mode: Mode) -> Result<Prepared, Early> {
         return Err(Early::Skip(reason));
     }
     let base_dir = ctx.repo.join(".medha").join("wt");
-    let tree = worktree::create(ctx.repo, &base_dir, &pick.slug, &ctx.base.from)
-        .map_err(|err| Early::Skip(format!("worktree: {err}")))?;
+    let parallel = ctx.args.parallel.unwrap_or(1) > 1;
+    let tree = retry::step(parallel, || {
+        retry::refs(ctx, || {
+            worktree::create_for_run(ctx.repo, &base_dir, &pick.slug, &ctx.base.from, parallel)
+        })
+    })
+    .map_err(|err| Early::Skip(format!("worktree: {err}")))?;
     if mode == Mode::Verify {
         return Ok(Prepared {
             tree,
@@ -146,7 +153,7 @@ fn prepare(ctx: &Ctx, pick: &Pick, mode: Mode) -> Result<Prepared, Early> {
         }),
         Err(early) => {
             if tree.created {
-                discard(ctx, &tree);
+                retry::refs(ctx, || discard(ctx, &tree));
             }
             Err(early)
         }

@@ -23,10 +23,14 @@ pub(super) struct Journal {
     repo: PathBuf,
     pub base: String,
     pub tasks: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parallel: Option<u8>,
     pub budget: Option<String>,
     pub no_pr: bool,
     #[serde(default)]
     pub harness: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preset: Option<String>,
     #[serde(default)]
     pub no_digest: bool,
     #[serde(skip)]
@@ -41,22 +45,14 @@ pub(super) struct Journal {
     finished: bool,
 }
 
-fn safe_id(id: &str) -> bool {
-    !id.is_empty()
-        && id.len() <= 180
-        && id
-            .bytes()
-            .all(|c| c.is_ascii_alphanumeric() || b"-_.".contains(&c))
-}
-
 impl Journal {
     fn path(&self) -> PathBuf {
         state_file(&self.dir, "runs").join(format!("{}.md", self.id))
     }
 
-    fn append(&self, line: &str, env: Env<'_>) -> Result<(), MedhaError> {
+    fn append(&self, line: &str, env: Env<'_>, terminal: bool) -> Result<(), MedhaError> {
         let options = LockOptions::from_env(env, None)?;
-        let _guard = lock::acquire_with(&self.dir, &options, env)?;
+        let _guard = lock::acquire(&self.dir, &options, env, terminal)?;
         let path = self.path();
         let before = read_snapshot(&path)?;
         let mut after = before.clone();
@@ -73,6 +69,16 @@ impl Journal {
         now: &str,
         env: Env<'_>,
     ) -> Result<Self, MedhaError> {
+        let guard = |width: Option<u8>| {
+            let options = LockOptions::from_env(env, None)?;
+            let held = lock::acquire_with(dir, &options, env)?;
+            if width.unwrap_or(1) > 1 && held.borrowed() {
+                return Err(MedhaError::Refusal(
+                    "--parallel does not support a lock inherited from medha lock run".into(),
+                ));
+            }
+            Ok(held)
+        };
         let pid = std::process::id();
         if args.resume {
             let mut run = Self::all(dir)?
@@ -84,19 +90,21 @@ impl Journal {
                     "interrupted run belongs to another checkout".into(),
                 ));
             }
+            if args.parallel.or(run.parallel).unwrap_or(1) > 1 {
+                drop(guard(args.parallel.or(run.parallel))?);
+            }
             for (_, pgid, identity) in &run.drivers {
                 orphan::cleanup(*pgid, identity, &mut run.report)?;
             }
-            run.append(&format!("**Runner:** {pid} · {now}\n"), env)?;
+            run.append(&format!("**Runner:** {pid} · {now}\n"), env, false)?;
             run.pid = pid;
             return Ok(run);
         }
-        let options = LockOptions::from_env(env, None)?;
-        let _guard = lock::acquire_with(dir, &options, env)?;
+        let _guard = guard(args.parallel)?;
         let runs = state_file(dir, "runs");
         fs::create_dir_all(&runs).map_err(|e| io_failure(&runs, &e))?;
         let created = chrono::Utc::now().timestamp_micros();
-        let id = if safe_id(id) {
+        let id = if super::recipe::safe_id(id) {
             id.to_owned()
         } else {
             format!("run-{created}-{pid}")
@@ -110,9 +118,11 @@ impl Journal {
             repo: repo.into(),
             base: base.into(),
             tasks: args.tasks.unwrap_or(1),
+            parallel: args.parallel.filter(|n| *n > 1),
             budget: args.budget.clone(),
             no_pr: args.no_pr,
             harness: args.harness.clone(),
+            preset: args.preset.clone(),
             no_digest: args.no_digest,
             workers: Vec::new(),
             drivers: Vec::new(),
@@ -169,11 +179,12 @@ impl Journal {
         self.append(
             &format!("**Worker:** {slug} · {phase} · pgid {pgid} · {now}{extra}\n"),
             env,
+            matches!(phase, "reviewed" | "blocked"),
         )
     }
 
     pub fn finish(&self, now: &str, env: Env<'_>) -> Result<(), MedhaError> {
-        self.append(&format!("**Stop:** {now}\n"), env)
+        self.append(&format!("**Stop:** {now}\n"), env, false)
     }
 
     fn state(&self) -> &'static str {
@@ -233,7 +244,11 @@ impl Journal {
     fn parse(dir: &Path, text: &str) -> Option<Self> {
         let mut lines = text.lines();
         let mut run: Self = serde_json::from_str(lines.next()?.strip_prefix("**Run:** ")?).ok()?;
-        if !safe_id(&run.id) || run.pid == 0 || run.tasks == 0 {
+        if !super::recipe::safe_id(&run.id)
+            || run.pid == 0
+            || run.tasks == 0
+            || run.parallel.is_some_and(|n| !(1..=8).contains(&n))
+        {
             return None;
         }
         run.dir = dir.into();
@@ -263,6 +278,8 @@ impl Journal {
                 }
                 if let Some(worker) = run.workers.iter_mut().find(|w| w.0 == slug) {
                     worker.1 = phase.into();
+                } else if phase == "blocked" && pgid == 0 {
+                    run.workers.push((slug.into(), phase.into(), String::new()));
                 } else {
                     let sha = fields.next()?.strip_prefix("base ")?;
                     if !matches!(sha.len(), 40 | 64) || !sha.bytes().all(|b| b.is_ascii_hexdigit())
