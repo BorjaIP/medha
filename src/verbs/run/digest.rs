@@ -225,9 +225,7 @@ pub(super) fn finish(
         return;
     }
     let stop = out.stdout.lines().next_back().unwrap_or_default();
-    match super::retry::step(stop == "stop: admission-error", || {
-        write(ctx, file, start, rows, stop)
-    }) {
+    match write(ctx, file, start, rows, stop) {
         Ok(note) => {
             out.stdout.push_str(&note.stdout);
             out.stderr.push_str(&note.stderr);

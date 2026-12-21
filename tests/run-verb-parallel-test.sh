@@ -25,7 +25,17 @@ cat > "$tmp/bin/git" <<'GIT'
 case " $* " in
   *" rev-parse --verify "*)
     if [ -n "${LOCK_RUN:-}" ] && grep -q '^\*\*Runner:' "$LOCK_RUN" && [ ! -e "$TIMING/held" ]; then
-      "$MEDHA_SHIM_BIN" lock run "$MEDHA_VAULT" -- bash -c 'touch "$TIMING/held"; sleep 0.3' >/dev/null 2>&1 &
+      "$MEDHA_SHIM_BIN" lock run "$MEDHA_VAULT" -- timeout 10 bash -ec '
+        cd "$MEDHA_LOCK_HELD"
+        mv started saved
+        mkfifo started $LOCK_POLLS
+        touch "$TIMING/held"
+        for poll in $LOCK_POLLS saved; do
+          exec 3>started
+          mv "$poll" started
+          exec 3>&-
+        done
+      ' >/dev/null 2>&1 &
       for i in {1..100}; do [ -e "$TIMING/held" ] && break; sleep 0.01; done
     fi ;;
   *" worktree add -B task/busy "*)
@@ -46,11 +56,18 @@ GIT
 chmod +x "$tmp/bin/git"
 journal="$(echo "${note%/*}"/.medha/runs/*.md)"
 sed -i '/^\*\*Stop:/d; s/"no_digest":true/"no_digest":false/' "$journal"
-LOCK_RUN="$journal" in_repo run --project atlas --resume --wait 0 -- true > "$tmp/timeout"
-[ "$?" = 3 ] && grep -q 'lock timed out' "$tmp/timeout" && grep -q 'stop: admission-error' "$tmp/timeout" &&
+LOCK_POLLS='admission digest poll1 poll2 poll3' LOCK_RUN="$journal" in_repo run --project atlas --resume --wait 0 -- true > "$tmp/timeout"
+[ "$?" = 3 ] && grep -q 'lock timed out after 0s' "$tmp/timeout" && grep -q 'stop: admission-error' "$tmp/timeout" &&
+! grep -q 'cannot write run digest' "$tmp/timeout" &&
 grep -q 'stop: admission-error' "${note%/*}"/notes/run-*.md || { cat "$tmp/timeout"; false; }
 check "parallel admission timeout preserves the summary, digest and error" "$?"
 mv "${note%/*}"/notes/run-*.md "$tmp/timeout.md"
+mv "$TIMING/held" "$TIMING/first"
+sed -i '/^\*\*Runner:/d' "$journal"
+proj 5 </dev/null
+MEDHA_LOCK_TIMEOUT=0 LOCK_POLLS=finish LOCK_RUN="$journal" in_repo run --project atlas --resume --parallel 1 --no-digest -- true > "$tmp/finish" &&
+grep -q '^\*\*Stop:' "$journal" && [ -f "$TIMING/held" ] || { cat "$tmp/finish"; false; }
+check "journal finish waits through lock contention" "$?"
 
 {
   task backlog high retry ' budget::2m'

@@ -284,7 +284,7 @@ pub(super) fn run(
         stderr.push_str(&record(ctx.cli, &dir, &now, (name, slug, &event), ctx.env));
     }
     if !matches!(name, "interrupted" | "block-failed") && state.reason != "missing-driver" {
-        ctx.journal.finish(&now, ctx.env)?;
+        ctx.journal.finish(&now, ctx.env, ctx.cli.wait.as_deref())?;
     }
     report.push_str(&format!(
         "{slug}: {name} ({detail})\nstop: {}\n",

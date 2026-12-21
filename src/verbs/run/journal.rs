@@ -64,7 +64,16 @@ impl Journal {
     }
 
     pub fn append(&self, line: &str, env: Env<'_>, terminal: bool) -> Result<(), MedhaError> {
-        let options = LockOptions::from_env(env, None)?;
+        self.append_with(line, env, terminal, LockOptions::from_env(env, None)?)
+    }
+
+    fn append_with(
+        &self,
+        line: &str,
+        env: Env<'_>,
+        terminal: bool,
+        options: LockOptions,
+    ) -> Result<(), MedhaError> {
         let _guard = lock::acquire(&self.dir, &options, env, terminal)?;
         let path = self.path();
         let before = read_snapshot(&path)?;
@@ -207,8 +216,9 @@ impl Journal {
         )
     }
 
-    pub fn finish(&self, now: &str, env: Env<'_>) -> Result<(), MedhaError> {
-        self.append(&format!("**Stop:** {now}\n"), env, false)
+    pub fn finish(&self, now: &str, env: Env<'_>, wait: Option<&str>) -> Result<(), MedhaError> {
+        let options = LockOptions::from_env(env, wait)?.for_run_finish();
+        self.append_with(&format!("**Stop:** {now}\n"), env, false, options)
     }
 
     fn state(&self) -> &'static str {

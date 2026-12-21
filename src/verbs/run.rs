@@ -278,7 +278,7 @@ pub fn run(
         ));
     };
     if !stop.recoverable(args.resume || ctx.quota.stopped()) {
-        journal.finish(&stamp(clock), env)?;
+        journal.finish(&stamp(clock), env, cli.wait.as_deref())?;
     }
     let mut out = stop.finish(report, reviewed, blocked);
     out.stderr = stderr;
