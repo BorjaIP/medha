@@ -124,8 +124,9 @@ The run ends on its first stop: `drained` (nothing ready), `tasks` (`--tasks` at
 `stop-file` (`<project>/.medha/stop` exists), `review-cap` (exit 22: the project already holds
 `review_wip_cap` tasks in review; the runner never passes `--override-wip`), `interrupted` (exit
 130: Ctrl-C ends the run at once and touches no other task; the interrupted task is left `blocked`
-with the reason `interrupted` when the lock can be taken, else `in-progress`, and the report says
-which) or `block-failed` (exit 1: a task failed and could not be blocked). A run whose every
+with the reason `interrupted` when the lock can be taken, else `in-progress`. The report and any
+block reason name the worktree, branch and any known pull request left behind) or `block-failed`
+(exit 1: a task failed and could not be blocked). A run whose every
 attempted task ended blocked exits 6. Today whatever else
 runs the rounds (a person, a harness's own loop, `/goal`) still decides how the work inside a round
 happens. What Medha adds is that the condition is written down, checked every round, and named in
