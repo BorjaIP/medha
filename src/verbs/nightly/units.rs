@@ -6,14 +6,7 @@ use crate::config;
 use crate::error::MedhaError;
 use crate::ledger::Document;
 use crate::night::{Days, Night};
-use crate::paths;
 use crate::verbs::{VerbOutput, run_dir};
-
-const SCRIPT: &str = "integrations/night/run.sh";
-
-pub(super) fn out_dir(project: &Path) -> PathBuf {
-    paths::state_file(project, "night")
-}
 
 fn escaped(text: &str) -> Result<String, MedhaError> {
     if text
@@ -43,34 +36,6 @@ fn weekdays(days: Days) -> String {
     format!("{} ", capitals.join(","))
 }
 
-fn environment(night: &Night, project: &str, paths: [&Path; 4]) -> Result<String, MedhaError> {
-    let [medha, vault, repo, out] = paths;
-    let mut pairs = vec![
-        ("MEDHA", path_text(medha)?),
-        ("VAULT", path_text(vault)?),
-        ("PROJECT", project.to_owned()),
-        ("REPO", path_text(repo)?),
-        ("OUT", path_text(out)?),
-    ];
-    if let Some(window) = night.window {
-        pairs.push(("MAX_MINUTES", window.minutes().to_string()));
-    }
-    if let Some(tasks) = night.tasks {
-        pairs.push(("MAX_TASKS", tasks.to_string()));
-    }
-    if !night.harness.is_empty() {
-        pairs.push((
-            "ORDER",
-            night.harness.join(",").replace("claude-code", "claude"),
-        ));
-    }
-    Ok(pairs
-        .iter()
-        .map(|(key, value)| format!("\"{key}={value}\""))
-        .collect::<Vec<_>>()
-        .join(" "))
-}
-
 pub(super) fn install(
     cli: &Cli,
     print: bool,
@@ -94,30 +59,23 @@ pub(super) fn install(
     let repo = run_dir(dir, &Document::read_file(&dir.join("project.md"))?);
     let medha = std::env::current_exe()
         .map_err(|err| MedhaError::Failure(format!("cannot find the medha binary: {err}")))?;
-    let script = repo.join(SCRIPT);
+    let medha = path_text(&medha)?;
+    let vault = path_text(&vault)?;
+    let repo = path_text(&repo)?;
     let name = format!("medha-night-{project}");
     let service = format!(
-        "[Unit]\nDescription=medha night loop for {project}\n\n[Service]\nType=oneshot\nEnvironment={}\nExecCondition=\"{}\" nightly due --project {project} --vault \"{}\"\nExecStart=\"{}\"\n",
-        environment(night, &project, [&medha, &vault, &repo, &out_dir(dir)])?,
-        path_text(&medha)?,
-        path_text(&vault)?,
-        path_text(&script)?,
+        "[Unit]\nDescription=medha night run for {project}\n\n[Service]\nType=oneshot\nWorkingDirectory={repo}\nExecCondition=\"{medha}\" nightly due --project {project} --vault \"{vault}\"\nExecStart=\"{medha}\" run --project {project} --preset night --vault \"{vault}\"\n"
     );
     let timer = format!(
-        "[Unit]\nDescription=medha night loop for {project}, opens at {}\n\n[Timer]\nOnCalendar={}*-*-* {}:00\nPersistent=false\nUnit={name}.service\n\n[Install]\nWantedBy=timers.target\n",
+        "[Unit]\nDescription=medha night run for {project}, opens at {}\n\n[Timer]\nOnCalendar={}*-*-* {}:00\nPersistent=false\nUnit={name}.service\n\n[Install]\nWantedBy=timers.target\n",
         window.start.format("%H:%M"),
         weekdays(night.days.unwrap_or(Days::ALL)),
         window.start.format("%H:%M"),
     );
-    let warning = if script.is_file() {
-        String::new()
-    } else {
-        format!("medha: warning: {} does not exist\n", script.display())
-    };
     if print {
         return Ok(VerbOutput::new(
             format!("==> {name}.service <==\n{service}\n==> {name}.timer <==\n{timer}"),
-            warning,
+            String::new(),
         ));
     }
     let unit_dir = user_units(env)?;
@@ -136,7 +94,7 @@ pub(super) fn install(
     out.push_str(&format!(
         "systemctl --user daemon-reload\nsystemctl --user enable --now {name}.timer\nsystemctl --user list-timers {name}.timer\n"
     ));
-    Ok(VerbOutput::new(out, warning))
+    Ok(VerbOutput::new(out, String::new()))
 }
 
 fn user_units(env: &dyn Fn(&str) -> Option<OsString>) -> Result<PathBuf, MedhaError> {

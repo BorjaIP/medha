@@ -88,9 +88,12 @@ printf '%s\n' "$timer" | grep -qx "Persistent=false" && ok "the timer does not c
 printf '%s\n' "$timer" | grep -qx "OnCalendar=Mon,Wed \*-\*-\* 22:00:00" && ok "the timer fires when the window opens, on the days listed" || bad "OnCalendar: $timer"
 printf '%s\n' "$service" | grep -q '^ExecCondition=".*/medha" nightly due --project atlas --vault ".*"$' \
   && ok "the service asks medha nightly due first" || bad "ExecCondition: $service"
-printf '%s\n' "$service" | grep -q "^ExecStart=\".*/integrations/night/run.sh\"$" && ok "the service runs run.sh" || bad "ExecStart: $service"
-for pair in MAX_MINUTES=480 MAX_TASKS=2 ORDER=claude PROJECT=atlas; do
-  printf '%s\n' "$service" | grep -qF "\"$pair\"" && ok "the service sets $pair" || bad "no $pair: $service"
+printf '%s\n' "$service" | grep -q '^ExecStart=".*/medha" run --project atlas --preset night --vault ".*"$' \
+  && ok "the service runs the native night preset" || bad "ExecStart: $service"
+printf '%s\n' "$service" | grep -qxF "WorkingDirectory=$tmp/repo" \
+  && ok "the service starts in the project repository" || bad "WorkingDirectory: $service"
+for key in MAX_MINUTES MAX_TASKS ORDER PROJECT; do
+  printf '%s\n' "$service" | grep -qF "$key=" && bad "stale $key: $service" || ok "the service no longer embeds $key"
 done
 
 out="$("$medha" nightly timer --project atlas 2>&1)"; rc=$?
@@ -117,6 +120,15 @@ for line in "window: 22:00-06:00" "next: 2026-12-14 22:00" "lease: none"; do
   printf '%s\n' "$out" | grep -qxF "$line" && ok "status prints $line" || bad "status lacks $line: $out"
 done
 printf '%s\n' "$out" | grep -q "^digest: .*/\.medha/night/digest-2026-12-14\.md$" && ok "status names the last digest" || bad "status digest: $out"
+
+mkdir -p "$tmp/vault/medha/atlas/notes"
+: > "$tmp/vault/medha/atlas/notes/run-native.md"
+echo "pid 123 · since 2026-12-14 22:00" > "$tmp/vault/medha/atlas/.medha/run.lock"
+out="$("$medha" nightly status --project atlas 2>&1)"
+for line in "runner: medha run --preset night" "lease: pid 123 · since 2026-12-14 22:00"; do
+  printf '%s\n' "$out" | grep -qxF "$line" && ok "status prints $line" || bad "status lacks $line: $out"
+done
+printf '%s\n' "$out" | grep -q '^digest: .*/notes/run-native.md$' && ok "status prefers a native digest" || bad "status digest: $out"
 
 "$medha" nightly due --project atlas --retry 30 >/dev/null 2>&1; rc=$?
 [ "$rc" = 2 ] && ok "due refuses the guard-only --retry" || bad "due accepted --retry, exit $rc"

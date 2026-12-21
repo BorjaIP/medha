@@ -1,8 +1,8 @@
 # Nightly preflight
 
-`medha preflight` runs before any unattended round. It is fail-closed: a run that
-starts on a dirty tree or a red baseline produces work nobody can attribute, so the first
-failed check stops it. `--json` prints `checks`, `warnings` and `verdict`.
+The legacy Bash loop calls `medha preflight`; the native timer does not. Run it separately
+if you need these checks. The first failed check stops preflight. `--json` prints `checks`,
+`warnings` and `verdict`.
 
 The repository is `$MEDHA_REPO` or `repo:` in `config.md`. The project is the one whose
 `repo:` names that repository, else the folder with the same name.
@@ -41,22 +41,38 @@ The window is the project's, so it lives in that project's `loop.md` next to the
 night: 22:00-06:00
 night-days: mon-fri
 night-tasks: 3
-night-harness: claude-code,codex
+night-harness: hermes
 ```
 
 | Key | Reads | Left out |
 |---|---|---|
-| `night` | `HH:MM-HH:MM`, two digits each, in the machine's clock. The end may be earlier than the start: the window then crosses midnight. Opening and closing at the same minute is refused | no window: the night never runs |
+| `night` | `HH:MM-HH:MM`, two digits each, in the machine's clock. The end may be earlier than the start: the window then crosses midnight. Opening and closing at the same minute is refused | no timer; no time limit for a manual run |
 | `night-days` | a comma list (`mon,wed,sat`), a range (`mon-fri`, or `sat-mon` across the weekend) or both | every day |
-| `night-tasks` | a whole number from 1 to 999 | the runner's own default, 5 |
-| `night-harness` | a comma list of harness names | the order `medha harness` prints |
-| `night-merge` | `auto` lets the night arm auto-merge on the pull requests it opens; any other value is the same as leaving it out | the night opens pull requests with `--no-auto` and never merges |
+| `night-tasks` | a whole number from 1 to 999 | 5 with the preset, 1 without |
+| `night-harness` | one [declared driver](configuration.md#declared-drivers) from `config.md`; only the first label of a legacy list is used | supply `--harness` or a command after `--` |
+| `night-merge` | the preset refuses `auto` as a contract error; remove it before migrating | the night opens pull requests with `--no-auto` and never merges |
 
 `night-days` applies to the day the window opens: with `night-days: mon-fri`, the Friday night that
 runs past midnight into Saturday is allowed, and the Saturday night that runs into Sunday is not.
 
-An unreadable value is a contract error naming the line, and `medha loop contract` prints what was
-declared.
+Run the preset from the project's checkout:
+
+```sh
+medha run --project atlas --preset night
+medha run --project atlas --preset night --tasks 1 --harness codex --until 05:30
+medha run --project atlas --preset night --resume
+```
+
+This is the [day runner](loop.md), not a separate queue. On a fresh run,
+explicit options override the defaults. Without a driver or command the run refuses to start.
+The timer supplies neither a model nor a fallback budget: choose a driver that needs no
+`{model}` argument, approve `verify.md` and give each task a budget. `--no-digest` suppresses
+the [run note](loop.md#the-morning-digest) and [resume](loop.md#resume-an-interrupted-run) keeps the original driver
+and task limit. Repeat `--preset night` to apply the current window on resume.
+
+Outside the allowed window, or when it ends, the runner reports `stop: window` (exit 0).
+It checks before dispatch, not during a task. `--until HH:MM` replaces the window with the
+next occurrence of that local time, stopping immediately in the named minute.
 
 ```sh
 medha nightly due --project <slug>      # 0 inside the window, 7 outside it or with no window
@@ -87,39 +103,36 @@ systemctl --user list-timers medha-night-<slug>.timer
   machine that was off at 22:00 skips that night and does not start one at 07:00.
 - The service is `Type=oneshot`. `ExecCondition=` runs `medha nightly due` first, and systemd skips the
   service, without marking it failed, when that exits 1 to 254. `ExecStart=` is
-  `integrations/night/run.sh` of the project's checkout.
-- The unit sets `MAX_MINUTES` to the length of the window, `MAX_TASKS` from `night-tasks`, `ORDER` from
-  `night-harness` and `OUT` to `<project>/.medha/night`, where the digests go.
-- One project, one pair of units: each window is its own `OnCalendar` line. A project that changes its
-  window needs `timer` again, and the services of two projects do not coordinate with each other.
+  `medha run --project <slug> --preset night`. Both commands use the same binary and vault.
+  The service starts in the project's checkout and reads the preset at launch.
+- Regenerate the units and reload systemd when migrating from Bash or changing the opening
+  time or days. Changing the driver, task limit or closing time alone needs no new unit.
 - On WSL the distribution needs `systemd=true` in `/etc/wsl.conf`, and nothing runs while WSL is
   stopped.
 
 ### The digest
 
-`integrations/night/run.sh` writes `digest-<YYYY-MM-DD>.md` in `OUT` (`<project>/.medha/night`) when
-a run ends, whatever ended it: an empty board, a cap, the lease lost, a gate stop or a refused
-preflight. It lists the date, the attempts, each task's verdict, its pull request and that pull
-request's state, and, under `## Rows a person can close`, the plan `medha queue --accept-merged`
-printed. The night runs it without `--yes`, so it applies nothing and closes no row: a person
-closes them. `## What waits on you` holds only
-what a person must do: a pull request whose `owner_merge` is pending, a red check, a task that ended
-red with no pull request, a round left open. A night with none of those prints `nothing waits on you`.
-A run that finds the lease held by another writes nothing, so it cannot overwrite that night's digest.
-`medha nightly status` prints the path of the latest one.
+`medha nightly status` shows the runner, the project's latest `notes/run-*.md` by modification
+time (day or night), and the contents of `.medha/run.lock` if present. It falls back to the last
+legacy digest under `.medha/night` if there is no native note. The lease file alone does not
+prove that the process is alive.
 
-### What the loop still cannot check
+### Migrating from the superseded Bash loop
 
-`due` answers one question, whether the clock allows a night. It does not know:
+Keep `integrations/night/` for projects that still need the differences below. Do not schedule
+both implementations: they use different locks. Tests named here live in `tests/`.
 
-- a pull request whose branch went `BEHIND` `main`, which `strict` protection leaves waiting;
-- a red required check on a pull request an earlier night opened;
-- a merge that landed and needs `medha queue --accept-merged --yes` before the board is true; `run.sh`
-  only prints that plan first, it closes nothing, and `due` does not wait for it;
-- who else is working on the board: `run.sh` holds `night.lease` inside its own `OUT` folder, so it
-  stops a second start that shares that `OUT`; two runs with different `OUT` share no lock, and
-  `status` always prints `lease: none` because it does not read the file;
-- a window that closes under a task: `MAX_MINUTES` is read between tasks, and one task can still run
-  past it for up to the driver's own timeout;
-- a `loop.md` that fails the contract: `due` exits 4, systemd skips the night, and the reason is
-  only in the journal.
+| Behaviour | Native coverage and remaining differences |
+|---|---|
+| Schedule and stop | `night-due-test.sh` and `run-verb-preset-test.sh` cover the timer, window and task limit. `run-verb-test.sh` covers an empty queue and `<project>/.medha/stop`, not `OUT/stop`. No `MAX_FAILS` stop after three consecutive failures or relative `MAX_MINUTES` cap. |
+| Preflight and rounds | No automatic preflight, GitHub authentication or Codex flag probe, checkout cleanliness check, fetch, `loop round-start`, `loop check`, KPI or `loop round-end`. Neither implementation calls `medha round` to build a `round/<date>` integration branch or run end-to-end checks there. |
+| Lease | `run-verb-refuse-test.sh`: a live PID blocks a second run (exit 6, not 0); dead PIDs are reclaimed. No host, expiry, renewal or lease-loss stop. Bash locks `OUT/night.lease`: two runs with different `OUT` share no lock. |
+| Drivers and retries | `run-verb-drivers-test.sh` covers a declared driver. Declare Claude Code or Codex yourself. No discovery, built-in prompts, model, permissions, timeout or turn flags, or `ORDER` fallback. Bash only tries the next driver on failure; native relaunch is for interrupted work (`run-verb-resume-test.sh`). |
+| Task selection | `run-verb-test.sh`, `run-verb-guard-test.sh` and `run-verb-refuse-test.sh`: ready tasks, worktrees, start races, review cap and unsafe slug skips. No Bash empty-brief or no-commit verdict, or per-task `base::` pins; `--base` applies to the run (`run-verb-ship-test.sh`). |
+| Verification and push | `run-verb-test.sh` and `run-verb-ship-test.sh`: measured baseline, approved verification, clean push or block. No fixed Cargo and shell reruns, per-task log/status/receipt files, WIP commit, push on red, remote branch deletion and retry, old-tree skip or routine cleanup and prune. |
+| PR text and merging | `run-verb-test.sh` covers PR creation without merging; `pr-template-test.sh` covers the template. The native title and body use the task and verified commit, not the last commit subject and suite output. Only Bash can arm auto-merge (`night-merge-test.sh`). |
+| Digest | `run-verb-digest-test.sh` covers attempts, PR links, spend and review or retry actions. No live merge state, pending owner gate, red checks, open-round warning or merged-row preview. |
+
+The old `OUT/digest-<date>.md` includes, under `## Rows a person can close`, the plan
+`medha queue --accept-merged` printed. It closes nothing. Run that preview separately when
+using the native runner. See `night-loop-test.sh` for the legacy receipts and digest.

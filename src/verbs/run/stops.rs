@@ -2,10 +2,12 @@ use crate::exit;
 use crate::verbs::VerbOutput;
 
 pub(super) enum Stop {
+    BudgetUsd(String),
     Drained,
     Tasks(usize),
     ReviewCap { in_review: usize, cap: usize },
     Halted,
+    Window,
     Interrupted,
     Stuck,
 }
@@ -19,10 +21,27 @@ fn ended(report: String, exit_code: i32) -> VerbOutput {
 }
 
 impl Stop {
+    pub(super) fn recoverable(&self, resume: bool) -> bool {
+        matches!(self, Self::Interrupted | Self::Stuck)
+            || resume
+                && matches!(
+                    self,
+                    Self::Halted | Self::Window | Self::ReviewCap { .. } | Self::BudgetUsd(_)
+                )
+    }
+
     pub(super) fn finish(&self, mut report: String, reviewed: usize, blocked: usize) -> VerbOutput {
         match self {
+            Stop::BudgetUsd(detail) => {
+                report.push_str(&format!("stop: budget-usd ({detail})\n"));
+                return ended(report, exit::LOOP_BUDGET_USD);
+            }
             Stop::Drained => report.push_str("stop: drained\n"),
             Stop::Tasks(count) => report.push_str(&format!("stop: tasks ({count} attempted)\n")),
+            Stop::Window => {
+                report.push_str("stop: window\n");
+                return VerbOutput::new(report, String::new());
+            }
             Stop::Halted => report.push_str("stop: stop-file\n"),
             Stop::Interrupted => {
                 report.push_str("stop: interrupted\n");

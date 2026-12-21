@@ -20,6 +20,7 @@ pub struct Night {
     pub days: Option<Days>,
     pub tasks: Option<u32>,
     pub harness: Vec<String>,
+    pub auto_merge: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -125,7 +126,7 @@ impl Night {
     }
 }
 
-fn clock(text: &str) -> Option<NaiveTime> {
+pub(crate) fn clock(text: &str) -> Option<NaiveTime> {
     NaiveTime::parse_from_str(text, "%H:%M")
         .ok()
         .filter(|at| at.format("%H:%M").to_string() == text)
