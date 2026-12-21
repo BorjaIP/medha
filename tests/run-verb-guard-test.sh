@@ -9,6 +9,7 @@ pid=$!
 for _ in $(seq 100); do [ -e "$HUNG" ] && break; sleep 0.1; done
 kill -INT "$pid"; wait "$pid"; rc=$?
 [ "$rc" = 130 ]; check "an interrupt during the driver ends the run with exit 130" "$?"
+grep -q "stop: interrupted" "${note%/*}"/notes/run-*.md; check "interruption writes a digest" "$?"
 [ "$(status_of t-next)" = status::backlog ] && [ ! -e "$repo/.medha/wt/t-next" ] && [ "$(grep -c '^t-next|' "$LOG")" = 0 ]
 check "an interrupt leaves every other task untouched" "$?"
 case "$(status_of t-hang)" in

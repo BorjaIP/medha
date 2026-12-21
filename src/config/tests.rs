@@ -71,6 +71,7 @@ fn the_documented_keys_are_the_keys_read_with_the_defaults_used() {
             "vault",
             "vaults",
             "harnesses",
+            "drivers",
             "review",
             "repo",
             "land.threshold",

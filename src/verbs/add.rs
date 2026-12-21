@@ -6,6 +6,7 @@ use crate::budget::parse_budget;
 use crate::cli::{AddArgs, Cli};
 use crate::clock::Clock;
 use crate::config;
+use crate::discovered_limits::Limits;
 use crate::error::MedhaError;
 use crate::ledger::{BlockKind, Document, NewTask};
 use crate::lock::{self, LockOptions};
@@ -17,6 +18,7 @@ use crate::verbs::{
 };
 
 mod discovered;
+pub(super) use discovered::parts as origin_parts;
 
 fn list_of(
     flag: &str,
@@ -83,7 +85,6 @@ pub fn run(
         }
         discovered::refuse_high(&args.priority)?;
     }
-
     let title = safe_text(&raw_title);
     let text = |value: &Option<String>| {
         value
@@ -109,12 +110,14 @@ pub fn run(
     let project_dir = dir_of(&file);
     let options = LockOptions::from_env(env, cli.wait.as_deref())?;
     let _guard = lock::acquire_with(&project_dir, &options, env)?;
-    let owner = if args.discovered_by.is_some() {
-        discovered::owner(&project_dir, args.owner.as_deref())?
-    } else {
-        args.owner.as_deref().unwrap_or("agent")
-    }
-    .to_owned();
+    let limits = match &args.discovered_by {
+        Some(_) => crate::verbs::r#loop::declared_discovered(&project_dir)?,
+        None => Limits::default(),
+    };
+    let owner = match &args.discovered_by {
+        Some(_) => discovered::owner(&limits.owner, args.owner.as_deref())?,
+        None => args.owner.clone().unwrap_or_else(|| "agent".to_owned()),
+    };
 
     let before = read_snapshot(&file)?;
     let mut doc = Document::from_bytes(&before)?;
@@ -147,6 +150,7 @@ pub fn run(
     if let Some(source) = &args.discovered_by {
         if created {
             let origin = discovered::origin(&doc, source, &now, env)?;
+            discovered::refuse_capped(&doc, &origin, &limits, &project_dir, &slug, &now)?;
             blocks.push((BlockKind::Origin, origin));
         } else {
             let text = format!("discovered by {source}");

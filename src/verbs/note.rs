@@ -75,6 +75,16 @@ pub fn run(
     clock: &dyn Clock,
     env: &dyn Fn(&str) -> Option<OsString>,
 ) -> Result<VerbOutput, MedhaError> {
+    write(cli, args, clock, env, false)
+}
+
+pub(super) fn write(
+    cli: &Cli,
+    args: &NoteArgs,
+    clock: &dyn Clock,
+    env: &dyn Fn(&str) -> Option<OsString>,
+    digest: bool,
+) -> Result<VerbOutput, MedhaError> {
     let topic = &args.topic;
     if !is_kebab_slug(topic) {
         return Err(MedhaError::Usage(format!(
@@ -106,7 +116,7 @@ pub fn run(
     let file = find_project_in_vault(&vault, &args.project)?;
     let project_dir = dir_of(&file);
     let options = LockOptions::from_env(env, cli.wait.as_deref())?;
-    let _guard = lock::acquire_with(&project_dir, &options, env)?;
+    let _guard = lock::acquire(&project_dir, &options, env, digest)?;
 
     let project_before = read_snapshot(&file)?;
     let mut project_doc = Document::from_bytes(&project_before)?;
@@ -134,7 +144,11 @@ pub fn run(
     let notes = project_dir.join("notes");
     let path = notes.join(format!("{topic}.md"));
     let before = path.exists().then(|| read_snapshot(&path)).transpose()?;
-    let appended = match &before {
+    let prior = before.as_ref().filter(|bytes| {
+        let marker = body.lines().next().unwrap_or_default();
+        !digest || !bytes.starts_with(format!("# {title}\n\n{marker}\n").as_bytes())
+    });
+    let appended = match prior {
         Some(_) if !args.append => {
             return Err(MedhaError::Contract(format!(
                 "note already exists: {}; pass --append to add a dated section",
@@ -150,7 +164,7 @@ pub fn run(
         None => false,
     };
 
-    let after = match &before {
+    let after = match prior {
         Some(bytes) => {
             let eol = dominant_eol(bytes);
             let gap = if bytes.ends_with(b"\n") { "" } else { eol };
@@ -179,7 +193,7 @@ pub fn run(
             "medha: warning: redacted a secret in the text of note \"{topic}\"\n"
         ));
     }
-    let stdout = if cli.json {
+    let stdout = if cli.json && !digest {
         json_pretty(&json!({
             "action": if appended { "appended" } else { "created" },
             "linked_task": args.link_task,

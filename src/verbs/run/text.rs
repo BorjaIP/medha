@@ -1,10 +1,24 @@
 use std::path::{Path, PathBuf};
 
 use crate::cli::PrArgs;
+use crate::verbs::VerbOutput;
 
 use super::fault::{Fail, fail};
 use super::select::Pick;
 use super::worker::Ctx;
+
+pub(super) fn unmeasured(out: &VerbOutput) -> Option<String> {
+    let line = out
+        .stdout
+        .lines()
+        .find_map(|line| line.strip_prefix("baseline: "))?;
+    line.starts_with("skipped").then(|| {
+        let mut parts = line.split(" · ");
+        let verdict = parts.next().unwrap_or_default();
+        let cause = parts.next().unwrap_or_default();
+        format!("baseline {verdict}: {cause}")
+    })
+}
 
 pub(super) fn substitute(arg: &str, slug: &str, tree: &Path, brief: &Path) -> String {
     arg.replace("{slug}", slug)
