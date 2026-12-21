@@ -75,16 +75,18 @@ pub(super) fn run(
     ctx: &mut Ctx,
     file: &Path,
     mut stderr: String,
+    max_fails: usize,
 ) -> Result<VerbOutput, MedhaError> {
     let (send, receive) = mpsc::channel();
     let mut plan = Plan::new(ctx);
+    let mut failures = ctx.journal.failures;
     let mut spend = Vec::new();
     let mut stop = None;
     let mut error = None;
     std::thread::scope(|scope| {
         loop {
             if stop.is_none() && error.is_none() {
-                match plan.next(ctx, file) {
+                match plan.next(ctx, file, failures.stop(max_fails)) {
                     Ok(Admission::Launch(pick, mode, slot)) => {
                         let send = send.clone();
                         let mut local = ctx.clone();
@@ -118,6 +120,8 @@ pub(super) fn run(
                 result.unwrap_or_else(|_| (panic_verdict(ctx, &pick), String::new()));
             stderr.push_str(&warning);
             match &verdict {
+                Verdict::Blocked(_) => failures.record("blocked"),
+                Verdict::Review(_) => failures.record("reviewed"),
                 Verdict::Paused(reason) => stop = Some(reason.clone()),
                 Verdict::Interrupted(_) => stop = Some(Stop::Interrupted),
                 Verdict::Stuck(_) => stop = Some(Stop::Stuck),

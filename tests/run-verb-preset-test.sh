@@ -92,4 +92,39 @@ check "parallel workers share the original night task total and declared driver"
 digest="$project/notes/run-closed.md"
 [ "$(grep -c '^Run ID: closed$' "$digest")" = 1 ] && [ "$(grep -c '^| t-.* | review |' "$digest")" = 2 ]
 check "both workers appear in one digest under the original id" "$?"
+{
+  task backlog high t-fail ' budget::5m'
+  task backlog high t-green ' budget::5m'
+  task backlog medium t-red ' budget::5m'
+  task backlog medium t-skip ''
+  task backlog medium t-dirty ' budget::5m'
+  task backlog low t-next ' budget::5m'
+} | proj 5
+contract 'max-fails: 0'
+out="$(in_repo run --project atlas --tasks 5 -- "${driver[@]}")"
+[ "$?" = 4 ] && [[ "$out" == *max-fails* ]] && [ "$(status_of t-fail)" = status::backlog ]
+check "an invalid failure limit refuses dispatch" "$?"
+contract 'max-fails: 2'
+out="$(in_repo run --project atlas --tasks 5 -- "${driver[@]}")"
+[ "$?" = 6 ] && [[ "$out" == *'stop: failures (2 consecutive blocked)'* ]] &&
+  [ "$(status_of t-fail)" = status::blocked ] && [ "$(status_of t-green)" = status::review ] &&
+  [ "$(status_of t-red)" = status::blocked ] && [ "$(status_of t-dirty)" = status::blocked ] &&
+  [ "$(status_of t-next)" = status::backlog ]
+check "review resets the streak, skips do not, and two blocks stop before the next task" "$?"
+{
+  for i in 1 2 3 4; do task backlog high "serial-$i" ' budget::5m'; done
+} | proj 5
+contract
+out="$(preset -- false)"
+[ "$?" = 6 ] && [[ "$out" == *'stop: failures (3 consecutive blocked)'* ]] && [ "$(status_of serial-4)" = status::backlog ]
+check "the night preset defaults to three consecutive blocks" "$?"
+{
+  for i in 1 2 3; do task backlog high "parallel-$i" ' budget::5m'; done
+} | proj 5
+contract 'max-fails: 1'
+out="$(preset --parallel 2 -- false)"
+[ "$?" = 6 ] && [[ "$out" == *'stop: failures (1 consecutive blocked)'* ]] &&
+  [ "$(status_of parallel-1)" = status::blocked ] && [ "$(status_of parallel-2)" = status::blocked ] &&
+  [ "$(status_of parallel-3)" = status::backlog ]
+check "the pool drains admitted workers but does not refill at the failure limit" "$?"
 finish "all night preset checks passed"

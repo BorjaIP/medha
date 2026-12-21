@@ -31,6 +31,7 @@ Prose for humans only.
 | frontmatter | `night: <HH:MM>-<HH:MM>` | optional: the window the night loop may run in, in the machine's clock. `22:00-06:00` crosses midnight. See [nightly.md](nightly.md) |
 | frontmatter | `night-days: <list or range>` | optional: the days a window may open on, `mon-fri` or `mon,wed,sat`. A window that crosses midnight belongs to the day it opens. Left out, every day |
 | frontmatter | `night-tasks: <n>` | optional: at most this many tasks per night, 1 to 999 |
+| frontmatter | `max-fails: <n>` | optional: stop a native run after this many consecutive blocked tasks, positive integer, default 3 |
 | frontmatter | `night-harness: <label>` | the night preset's declared driver, such as `hermes`; only the first label of a legacy list is used |
 | frontmatter | `usd: 5usd` under `budget:` | optional: `medha loop check` and `medha run` stop with `23 budget-usd` when reported spend reaches the limit or a launch reports no cost. With `--parallel 2` and a $5 cap, two $3 launches can finish but no third starts in that open round. |
 | frontmatter | `plateau: <n>` | optional: an integer of 2 or more. `medha loop iter-end` records one KPI reading per iteration, and `medha loop check` stops with `21 plateau` when the last `n` readings of the round show no improvement in the KPI's direction. An unreadable reading counts as no movement, but a window with fewer than two numeric readings is a plateau only when every reading in it is unreadable |
@@ -145,11 +146,10 @@ a wall or token cap in `budget::` (or `--budget` if absent) are skipped. USD, at
 With a round cap, the pool checks spend before admission and drains active workers before refilling. Concurrent launches can overshoot together.
 
 The run ends on its first stop: `budget-usd` (exit 23, before the next launch), `drained` (nothing ready), `tasks` (`--tasks` attempted, default 1),
-`stop-file` (`<project>/.medha/stop` exists), `review-cap` (exit 22: the project already holds
-`review_wip_cap` tasks in review; the runner never passes `--override-wip`), `interrupted` (exit
-130: SIGINT or SIGTERM stops admission, signals all active driver groups and waits for them).
-The report names interrupted tasks' states, plus the worktree, branch and any known pull request left behind. A failure blocks only that worker's task. If blocking fails,
-the task stays in progress (`block-failed`, exit 1). If all attempted tasks block, exit 6.
+`stop-file` (`<project>/.medha/stop` exists), `review-cap` (exit 22 at `review_wip_cap`; no `--override-wip`), or `failures` (exit 6 at `max-fails`).
+Count blocked workers in completion order, including journaled outcomes on resume. Review resets the count; skips do not. Admitted workers drain.
+SIGINT or SIGTERM stops admission, signals active driver groups and waits (`interrupted`, exit 130). The report lists task states, worktrees, branches and known pull requests.
+If blocking fails, the task stays in progress (`block-failed`, exit 1). If all attempted tasks block, exit 6.
 
 ### Driver quota
 

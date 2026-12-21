@@ -31,6 +31,7 @@ impl Journal {
                 let mut fields = line.strip_prefix("**Worker:** ")?.split(" · ");
                 let slug = fields.next()?;
                 let phase = fields.next()?;
+                run.failures.record(phase);
                 let pgid = fields.next()?.strip_prefix("pgid ")?.parse().ok()?;
                 let _time = fields.next()?;
                 if !crate::worktree::is_task_slug(slug) {

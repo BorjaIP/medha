@@ -15,6 +15,7 @@ pub(super) struct Contract {
     pub(super) direction: String,
     pub(super) stop: Option<String>,
     pub(super) plateau: Option<u64>,
+    pub(super) max_fails: usize,
     pub(super) cents: Option<u64>,
     pub(super) tokens: u64,
     pub(super) wall: u64,
@@ -44,6 +45,7 @@ pub(super) fn contract(path: &Path, text: &str) -> Result<Contract, MedhaError> 
     let mut direction = None;
     let mut stop = None;
     let mut plateau = None;
+    let mut max_fails = super::DEFAULT_MAX_FAILS;
     let mut cents = None;
     let mut tokens = None;
     let mut wall = None;
@@ -81,6 +83,7 @@ pub(super) fn contract(path: &Path, text: &str) -> Result<Contract, MedhaError> 
                     | "stages"
                     | "stop"
                     | "plateau"
+                    | "max-fails"
                     | "model"
                     | "boundary"
                     | "night"
@@ -129,6 +132,13 @@ pub(super) fn contract(path: &Path, text: &str) -> Result<Contract, MedhaError> 
                 }
                 "gates" => check_gates(&value).map_err(|why| fail(line, &why))?,
                 "stop" => stop = Some(value),
+                "max-fails" => {
+                    max_fails = value
+                        .parse()
+                        .ok()
+                        .filter(|n| digits(&value) && *n > 0)
+                        .ok_or_else(|| fail(line, "max-fails: expected a positive integer"))?;
+                }
                 "discovered-owner" if !matches!(value.as_str(), "me" | "agent") => {
                     return Err(fail(line, "discovered-owner: expected me or agent"));
                 }
@@ -273,6 +283,7 @@ pub(super) fn contract(path: &Path, text: &str) -> Result<Contract, MedhaError> 
         direction: direction.unwrap_or_default(),
         stop,
         plateau,
+        max_fails,
         cents,
         tokens: tokens.unwrap_or(0),
         wall: wall.unwrap_or(0),

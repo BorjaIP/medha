@@ -91,7 +91,17 @@ impl Plan {
         }
     }
 
-    pub fn next(&mut self, ctx: &Ctx, file: &Path) -> Result<Admission, MedhaError> {
+    pub fn next(
+        &mut self,
+        ctx: &Ctx,
+        file: &Path,
+        failure_stop: Option<Stop>,
+    ) -> Result<Admission, MedhaError> {
+        if self.prior == ctx.journal.workers.len()
+            && let Some(stop) = failure_stop
+        {
+            return Ok(Admission::Stop(stop));
+        }
         if let Err(stop) = ctx.quota.wait(ctx) {
             return Ok(Admission::Stop(stop));
         }
@@ -146,6 +156,9 @@ impl Plan {
                 };
                 job
             } else {
+                if let Some(stop) = failure_stop {
+                    return Ok(Admission::Stop(stop));
+                }
                 if self.attempted >= ctx.journal.tasks {
                     return Ok(self.exhausted(Stop::Tasks(self.attempted)));
                 }

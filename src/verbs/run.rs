@@ -15,6 +15,7 @@ use crate::worktree;
 mod admit;
 mod digest;
 mod events;
+mod failures;
 mod fault;
 mod gate;
 mod goal;
@@ -83,6 +84,7 @@ pub fn run(
         return Ok(plan);
     }
     acceptance_ready(&project_dir)?;
+    let max_fails = crate::verbs::r#loop::max_fails(&project_dir)?;
     let now = stamp(clock);
     let _lease = RunLease::take(&project_dir, &now)?;
     let fresh_base = if args.resume {
@@ -148,14 +150,20 @@ pub fn run(
         return goal::run(&mut ctx, &file, spec, stderr);
     }
     if args.parallel.unwrap_or(1) > 1 {
-        return pool::run(&mut ctx, &file, stderr);
+        return pool::run(&mut ctx, &file, stderr, max_fails);
     }
     let mut report = journal.report.clone();
     let mut seen: Vec<_> = journal.workers.iter().map(|w| w.0.clone()).collect();
     let mut attempted = seen.len();
     let mut pending = journal.workers.iter();
+    let mut failures = journal.failures;
     let (mut reviewed, mut blocked) = (0usize, 0usize);
     let stop = loop {
+        if pending.len() == 0
+            && let Some(stop) = failures.stop(max_fails)
+        {
+            break stop;
+        }
         if lock::is_interrupted() {
             break Stop::Interrupted;
         }
@@ -268,6 +276,7 @@ pub fn run(
             "blocked"
         };
         journal.phase(&pick.slug, phase, 0, "", &now, env)?;
+        failures.record(phase);
         report.push_str(&format!("{}: {name} ({detail})\n", pick.slug));
         stderr.push_str(&record(
             cli,
