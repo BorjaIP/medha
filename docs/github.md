@@ -1,7 +1,6 @@
 # The GitHub side
 
-A pull request goes from open to a closed task with nobody in the middle. GitHub hosts the merge,
-the binary closes the ledger and the only settings involved live on the repository, not on a machine.
+GitHub merges the pull request. Medha checks the merge before closing the task in the ledger.
 This page is the whole wiring: what to switch on, what to check and what to run when something is
 stuck.
 
@@ -25,8 +24,8 @@ With it on, arming takes one call and there is nothing else to keep alive:
 gh pr merge <n> --auto --squash --delete-branch
 ```
 
-GitHub holds the pull request and merges it the instant the required checks pass. `medha pr` does this
-for you and skips it for `--draft`.
+GitHub merges when the required checks pass. Standalone `medha pr` tries to arm auto-merge
+unless you pass `--draft` or `--no-auto`. Check its output to see whether arming succeeded.
 
 ## 2. Make the checks required
 
@@ -95,21 +94,31 @@ gh pr checks <n>          # and read the review comment for the verdict behind t
 
 ## 4. The lifecycle, in commands
 
+**Loop policy (planned: run-merge-close-loop).** The loop always arms squash auto-merge for PRs
+targeting the default branch only. With `close: merged` in the project's `loop.md`, the loop
+closes the task itself once the merge commit is on `origin/main`, taking a one-line lesson from
+the PR title.
+
+Today the [native runner](loop.md) passes `--no-auto`. Here is the standalone workflow:
+
 | Step | Who | Command | What it proves |
 |---|---|---|---|
 | claim | agent | `medha start <slug>` | `status::in-progress` plus `**Run:** started <date> <time>` |
+| open | agent | `medha pr …` | the body follows the template; check for `auto-merge armed` |
 | finish | agent | `medha review <slug> --trace "PR #<n>"` | the task finished and names its pull request |
-| arm | agent | `medha pr …` | the body follows the template, auto-merge armed |
+| release | the owner | **Review deployments** on the run | only when `owner_merge` waits: the owner read a sensitive or oversized diff |
 | merge | GitHub | none | the required checks passed |
-| release | the owner | **Review deployments** on the run, or merge by hand | only when `owner_merge` waits: the owner read a sensitive or oversized diff |
-| close | whoever runs next | `medha queue <project> --accept-merged` | the merge commit is on `origin/main` |
 
-The trace has to carry `PR #<n>`. A squash merge creates a new commit, so the branch head is never an
-ancestor of `origin/main` and a trace that only holds the head sha can never be proved. `--accept-merged`
-resolves `PR #<n>` to the merge commit and closes the task with the trace as its lesson.
+Keep `PR #<n>` in the trace: a squash creates a new commit, so the branch head alone is not proof.
+After the merge, choose the scope:
 
-Run the close step at the start of a dispatch, before new work is chosen. It is one command, it is
-idempotent and it is the only thing that keeps the board honest after a merge.
+- **Project:** `medha queue <project> --accept-merged` previews eligible tasks without writing.
+  Check the list, then run `medha queue <project> --accept-merged --yes --lesson "<lesson>"`.
+  One lesson applies to the whole batch. If omitted, the current CLI uses the first line of each
+  trace, not the PR title.
+- **One task:** `medha done <slug> --merged <n> --lesson "<lesson>"` checks that the task names
+  the PR and that its merge commit is on `origin/main`. For agent tasks a lesson is required.
+  Use one line that does not repeat the task title.
 
 ## 5. Red is unfinished work
 
@@ -120,8 +129,8 @@ the reason so the next run picks it up on the same branch:
 medha queue <project> --back <slug> "PR Agent - Review: secrets-in-diff"
 ```
 
-A required check that is **waiting** is not red. `owner_merge` waiting means the diff is the owner's
-to merge: do not send the task back, do not push to "fix" it, do not approve the run with the
+A required check that is **waiting** is not red. `owner_merge` waiting means the owner must review
+the diff: do not send the task back, do not push to "fix" it, do not approve the run with the
 owner's token. `medha queue --land` refuses it at once with `waits for its owner` and records `owner`
 in `land.json`; it never polls it. Only a rejected run is red, and only then does the task go back.
 
@@ -137,7 +146,7 @@ to four rounds.
   the pull request's checks, reads the `merge_scope` summary and approves or rejects it.
 - **`CONFLICTING` after several merges.** The usual collision is `CHANGELOG.md`: every pull request
   adds a bullet at the top. Resolve it on the branch, keep both bullets.
-- **The pull request merged and the task did not close.** Nothing ran the close step. Run
+- **The pull request merged and the task did not close.** Run
   `medha queue <project> --accept-merged --dry-run` and read what it classifies. If it says nothing is
   on main, the trace carries a sha that is not the merge commit, or no `PR #<n>`.
 - **The reviewer says `skipping`.** The cap in section 3, or the workflow's own skip conditions
@@ -147,6 +156,5 @@ to four rounds.
 
 - No systemd unit, no cron, no `launchd` job. A loop that only works on the machine where somebody
   installed it is not part of the framework.
-- No webhook receiver. The merge is GitHub's job and the ledger closes on the next command that
-  touches it.
+- No webhook receiver. Merging on GitHub and closing the ledger are separate steps.
 - No cache file for the board. The panel reads the task, the `**Run:**` stamp and `PR #<n>`.

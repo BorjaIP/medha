@@ -55,6 +55,8 @@ for path in prose[:-4] + sorted((root / "skills").glob("*/SKILL.md")):
 
 protocol = " ".join((root / "docs" / "protocol.md").read_text().split())
 loop = " ".join((root / "docs" / "loop.md").read_text().split())
+github = " ".join((root / "docs" / "github.md").read_text().split())
+concepts = " ".join((root / "docs" / "concepts.md").read_text().split())
 nightly = " ".join((root / "docs" / "nightly.md").read_text().split())
 required = (
     (protocol, "docs/protocol.md", "**D14** No daemon, no resident scheduler, no self-grading"),
@@ -66,7 +68,15 @@ required = (
     (protocol, "docs/protocol.md", "no harness name is compiled into the binary because drivers are declared in `config.md`"),
     (loop, "docs/loop.md", "`medha run` launches the command the owner declared; what happens inside a launch is the harness's business."),
     (loop, "docs/loop.md", "`medha run` is the native runner. It takes the ready tasks one at a time"),
-    (loop, "docs/loop.md", "A run never merges and never closes a task"),
+    (loop, "docs/loop.md", "Today `medha run` passes `--no-auto`"),
+    (loop, "docs/loop.md", "`night-merge: auto`"),
+    (loop, "docs/loop.md", "The loop always arms squash auto-merge, but only for PRs targeting the default branch"),
+    (loop, "docs/loop.md", "the loop closes the task once the PR's merge commit is on `origin/main`"),
+    (loop, "docs/loop.md", "a one-line lesson from the PR title"),
+    (github, "docs/github.md", "`medha queue <project> --accept-merged` previews"),
+    (github, "docs/github.md", '`medha queue <project> --accept-merged --yes --lesson "<lesson>"`'),
+    (github, "docs/github.md", '`medha done <slug> --merged <n> --lesson "<lesson>"`'),
+    (concepts, "docs/concepts.md", "Only the owner runs `medha queue --land`"),
     (nightly, "docs/nightly.md", "two runs with different `OUT` share no lock"),
     (nightly, "docs/nightly.md", "under `## Rows a person can close`, the plan `medha queue --accept-merged` printed"),
     (protocol, "docs/protocol.md", "The owner runs `--land` on a terminal; the night never passes `--yes` or `--land`"),
@@ -74,6 +84,18 @@ required = (
 for text, name, sentence in required:
     if sentence not in text:
         bad(f"{name} lost the sentence {sentence!r}")
+for page, name in ((loop, "loop"), (github, "github"), (concepts, "concepts")):
+    for term in ("planned: run-merge-close-loop", "`close: merged`"):
+        if term not in page:
+            bad(f"docs/{name}.md lost {term!r}")
+
+denial = re.compile(r"\b(?:loop|run|runner) (?:never|does not|cannot|can't) (?:auto-)?(?:merges?|closes?)\b", re.I)
+for path in (root / "docs").glob("*.md"):
+    plain = re.sub(r"[`*_]", "", " ".join(path.read_text().split()))
+    match = denial.search(plain)
+    if match:
+        bad(f"{path.relative_to(root)} contradicts the loop policy: {match.group()!r}")
+
 if "there is no night lease" in nightly:
     bad("docs/nightly.md says there is no night lease")
 digest_script = (root / "integrations" / "night" / "digest.sh").read_text()
