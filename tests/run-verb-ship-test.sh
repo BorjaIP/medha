@@ -68,4 +68,69 @@ out="$(in_repo run --project atlas --base nowhere -- "${driver[@]}")"; rc=$?
 check "a base that exists nowhere refuses the run with exit 6" "$?"
 git -C "$repo" checkout -q main
 
+cat > "$tmp/bin/gh" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$GHLOG"
+case "$*" in
+  "pr create "*"--head task/t-squash"*) echo https://github.com/o/r/pull/7 ;;
+  "pr create "*"--head task/t-open"*) echo https://github.com/o/r/pull/8 ;;
+  "pr view 7 "*) cat "$GHLOG.7" ;;
+  "pr view 8 "*) echo '{"state":"OPEN","mergeCommit":null}' ;;
+  *) exit 1 ;;
+esac
+EOF
+{
+  task backlog high t-squash ' budget::5m'
+  task backlog medium t-open ' budget::5m'
+} | proj 5
+out="$(in_repo run --project atlas --tasks 2 -- "${driver[@]}")"; rc=$?
+[ "$rc" = 0 ] && [ "$(status_of t-squash)" = status::review ] && [ "$(status_of t-open)" = status::review ] &&
+  block t-squash | grep -F '**Trace:**' | grep -Fq 'PR https://github.com/o/r/pull/7' &&
+  block t-open | grep -F '**Trace:**' | grep -Fq 'PR https://github.com/o/r/pull/8'
+check "run records both native pull request URLs in review" "$?"
+cp "$note" "$tmp/review.md"
+head_sha="$(git -C "$repo" rev-parse origin/task/t-squash)"
+merged_pr() {
+  printf '{"state":"MERGED","headRefOid":"%s","mergeCommit":{"oid":"%s"}}\n' "$head_sha" "$1" > "$GHLOG.7"
+}
+
+merged_pr "$head_sha"
+out="$(in_repo queue atlas --accept-merged --dry-run)"; rc=$?
+[ "$rc" = 1 ] && grep -q 'nothing open' <<< "$out" && cmp -s "$note" "$tmp/review.md"
+check "a locally present merge object off main does not prove a merge" "$?"
+
+missing=0123456789abcdef0123456789abcdef01234567
+merged_pr "$missing"
+out="$(in_repo queue atlas --accept-merged --dry-run)"; rc=$?
+! git -C "$repo" cat-file -e "$missing" 2>/dev/null && [ "$rc" = 0 ] &&
+  grep -Fq 't-squash · PR #7' <<< "$out" && cmp -s "$note" "$tmp/review.md"
+check "when the merge object is absent the preview trusts the forge's MERGED state" "$?"
+
+git -C "$repo" merge -q --squash origin/task/t-squash &&
+  git -C "$repo" commit -qm "feat: integrate task" && git -C "$repo" push -q origin main &&
+  git -C "$repo" diff --quiet "$head_sha" origin/main
+check "the squash lands the task tree on the fixture origin" "$?"
+git -C "$repo" merge-base --is-ancestor "$head_sha" origin/main; rc=$?
+[ "$rc" = 1 ]
+check "the original task head is not an ancestor of origin/main" "$?"
+merged_pr "$(git -C "$repo" rev-parse origin/main)"
+out="$(in_repo queue atlas --accept-merged --dry-run)"; rc=$?
+[ "$rc" = 0 ] && grep -Fq 't-squash · PR #7' <<< "$out" && ! grep -q t-open <<< "$out" &&
+  grep -q '^pr view 8 ' "$GHLOG" && cmp -s "$note" "$tmp/review.md"
+check "preview resolves the untouched URL to the squash but excludes the open PR" "$?"
+
+lesson='Verify squash ancestry using the merge commit.'
+confirm=(queue atlas --accept-merged --yes --lesson "$lesson")
+out="$(in_repo "${confirm[@]}")"; rc=$?
+[ "$rc" = 0 ] && grep -Fxq 't-squash: done' <<< "$out" &&
+  block t-squash | grep -q '^- \[x\].*status::done' && block t-squash | grep -Fq 'notes/lessons#t-squash' &&
+  [ "$(status_of t-open)" = status::review ]
+check "confirmation checks off only the squashed task and links its lesson" "$?"
+cp "$note" "$tmp/closed.md"
+out="$(in_repo "${confirm[@]}")"; rc=$?
+[ "$rc" = 1 ] && grep -q 'nothing open' <<< "$out" && cmp -s "$note" "$tmp/closed.md" &&
+  [ "$(grep -Fc "\`t-squash\` · $lesson" "${note%/*}/notes/lessons.md")" = 1 ] &&
+  [ "$(grep -h ' · done · t-squash$' "${note%/*}"/logs/*.md | wc -l | tr -d ' ')" = 1 ]
+check "two confirmations leave exactly one lesson and one done event" "$?"
+
 finish "all run ship checks passed"
