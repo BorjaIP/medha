@@ -43,12 +43,18 @@ pub(super) fn measure(logged: &Logged, contract: &Contract) -> (String, bool) {
     )
 }
 
-pub(crate) fn stop(dir: &Path) -> Result<Option<String>, MedhaError> {
+pub(crate) enum Admission {
+    Uncapped,
+    Open,
+    Stop(String),
+}
+
+pub(crate) fn admission(dir: &Path) -> Result<Admission, MedhaError> {
     let Some(contract) = declared(dir)? else {
-        return Ok(None);
+        return Ok(Admission::Uncapped);
     };
-    if contract.round == 0 {
-        return Ok(None);
+    if contract.round == 0 || contract.cents.is_none() {
+        return Ok(Admission::Uncapped);
     }
     let path = state_file(dir, "loop-log.md");
     let logged = read_log(&path, contract.round).ok_or_else(|| {
@@ -59,8 +65,19 @@ pub(crate) fn stop(dir: &Path) -> Result<Option<String>, MedhaError> {
         ))
     })?;
     if !logged.end.is_empty() {
-        return Ok(None);
+        return Ok(Admission::Uncapped);
     }
     let (detail, stop) = measure(&logged, &contract);
-    Ok(stop.then_some(detail))
+    Ok(if stop {
+        Admission::Stop(detail)
+    } else {
+        Admission::Open
+    })
+}
+
+pub(crate) fn stop(dir: &Path) -> Result<Option<String>, MedhaError> {
+    Ok(match admission(dir)? {
+        Admission::Stop(detail) => Some(detail),
+        _ => None,
+    })
 }

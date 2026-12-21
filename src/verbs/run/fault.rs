@@ -69,7 +69,7 @@ pub(super) fn judged(
 }
 
 pub(super) fn block_task(ctx: &Ctx, pick: &Pick, reason: &str) -> Result<(), MedhaError> {
-    block::run(
+    block::run_with(
         ctx.cli,
         &BlockArgs {
             first: Some(pick.slug.clone()),
@@ -79,6 +79,7 @@ pub(super) fn block_task(ctx: &Ctx, pick: &Pick, reason: &str) -> Result<(), Med
             force: false,
         },
         ctx.env,
+        ctx.args.parallel.unwrap_or(1) > 1,
     )
     .map(|_| ())
 }

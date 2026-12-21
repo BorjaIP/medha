@@ -146,7 +146,7 @@ pub enum Command {
     #[command(about = "Remove the worktrees that done and review tasks no longer need")]
     Cleanup(CleanupArgs),
     #[command(
-        about = "Run the owner's command on ready tasks, one at a time, each in its own worktree, and leave each in review or blocked"
+        about = "Run the owner's command on ready tasks, one at a time by default, each in its own worktree, and leave each in review or blocked"
     )]
     Run(RunArgs),
     #[command(

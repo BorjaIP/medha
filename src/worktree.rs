@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use crate::error::MedhaError;
 
 mod git;
+pub(crate) use git::contention;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Worktree {
@@ -40,6 +41,16 @@ pub fn create(
     slug: &str,
     base_ref: &str,
 ) -> Result<Worktree, MedhaError> {
+    create_for_run(repo, base_dir, slug, base_ref, false)
+}
+
+pub(crate) fn create_for_run(
+    repo: &Path,
+    base_dir: &Path,
+    slug: &str,
+    base_ref: &str,
+    parallel: bool,
+) -> Result<Worktree, MedhaError> {
     if !is_task_slug(slug) {
         return Err(MedhaError::Usage(format!(
             "`{slug}` is not a task slug: use lowercase letters, digits and single hyphens"
@@ -68,7 +79,11 @@ pub fn create(
     }
     guard_existing_branch(repo, &branch, base_ref)?;
     let target = path.to_string_lossy().into_owned();
-    git::run(repo, &["worktree", "add", "-B", &branch, &target, base_ref])?;
+    git::execute(
+        repo,
+        &["worktree", "add", "-B", &branch, &target, base_ref],
+        parallel,
+    )?;
     Ok(Worktree {
         path,
         branch,

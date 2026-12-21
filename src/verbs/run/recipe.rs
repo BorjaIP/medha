@@ -47,3 +47,24 @@ pub(super) fn resolve(
     };
     Ok(command)
 }
+
+pub(super) fn run_id(now: &str, env: &dyn Fn(&str) -> Option<OsString>) -> String {
+    match env("MEDHA_RUN").filter(|value| !value.is_empty()) {
+        Some(value) => value.to_string_lossy().into_owned(),
+        None => {
+            let digits: String = now.chars().filter(char::is_ascii_digit).collect();
+            let short = digits
+                .get(digits.len().saturating_sub(6)..)
+                .unwrap_or(&digits);
+            format!("run-{short}-{}", std::process::id())
+        }
+    }
+}
+
+pub(super) fn safe_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 180
+        && id
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"-_.".contains(&c))
+}
