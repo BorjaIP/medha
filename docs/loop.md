@@ -115,8 +115,8 @@ Unlike ordinary runs, commits do not end iteration: resume checks the goal befor
 medha run --project atlas --tasks 3 --budget 25m -- ./driver.sh {slug} {worktree} {brief}
 ```
 
-Use either `-- <command...>` or a [declared driver](configuration.md#declared-drivers) such as
-`--harness hermes --model example`. Missing declarations or required models stop dispatch.
+Use `-- <command...>` or a [declared driver](configuration.md#declared-drivers) like `--harness hermes --model example`. Missing declarations or required models stop dispatch.
+Before dispatch, preflight checks the repository and runs `bash tests/run.sh` unless `MEDHA_BASELINE` specifies another baseline.
 
 `medha run --project atlas --preset night` uses the [night driver, window and shared `night-tasks` limit](nightly.md#when-the-night-runs).
 The window end or `--until HH:MM` stops new tasks (`stop: window`, exit 0) without interrupting active workers.

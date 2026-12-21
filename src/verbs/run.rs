@@ -85,6 +85,10 @@ pub fn run(
         return Ok(plan);
     }
     acceptance_ready(&project_dir)?;
+    let preflight = super::preflight::check(cli, clock, env, Some(&repo))?;
+    if preflight.exit_code != 0 {
+        return Ok(preflight);
+    }
     let max_fails = crate::verbs::r#loop::max_fails(&project_dir)?;
     let now = stamp(clock);
     let _lease = RunLease::take(&project_dir, &now)?;
@@ -271,11 +275,7 @@ pub fn run(
         if let Some(action) = action {
             report.push_str(&format!("{}: {action}\n", pick.slug));
         }
-        let phase = if name == "review" {
-            "reviewed"
-        } else {
-            "blocked"
-        };
+        let phase = if name == "review" { "reviewed" } else { name };
         journal.phase(&pick.slug, phase, 0, "", &now, env)?;
         failures.record(phase);
         report.push_str(&format!("{}: {name} ({detail})\n", pick.slug));

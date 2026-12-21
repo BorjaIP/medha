@@ -146,9 +146,18 @@ pub fn run(
     clock: &dyn Clock,
     env: &dyn Fn(&str) -> Option<OsString>,
 ) -> Result<VerbOutput, MedhaError> {
+    check(cli, clock, env, None)
+}
+
+pub(super) fn check(
+    cli: &Cli,
+    clock: &dyn Clock,
+    env: &dyn Fn(&str) -> Option<OsString>,
+    run_repo: Option<&Path>,
+) -> Result<VerbOutput, MedhaError> {
     let mut report = Report::new(cli, clock, env);
     let config_path = config::config_file(env)?;
-    let repo = repository(&config_path, env);
+    let repo = run_repo.map_or_else(|| repository(&config_path, env), Path::to_owned);
     if repo.as_os_str().is_empty() {
         return Ok(report.fail(
             "tree clean",
@@ -179,7 +188,7 @@ pub fn run(
         Ok(project) => project,
         Err(why) => return Ok(report.fail("lock free", &why)),
     };
-    if let Err(why) = lock_free(&project, cli.wait.as_deref(), env) {
+    if let Err(why) = lock_free(&project, cli.wait.as_deref(), env, run_repo.is_some()) {
         return Ok(report.fail("lock free", &why));
     }
     report.pass("lock free");
@@ -220,7 +229,9 @@ pub fn run(
         }
     }
     report.pass("host matches");
-    if let Some(message) = forge_warning() {
+    if run_repo.is_none()
+        && let Some(message) = forge_warning()
+    {
         report.warn(message);
     }
 
