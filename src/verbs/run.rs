@@ -9,18 +9,21 @@ use crate::ledger::Document;
 use crate::lock::{self, LockOptions};
 use crate::paths::state_file;
 use crate::verbs::log::{Prepared, append_event_locked, month_of, prepare_event};
-use crate::verbs::{Target, VerbOutput, block, dir_of, find_project_in_vault, run_dir, stamp};
-use crate::worktree;
+use crate::verbs::{VerbOutput, dir_of, find_project_in_vault, run_dir, stamp};
 
+mod fault;
+mod gate;
 mod select;
 mod stops;
+mod text;
 mod worker;
 
-use select::{ordered, repo_root, review_state, same_repo, schedule, skip_reason};
+use gate::{RunLease, acceptance_ready, resolve_base};
+use select::{caps_a_run, ordered, repo_root, review_state, same_repo, schedule, skip_reason};
 use stops::Stop;
 use worker::{Ctx, Verdict, work};
 
-const USAGE: &str = "usage: medha run --project P [--tasks N] [--budget SPEC] [--no-pr] [--dry-run] -- <command...>";
+const USAGE: &str = "usage: medha run --project P [--tasks N] [--budget SPEC] [--base BRANCH] [--no-pr] [--dry-run] -- <command...>";
 
 fn record(
     cli: &Cli,
@@ -84,13 +87,16 @@ pub fn run(
             repo.display()
         )));
     }
-    let has_fallback = args.budget.is_some();
+    let has_fallback = caps_a_run(&fallback);
     if args.dry_run {
         let plan = schedule(&doc, &args.project, &repo, has_fallback, args.tasks);
         return Ok(VerbOutput::new(plan, String::new()));
     }
 
+    acceptance_ready(&project_dir)?;
+    let base = resolve_base(&repo, args.base.as_deref())?;
     let now = stamp(clock);
+    let _lease = RunLease::take(&project_dir, &now)?;
     let id = run_id(&now, env);
     let mut stderr = record(
         cli,
@@ -111,10 +117,15 @@ pub fn run(
         repo: &repo,
         run_id: &id,
         fallback,
+        base: &base,
     };
     let stop_file = state_file(&project_dir, "stop");
     let (mut report, mut seen, mut attempted) = (String::new(), Vec::<String>::new(), 0);
+    let (mut reviewed, mut blocked) = (0usize, 0usize);
     let stop = loop {
+        if lock::is_interrupted() {
+            break Stop::Interrupted;
+        }
         if stop_file.exists() {
             break Stop::Halted;
         }
@@ -129,24 +140,6 @@ pub fn run(
             break Stop::Drained;
         };
         seen.push(pick.slug.clone());
-        if !worktree::is_task_slug(&pick.slug) {
-            let target = Target {
-                file: file.clone(),
-                project_dir: project_dir.clone(),
-                slug: pick.slug,
-            };
-            match block::apply(
-                cli,
-                &target,
-                select::INVALID_SLUG,
-                block::Policy::BacklogOnly,
-                env,
-            ) {
-                Ok(_) => report.push_str(&format!("blocked: {}\n", select::INVALID_SLUG)),
-                Err(err) => stderr.push_str(&format!("could not block invalid slug: {err}\n")),
-            }
-            continue;
-        }
         if let Some(why) = skip_reason(&pick, has_fallback) {
             report.push_str(&format!("{}: {why}\n", pick.slug));
             continue;
@@ -155,24 +148,38 @@ pub fn run(
         if in_review >= cap {
             break Stop::ReviewCap { in_review, cap };
         }
+        attempted += 1;
         let (verdict, warning) = work(&ctx, &pick);
         stderr.push_str(&warning);
         let now = stamp(clock);
         let (name, detail) = match verdict {
-            Verdict::Skipped(why) => {
-                report.push_str(&format!("{}: skipped: {why}\n", pick.slug));
-                continue;
-            }
             Verdict::NoSlot => {
                 break Stop::ReviewCap {
                     in_review: cap,
                     cap,
                 };
             }
-            Verdict::Review(trace) => ("review", trace),
-            Verdict::Blocked(reason) => ("blocked", reason),
+            Verdict::Skipped(why) => {
+                report.push_str(&format!("{}: skipped: {why}\n", pick.slug));
+                continue;
+            }
+            Verdict::Interrupted(state) => {
+                report.push_str(&format!("{}: interrupted ({state})\n", pick.slug));
+                break Stop::Interrupted;
+            }
+            Verdict::Stuck(state) => {
+                report.push_str(&format!("{}: {state}\n", pick.slug));
+                break Stop::Stuck;
+            }
+            Verdict::Review(trace) => {
+                reviewed += 1;
+                ("review", trace)
+            }
+            Verdict::Blocked(reason) => {
+                blocked += 1;
+                ("blocked", reason)
+            }
         };
-        attempted += 1;
         report.push_str(&format!("{}: {name} ({detail})\n", pick.slug));
         stderr.push_str(&record(
             cli,
@@ -182,7 +189,7 @@ pub fn run(
             env,
         ));
     };
-    let mut out = stop.finish(report);
+    let mut out = stop.finish(report, reviewed, blocked);
     out.stderr = stderr;
     Ok(out)
 }

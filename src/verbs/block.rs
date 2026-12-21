@@ -9,15 +9,9 @@ use crate::lock::{self, LockOptions};
 use crate::text_safety::safe_text;
 use crate::verbs::done::normalize_words;
 use crate::verbs::{
-    Target, VerbOutput, block_of, commit, json_pretty, one_line, project_name, read_snapshot,
+    VerbOutput, block_of, commit, json_pretty, one_line, project_name, read_snapshot,
     resolve_target,
 };
-
-pub(super) enum Policy {
-    BacklogOnly,
-    Normal,
-    Force,
-}
 
 pub fn run(
     cli: &Cli,
@@ -41,21 +35,6 @@ pub fn run(
         [args.first.as_deref(), args.second.as_deref()],
         env,
     )?;
-    let policy = if args.force {
-        Policy::Force
-    } else {
-        Policy::Normal
-    };
-    apply(cli, &target, &reason, policy, env)
-}
-
-pub(super) fn apply(
-    cli: &Cli,
-    target: &Target,
-    reason: &str,
-    policy: Policy,
-    env: &dyn Fn(&str) -> Option<OsString>,
-) -> Result<VerbOutput, MedhaError> {
     let (file, slug, project_dir) = (&target.file, &target.slug, &target.project_dir);
     let options = LockOptions::from_env(env, cli.wait.as_deref())?;
     let _guard = lock::acquire_with(project_dir, &options, env)?;
@@ -70,18 +49,13 @@ pub(super) fn apply(
         .to_owned();
     let project = project_name(&doc, project_dir);
 
-    let refusal = match policy {
-        Policy::BacklogOnly if status != "backlog" => Some("task left the backlog".to_owned()),
-        Policy::Normal if status == "done" => Some(format!(
+    if status == "done" && !args.force {
+        return Err(MedhaError::Contract(format!(
             "{slug} is done: blocking it would hide that it was closed (--force blocks it anyway)"
-        )),
-        _ => None,
-    };
-    if let Some(reason) = refusal {
-        return Err(MedhaError::Contract(reason));
+        )));
     }
 
-    let note = format!("blocked: {}", safe_text(reason));
+    let note = format!("blocked: {}", safe_text(&reason));
     let current = block_of(doc.require_task(slug)?, &BlockKind::Note).to_owned();
     let value = if current.is_empty() {
         note
