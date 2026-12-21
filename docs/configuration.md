@@ -52,12 +52,18 @@ drivers:
 
 Indent each label by two spaces and its fields by four. Use each label once: `claude-code`,
 `codex`, `hermes`, `opencode`, `cursor`, `human` or `unknown`. Each needs one `command`.
-Optional `quota` lists literal, case-insensitive substrings of stdout or stderr. Separate
-one to eight items with `|`. Each must contain 1–80 characters after trimming spaces;
-control characters are forbidden. Medha validates and lists these terms but does not
-yet act on matches. `medha harness list` shows label, command and
-quota separated by tabs. Keep credentials outside the template: `Bearer`, `--api-key` and
-`token=` are refused. Only declare trusted executables.
+Optional `quota` lists one to eight literal substrings separated by `|`, each 1–80 characters
+after trimming spaces. Control characters are forbidden. After each launch, `medha run` checks
+the last 64 KiB of that launch's combined stdout and stderr, ignoring case. Any match, even on
+exit 0, [pauses the run](loop.md#driver-quota) without spending a task attempt. Without a list
+or a match, normal exit handling applies. Choose distinctive terms: even a quoted example counts.
+With quota detection enabled, Medha holds output until the command ends, then discards it on a hit
+or appends it to the task log otherwise. For an ad hoc command, supply the same list with
+`--quota 'rate limit|429|usage limit'` before `--`.
+
+`medha harness list` shows label, command and quota separated by tabs.
+Keep credentials outside the template and quota list. Medha refuses `Bearer`, `--api-key` and
+`token=` in commands. Only declare trusted executables.
 
 Write `command` on one line. Unquoted whitespace separates arguments. An unquoted `#`
 at the start of a word begins a comment. Single quotes preserve every character inside.

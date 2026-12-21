@@ -110,38 +110,11 @@ Three declarations worth writing down, all of them the same line:
 medha run --project atlas --tasks 3 --budget 25m -- ./driver.sh {slug} {worktree} {brief}
 ```
 
-Instead of `-- <command...>`, use `medha run --project atlas --budget 25m --harness hermes --model example`
-to select a [declared driver](configuration.md#declared-drivers). Supply exactly one command source.
-Missing declarations or required models stop dispatch. Literal `quota` terms are validated but not enforced.
+Use either `-- <command...>` or a [declared driver](configuration.md#declared-drivers) such as
+`--harness hermes --model example`. Missing declarations or required models stop dispatch.
 
-`medha run` is the native runner. It takes the ready tasks one at a time, in the order `medha ready`
-lists them. It refuses to start, with exit 6, when `verify.md` is missing or its command is not
-approved, when the base branch does not exist, or when another `medha run` already holds the
-project (a lease file in `<project>/.medha/run.lock` with the holder's pid; a lease whose process is
-gone is taken over). For each task it checks that a review slot is free, creates
-`<repo>/.medha/wt/<slug>` on branch `task/<slug>`, cut from `origin/<base>` (else the local
-`<base>`), where `<base>` is `--base` or the repository's default branch (`main` when it cannot be
-read), and never from the directory the run was started in. A `.gitignore` of `*` in
-`<repo>/.medha/` keeps all of it out of commits. It starts the task there with a baseline measured
-in that worktree, and a task whose baseline was skipped is blocked before the command runs. The
-selected command runs under the task's `budget::`, then the runner verifies, refuses a worktree
-with uncommitted files, and pushes, opens the pull request against `<base>` with `--no-auto` and
-moves the task to `review`. Any failure after the start, a push included, leaves the task `blocked`
-with the reason, which names the branch or pull request left behind, and deletes nothing remote.
-A task another writer started first is skipped, not blocked, and the worktree and branch the run
-created for it are removed. `--no-pr` skips the push and the pull request and reviews with the
-commit as the trace. `{slug}`, `{worktree}` and `{brief}` in the arguments are replaced, `{brief}`
-being a file with the task's title, description and acceptance under `<repo>/.medha/briefs/`; the
-command gets `MEDHA_RUN`, `MEDHA_TASK` and `MEDHA_PROJECT` in its environment. When the command after `--` is a
-single shell string the placeholders are substituted unquoted, so a path with spaces or shell
-characters breaks it: pass the command as separate arguments after `--`. A task with no `budget::`
-wall or token cap and no `--budget` carrying one is reported `skipped: no budget` and never
-launched. A task with an invalid slug is blocked before the run builds a worktree path.
-`--dry-run` prints the schedule and touches nothing.
-
-`medha run --project atlas --preset night` uses the [night settings](nightly.md#when-the-night-runs)
-for the driver, window and total attempts across all workers (`night-tasks`). The window end or an explicit
-`--until HH:MM` stops dispatch with `stop: window` (exit 0), without interrupting active workers.
+`medha run --project atlas --preset night` uses the [night driver, window and shared `night-tasks` limit](nightly.md#when-the-night-runs).
+The window end or `--until HH:MM` stops new tasks (`stop: window`, exit 0) without interrupting active workers.
 
 With `--tasks 10 --parallel 3`, ten attempts share three slots (range 1–8). Before each launch it
 checks under the vault lock that both a worker and a review slot are free. Each unfinished task
@@ -164,8 +137,8 @@ left behind; nothing remote is deleted. `--no-pr` skips push and pull request an
 
 Arguments expand `{slug}`, `{worktree}` and `{brief}` (title, description and acceptance under `<repo>/.medha/briefs/`).
 The command receives `MEDHA_RUN`, `MEDHA_TASK` and `MEDHA_PROJECT`. Pass separate arguments after `--`: a single shell
-string substitutes unquoted, so spaces or shell characters break paths. Invalid slugs are skipped, as are tasks without
-a wall, token or USD cap in `budget::` or `--budget` (`skipped: no budget`). `--dry-run` only prints the schedule.
+string substitutes unquoted, so spaces or shell characters break paths. An invalid slug is blocked before a worktree path is built; tasks without
+a wall, token or USD cap in `budget::` or `--budget` are skipped (`skipped: no budget`). `--dry-run` only prints the schedule.
 
 `budget::12.5usd` or `--budget 12.5usd` caps one launch (0–10000 dollars, at most two decimals).
 A [driver](configuration.md#declared-drivers) reports cost only at the end. Medha cannot price or stop a launch mid-flight.
@@ -176,9 +149,17 @@ The run ends on its first stop: `budget-usd` (exit 23, before the next launch), 
 `stop-file` (`<project>/.medha/stop` exists), `review-cap` (exit 22: the project already holds
 `review_wip_cap` tasks in review; the runner never passes `--override-wip`), `interrupted` (exit
 130: SIGINT or SIGTERM stops admission, signals all active driver groups and waits for them).
-The report names each interrupted task's actual state: blocked when possible, otherwise still
-in progress if the lock was unavailable, and names the worktree, branch and any known pull request left behind. A failed worker blocks only its own task. Failure to block
-stops the run with `block-failed` (exit 1). If every attempted task ended blocked, the run exits 6.
+The report names interrupted tasks' states, plus the worktree, branch and any known pull request left behind. A failure blocks only that worker's task. If blocking fails,
+the task stays in progress (`block-failed`, exit 1). If all attempted tasks block, exit 6.
+
+### Driver quota
+
+Use the driver's `quota:` list or `--quota 'rate limit|usage limit' -- ./driver.sh`. A match pauses all new launches, not running workers.
+The journal records `paused`, the reason and wake time. The runner retries in the same worktree and branch without charging the hit as an attempt.
+Waits start at `--quota-wait` (15m) and double per hit up to `--quota-max-wait` (2h). Use positive durations like `90s`, `15m` or `2h`.
+If a pause would exceed `--quota-total` (6h), or the window closes or the stop file appears while paused, `stop: quota` (exit 24)
+leaves paused tasks in progress. Interrupts still exit 130. The digest's **Quota** section reports hits, paused time and whether quota stopped the run.
+Test only: `MEDHA_QUOTA_SCALE=0.001` scales all three durations (15m becomes 0.9s).
 
 ### Resume an interrupted run
 
@@ -188,29 +169,23 @@ medha run --project atlas --resume
 medha run --project atlas --resume -- ./driver.sh '{slug}' '{worktree}' '{brief}'
 ```
 
-The first command reads `<project>/.medha/runs/<run-id>.md` without a lease, listing id, state (`running`, `dead`
-or `finished`) and last phase, newest first. The journal stores pid, start, checkout, base, preset and limits, not argv.
-Each phase appends under the ledger lock. A terminal stop marks the run finished.
+`--list-runs` reads `<project>/.medha/runs/<run-id>.md` without a lease, listing id, state (`running`, `dead` or `finished`) and last phase, newest first.
+The journal stores pid, start, checkout, base, preset and limits, not argv. Phases append under lock. A terminal stop marks the run finished.
 
-Run `--resume` from the original checkout. It takes the project lease and selects the newest run
-whose runner is dead and whose journal has no terminal stop. Before touching tasks, it checks
-each recorded driver group against a fingerprint of its leader's start time and command from
-`ps`. The runner sends TERM to the matching group, waits 250 ms, then sends KILL only if
-the leader still matches. Check skipped groups yourself: an
-unidentified or changed leader is not safe to signal.
+Run `--resume` from the original checkout. It leases the project and selects the newest dead runner
+without a terminal stop. It checks each driver's start time and command with `ps`, sends TERM to
+matching groups, then KILL after 250 ms only if the leader still matches. Check skipped groups yourself.
 
-The report lists groups and tasks. Reviewed or blocked tasks stay put; in-progress tasks with new commits
-go straight to verify, publication and review. If the run died during publication, check the remote for a pull
-request before retrying. Without new commits, the driver starts again with `start --resume`
-and spends another attempt. The original task limit minus tasks already attempted determines
-how many new tasks may start. Passing `--tasks` again does not change it. The original base,
-preset, fallback budget, `--no-digest` and `--no-pr` carry over, as does width unless you repeat `--parallel`.
+Reviewed or blocked tasks stay put. Paused tasks retry even with new commits, with a fresh wait allowance.
+Other in-progress tasks with commits go straight to verification, publication and review; check for an existing
+pull request before retrying publication. Without commits, `start --resume` spends another attempt.
+The original task limit (less tasks attempted), base, preset, fallback budget, `--no-digest` and `--no-pr`
+carry over, as does width unless you repeat `--parallel`. Repeating `--tasks` has no effect.
 
-For a declared driver, the journal stores only its harness label. Resume looks up that label
-in the current `config.md` and refuses if it is missing. If the driver requires a model, repeat
-`--harness LABEL --model ID`. An ad hoc command is never cached: pass it again after `--` for
-a relaunch. Verification alone does not require the ad hoc command. Resume updates the same
-digest under the original run id. A fresh run may reuse only a finished journal's id.
+Resume resolves the saved harness label in the current `config.md` and refuses missing labels.
+Repeat `--harness LABEL --model ID` if needed. For an ad hoc relaunch, repeat any `--quota` and
+the command after `--`; verification alone needs neither. Resume updates the same digest under
+the original run id. A fresh run may reuse only a finished journal's id.
 
 ## The morning digest
 

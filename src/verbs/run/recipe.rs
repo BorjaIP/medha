@@ -20,7 +20,7 @@ pub(super) fn restore(args: &mut RunArgs, journal: &Journal) -> Result<(), Medha
 }
 
 pub(super) fn resolve(
-    args: &RunArgs,
+    args: &mut RunArgs,
     env: &dyn Fn(&str) -> Option<OsString>,
 ) -> Result<Vec<String>, MedhaError> {
     let command = match (&args.harness, args.command.is_empty()) {
@@ -39,6 +39,7 @@ pub(super) fn resolve(
             {
                 return Err(MedhaError::Usage(format!("{label} needs --model")));
             }
+            args.quota = Some(driver.quota);
             driver.argv
         }
         (None, false) => args.command.clone(),

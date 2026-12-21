@@ -1,6 +1,4 @@
 use std::ffi::OsString;
-use std::fs::OpenOptions;
-use std::io::Write;
 
 use crate::budget::{Budget, budget_of_line, turn_caps_of_line, usd};
 use crate::cli::{Cli, ExecArgs};
@@ -12,6 +10,7 @@ use crate::verbs::{
     VerbOutput, header_of, loop_record, next_attempt, read_snapshot, resolve_target, stamp,
 };
 
+mod capture;
 mod cost;
 mod meter;
 mod vault;
@@ -33,6 +32,7 @@ pub fn run(
 
 #[derive(Clone)]
 pub(crate) struct Spend {
+    pub quota: bool,
     pub tokens: Option<u64>,
     pub calls: Option<u64>,
     pub seconds: u128,
@@ -136,23 +136,12 @@ pub(crate) fn run_with(
         opened.push_str(&format!(" · maxturn {raw}"));
     }
 
-    let verify_dir = project_dir.join(".verify");
-    std::fs::create_dir_all(&verify_dir).map_err(|err| {
-        MedhaError::Usage(format!("cannot create {}: {err}", verify_dir.display()))
-    })?;
-    let log = verify_dir.join(format!("{slug}.runs.log"));
+    let (log, header_len) = capture::begin(project_dir, slug, &opened)?;
     let mut stderr = String::new();
-    OpenOptions::new()
-        .append(true)
-        .create(true)
-        .open(&log)
-        .and_then(|mut handle| handle.write_all(format!("--- {opened}\n").as_bytes()))
-        .map_err(|err| MedhaError::Usage(format!("cannot write {}: {err}", log.display())))?;
-    let header_len = std::fs::metadata(&log).map(|meta| meta.len()).unwrap_or(0);
-    if let Some(warning) = loop_record(
-        project_dir,
-        &format!("**Attempt:** {slug} · {}", &opened[7..]),
-    ) {
+    let entry = format!("**Attempt:** {slug} · {}", &opened[7..]);
+    if launch.quota.is_empty()
+        && let Some(warning) = loop_record(project_dir, &entry)
+    {
         stderr.push_str(&warning);
     }
     if declared {
@@ -164,7 +153,14 @@ pub(crate) fn run_with(
     if let Some(prior) = &carried {
         eprintln!("optimizing: {prior}");
     }
-    let result = execute(&args.command, &log, header_len, &caps, &turn_caps, launch)?;
+    let result = execute(&args.command, &log, header_len, &caps, &turn_caps, launch);
+    if !launch.quota.is_empty()
+        && !result.as_ref().is_ok_and(|r| r.quota)
+        && let Some(warning) = vault::record_spend(project_dir, &options, env, &entry)
+    {
+        stderr.push_str(&warning);
+    }
+    let result = result?;
     let failed = result.reason.is_some() || result.code != 0;
     if failed
         && let Some(optimizing) = &args.optimizing
@@ -188,6 +184,7 @@ pub(crate) fn run_with(
         .peak
         .map_or_else(|| "unknown".to_owned(), |value| value.to_string());
     let spend = Some(Spend {
+        quota: result.quota,
         tokens: result.tokens,
         calls: result.tokens.and(result.calls),
         seconds,
@@ -204,7 +201,7 @@ pub(crate) fn run_with(
         stderr.push_str(&warning);
     }
 
-    if let Some(reason) = result.reason {
+    if let Some(reason) = result.reason.filter(|_| !result.quota) {
         let (over, extra) = match reason {
             "turns" => {
                 let cap = turn_caps.turns.unwrap_or(0);

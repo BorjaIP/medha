@@ -63,6 +63,20 @@ fn arguments(command: &str, line: usize) -> Result<(String, Vec<String>), MedhaE
     Ok((command.to_owned(), argv))
 }
 
+pub(crate) fn quota_terms(value: &str) -> Result<Vec<String>, &'static str> {
+    if value.chars().any(char::is_control) {
+        return Err("quota does not allow control characters");
+    }
+    let mut terms = Vec::new();
+    for term in value.split('|').map(str::trim) {
+        if terms.len() == 8 || term.is_empty() || term.chars().count() > 80 {
+            return Err("quota needs 1 to 8 texts of 1 to 80 characters");
+        }
+        terms.push(term.to_owned());
+    }
+    Ok(terms)
+}
+
 fn parse_drivers(text: &str) -> Result<Vec<Driver>, MedhaError> {
     let mut drivers = Vec::<Driver>::new();
     let mut active = false;
@@ -122,15 +136,8 @@ fn parse_drivers(text: &str) -> Result<Vec<Driver>, MedhaError> {
                 if value.chars().any(char::is_control) {
                     return Err(invalid(line, "quota does not allow control characters"));
                 }
-                for term in clean_value(value).split('|').map(str::trim) {
-                    if driver.quota.len() == 8 || term.is_empty() || term.chars().count() > 80 {
-                        return Err(invalid(
-                            line,
-                            "quota needs 1 to 8 texts of 1 to 80 characters",
-                        ));
-                    }
-                    driver.quota.push(term.to_owned());
-                }
+                driver.quota =
+                    quota_terms(&clean_value(value)).map_err(|why| invalid(line, why))?;
             }
             _ => return Err(invalid(line, "unknown or duplicate field in drivers")),
         }

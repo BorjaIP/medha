@@ -1,5 +1,5 @@
-use std::fs::{File, OpenOptions};
-use std::io::{Read, Seek, SeekFrom};
+use std::fs::File;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -9,7 +9,7 @@ use crate::error::MedhaError;
 use crate::lock;
 use crate::verbs::{POLL, kill_tree, shell};
 
-use super::meter;
+use super::{capture, meter};
 
 const TIMED_OUT: i32 = 124;
 const KILLED: i32 = 137;
@@ -18,6 +18,7 @@ type OnSpawn<'a> = &'a dyn Fn(u32) -> Result<(), MedhaError>;
 
 #[derive(Default)]
 pub(crate) struct Launch<'a> {
+    pub(crate) quota: &'a [String],
     pub(crate) on_spawn: Option<OnSpawn<'a>>,
     pub(crate) caps: Budget,
     pub(crate) direct: bool,
@@ -26,6 +27,7 @@ pub(crate) struct Launch<'a> {
 }
 
 pub(super) struct Execution {
+    pub(super) quota: bool,
     pub(super) cents: Option<u64>,
     pub(super) tokens: Option<u64>,
     pub(super) calls: Option<u64>,
@@ -84,9 +86,7 @@ pub(super) fn execute(
     launch: &Launch,
 ) -> Result<Execution, MedhaError> {
     let io = |err: std::io::Error| MedhaError::Failure(err.to_string());
-    let handle = OpenOptions::new()
-        .append(true)
-        .open(log)
+    let (handle, mut reader) = capture::open(log, offset, launch.quota)
         .map_err(|err| MedhaError::Failure(format!("{}: {err}", log.display())))?;
     let mut process = if command.len() == 1 && !launch.direct {
         shell(&command[0])
@@ -121,8 +121,6 @@ pub(super) fn execute(
     }
     let deadline = caps.wall.map(|secs| started + Duration::from_secs(secs));
 
-    let mut reader = File::open(log).map_err(|err| MedhaError::Failure(err.to_string()))?;
-    reader.seek(SeekFrom::Start(offset)).map_err(io)?;
     let mut meter = meter::Meter::default();
     let mut pending: Vec<u8> = Vec::new();
     let mut reason = None;
@@ -160,6 +158,7 @@ pub(super) fn execute(
     pump(&mut reader, &mut meter, caps, turn_caps, &mut pending, true);
 
     let millis = started.elapsed().as_millis();
+    let quota = capture::finish(log, &mut reader, launch.quota).map_err(io)?;
     let code = code.unwrap_or(1);
     if reason.is_none()
         && let Some(cap) = caps.wall
@@ -172,6 +171,7 @@ pub(super) fn execute(
         .or(meter.crossed)
         .or_else(|| (meter.cents? >= caps.cents?).then_some("usd"));
     Ok(Execution {
+        quota,
         cents: meter.cents,
         tokens: meter.saw_usage.then(|| meter.tokens()),
         calls: meter.saw_json.then(|| meter.calls()),

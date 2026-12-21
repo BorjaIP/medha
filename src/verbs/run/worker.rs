@@ -6,7 +6,7 @@ use crate::cli::{Cli, ExecArgs, ReviewArgs, RunArgs, StartArgs, VerifyArgs};
 use crate::clock::Clock;
 use crate::error::MedhaError;
 use crate::exit;
-use crate::verbs::exec::{Launch, Spend, run_with};
+use crate::verbs::exec::{Launch, Spend};
 use crate::verbs::{review, stamp, start, verify};
 use crate::worktree::{self, Worktree};
 
@@ -19,6 +19,7 @@ use super::text::{substitute, unmeasured, write_brief};
 
 #[derive(Clone)]
 pub(super) struct Ctx<'a> {
+    pub(super) quota: &'a super::quota::Gate<'a>,
     pub(super) deadline: Option<chrono::NaiveDateTime>,
     pub(super) command: Vec<String>,
     pub(super) cli: &'a Cli,
@@ -55,6 +56,7 @@ pub(super) enum Mode {
 
 #[derive(Clone)]
 pub(super) enum Verdict {
+    Paused(super::Stop),
     Review(String),
     Blocked(String),
     Skipped(String),
@@ -184,6 +186,7 @@ fn drive(ctx: &mut Ctx, pick: &Pick, prepared: &Prepared) -> Result<String, Fail
             })
             .collect::<Result<Vec<_>, _>>()?;
         let launch = Launch {
+            quota: ctx.args.quota.as_deref().unwrap_or_default(),
             direct: ctx.args.harness.is_some(),
             on_spawn: Some(&|pid| ctx.phase(pick, "driver", pid, "")),
             caps: ctx.fallback.clone(),
@@ -201,9 +204,10 @@ fn drive(ctx: &mut Ctx, pick: &Pick, prepared: &Prepared) -> Result<String, Fail
             optimizing: None,
             command,
         };
-        let (out, code, spend) =
-            run_with(ctx.cli, &exec, ctx.clock, ctx.env, &launch).map_err(broke("driver"))?;
+        let mut spend = Vec::new();
+        let result = ctx.quota.launch(ctx, pick, &exec, &launch, &mut spend);
         ctx.spend.extend(spend);
+        let (out, code) = result?;
         if out.exit_code != 0 {
             return Err(Fail::Task(format!("driver stopped: {}", said(&out))));
         }
@@ -264,6 +268,7 @@ pub(super) fn work(ctx: &mut Ctx, pick: &Pick, mode: Mode) -> (Verdict, String) 
     };
     match drive(ctx, pick, &prepared) {
         Ok(trace) => (Verdict::Review(trace), String::new()),
+        Err(Fail::Paused(stop)) => (Verdict::Paused(stop), String::new()),
         Err(Fail::Interrupted(note)) => {
             let tree = &prepared.tree;
             let leftover = note.unwrap_or_else(|| format!("left behind: branch {}", tree.branch));

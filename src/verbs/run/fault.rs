@@ -8,6 +8,7 @@ use crate::verbs::VerbOutput;
 
 pub(super) enum Fail {
     Task(String),
+    Paused(super::Stop),
     Interrupted(Option<String>),
 }
 
@@ -21,7 +22,7 @@ impl From<Fail> for Early {
     fn from(fail: Fail) -> Self {
         match fail {
             Fail::Task(reason) => Early::Skip(reason),
-            Fail::Interrupted(_) => Early::Interrupted,
+            Fail::Interrupted(_) | Fail::Paused(_) => Early::Interrupted,
         }
     }
 }
@@ -41,6 +42,7 @@ pub(super) fn tag(failure: Fail, extra: &str) -> Fail {
     match failure {
         Fail::Task(reason) => Fail::Task(format!("{reason} · {extra}")),
         Fail::Interrupted(_) => Fail::Interrupted(Some(extra.to_owned())),
+        other => other,
     }
 }
 

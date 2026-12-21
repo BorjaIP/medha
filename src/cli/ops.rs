@@ -1,4 +1,7 @@
 use clap::Args;
+use std::time::Duration;
+
+use super::quota::{QuotaTerms, duration};
 
 #[derive(Debug, Args)]
 pub struct HarnessArgs {
@@ -113,6 +116,14 @@ pub struct RunArgs {
         help = "Driver declared in config.md"
     )]
     pub harness: Option<String>,
+    #[arg(long, requires = "command", conflicts_with = "harness", value_name = "A|B", value_parser = crate::config::quota_terms, help = "Pause when the command output contains any of these texts")]
+    pub quota: Option<QuotaTerms>,
+    #[arg(long, default_value = "15m", value_name = "DURATION", value_parser = duration, help = "Initial wait after a quota hit (90s, 15m, 2h)")]
+    pub quota_wait: Duration,
+    #[arg(long, default_value = "2h", value_name = "DURATION", value_parser = duration, help = "Longest wait per pause")]
+    pub quota_max_wait: Duration,
+    #[arg(long, default_value = "6h", value_name = "DURATION", value_parser = duration, help = "Longest total time paused on quota")]
+    pub quota_total: Duration,
     #[arg(
         long,
         conflicts_with = "command",
