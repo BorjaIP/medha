@@ -4,11 +4,11 @@ mod hash;
 mod signal;
 mod stale;
 
-pub(crate) use acquire::acquire;
 pub use acquire::{
     DEFAULT_TIMEOUT_SECS, ENV_LOCK_DEBUG, ENV_LOCK_GRACE, ENV_LOCK_HELD, ENV_LOCK_PID,
     ENV_LOCK_TIMEOUT, LockOptions, VaultLockGuard, acquire_with, resolve_timeout, run_under_lock,
 };
+pub(crate) use acquire::{acquire, inherited};
 pub use error::LockError;
 pub use hash::{lock_path, resolve_vault_root, sha256_hex, sha256_hex_32};
 pub use signal::{install_signal_handler, is_interrupted};

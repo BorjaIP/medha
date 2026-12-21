@@ -8,6 +8,7 @@ export MEDHA_LOCK_DIR="$tmp/locks" MEDHA_HARNESS=codex PATH="$tmp/bin:$PATH" LOG
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.invalid GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.invalid
 export HUNG="$tmp/hung" SHIM_HIT="$tmp/shim.hit" REALGIT="$realgit" MEDHA_SHIM_BIN="$bin"
 unset MEDHA_RUN MEDHA_TASK MEDHA_PROJECT
+export MEDHA_BASELINE=true
 mkdir -p "$XDG_CONFIG_HOME/medha" "$MEDHA_VAULT/medha/atlas/notes" "$tmp/bin"
 printf 'vault: %s\n' "$MEDHA_VAULT" > "$XDG_CONFIG_HOME/medha/config.md"
 note="$MEDHA_VAULT/medha/atlas/project.md"

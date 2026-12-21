@@ -7,7 +7,7 @@ project="${note%/*}"
 preset() { in_repo run --project atlas --preset night --no-pr "$@"; }
 contract() {
   {
-    printf -- '---\nproject: atlas\nmilestone: m1\nround: 0\nkpi: "cat kpi --direction up"\n'
+    printf -- '---\nproject: atlas\nmilestone: m1\nround: 0\nkpi: "echo 1 --direction up"\n'
     printf '%s\n' "$@"
     printf 'gates: [plan, review]\nbudget:\n  tokens: 400k\n  wall: 3h\n  calls: 400\n  attempts: 9\n'
     printf 'stages:\n  apply: {model: sonnet, tokens: 300k}\n---\n'

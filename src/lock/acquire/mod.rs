@@ -208,7 +208,7 @@ pub(crate) fn acquire(
     }
 }
 
-fn inherited(lock: &Path, env: &dyn Fn(&str) -> Option<OsString>) -> bool {
+pub(crate) fn inherited(lock: &Path, env: &dyn Fn(&str) -> Option<OsString>) -> bool {
     let Some(pid) = env(ENV_LOCK_PID).and_then(|pid| pid.into_string().ok()) else {
         return false;
     };

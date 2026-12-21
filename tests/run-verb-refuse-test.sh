@@ -3,6 +3,14 @@ set -u
 . "$(dirname "${BASH_SOURCE[0]}")/run-verb-env.sh"
 
 lease="$MEDHA_VAULT/medha/atlas/.medha/run.lock"
+{ task backlog high t-preflight ' budget::5m'; } | proj 5
+cp "$note" "$tmp/before"
+out="$(MEDHA_BASELINE=false in_repo run --project atlas -- "${driver[@]}")"; rc=$?
+[ "$rc" = 8 ] && printf '%s\n' "$out" | grep -Fxq "fail baseline green: 'false' exited 1"
+check "run returns the preflight refusal and exit code" "$?"
+cmp -s "$note" "$tmp/before" && [ ! -s "$LOG" ] && [ ! -e "$repo/.medha" ] && [ ! -e "$lease" ]
+check "failed preflight leaves the ledger untouched and launches no task" "$?"
+
 { task backlog high t-hang ' budget::5m'; } | proj 5
 rm -f "$HUNG"
 (cd "$repo" && exec "$bin" run --project atlas -- "${driver[@]}" > "$tmp/a.out" 2>&1) &
