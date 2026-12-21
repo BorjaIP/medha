@@ -78,4 +78,22 @@ cp "$tmp/stripped.md" "$note"
 out="$(add "Finished again" --slug finished --discovered-by source)"; rc=$?
 [ "$rc" = 0 ] && [ "$out" = finished ] && [ "$(count 'slug::finished')" = 0 ]; check "a slug only the archive holds is a no-op" "$?"
 
+cp "$note" "$tmp/before-owner.md"
+out="$(add "Self-assigned" --slug self-assigned --discovered-by source --owner agent)"; rc=$?
+[ "$rc" = 6 ] && [[ "$out" == *"--discovered-by:"*"--owner agent"* ]]; check "without opt-in --owner agent is refused with exit 6 (got $rc: $out)" "$?"
+cmp -s "$note" "$tmp/before-owner.md"; check "refusing agent ownership leaves the ledger unchanged" "$?"
+
+loop_md="$MEDHA_VAULT/medha/atlas/loop.md"
+printf -- '---\ndiscovered-owner: me\n---\ndiscovered-owner: agent\n' > "$loop_md"
+out="$(add "Body override" --slug body-override --discovered-by source --owner agent)"; rc=$?
+[ "$rc" = 6 ] && cmp -s "$note" "$tmp/before-owner.md"; check "loop body text cannot grant agent ownership" "$?"
+
+printf -- '---\ndiscovered-owner: agent\n---\n' > "$loop_md"
+out="$(add "Delegated" --slug delegated --discovered-by source)"; rc=$?
+[ "$rc" = 0 ] && grep -q 'owner::agent status::backlog .* slug::delegated$' "$note"; check "loop opt-in defaults discoveries to agent" "$?"
+out="$(add "Explicit" --slug explicit --discovered-by source --owner agent)"; rc=$?
+[ "$rc" = 0 ] && grep -q 'owner::agent status::backlog .* slug::explicit$' "$note"; check "loop opt-in allows explicit agent ownership" "$?"
+out="$(add "Mine" --slug mine --discovered-by source --owner me)"; rc=$?
+[ "$rc" = 0 ] && grep -q 'owner::me status::backlog .* slug::mine$' "$note"; check "explicit me still wins with opt-in" "$?"
+
 if [ "$fails" -eq 0 ]; then echo "all add --discovered-by checks passed"; else echo "$fails check(s) failed"; exit 1; fi

@@ -76,6 +76,7 @@ pub(super) fn contract(path: &Path, text: &str) -> Result<Contract, MedhaError> 
                     | "stages"
                     | "stop"
                     | "model"
+                    | "discovered-owner"
                     | "boundary"
                     | "night"
                     | "night-days"
@@ -121,6 +122,9 @@ pub(super) fn contract(path: &Path, text: &str) -> Result<Contract, MedhaError> 
                 }
                 "gates" => check_gates(&value).map_err(|why| fail(line, &why))?,
                 "stop" => stop = Some(value),
+                "discovered-owner" if !matches!(value.as_str(), "me" | "agent") => {
+                    return Err(fail(line, "discovered-owner: expected me or agent"));
+                }
                 "model" => {
                     crate::budget::parse_default(&value).map_err(|why| fail(line, &why))?;
                 }

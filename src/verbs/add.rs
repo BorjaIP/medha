@@ -83,14 +83,6 @@ pub fn run(
         }
         discovered::refuse_high(&args.priority)?;
     }
-    let owner = args.owner.clone().unwrap_or_else(|| {
-        if args.discovered_by.is_some() {
-            "me"
-        } else {
-            "agent"
-        }
-        .to_owned()
-    });
 
     let title = safe_text(&raw_title);
     let text = |value: &Option<String>| {
@@ -117,6 +109,12 @@ pub fn run(
     let project_dir = dir_of(&file);
     let options = LockOptions::from_env(env, cli.wait.as_deref())?;
     let _guard = lock::acquire_with(&project_dir, &options, env)?;
+    let owner = if args.discovered_by.is_some() {
+        discovered::owner(&project_dir, args.owner.as_deref())?
+    } else {
+        args.owner.as_deref().unwrap_or("agent")
+    }
+    .to_owned();
 
     let before = read_snapshot(&file)?;
     let mut doc = Document::from_bytes(&before)?;

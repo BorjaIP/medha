@@ -17,6 +17,29 @@ pub fn refuse_high(priority: &str) -> Result<(), MedhaError> {
     Ok(())
 }
 
+fn allows_agent(project_dir: &Path) -> bool {
+    let Ok(doc) = Document::read_file(&project_dir.join("loop.md")) else {
+        return false;
+    };
+    let Some(front) = doc.frontmatter().filter(|front| front.close_line.is_some()) else {
+        return false;
+    };
+    let mut owners = front.fields.iter().filter(|f| f.key == "discovered-owner");
+    owners.next().is_some_and(|field| field.value == "agent") && owners.next().is_none()
+}
+
+pub fn owner<'a>(project_dir: &Path, requested: Option<&'a str>) -> Result<&'a str, MedhaError> {
+    if allows_agent(project_dir) {
+        return Ok(requested.unwrap_or("agent"));
+    }
+    if requested == Some("agent") {
+        return Err(MedhaError::Refusal(
+            "--discovered-by: --owner agent requires discovered-owner: agent in loop.md".to_owned(),
+        ));
+    }
+    Ok("me")
+}
+
 pub fn archived(project_dir: &Path, slug: &str) -> bool {
     let heading = format!("## {slug}");
     std::fs::read_to_string(project_dir.join("archived.md"))
