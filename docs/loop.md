@@ -152,6 +152,40 @@ runs the rounds (a person, a harness's own loop, `/goal`) still decides how the 
 happens. What Medha adds is that the condition is written down, checked every round, and named in
 the receipt when it fires.
 
+### Resume an interrupted run
+
+```sh
+medha run --project atlas --list-runs
+medha run --project atlas --resume
+medha run --project atlas --resume -- ./driver.sh '{slug}' '{worktree}' '{brief}'
+```
+
+The first command reads `<project>/.medha/runs/<run-id>.md` without taking the lease. It lists
+each run's id, state (`running`, `dead` or `finished`) and last worker phase, newest first. The
+journal records the runner pid, start time, checkout, base and limits, not the command line.
+Each phase adds a line under the ledger lock. A terminal stop marks the run finished.
+
+Run `--resume` from the original checkout. It takes the project lease and selects the newest run
+whose runner is dead and whose journal has no terminal stop. Before touching tasks, it checks
+each recorded driver group against a fingerprint of its leader's start time and command from
+`ps`. The runner sends TERM to the matching group, waits 250 ms, then sends KILL only if
+the leader still matches. Check skipped groups yourself: an
+unidentified or changed leader is not safe to signal.
+
+The report lists the groups and tasks it handled. Tasks already in review or blocked stay put.
+An in-progress task with commits beyond its recorded starting commit goes straight to verify,
+then publication and review. If the run died during publication, check the remote for a pull
+request before retrying. Without new commits, the driver starts again with `start --resume`
+and spends another attempt. The original task limit minus tasks already attempted determines
+how many new tasks may start. Passing `--tasks` again does not change it. The original base,
+fallback budget, `--no-digest` and `--no-pr` also carry over.
+
+For a declared driver, the journal stores only its harness label. Resume looks up that label
+in the current `config.md` and refuses if it is missing. If the driver requires a model, repeat
+`--harness LABEL --model ID`. An ad hoc command is never cached: pass it again after `--` for
+a relaunch. Verification alone does not require the ad hoc command. Resume updates the same
+digest under the original run id. A fresh run may reuse only a finished journal's id.
+
 ## The morning digest
 
 A run writes `notes/run-<run-id>.md` in the project and prints its path last. Reusing the id

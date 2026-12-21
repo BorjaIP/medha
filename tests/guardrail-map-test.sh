@@ -69,6 +69,11 @@ code() {
 }
 
 codes() {
+  if [[ $1 == */src/verbs/loop.rs ]] \
+    && code "$1" | grep -qF 'exit_code: u8::try_from(reason.code())' \
+    && code "${1%/verbs/loop.rs}/error.rs" | grep -qF 'LoopStop::Plateau => return exit::LOOP_PLATEAU'; then
+    sed -nE 's/^pub const LOOP_PLATEAU: i32 = ([0-9]+);$/\1/p' "${1%/verbs/loop.rs}/exit.rs"
+  fi
   if [[ $1 != *.rs ]]; then
     code "$1" | grep -oE '(^|[^A-Za-z0-9_.-])exit [0-9]+' | grep -oE '[0-9]+$'
     return
@@ -186,7 +191,8 @@ trap 'rm -rf "$tmp"' EXIT
 breaks() {
   local what="$1" expect="$2" out
   rm -rf "$tmp/repo"
-  mkdir -p "$tmp/repo"
+  mkdir -p "$tmp/repo/plugin"
+  cp -R "$root/plugin/src" "$tmp/repo/plugin/"
   cp -R "$root/docs" "$root/src" "$root/tests" "$root/.github" "$root/.pr_agent.toml" "$tmp/repo/"
   (cd "$tmp/repo" && eval "$3")
   if out="$(check "$tmp/repo")"; then
@@ -230,6 +236,10 @@ breaks "an empty blind spot" "Probe row: Does not cover is empty" \
   'add_row "Probe row" task "$ok_path" "\`exit 1\`" nobody ""'
 breaks "an undocumented refusal" "src/verbs/lint.rs: exit 9 is in no guardrail row" \
   'printf "MedhaError::Lesson(\n" >> src/verbs/lint.rs'
+breaks "an undocumented plateau stop" "src/verbs/loop.rs: exit 21 is in no guardrail row" \
+  'sed -i.bak "/\`exit 21\`/d" docs/guardrails.md'
+breaks "a plateau stop with no dispatch" 'loop.rs never says "exit 21"' \
+  'sed -i.bak "s/reason.code()/0/" src/verbs/loop/dispatch.rs'
 breaks "a new use of an allowlisted exit" "exit 4 appears 2 time(s), the allowlist says 1" \
   'printf "MedhaError::Contract(\n" >> src/verbs/add.rs'
 

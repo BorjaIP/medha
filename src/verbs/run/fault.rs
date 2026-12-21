@@ -1,3 +1,6 @@
+use super::{select::Pick, worker::Ctx};
+use crate::cli::BlockArgs;
+use crate::verbs::block;
 use std::fmt::Display;
 
 use crate::error::MedhaError;
@@ -63,4 +66,19 @@ pub(super) fn judged(
     } else {
         Err(Fail::Task(format!("{what}: {}", said(&out))))
     }
+}
+
+pub(super) fn block_task(ctx: &Ctx, pick: &Pick, reason: &str) -> Result<(), MedhaError> {
+    block::run(
+        ctx.cli,
+        &BlockArgs {
+            first: Some(pick.slug.clone()),
+            second: None,
+            project: Some(ctx.args.project.clone()),
+            reason: Some(reason.to_owned()),
+            force: false,
+        },
+        ctx.env,
+    )
+    .map(|_| ())
 }

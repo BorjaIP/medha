@@ -14,8 +14,11 @@ use super::meter;
 const TIMED_OUT: i32 = 124;
 const KILLED: i32 = 137;
 
+type OnSpawn<'a> = &'a dyn Fn(u32) -> Result<(), MedhaError>;
+
 #[derive(Default)]
-pub(crate) struct Launch {
+pub(crate) struct Launch<'a> {
+    pub(crate) on_spawn: Option<OnSpawn<'a>>,
     pub(crate) caps: Budget,
     pub(crate) direct: bool,
     pub(crate) dir: Option<PathBuf>,
@@ -100,6 +103,12 @@ pub(super) fn execute(
     let mut child = process
         .spawn()
         .map_err(|err| MedhaError::Failure(format!("cannot start the command: {err}")))?;
+    if let Some(record) = launch.on_spawn
+        && let Err(err) = record(child.id())
+    {
+        kill_tree(&mut child);
+        return Err(err);
+    }
     let deadline = caps.wall.map(|secs| started + Duration::from_secs(secs));
 
     let mut reader = File::open(log).map_err(|err| MedhaError::Failure(err.to_string()))?;
