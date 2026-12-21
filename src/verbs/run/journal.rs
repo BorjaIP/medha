@@ -47,6 +47,8 @@ pub(super) struct Journal {
     #[serde(skip)]
     pub workers: Vec<(String, String, String)>,
     #[serde(skip)]
+    pub failures: super::failures::Failures,
+    #[serde(skip)]
     pub report: String,
     #[serde(skip)]
     drivers: Vec<(String, u32, String)>,
@@ -148,6 +150,7 @@ impl Journal {
             preset: args.preset.clone(),
             no_digest: args.no_digest,
             workers: Vec::new(),
+            failures: super::failures::Failures::default(),
             drivers: Vec::new(),
             report: String::new(),
             unsafe_drivers: Vec::new(),

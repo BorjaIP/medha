@@ -23,6 +23,26 @@ pub(crate) use goal::GoalRound;
 pub(crate) use world::find_project;
 use world::{World, project_setting};
 
+const DEFAULT_MAX_FAILS: usize = 3;
+
+pub(crate) fn max_fails(dir: &std::path::Path) -> Result<usize, MedhaError> {
+    let path = dir.join("loop.md");
+    let text = match std::fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(DEFAULT_MAX_FAILS),
+        Err(err) => return Err(crate::verbs::io_failure(&path, &err)),
+    };
+    if text
+        .lines()
+        .skip(1)
+        .take_while(|line| line.trim_end() != "---")
+        .any(|line| matches!(frontmatter::key_at(line, false), Some(("max-fails", _))))
+    {
+        return Ok(contract::contract(&path, &text)?.max_fails);
+    }
+    Ok(DEFAULT_MAX_FAILS)
+}
+
 pub(super) fn usage() -> MedhaError {
     MedhaError::Usage(
         "usage: medha loop <kpi|round-start|round-end|iter-end|status|check|contract> [--project P]\n       \
@@ -143,6 +163,7 @@ mod tests {
             direction: String::new(),
             stop: stop.map(str::to_owned),
             plateau: None,
+            max_fails: super::DEFAULT_MAX_FAILS,
             cents: None,
             tokens: 0,
             wall: 0,

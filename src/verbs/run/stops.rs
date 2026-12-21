@@ -7,6 +7,7 @@ pub(super) enum Stop {
     BudgetUsd(String),
     Drained,
     Tasks(usize),
+    Failures(usize),
     ReviewCap { in_review: usize, cap: usize },
     Halted,
     Window,
@@ -52,6 +53,10 @@ impl Stop {
                 return ended(report, exit::LOOP_BUDGET_USD);
             }
             Stop::Drained => report.push_str("stop: drained\n"),
+            Stop::Failures(count) => {
+                report.push_str(&format!("stop: failures ({count} consecutive blocked)\n"));
+                return ended(report, exit::REFUSAL);
+            }
             Stop::Tasks(count) => report.push_str(&format!("stop: tasks ({count} attempted)\n")),
             Stop::Window => {
                 report.push_str("stop: window\n");
