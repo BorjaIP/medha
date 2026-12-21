@@ -100,7 +100,9 @@ systemctl --user list-timers medha-night-<slug>.timer
 `integrations/night/run.sh` writes `digest-<YYYY-MM-DD>.md` in `OUT` (`<project>/.medha/night`) when
 a run ends, whatever ended it: an empty board, a cap, the lease lost, a gate stop or a refused
 preflight. It lists the date, the attempts, each task's verdict, its pull request and that pull
-request's state, and the rows `medha queue --accept-merged` closed. `## What waits on you` holds only
+request's state, and, under `## Rows a person can close`, the plan `medha queue --accept-merged`
+printed. The night runs it without `--yes`, so it applies nothing and closes no row: a person
+closes them. `## What waits on you` holds only
 what a person must do: a pull request whose `owner_merge` is pending, a red check, a task that ended
 red with no pull request, a round left open. A night with none of those prints `nothing waits on you`.
 A run that finds the lease held by another writes nothing, so it cannot overwrite that night's digest.
@@ -112,10 +114,11 @@ A run that finds the lease held by another writes nothing, so it cannot overwrit
 
 - a pull request whose branch went `BEHIND` `main`, which `strict` protection leaves waiting;
 - a red required check on a pull request an earlier night opened;
-- a merge that landed and needs `medha queue --accept-merged` before the board is true; `run.sh` runs
-  it first, but `due` does not wait for it;
-- who else is working on the board: there is no night lease yet, so `status` prints `lease: none`,
-  and two starts of `run.sh` would both go on;
+- a merge that landed and needs `medha queue --accept-merged --yes` before the board is true; `run.sh`
+  only prints that plan first, it closes nothing, and `due` does not wait for it;
+- who else is working on the board: `run.sh` holds `night.lease` inside its own `OUT` folder, so it
+  stops a second start that shares that `OUT`; two runs with different `OUT` share no lock, and
+  `status` always prints `lease: none` because it does not read the file;
 - a window that closes under a task: `MAX_MINUTES` is read between tasks, and one task can still run
   past it for up to the driver's own timeout;
 - a `loop.md` that fails the contract: `due` exits 4, systemd skips the night, and the reason is

@@ -1,3 +1,4 @@
+use crate::exit;
 use crate::verbs::VerbOutput;
 
 pub(super) enum Stop {
@@ -20,7 +21,7 @@ impl Stop {
                 return VerbOutput {
                     stdout: report,
                     stderr: String::new(),
-                    exit_code: 21,
+                    exit_code: u8::try_from(exit::RUN_REVIEW_CAP).unwrap_or(1),
                 };
             }
         }

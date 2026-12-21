@@ -63,6 +63,7 @@ fn log(scratch: &Scratch) -> PathBuf {
 mod boundaries;
 mod bounded;
 mod failing;
+mod iter;
 mod stops;
 mod validation;
 

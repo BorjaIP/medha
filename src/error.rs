@@ -15,10 +15,11 @@ pub enum LoopStop {
     RedBaseline,
     Gate,
     Goal,
+    Plateau,
 }
 
 impl LoopStop {
-    pub const ALL: [LoopStop; 9] = [
+    pub const ALL: [LoopStop; 10] = [
         LoopStop::BudgetTokens,
         LoopStop::BudgetWall,
         LoopStop::BudgetCalls,
@@ -28,6 +29,7 @@ impl LoopStop {
         LoopStop::RedBaseline,
         LoopStop::Gate,
         LoopStop::Goal,
+        LoopStop::Plateau,
     ];
 
     #[must_use]
@@ -43,6 +45,7 @@ impl LoopStop {
                 LoopStop::RedBaseline => 6,
                 LoopStop::Gate => 7,
                 LoopStop::Goal => return exit::LOOP_GOAL,
+                LoopStop::Plateau => return exit::LOOP_PLATEAU,
             }
     }
 
@@ -58,6 +61,7 @@ impl LoopStop {
             LoopStop::RedBaseline => "red-baseline",
             LoopStop::Gate => "gate",
             LoopStop::Goal => "goal",
+            LoopStop::Plateau => "plateau",
         }
     }
 }

@@ -118,8 +118,8 @@ check "--budget caps a task that declares none" "$?"
   task backlog high t-more ' budget::5m'
 } | proj 1
 out="$(in_repo run --project atlas --tasks 2 -- "${driver[@]}")"; rc=$?
-[ "$rc" = 21 ] && printf '%s\n' "$out" | grep -q 'stop: review-cap' && [ "$(status_of t-more)" = status::backlog ]
-check "a full review queue stops the run with review-cap, exit 21" "$?"
+[ "$rc" = 22 ] && printf '%s\n' "$out" | grep -q 'stop: review-cap' && [ "$(status_of t-more)" = status::backlog ]
+check "a full review queue stops the run with review-cap, exit 22" "$?"
 ! grep -rq 'override-wip' "$note" "$MEDHA_VAULT"/medha/atlas/logs/ 2>/dev/null; check "--override-wip never appears" "$?"
 
 { task backlog high t-nopr ' budget::5m'; } | proj 5

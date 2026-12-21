@@ -13,6 +13,7 @@ pub(super) struct Contract {
     pub(super) kpi: String,
     pub(super) direction: String,
     pub(super) stop: Option<String>,
+    pub(super) plateau: Option<u64>,
     pub(super) tokens: u64,
     pub(super) wall: u64,
     pub(super) calls: u64,
@@ -40,6 +41,7 @@ pub(super) fn contract(path: &Path, text: &str) -> Result<Contract, MedhaError> 
     let mut kpi = None;
     let mut direction = None;
     let mut stop = None;
+    let mut plateau = None;
     let mut tokens = None;
     let mut wall = None;
     let mut calls = None;
@@ -75,6 +77,7 @@ pub(super) fn contract(path: &Path, text: &str) -> Result<Contract, MedhaError> 
                     | "budget"
                     | "stages"
                     | "stop"
+                    | "plateau"
                     | "model"
                     | "discovered-owner"
                     | "boundary"
@@ -124,6 +127,20 @@ pub(super) fn contract(path: &Path, text: &str) -> Result<Contract, MedhaError> 
                 "stop" => stop = Some(value),
                 "discovered-owner" if !matches!(value.as_str(), "me" | "agent") => {
                     return Err(fail(line, "discovered-owner: expected me or agent"));
+                }
+                "plateau" => {
+                    plateau = Some(
+                        value
+                            .parse::<u64>()
+                            .ok()
+                            .filter(|window| digits(&value) && value.len() <= 9 && *window >= 2)
+                            .ok_or_else(|| {
+                                fail(
+                                    line,
+                                    &format!("plateau: \"{value}\" is not an integer >= 2"),
+                                )
+                            })?,
+                    );
                 }
                 "model" => {
                     crate::budget::parse_default(&value).map_err(|why| fail(line, &why))?;
@@ -238,6 +255,7 @@ pub(super) fn contract(path: &Path, text: &str) -> Result<Contract, MedhaError> 
         kpi: kpi.unwrap_or_default(),
         direction: direction.unwrap_or_default(),
         stop,
+        plateau,
         tokens: tokens.unwrap_or(0),
         wall: wall.unwrap_or(0),
         calls: calls.unwrap_or(0),

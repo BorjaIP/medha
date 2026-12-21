@@ -10,6 +10,7 @@ mod contract;
 mod dispatch;
 mod format;
 mod frontmatter;
+mod iter;
 mod log;
 mod measure;
 mod plan;
@@ -21,7 +22,7 @@ use world::{World, project_setting};
 
 pub(super) fn usage() -> MedhaError {
     MedhaError::Usage(
-        "usage: medha loop <kpi|round-start|round-end|status|check|contract> [--project P]\n       \
+        "usage: medha loop <kpi|round-start|round-end|iter-end|status|check|contract> [--project P]\n       \
          medha loop round-end --kpi <NUMBER> [--failing <COUNT>]\n       \
          medha loop <stop|plan-stamp|plan-verify> <SLUG> [--project P]"
             .to_owned(),
@@ -56,6 +57,7 @@ pub fn run(
         "kpi"
             | "round-start"
             | "round-end"
+            | "iter-end"
             | "status"
             | "check"
             | "contract"
@@ -119,6 +121,7 @@ mod tests {
             kpi: String::new(),
             direction: String::new(),
             stop: stop.map(str::to_owned),
+            plateau: None,
             tokens: 0,
             wall: 0,
             calls: 0,
@@ -141,6 +144,7 @@ mod tests {
             end_kpi: String::new(),
             previous: String::new(),
             counts: Vec::new(),
+            iters: Vec::new(),
         }
     }
 

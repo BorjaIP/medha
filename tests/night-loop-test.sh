@@ -254,7 +254,7 @@ READY_JSON='[{"slug": "expired-task", "description": "x"}]' night "$tmp/out18"
 
 digest=$(ls "$tmp/out"/digest-*.md 2>/dev/null | head -1)
 grep -q "^- attempts: 2$" "$digest" && grep -q '^| first-task | pull-request | #7 | merged |' "$digest" \
-  && grep -q "^closed first-task$" "$digest" && grep -q "^nothing waits on you$" "$digest" \
+  && grep -q "^closed first-task$" "$digest" && grep -q "^## Rows a person can close$" "$digest" && grep -q "^nothing waits on you$" "$digest" \
   && pass "a green night leaves a digest that says nothing waits on you" \
   || bad "the green digest: $(cat "$digest" 2>/dev/null)"
 

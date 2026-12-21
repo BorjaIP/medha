@@ -69,7 +69,7 @@ if rows:
     lines += [f"| {' | '.join(row)} |" for row in rows]
 else:
     lines.append("none")
-lines += ["", "## Rows closed", "", closed or "none", "", "## What waits on you", ""]
+lines += ["", "## Rows a person can close", "", closed or "none", "", "## What waits on you", ""]
 lines += [f"- {item}" for item in waits] or ["nothing waits on you"]
 open(file, "w").write("\n".join(lines) + "\n")
 PY
