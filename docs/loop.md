@@ -99,8 +99,12 @@ lists them, and for each one: checks that a review slot is free, creates `<repo>
 on branch `task/<slug>` (and a `.gitignore` of `*` in `<repo>/.medha/`, so none of it is committed),
 starts the task there with a baseline, runs the command after `--` under the task's `budget::`,
 verifies, and then pushes, opens the pull request with `--no-auto` and moves the task to `review`.
-Any failure on the way, a push included, leaves the task `blocked` with the reason and deletes
-nothing remote. `--no-pr` skips the push and the pull request and reviews with the commit as the
+The pull request targets the branch named by the local `origin/HEAD`, or `main` if unset.
+The runner blocks an invalid task slug before writing a brief or creating a worktree. If
+`start` refuses the task, the runner skips it without spending an attempt or blocking another
+writer's work, except that a full review queue stops the run. Failures after starting, a push
+included, leave the task `blocked` with the reason and delete nothing remote.
+`--no-pr` skips the push and the pull request and reviews with the commit as the
 trace. `{slug}`, `{worktree}` and `{brief}` in the arguments are replaced, `{brief}` being a file
 with the task's title, description and acceptance under `<repo>/.medha/briefs/`; the command gets
 `MEDHA_RUN`, `MEDHA_TASK` and `MEDHA_PROJECT` in its environment. A task with no `budget::` and no

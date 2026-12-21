@@ -8,7 +8,7 @@ use crate::clock::Clock;
 use crate::error::MedhaError;
 use crate::exit;
 use crate::verbs::exec::{Launch, run_with};
-use crate::verbs::{VerbOutput, block, pr, review, start, verify};
+use crate::verbs::{VerbOutput, block, git_output, pr, review, start, verify};
 use crate::worktree;
 
 use super::select::{Pick, worktree_path};
@@ -24,12 +24,14 @@ pub(super) struct Ctx<'a> {
 }
 
 pub(super) enum Verdict {
+    Skipped(String),
     Review(String),
     Blocked(String),
     NoSlot,
 }
 
 enum Fail {
+    Skip(String),
     NoSlot,
     Task(String),
 }
@@ -82,6 +84,16 @@ fn write_brief(ctx: &Ctx, pick: &Pick) -> Result<std::path::PathBuf, Fail> {
     Ok(path)
 }
 
+fn default_base(repo: &Path) -> String {
+    git_output(
+        repo,
+        &["symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
+    )
+    .and_then(|head| head.strip_prefix("origin/").map(str::to_owned))
+    .filter(|name| !name.is_empty())
+    .unwrap_or_else(|| "main".to_owned())
+}
+
 fn pr_args(ctx: &Ctx, pick: &Pick, sha: &str) -> Result<PrArgs, Fail> {
     let dir = ctx.repo.join(".medha").join("pr").join(&pick.slug);
     std::fs::create_dir_all(&dir).map_err(fail("cannot create .medha/pr"))?;
@@ -123,7 +135,7 @@ fn pr_args(ctx: &Ctx, pick: &Pick, sha: &str) -> Result<PrArgs, Fail> {
             format!("ok  {} acceptance command passed at {sha}\n", pick.slug),
         )?,
         closes: None,
-        base: "main".to_owned(),
+        base: default_base(ctx.repo),
         draft: false,
         no_auto: true,
         dry_run: false,
@@ -165,10 +177,12 @@ fn attempt(ctx: &Ctx, pick: &Pick) -> Result<String, Fail> {
         ctx.clock,
         ctx.env,
     );
-    if matches!(&started, Err(err) if err.code() == exit::REVIEW_CAP) {
-        return Err(Fail::NoSlot);
+    match started {
+        Err(err) if err.code() == exit::REVIEW_CAP => return Err(Fail::NoSlot),
+        Err(err) => return Err(Fail::Skip(format!("start: {err}"))),
+        Ok(out) if out.exit_code != 0 => return Err(Fail::Skip(format!("start: {}", said(&out)))),
+        Ok(_) => {}
     }
-    judged(started, "start")?;
 
     let command = ctx
         .args
@@ -247,6 +261,7 @@ fn attempt(ctx: &Ctx, pick: &Pick) -> Result<String, Fail> {
 pub(super) fn work(ctx: &Ctx, pick: &Pick) -> (Verdict, String) {
     match attempt(ctx, pick) {
         Ok(trace) => (Verdict::Review(trace), String::new()),
+        Err(Fail::Skip(why)) => (Verdict::Skipped(why), String::new()),
         Err(Fail::NoSlot) => (Verdict::NoSlot, String::new()),
         Err(Fail::Task(reason)) => {
             let blocked = block::run(
