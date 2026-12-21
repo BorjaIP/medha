@@ -6,6 +6,7 @@ use crate::exit;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LoopStop {
+    BudgetUsd,
     BudgetTokens,
     BudgetWall,
     BudgetCalls,
@@ -19,7 +20,8 @@ pub enum LoopStop {
 }
 
 impl LoopStop {
-    pub const ALL: [LoopStop; 10] = [
+    pub const ALL: [LoopStop; 11] = [
+        LoopStop::BudgetUsd,
         LoopStop::BudgetTokens,
         LoopStop::BudgetWall,
         LoopStop::BudgetCalls,
@@ -36,6 +38,7 @@ impl LoopStop {
     pub fn code(self) -> i32 {
         exit::LOOP_FIRST
             + match self {
+                LoopStop::BudgetUsd => return exit::LOOP_BUDGET_USD,
                 LoopStop::BudgetTokens => 0,
                 LoopStop::BudgetWall => 1,
                 LoopStop::BudgetCalls => 2,
@@ -52,6 +55,7 @@ impl LoopStop {
     #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
+            LoopStop::BudgetUsd => "budget-usd",
             LoopStop::BudgetTokens => "budget-tokens",
             LoopStop::BudgetWall => "budget-wall",
             LoopStop::BudgetCalls => "budget-calls",

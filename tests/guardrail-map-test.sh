@@ -74,6 +74,14 @@ codes() {
     && code "${1%/verbs/loop.rs}/error.rs" | grep -qF 'LoopStop::Plateau => return exit::LOOP_PLATEAU'; then
     sed -nE 's/^pub const LOOP_PLATEAU: i32 = ([0-9]+);$/\1/p' "${1%/verbs/loop.rs}/exit.rs"
   fi
+  if [[ $1 == */src/verbs/loop.rs ]] \
+    && code "$1" | grep -qF 'exit_code: u8::try_from(reason.code())' \
+    && code "${1%/verbs/loop.rs}/error.rs" | grep -qF 'LoopStop::BudgetUsd => return exit::LOOP_BUDGET_USD'; then
+    sed -nE 's/^pub const LOOP_BUDGET_USD: i32 = ([0-9]+);$/\1/p' "${1%/verbs/loop.rs}/exit.rs"
+  fi
+  if [[ $1 == */src/verbs/run.rs ]] && code "$1" | grep -qF 'ended(report, exit::LOOP_BUDGET_USD)'; then
+    sed -nE 's/^pub const LOOP_BUDGET_USD: i32 = ([0-9]+);$/\1/p' "${1%/verbs/run.rs}/exit.rs"
+  fi
   if [[ $1 != *.rs ]]; then
     code "$1" | grep -oE '(^|[^A-Za-z0-9_.-])exit [0-9]+' | grep -oE '[0-9]+$'
     return

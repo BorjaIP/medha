@@ -15,6 +15,7 @@ mod log;
 mod measure;
 mod plan;
 mod stop_line;
+pub(crate) mod usd;
 mod world;
 
 pub(crate) use world::find_project;
@@ -139,6 +140,7 @@ mod tests {
             direction: String::new(),
             stop: stop.map(str::to_owned),
             plateau: None,
+            cents: None,
             tokens: 0,
             wall: 0,
             calls: 0,
@@ -154,6 +156,7 @@ mod tests {
             start_kpi: String::new(),
             baseline: String::new(),
             gates: 0,
+            cents: Some(0),
             tokens: Some(0.0),
             calls: Some(0.0),
             attempts: 0,

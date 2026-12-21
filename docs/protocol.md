@@ -95,7 +95,7 @@ Fields use `key::value` syntax. Order is not significant. All five are required.
 | `slug` | kebab-case, unique within the project | Stable task identity. Also used as the feature name of the `odd/` document. Pattern: `^[a-z0-9]+(-[a-z0-9]+)*$`. |
 | `blocked_by` | `slug[,slug...]`, optional | Tasks in the same project that must be settled first, or `external:<name>` for something only the owner can change (a credential, a decision, a third party). An unknown slug or a cycle is a lint error; an `external:` entry is not and keeps the task out of `ready` for ever, because no run can make it true. |
 | `milestone` | kebab-case, optional | The milestone this task belongs to, declared in `loop.md`. |
-| `budget` | `80k,25m,3a,120c`, optional | The caps `medha exec` enforces. See [The budget](#the-budget-budget). |
+| `budget` | `80k,25m,3a,120c,5usd`, optional | The caps `medha exec` enforces. See [The budget](#the-budget-budget). |
 | `model` | `haiku`, `sonnet`, `opus` or `top`, optional | The most expensive tier that may run it. `medha start` refuses a run above it unless `--escalate "<reason>"` is passed, and that only after two failed fixes. The project default is `model:` in `loop.md`. See [The tier](#the-tier-model). |
 
 The checkbox mirrors the status: `- [x]` if and only if `status::done`; every other status uses `- [ ]`.
@@ -247,7 +247,7 @@ A run needs a stop that is not the model's own judgement. A person puts the caps
 line:
 
 ```
-- [ ] #task owner::agent status::in-progress priority::high type::feature slug::x budget::80k,25m,3a,120c
+- [ ] #task owner::agent status::in-progress priority::high type::feature slug::x budget::80k,25m,3a,120c,5usd
 ```
 
 | Dimension | Written as | Counted from |
@@ -255,11 +255,12 @@ line:
 | tokens | `80k`, `1.5m`, `80000` | `usage.input_tokens + usage.output_tokens` of each JSON line the command prints (also `message.usage` and `result.usage`) |
 | wall | `90s`, `25m`, `2h` | `timeout -k 5` around the command |
 | attempts | `3a` | every `· back:` in `**Run:**` plus every `**Rejected:**` line, counted before launch |
+| USD | `5usd`, `12.5usd` | [Reported launch cost](configuration.md#declared-drivers) in dollars, from 0 to 10000 with at most two decimal places |
 | calls | `120c` | every `"type":"tool_use"` node of those JSON lines |
 
 Any subset, in any order; a missing dimension is not enforced. `m` means both minutes and
 millions, so the decimal point decides: `25m` is minutes, `1.5m` or `2.0m` is tokens. A
-dimension that cannot be read, is zero or is repeated is a `medha lint` error, never a default.
+dimension that cannot be read, is zero (except USD) or is repeated is a `medha lint` error, never a default.
 
 `medha queue --back` writes both a `· back:` and a `**Rejected:**` line, so one send-back
 made with it spends **two** attempts. Size `attempts` with that in mind.
@@ -288,6 +289,11 @@ whose attempts are spent is refused before anything starts: the line says `stop 
 stays `in-progress`, and `medha start` refuses it with exit 8 and the same
 `refused: attempt N of M`. Finishing inside budget never moves the status: `medha verify`
 decides whether the work reaches review.
+
+A dollar cap is checked after the command exits. At or above it the task is blocked with
+`stop usd · $2.00/$1.00` and exit 8. Otherwise the spend line includes the cost after calls,
+such as `$0.75`. Missing cost under a dollar cap is `unknown usd`, not zero: the task cap cannot
+be enforced, but a round with a dollar cap stops before the next launch.
 
 Tokens and calls are only as good as what the harness prints. A harness that reports no usage
 is recorded as `unknown`, not zero, and without JSON usage both caps are unenforced. The line also
@@ -1109,7 +1115,7 @@ this section exists to prevent.
 | Decision | What it means in the files |
 |---|---|
 | **D9** The loop advances on `review` **with** a passing receipt | `blocked_by` resolves on `done`, or on `review` when the last `**Run:**` says `outcome passed`. `medha review` is the only sanctioned way into `review` and exits 6 without that word |
-| **D10** Budgets are enforced outside the model | `budget::` on the task line, written by a person and enforced by `medha exec`: a deadline for wall, the JSON the harness prints for tokens and calls, `· back:` and `**Rejected:**` for attempts. A task run without the runner has no wall, token or call cap |
+| **D10** Budgets are enforced outside the model | `budget::` on the task line, written by a person and enforced by `medha exec`: a deadline for wall, the JSON the harness prints for tokens, calls and USD, `· back:` and `**Rejected:**` for attempts. A task run without the runner has no wall, token or call cap |
 | **D11** A budget stop is its own outcome | `**Budget:** … · stop <dimension>`, status `blocked`. Never `review`: dressing a stop as a success is how a morning review loses its meaning |
 | **D12** Acceptance is authored by the human | `verify.md` sits next to the project note, names its author on `written-by:`, and `medha verify` refuses anything but a declared person's command (exit 18); `medha start` skips a baseline it does not trust, so a worker can ask for verification and cannot choose what it means |
 | **D13** One executor host per project | the lock is a directory under the vault; Syncthing is transport. Two hosts is a `*.sync-conflict-*`, and `medha lint` reports it rather than merging |
@@ -1152,6 +1158,7 @@ budget:
   wall: 3h
   calls: 400
   attempts: 9
+  usd: 5usd
 stages:
   plan:   {model: opus, tokens: 60k}
   apply:  {model: sonnet, tokens: 300k}
@@ -1165,9 +1172,9 @@ boundary: no new dependency enforcement: wish
 - blind:: it cannot see a bug the suite never covered
 ```
 
-Nothing is defaulted. An unknown key, a missing key (all seven, and all four budgets), a cap
+Nothing is defaulted. An unknown key, a missing key (all seven, and all four required budgets), a cap
 that cannot be read, a `--direction` that is not `up|down|none`, or a stage without `model` is
-**exit 4**. The one key that may be left out is `model:`, the project's [tier](#the-tier-model) for
+**exit 4**. Optional keys include `budget.usd` (e.g. `5usd` or `5`) and `model:`, the project's [tier](#the-tier-model) for
 every task that declares none: without it every tier is allowed. Token and wall caps use the grammar
 of [`budget::`](#the-budget-budget); `calls` and `attempts` are plain integers. `gates` and `stages`
 are validated and are for whoever drives the loop: `medha loop` does not pick a model or meter a
@@ -1214,12 +1221,13 @@ stamped. A different hash, a missing file, no stamp, or not exactly one `## Prop
 **exit 6** (`plan changed after the stamp: <old7> -> <new7>`), and the plan must not be applied.
 Nothing is normalised: a changed blank line is a changed plan.
 
-### The eight stops
+### The loop stops
 
 `check` evaluates them in this order and reports the first one that holds.
 
 | Exit | Condition | Decided by |
 |---|---|---|
+| 23 | `budget-usd` | The round has a dollar cap and its reported costs total at least that much, or any spent line lacks a known cost. `medha run` applies this check before the next launch in an open round. |
 | 10 | `budget-tokens` | Sum of the `**Budget:** spent` lines of the round in `.medha/loop-log.md` ≥ `budget.tokens`; a round that holds a line reporting `unknown` is `unknown/<cap>` and stops. |
 | 11 | `budget-wall` | Seconds since `round-start` (until `round-end` once it ended) ≥ `budget.wall`. |
 | 12 | `budget-calls` | Calls, summed the same way, ≥ `budget.calls`, and `unknown/<cap>` on a line that reports none. |

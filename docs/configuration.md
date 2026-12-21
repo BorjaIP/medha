@@ -77,6 +77,11 @@ Print one JSON object per line on stdout or stderr, for example
 Nested `{"type":"tool_use","id":"c1"}` objects count calls, once per string ID or each time
 without one. Without token usage the Budget records unknown tokens and calls; `run` warns.
 
+For a dollar budget, report the launch total as a non-negative JSON number, for example
+`{"type":"result","total_cost_usd":1.23}` or `{"usage":{"cost_usd":1.23}}`. Either field works
+on the event, `message`, `result`, or their `usage` objects. Repeated totals count once: the
+largest wins, rounded to the nearest cent (half up). Medha never derives prices from tokens.
+
 ## Vault layout
 
 ```
