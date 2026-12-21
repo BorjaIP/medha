@@ -21,6 +21,7 @@ pub mod taste;
 pub mod text_safety;
 pub mod verbs;
 pub mod versions;
+pub mod worktree;
 
 use std::ffi::OsString;
 
@@ -157,6 +158,7 @@ pub fn run(cli: &Cli, env: &dyn Fn(&str) -> Option<OsString>) -> Result<RunOutco
             verbs::track::run(cli, args, clock.as_ref(), env).map(Into::into)
         }
         Some(Command::Harness(args)) => verbs::harness::run(args, env).map(Into::into),
+        Some(Command::Skills(args)) => verbs::skills::run(args, env).map(Into::into),
         Some(Command::Cleanup(args)) => verbs::cleanup::run(cli, args, env).map(Into::into),
         Some(Command::Bench(args)) => verbs::bench::run(cli, args, env).map(Into::into),
     }

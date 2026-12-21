@@ -24,6 +24,52 @@ pub enum Ran {
     SpawnFailed,
 }
 
+pub(crate) struct Captured {
+    pub(crate) code: Option<i32>,
+    pub(crate) stdout: String,
+    pub(crate) stderr: String,
+}
+
+fn drain<R: Read + Send + 'static>(mut pipe: R) -> std::thread::JoinHandle<String> {
+    std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let _ = pipe.read_to_end(&mut bytes);
+        String::from_utf8_lossy(&bytes).into_owned()
+    })
+}
+
+pub(crate) fn run_captured(mut command: Command, timeout: Duration) -> std::io::Result<Captured> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
+    }
+    let mut child = command.spawn()?;
+    let out = child.stdout.take().map(drain);
+    let err = child.stderr.take().map(drain);
+    let deadline = Instant::now() + timeout;
+    let code = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break Some(status.code().unwrap_or(1)),
+            Ok(None) if Instant::now() < deadline => std::thread::sleep(POLL),
+            Ok(None) | Err(_) => {
+                kill_tree(&mut child);
+                break None;
+            }
+        }
+    };
+    let text = |handle: Option<std::thread::JoinHandle<String>>| {
+        handle
+            .and_then(|handle| handle.join().ok())
+            .unwrap_or_default()
+    };
+    Ok(Captured {
+        code,
+        stdout: text(out),
+        stderr: text(err),
+    })
+}
+
 #[must_use]
 pub fn run_with_timeout(mut command: Command, timeout: Duration, capture: bool) -> Ran {
     command.stdin(Stdio::null()).stderr(Stdio::null());
@@ -32,38 +78,14 @@ pub fn run_with_timeout(mut command: Command, timeout: Duration, capture: bool) 
     } else {
         Stdio::null()
     });
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        command.process_group(0);
-    }
-    let Ok(mut child) = command.spawn() else {
-        return Ran::SpawnFailed;
-    };
-    let reader = child.stdout.take().map(|mut pipe| {
-        std::thread::spawn(move || {
-            let mut stdout = String::new();
-            let _ = pipe.read_to_string(&mut stdout);
-            stdout
-        })
-    });
-    let deadline = Instant::now() + timeout;
-    loop {
-        match child.try_wait() {
-            Ok(Some(status)) => {
-                return Ran::Exited {
-                    code: status.code().unwrap_or(1),
-                    stdout: reader
-                        .and_then(|reader| reader.join().ok())
-                        .unwrap_or_default(),
-                };
-            }
-            Ok(None) if Instant::now() < deadline => std::thread::sleep(POLL),
-            Ok(None) | Err(_) => {
-                kill_tree(&mut child);
-                return Ran::TimedOut;
-            }
-        }
+    match run_captured(command, timeout) {
+        Ok(Captured {
+            code: Some(code),
+            stdout,
+            ..
+        }) => Ran::Exited { code, stdout },
+        Ok(_) => Ran::TimedOut,
+        Err(_) => Ran::SpawnFailed,
     }
 }
 

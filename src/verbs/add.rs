@@ -16,6 +16,8 @@ use crate::verbs::{
     json_pretty, project_name, read_snapshot, slugify, stamp,
 };
 
+mod discovered;
+
 fn list_of(
     flag: &str,
     value: &str,
@@ -73,6 +75,14 @@ pub fn run(
     if let Some(budget) = &args.budget {
         parse_budget(budget).map_err(MedhaError::Contract)?;
     }
+    if let Some(source) = &args.discovered_by {
+        if !is_kebab_slug(source) {
+            return Err(MedhaError::Usage(format!(
+                "--discovered-by: '{source}' is not a task slug"
+            )));
+        }
+        discovered::refuse_high(&args.priority)?;
+    }
 
     let title = safe_text(&raw_title);
     let text = |value: &Option<String>| {
@@ -99,16 +109,27 @@ pub fn run(
     let project_dir = dir_of(&file);
     let options = LockOptions::from_env(env, cli.wait.as_deref())?;
     let _guard = lock::acquire_with(&project_dir, &options, env)?;
+    let owner = if args.discovered_by.is_some() {
+        discovered::owner(&project_dir, args.owner.as_deref())?
+    } else {
+        args.owner.as_deref().unwrap_or("agent")
+    }
+    .to_owned();
 
     let before = read_snapshot(&file)?;
     let mut doc = Document::from_bytes(&before)?;
     let project = project_name(&doc, &project_dir);
+    let mut status = "backlog".to_owned();
     let created = match doc.find_task(&slug)? {
+        Some(existing) if args.discovered_by.is_some() => {
+            field_of(existing, "status").clone_into(&mut status);
+            false
+        }
         Some(existing) => {
             let same = args.if_absent
                 && existing.status() != Some("done")
                 && block_of(existing, &BlockKind::Title) == title
-                && field_of(existing, "owner") == args.owner
+                && field_of(existing, "owner") == owner
                 && field_of(existing, "priority") == args.priority
                 && field_of(existing, "type") == args.task_type;
             if !same {
@@ -118,13 +139,32 @@ pub fn run(
             }
             false
         }
-        None => true,
+        None => args.discovered_by.is_none() || !discovered::archived(&project_dir, &slug),
     };
 
     let mut stderr = String::new();
+    let now = stamp(clock);
+    if let Some(source) = &args.discovered_by {
+        if created {
+            let origin = discovered::origin(&doc, source, &now, env)?;
+            blocks.push((BlockKind::Origin, origin));
+        } else {
+            let text = format!("discovered by {source}");
+            if let Prepared::Line { line, .. } =
+                prepare_event(&now, "seen again", &slug, Some(&text))
+            {
+                let month = now.get(..7).unwrap_or(&now);
+                if append_event_locked(&project_dir, month, &line).is_err() && !cli.json {
+                    stderr.push_str(&format!(
+                        "medha: warning: {slug} was seen again but not logged\n"
+                    ));
+                }
+            }
+        }
+    }
     if created {
         doc.insert_task(&NewTask {
-            owner: args.owner.clone(),
+            owner: owner.clone(),
             status: "backlog".to_owned(),
             priority: args.priority.clone(),
             task_type: args.task_type.clone(),
@@ -134,8 +174,7 @@ pub fn run(
         })?;
         commit(&file, doc.render_bytes(), Some(&before))?;
 
-        let now = stamp(clock);
-        let kind = format!("{}/{}", args.owner, args.task_type);
+        let kind = format!("{owner}/{}", args.task_type);
         let logged = match prepare_event(&now, "created", &slug, Some(&kind)) {
             Prepared::Line { line, .. } => {
                 append_event_locked(&project_dir, now.get(..7).unwrap_or(&now), &line).is_ok()
@@ -152,12 +191,12 @@ pub fn run(
     let stdout = if cli.json {
         json_pretty(&json!({
             "created": created,
-            "owner": args.owner,
+            "owner": owner,
             "path": file.display().to_string(),
             "priority": args.priority,
             "project": project,
             "slug": slug,
-            "status": "backlog",
+            "status": status,
             "title": title,
             "type": args.task_type,
         }))

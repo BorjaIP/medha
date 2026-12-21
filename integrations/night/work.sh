@@ -1,5 +1,11 @@
 #!/usr/bin/env bash
 
+merge_flag() {
+  local mode
+  mode=$(awk 'NR == 1 && $0 != "---" { exit } NR > 1 && $0 == "---" { exit } /^night-merge:/ { sub(/^night-merge:[ \t]*/, ""); sub(/[ \t\r]+$/, ""); print; exit }' "$VAULT/medha/$PROJECT/loop.md" 2>/dev/null)
+  [ "$mode" = auto ] || printf '%s' --no-auto
+}
+
 holds_work() {
   local wt=$1 br=$2 base=$3 dirty head basesha remote
   dirty=$(git -C "$wt" status --porcelain 2>/dev/null) || return 0

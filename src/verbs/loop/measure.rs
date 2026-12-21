@@ -1,9 +1,12 @@
 use std::io::Write as _;
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::time::Duration;
 
 use crate::error::{LoopStop, MedhaError};
-use crate::verbs::{git_output, io_failure};
+use crate::verbs::{
+    acceptance_command, command_trust, git_output, io_failure, run_captured, shell,
+};
 
 use super::contract::Contract;
 use super::format::{digits, is_number, number, whole};
@@ -11,7 +14,7 @@ use super::log::Logged;
 use super::stop_line;
 use super::world::World;
 
-pub(super) const SUITE: &str = "tests/run.sh";
+const DEFAULT_SUITE: &str = "bash tests/run.sh";
 
 pub(super) fn measure(
     reason: LoopStop,
@@ -102,7 +105,7 @@ pub(super) fn measure(
     }
 }
 
-pub(super) fn run_kpi(world: &World, stderr: &mut String) -> Result<String, MedhaError> {
+pub(super) fn run_kpi(world: &World, cap: u64, stderr: &mut String) -> Result<String, MedhaError> {
     let dir = world.run_dir();
     if !dir.is_dir() {
         return Err(MedhaError::Contract(format!(
@@ -110,22 +113,27 @@ pub(super) fn run_kpi(world: &World, stderr: &mut String) -> Result<String, Medh
             dir.display()
         )));
     }
-    let output = Command::new("bash")
-        .arg("-c")
+    let mut kpi = Command::new("bash");
+    kpi.arg("-c")
         .arg(&world.contract.kpi)
         .current_dir(&dir)
         .stdin(Stdio::null())
-        .output()
-        .map_err(|err| io_failure(&dir, &err))?;
-    stderr.push_str(&String::from_utf8_lossy(&output.stderr));
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
     let command = world.contract.kpi.trim();
-    if !output.status.success() {
-        let code = output.status.code().unwrap_or(1);
+    let ran = run_captured(kpi, Duration::from_secs(cap)).map_err(|err| io_failure(&dir, &err))?;
+    stderr.push_str(&ran.stderr);
+    let Some(code) = ran.code else {
+        return Err(MedhaError::Contract(format!(
+            "the KPI command was still running at {cap}s and was killed: {command}"
+        )));
+    };
+    if code != 0 {
         return Err(MedhaError::Contract(format!(
             "the KPI command exited {code}: {command}"
         )));
     }
-    let value = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    let value = ran.stdout.trim().to_owned();
     if !is_number(&value) {
         return Err(MedhaError::Contract(format!(
             "the KPI command did not print one number: {command}"
@@ -134,10 +142,31 @@ pub(super) fn run_kpi(world: &World, stderr: &mut String) -> Result<String, Medh
     Ok(value)
 }
 
-pub(super) fn run_suite(dir: &Path, log: Option<&Path>) -> Result<i32, MedhaError> {
-    let mut command = Command::new("bash");
+pub(super) fn suite_command(world: &World) -> Result<String, MedhaError> {
+    let verify = world.dir.join("verify.md");
+    let Ok(text) = std::fs::read_to_string(&verify) else {
+        return Ok(DEFAULT_SUITE.to_owned());
+    };
+    let Some(command) = acceptance_command(&text) else {
+        return Ok(DEFAULT_SUITE.to_owned());
+    };
+    command_trust(&text).map_err(|why| {
+        MedhaError::Contract(format!(
+            "the suite in {} is not approved: {why}",
+            verify.display()
+        ))
+    })?;
+    Ok(command)
+}
+
+pub(super) fn run_suite(
+    dir: &Path,
+    suite: &str,
+    cap: u64,
+    log: Option<&Path>,
+) -> Result<i32, MedhaError> {
+    let mut command = shell(suite);
     command
-        .arg(SUITE)
         .current_dir(dir)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -147,8 +176,13 @@ pub(super) fn run_suite(dir: &Path, log: Option<&Path>) -> Result<i32, MedhaErro
         let copy = file.try_clone().map_err(|err| io_failure(path, &err))?;
         command.stdout(file).stderr(copy);
     }
-    let status = command.status().map_err(|err| io_failure(dir, &err))?;
-    Ok(status.code().unwrap_or(1))
+    let ran =
+        run_captured(command, Duration::from_secs(cap)).map_err(|err| io_failure(dir, &err))?;
+    ran.code.ok_or_else(|| {
+        MedhaError::Contract(format!(
+            "the suite was still running at {cap}s and was killed: {suite}"
+        ))
+    })
 }
 
 fn failing_line(line: &str) -> bool {

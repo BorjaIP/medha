@@ -20,7 +20,7 @@ fn default_order() -> Vec<String> {
     DEFAULT.iter().map(|name| (*name).to_owned()).collect()
 }
 
-fn installed(binary: &str, env: &dyn Fn(&str) -> Option<OsString>) -> bool {
+pub(crate) fn installed(binary: &str, env: &dyn Fn(&str) -> Option<OsString>) -> bool {
     let Some(path) = env("PATH") else {
         return false;
     };

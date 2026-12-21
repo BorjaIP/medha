@@ -166,6 +166,7 @@ suite "log-test.sh" bash "$root/tests/log-test.sh"
 
 suite "vault-scope-test.sh" bash "$root/tests/vault-scope-test.sh"
 suite "start-test.sh" bash "$root/tests/start-test.sh"
+suite "add-discovered-test.sh" bash "$root/tests/add-discovered-test.sh"
 suite "lock-test.sh" bash "$root/tests/lock-test.sh"
 suite "verify-test.sh" bash "$root/tests/verify-test.sh"
 suite "verify-receipt-test.sh" bash "$root/tests/verify-receipt-test.sh"
@@ -194,6 +195,7 @@ suite "loop-budget-test.sh" bash "$root/tests/loop-budget-test.sh"
 
 suite "skills-test.sh" bash "$root/tests/skills-test.sh"
 suite "skill-desc-test.sh" bash "$root/tests/skill-desc-test.sh"
+suite "skills-check-test.sh" bash "$root/tests/skills-check-test.sh"
 suite "gate-test.sh" bash "$root/tests/gate-test.sh"
 
 suite "pr-template-test.sh" bash "$root/tests/pr-template-test.sh"
@@ -212,6 +214,7 @@ suite "xtask check-repo" cargo run --quiet --manifest-path "$root/Cargo.toml" \
   --features xtask --bin xtask -- check-repo --root "$root"
 suite "guardrail-map-test.sh" bash "$root/tests/guardrail-map-test.sh"
 suite "night-loop-test.sh" bash "$root/tests/night-loop-test.sh"
+suite "night-merge-test.sh" bash "$root/tests/night-merge-test.sh"
 suite "night-due-test.sh" bash "$root/tests/night-due-test.sh"
 suite "lesson-test.sh" bash "$root/tests/lesson-test.sh"
 

@@ -50,6 +50,7 @@ night-harness: claude-code,codex
 | `night-days` | a comma list (`mon,wed,sat`), a range (`mon-fri`, or `sat-mon` across the weekend) or both | every day |
 | `night-tasks` | a whole number from 1 to 999 | the runner's own default, 5 |
 | `night-harness` | a comma list of harness names | the order `medha harness` prints |
+| `night-merge` | `auto` lets the night arm auto-merge on the pull requests it opens; any other value is the same as leaving it out | the night opens pull requests with `--no-auto` and never merges |
 
 `night-days` applies to the day the window opens: with `night-days: mon-fri`, the Friday night that
 runs past midnight into Saturday is allowed, and the Saturday night that runs into Sunday is not.
