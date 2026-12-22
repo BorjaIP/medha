@@ -31,6 +31,7 @@ Prose for humans only.
 | frontmatter | `night: <HH:MM>-<HH:MM>` | optional: the window the night loop may run in, in the machine's clock. `22:00-06:00` crosses midnight. See [nightly.md](nightly.md) |
 | frontmatter | `night-days: <list or range>` | optional: the days a window may open on, `mon-fri` or `mon,wed,sat`. A window that crosses midnight belongs to the day it opens. Left out, every day |
 | frontmatter | `night-tasks: <n>` | optional: at most this many tasks per night, 1 to 999 |
+| frontmatter | `verify: local\|ci` | Native runs use local acceptance by default. In CI mode GitHub required checks on the protected default branch decide the merge. Any other value exits 4. |
 | frontmatter | `max-fails: <n>` | optional: stop a native run after this many consecutive blocked tasks, positive integer, default 3 |
 | frontmatter | `night-harness: <label>` | the night preset's declared driver, such as `hermes`; only the first label of a legacy list is used |
 | frontmatter | `usd: 5usd` under `budget:` | optional: `medha loop check` and `medha run` stop with `23 budget-usd` when reported spend reaches the limit or a launch reports no cost. With `--parallel 2` and a $5 cap, two $3 launches can finish but no third starts in that open round. |
@@ -116,10 +117,11 @@ medha run --project atlas --tasks 3 --budget 25m -- ./driver.sh {slug} {worktree
 ```
 
 Use `-- <command...>` or a [declared driver](configuration.md#declared-drivers) like `--harness hermes --model example`. Missing declarations or required models stop dispatch.
-Before dispatch, preflight checks the repository and runs `bash tests/run.sh` unless `MEDHA_BASELINE` specifies another baseline.
+With `verify: local` or no key, preflight runs `bash tests/run.sh` unless `MEDHA_BASELINE` specifies another baseline. Missing or unapproved `verify.md` stops dispatch (exit 6).
+With `verify: ci`, the worker skips local baselines and `verify.md`, but still runs a task’s `verify::<script>` before publishing. It must arm auto-merge. The receipt names the PR, not a local pass.
+CI is only as strong as branch protection. Without required checks it guarantees nothing: the runner refuses missing or unreadable requirements (exit 4). Require `owner_merge` for sensitive or oversized changes and configure its owner reviewer; Medha does not audit that policy.
 
-`medha run --project atlas --preset night` uses the [night driver, window and shared `night-tasks` limit](nightly.md#when-the-night-runs).
-The window end or `--until HH:MM` stops new tasks (`stop: window`, exit 0) without interrupting active workers.
+`medha run --project atlas --preset night` uses the [night driver, window and shared `night-tasks` limit](nightly.md#when-the-night-runs). The window end or `--until HH:MM` stops new tasks (`stop: window`, exit 0) without interrupting active workers.
 
 With `--tasks 10 --parallel 3`, ten attempts share three slots (width 1–8). Admission reserves a worker and a review slot under the vault lock.
 Slots refill on completion unless the round has a USD cap. Parallel runs report elapsed time and skip or block reasons, then summarize in launch order.
@@ -127,15 +129,12 @@ Workers serialize Git ref changes and retry preparation lock contention three ti
 If any task declares `touch::`, parallel runs skip fresh tasks with missing or malformed scopes
 and defer overlapping globs. Use `--parallel 1` for unscoped tasks in mixed projects.
 
-`medha run` is the native runner. It takes the ready tasks one at a time by default, in `medha ready` order.
-It exits 6 for missing or unapproved `verify.md`, a missing base, or a busy project (pid in `<project>/.medha/run.lock`; stale leases are reclaimed).
-For each free review slot it creates `<repo>/.medha/wt/<slug>` on `task/<slug>` from `origin/<base>` or local `<base>`,
-never the starting directory. The base is `--base` or the repository default (fallback `main`). A `.gitignore` of
-`*` in `<repo>/.medha/` keeps it out of commits. A competing start skips the task and removes the new worktree and branch.
-The runner measures the baseline there, blocks on a skipped baseline, runs the command under `budget::`, verifies,
+`medha run` is the native runner. It takes the ready tasks one at a time by default, in `medha ready` order. A missing base or busy project exits 6 (pid in `<project>/.medha/run.lock`; stale leases are reclaimed).
+Each review slot uses `<repo>/.medha/wt/<slug>` on `task/<slug>` from `origin/<base>` or local `<base>`, never the starting directory. The base is `--base` or the repository default (fallback `main`).
+A `.gitignore` of `*` in `<repo>/.medha/` keeps it out of commits. A competing start skips the task and removes the new worktree and branch.
+In local mode the runner measures the baseline there, blocks on a skipped baseline, runs the command under `budget::`, verifies,
 refuses uncommitted changes, pushes and opens a PR before moving to `review`. It arms `gh pr merge N --auto --squash --delete-branch` only when the requested and actual bases match the repository default. Otherwise the trace explains why: a clean PR could merge immediately into its parent. A `blocked_by` predecessor with a PR must land on `origin/main` before the child starts, even after a passing review.
-Failures after start, including push failures, leave the task `blocked` with the reason and any branch or pull request
-left behind. GitHub may delete the branch on merge. `--no-pr` skips push and pull request and uses the commit as the review trace.
+Failures after start leave the task `blocked` with the reason and any branch or PR left behind. GitHub may delete the branch on merge. In local mode `--no-pr` skips publication and traces the commit.
 
 Arguments expand `{slug}`, `{worktree}` and `{brief}` (title, description and acceptance under `<repo>/.medha/briefs/`).
 The command receives `MEDHA_RUN`, `MEDHA_TASK` and `MEDHA_PROJECT`. Pass separate arguments after `--`: a single shell
@@ -237,7 +236,7 @@ warns, without failing, when a project folder has none.
 ## The board loop: the harness iterates, Medha answers
 
 At the start of each live run, Medha checks review traces (`PR #N` or `PR <url>`) against GitHub and the fetched `origin/main`. With `close: merged` in the project’s `loop.md` frontmatter, it closes all proven merges through the queue and saves each PR title as a one-line lesson. Otherwise it only reports what would close.
-A harness can also ask what may start (`ready`) and whether to keep going (`loop check`, `stop:`) itself.
+A closed unmerged CI pull request or a failed required check blocks the task with the reason. Pending checks leave it in review. A local harness can also drive the loop itself:
 
 ```bash
 while slug=$(medha ready --project p --json | jq -r '.[0].slug'); do

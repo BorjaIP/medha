@@ -91,6 +91,7 @@ pub(super) fn contract(path: &Path, text: &str) -> Result<Contract, MedhaError> 
                     | "night-tasks"
                     | "night-harness"
                     | "night-merge"
+                    | "verify"
                     | "close"
                     | "discovered"
                     | "discovered-owner"
@@ -132,6 +133,7 @@ pub(super) fn contract(path: &Path, text: &str) -> Result<Contract, MedhaError> 
                     direction = Some(dir);
                 }
                 "gates" => check_gates(&value).map_err(|why| fail(line, &why))?,
+                "verify" => super::verify_mode(&value).map_err(|why| fail(line, why))?,
                 "stop" => stop = Some(value),
                 "max-fails" => {
                     max_fails = value

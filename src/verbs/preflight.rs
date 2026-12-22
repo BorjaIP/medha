@@ -146,7 +146,7 @@ pub fn run(
     clock: &dyn Clock,
     env: &dyn Fn(&str) -> Option<OsString>,
 ) -> Result<VerbOutput, MedhaError> {
-    check(cli, clock, env, None)
+    check(cli, clock, env, None, false)
 }
 
 pub(super) fn check(
@@ -154,6 +154,7 @@ pub(super) fn check(
     clock: &dyn Clock,
     env: &dyn Fn(&str) -> Option<OsString>,
     run_repo: Option<&Path>,
+    ci: bool,
 ) -> Result<VerbOutput, MedhaError> {
     let mut report = Report::new(cli, clock, env);
     let config_path = config::config_file(env)?;
@@ -173,10 +174,12 @@ pub(super) fn check(
     }
     report.pass("tree clean");
 
-    if let Err(why) = baseline(&repo, env) {
-        return Ok(report.fail("baseline green", &why));
+    if !ci {
+        if let Err(why) = baseline(&repo, env) {
+            return Ok(report.fail("baseline green", &why));
+        }
+        report.pass("baseline green");
     }
-    report.pass("baseline green");
 
     if let Err(why) = config_readable(&config_path, env) {
         return Ok(report.fail("config readable", &why));

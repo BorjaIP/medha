@@ -15,7 +15,7 @@ use super::evidence::classify;
 use super::loading::{open_rows, repo_of, row_of};
 use super::model::{Ctx, Say};
 use super::prs::Prs;
-use super::reconcile::{landed_pr, permits_close, reviews};
+use super::reconcile::{permits_close, reconcile_review, reviews};
 
 pub(super) fn accept(
     ctx: &Ctx,
@@ -52,11 +52,7 @@ pub(super) fn accept(
             continue;
         };
         if ctx.from_run {
-            if task.status() == Some("review")
-                && let Some(title) = repo
-                    .as_deref()
-                    .and_then(|repo| landed_pr(repo, block_of(task, &BlockKind::Trace)))
-            {
+            if let Some(title) = reconcile_review(repo.as_deref(), &mut doc, slug, &mut say.out)? {
                 if auto_close {
                     closing.push((slug, title));
                 } else {
@@ -159,6 +155,9 @@ pub(super) fn accept(
         closing.clear();
     }
     if closing.is_empty() {
+        if ctx.from_run && doc.render_bytes() != before {
+            commit(&file, doc.render_bytes(), Some(&before))?;
+        }
         return Ok(say.finish());
     }
 
