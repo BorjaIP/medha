@@ -21,6 +21,8 @@
 | A rendered PR body carries evidence | repository | `medha pr` | `exit 2` | nobody | `gh pr create` skips the verb, and the evidence line is matched as text, never run. |
 | Unclaimed commits are reported | repository | `medha audit` | `exit 1` | running without `--strict` | It trusts a `Medha-Task:` trailer without looking for that task, and the release checklist runs it as a report. |
 | An unattended round starts on a clean, green tree | repository | `medha preflight` | `exit 8` | `MEDHA_BASELINE="<command>"`, which redefines green | It protects only a round whose launcher calls it. |
+| A native PR run requires a working GitHub login for the origin host | repository | `src/verbs/preflight.rs` | `exit 6` | `--no-pr` | Login does not prove push access. Standalone preflight only warns. |
+| A live native run fetches origin before dispatch | repository | `src/verbs/preflight.rs` | `exit 6` | nobody | The remote can change again after the fetch. |
 | The project file is well formed | vault | `medha lint` | `exit 1` | nobody | Nothing lints a vault on every write, so it holds only when somebody runs it. |
 | A blocker resolves and there is no cycle | vault | `medha lint` | `exit 1` | nobody | An `external:<name>` blocker is never checked, and with several files only the last one is. |
 | Review and done carry a Trace | vault | `medha lint` | `exit 1` | nobody | `owner::me` is exempt and the Trace only has to exist, so lint never asks a `done` task for a passing receipt. |

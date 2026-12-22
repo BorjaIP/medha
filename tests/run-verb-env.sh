@@ -41,6 +41,7 @@ git add -A && git commit -qm "feat: $slug"
 EOF
 cat > "$tmp/bin/gh" <<'EOF'
 #!/usr/bin/env bash
+if [ "$1 $2" = "auth status" ]; then echo "$*" >> "$GHLOG.auth"; exit 0; fi
 printf '%s\n' "$*" >> "$GHLOG"
 case "$1 $2" in
   "pr create")

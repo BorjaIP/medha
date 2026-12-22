@@ -16,6 +16,7 @@ use crate::verbs::{VerbOutput, field_value, json_pretty, one_line, stamp};
 
 mod checks;
 mod project;
+pub(super) mod remote;
 
 use checks::{
     baseline, config_readable, failed_round, forge_warning, lock_free, machine, run_command,

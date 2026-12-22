@@ -1,7 +1,8 @@
 # Nightly preflight
 
-The legacy Bash loop calls `medha preflight`; the native timer does not. Run it separately
-if you need these checks. The first failed check stops preflight. `--json` prints `checks`,
+The legacy Bash loop calls `medha preflight`; the native timer runs the checks inside
+`medha run` against the project repository, skipping the local baseline with `verify: ci`.
+The first failed check stops preflight. Standalone `medha preflight --json` prints `checks`,
 `warnings` and `verdict`.
 
 The repository is `$MEDHA_REPO` or `repo:` in `config.md`. The project is the one whose
@@ -29,6 +30,10 @@ A missing `host::` is a warning and not a failure. Projects written before the f
 do not have it, so turning its absence into an error would make every old project unrunnable.
 A warning goes to stderr and never changes the exit code.
 
+Standalone preflight only warns about missing GitHub authentication. A live native run requires
+`gh auth status` for the origin host unless `--no-pr` is set. It always requires `git fetch origin`,
+even with `--no-pr`. Either failure stops the run before worktree creation (exit 6).
+
 Where preflight sits in a night, and what the guard after it checks, is in
 [overnight.md](overnight.md).
 
@@ -49,7 +54,7 @@ night-harness: hermes,codex
 | `night` | `HH:MM-HH:MM`, two digits each, in the machine's clock. The end may be earlier than the start: the window then crosses midnight. Opening and closing at the same minute is refused | no timer; no time limit for a manual run |
 | `night-days` | a comma list (`mon,wed,sat`), a range (`mon-fri`, or `sat-mon` across the weekend) or both | every day |
 | `night-tasks` | a whole number from 1 to 999 | 5 with the preset, 1 without |
-| `max-fails` | consecutive blocked tasks before the runner stops admitting work (positive integer) | 3 |
+| `max-fails` | blocked tasks before the runner stops admitting work (positive integer); a review resets the streak, a skip does not | 3 |
 | `night-harness` | one [declared driver](configuration.md#declared-drivers) from `config.md` or a comma-separated list in priority order | supply `--harness` or a command after `--` |
 | `night-merge` | the preset refuses `auto` as a contract error; remove it before migrating | the night opens pull requests with `--no-auto` and never merges |
 
@@ -132,7 +137,7 @@ both implementations: they use different locks. Tests named here live in `tests/
 | Behaviour | Native coverage and remaining differences |
 |---|---|
 | Schedule and stop | `night-due-test.sh` and `run-verb-preset-test.sh` cover the timer, window, task limit and `max-fails` (the native equivalent of `MAX_FAILS`). `run-verb-test.sh` covers an empty queue and `<project>/.medha/stop`, not `OUT/stop`. No relative `MAX_MINUTES` cap. |
-| Preflight and rounds | No automatic preflight, GitHub authentication or Codex flag probe, checkout cleanliness check, fetch, `loop round-start`, `loop check`, KPI or `loop round-end`. Neither implementation calls `medha round` to build a `round/<date>` integration branch or run end-to-end checks there. |
+| Preflight and rounds | The native runner checks the tree, KPI command, GitHub login and fetch as described above. No Codex flag probe, `loop round-start`, `loop check` or `loop round-end`. Neither implementation calls `medha round` to build a `round/<date>` integration branch or run end-to-end checks there. |
 | Lease | `run-verb-refuse-test.sh`: a live PID blocks a second run (exit 6, not 0); dead PIDs are reclaimed. No host, expiry, renewal or lease-loss stop. Bash locks `OUT/night.lease`: two runs with different `OUT` share no lock. |
 | Drivers and retries | `run-verb-drivers-test.sh` covers a declared driver. `run-verb-fallback-test.sh` covers ordered fallback on quota or an unavailable executable, not arbitrary failure. Declare each command yourself. No discovery, built-in prompts, model, permissions, timeout or turn flags. |
 | Task selection | `run-verb-test.sh`, `run-verb-guard-test.sh` and `run-verb-refuse-test.sh`: ready tasks, worktrees, start races, review cap and unsafe slug skips. No Bash empty-brief or no-commit verdict, or per-task `base::` pins; `--base` applies to the run (`run-verb-ship-test.sh`). |

@@ -10,6 +10,7 @@ cat > "$tmp/bin/gh" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "$GHLOG"
 case "$1 $2" in
+  "auth status") exit 0 ;;
   "repo view") echo '{"nameWithOwner":"o/r","defaultBranchRef":{"name":"main"}}' ;;
   "api repos/o/r/branches/main/protection/required_status_checks")
     case "$PROTECTION" in

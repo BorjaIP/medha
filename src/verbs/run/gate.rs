@@ -78,6 +78,7 @@ pub(super) fn run_base(
     ci: bool,
     no_pr: bool,
 ) -> Result<Base, MedhaError> {
+    crate::verbs::preflight::remote::check(repo, no_pr)?;
     let mut base = resolve_base(repo, asked)?;
     if ci && (no_pr || base.name != crate::verbs::review::ci::protected(repo)?) {
         return Err(MedhaError::Contract(
