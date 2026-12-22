@@ -12,6 +12,9 @@ use crate::verbs::{
 };
 use crate::worktree;
 
+use super::fault::Early;
+use super::{Ctx, Mode, retry};
+
 pub(super) const INVALID_SLUG: &str = "the slug is not a task slug";
 
 pub(super) struct Pick {
@@ -20,6 +23,7 @@ pub(super) struct Pick {
     pub(super) kind: String,
     pub(super) description: String,
     pub(super) acceptance: String,
+    base: Option<String>,
     predecessors: Vec<(String, String)>,
     attempt: u64,
     budget: Option<Budget>,
@@ -59,6 +63,7 @@ pub(super) fn pick(doc: &Document, task: &TaskBlock) -> Pick {
     };
     Pick {
         slug: field_of(task, "slug").to_owned(),
+        base: base_token(header, task),
         title: block_of(task, &BlockKind::Title).to_owned(),
         kind: field_of(task, "type").to_owned(),
         description: block_of(task, &BlockKind::Description).to_owned(),
@@ -79,7 +84,89 @@ pub(super) fn pick(doc: &Document, task: &TaskBlock) -> Pick {
     }
 }
 
+fn base_token(header: &str, task: &TaskBlock) -> Option<String> {
+    [
+        header,
+        block_of(task, &BlockKind::Description),
+        block_of(task, &BlockKind::Acceptance),
+    ]
+    .into_iter()
+    .flat_map(|text| text.split(|c: char| c.is_whitespace() || matches!(c, ',' | ';')))
+    .filter_map(|word| word.strip_prefix("base::"))
+    .next_back()
+    .map(str::to_owned)
+}
+
+fn pin(repo: &Path, token: &str) -> Option<String> {
+    git_output(
+        repo,
+        &[
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            "--end-of-options",
+            &format!("{token}^{{commit}}"),
+        ],
+    )
+}
+
+fn note_bad_base(ctx: &Ctx, pick: &Pick) -> Result<(), MedhaError> {
+    let target = crate::verbs::resolve_target(
+        ctx.cli.vault.as_deref(),
+        Some(&ctx.args.project),
+        [Some(&pick.slug), None],
+        ctx.env,
+    )?;
+    let options = super::LockOptions::from_env(ctx.env, ctx.cli.wait.as_deref())?;
+    let _guard = super::lock::acquire_with(&target.project_dir, &options, ctx.env)?;
+    let before = crate::verbs::read_snapshot(&target.file)?;
+    let mut doc = Document::from_bytes(&before)?;
+    let task = doc.require_task(&pick.slug)?;
+    if task.status() == Some("backlog")
+        && base_token(header_of(&doc, task), task) == pick.base
+        && !task
+            .blocks_of(&BlockKind::Note)
+            .any(|b| b.value == "bad-base")
+    {
+        doc.append_block(&pick.slug, BlockKind::Note, "bad-base")?;
+        crate::verbs::commit(&target.file, doc.render_bytes(), Some(&before))?;
+    }
+    Ok(())
+}
+
+pub(super) fn checkout(ctx: &Ctx, pick: &Pick, mode: Mode) -> Result<worktree::Worktree, Early> {
+    let parallel = ctx.args.parallel.unwrap_or(1) > 1;
+    let pinned = match (mode, &pick.base) {
+        (Mode::Fresh, Some(token)) => {
+            let Some(sha) = pin(ctx.repo, token) else {
+                retry::step(parallel, || note_bad_base(ctx, pick))
+                    .map_err(|err| Early::Skip(format!("bad-base: cannot record note: {err}")))?;
+                return Err(Early::Skip("bad-base".into()));
+            };
+            Some(sha)
+        }
+        _ => None,
+    };
+    let from = pinned.as_deref().unwrap_or(&ctx.base.from);
+    let base_dir = ctx.repo.join(".medha").join("wt");
+    let tree = retry::step(parallel, || {
+        retry::refs(ctx, || {
+            worktree::create_for_run(ctx.repo, &base_dir, &pick.slug, from, parallel)
+        })
+    })
+    .map_err(|err| Early::Skip(format!("worktree: {err}")))?;
+    if !tree.created && pinned.is_some() && pin(&tree.path, "HEAD") != pinned {
+        return Err(Early::Skip(
+            "worktree: HEAD differs from the pinned base".into(),
+        ));
+    }
+    Ok(tree)
+}
+
 pub(super) fn skip_reason(pick: &Pick, fallback: bool) -> Option<String> {
+    if pick.description.trim().is_empty() && pick.acceptance.trim().is_empty() {
+        return Some("skipped: no-brief".into());
+    }
     match &pick.problem {
         Some(why) => Some(format!("skipped: {why}")),
         None if !pick.budget.as_ref().map_or(fallback, caps_a_run) => {
@@ -148,7 +235,14 @@ pub(super) fn schedule(
             out.push_str(&format!("{}. skipped: {INVALID_SLUG}\n", at + 1));
             continue;
         }
-        let note = skip_reason(pick, fallback).map_or_else(String::new, |why| format!(" ({why})"));
+        let note = skip_reason(pick, fallback)
+            .or_else(|| {
+                pick.base
+                    .as_ref()
+                    .filter(|token| pin(repo, token).is_none())
+                    .map(|_| "skipped: bad-base".into())
+            })
+            .map_or_else(String::new, |why| format!(" ({why})"));
         out.push_str(&format!(
             "{}. {} -> {}{note}\n",
             at + 1,

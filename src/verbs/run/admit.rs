@@ -56,7 +56,7 @@ impl Plan {
         let transient = slot >= self.reserved
             && *mode == Mode::Fresh
             && matches!(&verdict, Verdict::Skipped(why) if super::retry::transient(why));
-        if transient {
+        if transient || matches!(&verdict, Verdict::Skipped(why) if why == "bad-base") {
             self.attempted -= 1;
         }
         let defer = transient && result.is_none();
