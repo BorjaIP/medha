@@ -76,8 +76,9 @@ required = (
     (loop, "docs/loop.md", "it closes all proven merges through the queue and saves each PR title as a one-line lesson"),
     (loop, "docs/loop.md", "Otherwise it only reports what would close"),
     (protocol, "docs/protocol.md", "the loop may close a review on merge evidence when project `loop.md` declares `close: merged`"),
-    (nightly, "docs/nightly.md", "two runs with different `OUT` share no lock"),
-    (nightly, "docs/nightly.md", "under `## Rows a person can close`, the plan `medha queue --accept-merged` printed"),
+    (nightly, "docs/nightly.md", "Day and night runs share the project lock at `.medha/run.lock`"),
+    (nightly, "docs/nightly.md", "Without `close: merged`, the runner only previews which rows would close"),
+    (nightly, "docs/nightly.md", "`ExecStart=` is `medha run --project <slug> --preset night`"),
     (protocol, "docs/protocol.md", "The owner runs `--land` on a terminal; the night never passes `--yes` or `--land`"),
 )
 for text, name, sentence in required:
@@ -97,11 +98,12 @@ for path in (root / "docs").glob("*.md"):
 
 if "there is no night lease" in nightly:
     bad("docs/nightly.md says there is no night lease")
-digest_script = (root / "integrations" / "night" / "digest.sh").read_text()
-if "## Rows a person can close" not in digest_script:
-    bad("integrations/night/digest.sh lost the heading '## Rows a person can close'")
-if "## Rows closed" in digest_script:
-    bad("integrations/night/digest.sh says the night closes rows")
+digest = (root / "src" / "verbs" / "run" / "digest.rs").read_text()
+for heading in ("## Attempts", "## Needs you"):
+    if heading not in digest or heading not in nightly:
+        bad(f"native run digest and docs/nightly.md must both name {heading!r}")
+if "## Rows closed" in digest:
+    bad("the run digest claims to report closed rows")
 
 ci = root / "docs" / "ci.md"
 jobs = 0

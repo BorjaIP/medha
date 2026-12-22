@@ -1,7 +1,7 @@
 # Nightly preflight
 
-The legacy Bash loop calls `medha preflight`; the native timer runs the checks inside
-`medha run` against the project repository, skipping the local baseline with `verify: ci`.
+The timer starts `medha run --preset night`, which runs preflight against the project
+repository. With `verify: ci`, it skips the local baseline.
 The first failed check stops preflight. Standalone `medha preflight --json` prints `checks`,
 `warnings` and `verdict`.
 
@@ -57,7 +57,7 @@ night-harness: hermes,codex
 | `task-wall` | per-launch deadline, including fallback drivers and goal iterations. A shorter task wall cap wins | 60 minutes |
 | `max-fails` | blocked tasks before the runner stops admitting work (positive integer); a review resets the streak, a skip does not | 3 |
 | `night-harness` | one [declared driver](configuration.md#declared-drivers) from `config.md` or a comma-separated list in priority order | supply `--harness` or a command after `--` |
-| `night-merge` | the preset refuses `auto` as a contract error; remove it before migrating | the night opens pull requests with `--no-auto` and never merges |
+| `night-merge` | the preset rejects `auto` as a contract error; remove this key | the runner requests squash auto-merge only when the requested and actual PR bases both match the repository default |
 
 `night-days` applies to the day the window opens: with `night-days: mon-fri`, the Friday night that
 runs past midnight into Saturday is allowed, and the Saturday night that runs into Sunday is not.
@@ -79,7 +79,7 @@ medha run --project atlas --preset night --resume
 This is the [day runner](loop.md), not a separate queue. On a fresh run,
 explicit options override the defaults. Without a driver or command the run refuses to start.
 The timer supplies neither a model nor a fallback budget: choose a driver that needs no
-`{model}` argument, approve `verify.md` and give each task a budget. `--no-digest` suppresses
+`{model}` argument, give each task a budget and either approve `verify.md` or set `verify: ci`. `--no-digest` suppresses
 the [run note](loop.md#the-morning-digest) and [resume](loop.md#resume-an-interrupted-run) keeps the original driver
 and task limit. Repeat `--preset night` to apply the current window on resume.
 
@@ -123,7 +123,29 @@ systemctl --user list-timers medha-night-<slug>.timer
 - On WSL the distribution needs `systemd=true` in `/etc/wsl.conf`, and nothing runs while WSL is
   stopped.
 
+### Running unattended
+
+Day and night runs share the project lock at `.medha/run.lock`. A live holder blocks a
+second run (exit 6). A dead PID lets the next run reclaim the lock. Schedule the project
+on one machine. To stop new tasks, create `.medha/stop` in the project directory and
+remove it before the next run.
+
+At startup the runner reconciles pull requests with the board. Without `close: merged`,
+the runner only previews which rows would close. With it, the runner closes proven
+merges and saves each PR title as the lesson. See [the board loop](loop.md#the-board-loop-the-harness-iterates-medha-answers).
+
+The runner opens the round before dispatch, checks the loop gates between tasks and
+closes the round with the KPI. A task with neither a description nor acceptance criteria
+is skipped, as is a task whose `base::` cannot be resolved to a commit. Skips neither
+count toward the task limit nor reset the failure streak. A driver that succeeds without
+a new commit blocks the task as `no-commit`. A driver that reaches its deadline blocks
+it as `deadline`. Inspect the worktree for unfinished changes before retrying.
+
 ### The digest
+
+The [run note](loop.md#the-morning-digest) lists outcomes, branches and PR links under
+`## Attempts`, and review or retry actions under `## Needs you`. Check GitHub for live
+check results and pending owner approvals.
 
 If the runner finds the project but refuses to start, the note records the reason and exit
 code, including a failed preflight or a busy project. `--dry-run` and `--no-digest` skip the note.
@@ -132,23 +154,3 @@ code, including a failed preflight or a busy project. `--dry-run` and `--no-dige
 time (day or night), and the contents of `.medha/run.lock` if present. It falls back to the last
 legacy digest under `.medha/night` if there is no native note. The lease file alone does not
 prove that the process is alive.
-
-### Migrating from the superseded Bash loop
-
-Keep `integrations/night/` for projects that still need the differences below. Do not schedule
-both implementations: they use different locks. Tests named here live in `tests/`.
-
-| Behaviour | Native coverage and remaining differences |
-|---|---|
-| Schedule and stop | `night-due-test.sh` and `run-verb-preset-test.sh` cover the timer, window, task limit and `max-fails` (the native equivalent of `MAX_FAILS`). `run-verb-test.sh` covers an empty queue and `<project>/.medha/stop`, not `OUT/stop`. No relative `MAX_MINUTES` cap. |
-| Preflight and rounds | The native runner checks the tree, KPI command, GitHub login and fetch as described above. No Codex flag probe, `loop round-start`, `loop check` or `loop round-end`. Neither implementation calls `medha round` to build a `round/<date>` integration branch or run end-to-end checks there. |
-| Lease | `run-verb-refuse-test.sh`: a live PID blocks a second run (exit 6, not 0); dead PIDs are reclaimed. No host, expiry, renewal or lease-loss stop. Bash locks `OUT/night.lease`: two runs with different `OUT` share no lock. |
-| Drivers and retries | `run-verb-drivers-test.sh` covers a declared driver. `run-verb-fallback-test.sh` covers ordered fallback on quota or an unavailable executable, not arbitrary failure. Declare each command yourself. The runner kills the process group at the deadline, spends the attempt and blocks the task as `deadline` rather than trying another driver. No discovery, built-in prompts, model, permissions or turn flags. |
-| Task selection | `run-verb-test.sh`, `run-verb-guard-test.sh` and `run-verb-refuse-test.sh`: ready tasks, worktrees, start races, review cap and unsafe slug skips. No Bash empty-brief or no-commit verdict, or per-task `base::` pins; `--base` applies to the run (`run-verb-ship-test.sh`). |
-| Verification and push | `run-verb-test.sh` and `run-verb-ship-test.sh`: measured baseline, approved verification, clean push or block. No fixed Cargo and shell reruns, per-task log/status/receipt files, WIP commit, push on red, remote branch deletion and retry, old-tree skip or routine cleanup and prune. |
-| PR text and merging | `run-verb-test.sh` covers PR creation without merging; `pr-template-test.sh` covers the template. The native title and body use the task and verified commit, not the last commit subject and suite output. Only Bash can arm auto-merge (`night-merge-test.sh`). |
-| Digest | `run-verb-digest-test.sh` covers attempts, PR links, spend and review or retry actions. No live merge state, pending owner gate, red checks, open-round warning or merged-row preview. |
-
-The old `OUT/digest-<date>.md` includes, under `## Rows a person can close`, the plan
-`medha queue --accept-merged` printed. It closes nothing. Run that preview separately when
-using the native runner. See `night-loop-test.sh` for the legacy receipts and digest.
