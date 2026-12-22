@@ -34,6 +34,7 @@ pub(super) struct Ctx<'a> {
     pub(super) journal: &'a super::journal::Journal,
     pub(super) run_id: &'a str,
     pub(super) fallback: Budget,
+    pub(super) task_wall: u64,
     pub(super) spend: Vec<Spend>,
     pub(super) base: &'a Base,
 }
@@ -168,6 +169,7 @@ fn drive(ctx: &mut Ctx, pick: &Pick, prepared: &Prepared) -> Result<String, Fail
             on_spawn: None,
             fallback: ctx.args.preset.is_some() && ctx.args.harness.is_some(),
             caps: ctx.fallback.clone(),
+            task_wall: Some(ctx.task_wall),
             dir: Some(tree.path.clone()),
             env: vec![
                 ("MEDHA_RUN".to_owned(), ctx.run_id.to_owned()),
@@ -281,5 +283,17 @@ pub(super) fn work(ctx: &mut Ctx, pick: &Pick, mode: Mode) -> (Verdict, String) 
                 )
             }
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::select::task_wall;
+
+    #[test]
+    fn driver_deadline_is_at_most_one_hour() {
+        assert_eq!(task_wall(None), 3600);
+        assert_eq!(task_wall(Some(7200)), 3600);
+        assert_eq!(task_wall(Some(90)), 90);
     }
 }

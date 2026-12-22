@@ -70,22 +70,30 @@ pub(crate) fn verify_ci(dir: &std::path::Path) -> Result<bool, MedhaError> {
     Ok(false)
 }
 
-pub(crate) fn max_fails(dir: &std::path::Path) -> Result<usize, MedhaError> {
+pub(crate) fn run_limits(dir: &std::path::Path) -> Result<(usize, Option<u64>), MedhaError> {
     let path = dir.join("loop.md");
     let text = match std::fs::read_to_string(&path) {
         Ok(text) => text,
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(DEFAULT_MAX_FAILS),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            return Ok((DEFAULT_MAX_FAILS, None));
+        }
         Err(err) => return Err(crate::verbs::io_failure(&path, &err)),
     };
     if text
         .lines()
         .skip(1)
         .take_while(|line| line.trim_end() != "---")
-        .any(|line| matches!(frontmatter::key_at(line, false), Some(("max-fails", _))))
+        .any(|line| {
+            matches!(
+                frontmatter::key_at(line, false),
+                Some(("max-fails" | "task-wall", _))
+            )
+        })
     {
-        return Ok(contract::contract(&path, &text)?.max_fails);
+        let limits = contract::contract(&path, &text)?;
+        return Ok((limits.max_fails, limits.task_wall));
     }
-    Ok(DEFAULT_MAX_FAILS)
+    Ok((DEFAULT_MAX_FAILS, None))
 }
 
 pub(super) fn usage() -> MedhaError {
@@ -212,6 +220,7 @@ mod tests {
             cents: None,
             tokens: 0,
             wall: 0,
+            task_wall: None,
             calls: 0,
             attempts: 0,
             boundaries: Vec::new(),

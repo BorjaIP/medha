@@ -259,14 +259,19 @@ line:
 | Dimension | Written as | Counted from |
 |---|---|---|
 | tokens | `80k`, `1.5m`, `80000` | `usage.input_tokens + usage.output_tokens` of each JSON line the command prints (also `message.usage` and `result.usage`) |
-| wall | `90s`, `25m`, `2h` | `timeout -k 5` around the command |
+| wall | `90s`, `25m`, `2h` | elapsed time since launch |
 | attempts | `3a` | every `· back:` in `**Run:**` plus every `**Rejected:**` line, counted before launch |
 | USD | `5usd`, `12.5usd` | [Reported launch cost](configuration.md#declared-drivers) in dollars, from 0 to 10000 with at most two decimal places |
 | calls | `120c` | every `"type":"tool_use"` node of those JSON lines |
 
-Any subset, in any order; a missing dimension is not enforced. `m` means both minutes and
+Any subset, in any order; standalone `medha exec` enforces only declared caps. `m` means both minutes and
 millions, so the decimal point decides: `25m` is minutes, `1.5m` or `2.0m` is tokens. A
 dimension that cannot be read, is zero (except USD) or is repeated is a `medha lint` error, never a default.
+
+Each `medha run` driver launch, including a fallback or goal iteration, has a 60-minute deadline
+even when it reports no usage. The top-level `task-wall:` in `loop.md` and the wall cap in
+`budget::` (or `--budget` if no task budget is declared) can only shorten it. At expiry the
+runner kills the process group, spends the attempt and records `deadline` in the journal and blocked task.
 
 `medha queue --back` writes both a `· back:` and a `**Rejected:**` line, so one send-back
 made with it spends **two** attempts. Size `attempts` with that in mind.

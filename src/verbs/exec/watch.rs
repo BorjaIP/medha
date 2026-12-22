@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-use crate::budget::{Budget, TurnCaps};
+use crate::budget::{Budget, TurnCaps, budget_of_line, turn_caps_of_line};
 use crate::error::MedhaError;
 use crate::lock;
 use crate::verbs::{POLL, kill_tree, shell};
@@ -21,6 +21,7 @@ pub(crate) struct Launch<'a> {
     pub(crate) quota: &'a [String],
     pub(crate) on_spawn: Option<OnSpawn<'a>>,
     pub(crate) caps: Budget,
+    pub(crate) task_wall: Option<u64>,
     pub(crate) direct: bool,
     pub(crate) fallback: bool,
     pub(crate) dir: Option<PathBuf>,
@@ -28,6 +29,14 @@ pub(crate) struct Launch<'a> {
 }
 
 impl Launch<'_> {
+    pub(super) fn budget(&self, header: &str) -> Result<(Budget, TurnCaps), String> {
+        let mut caps = budget_of_line(header)?.unwrap_or_else(|| self.caps.clone());
+        if let Some(limit) = self.task_wall {
+            caps.wall = Some(caps.wall.unwrap_or(limit).min(limit));
+        }
+        Ok((caps, turn_caps_of_line(header)?.unwrap_or_default()))
+    }
+
     pub(super) fn defer_attempt(&self) -> bool {
         self.fallback || !self.quota.is_empty()
     }
@@ -138,6 +147,11 @@ pub(super) fn execute(
     {
         return Err(err);
     }
+    let wall_reason = if launch.task_wall.is_some() {
+        "deadline"
+    } else {
+        "wall"
+    };
     let deadline = caps.wall.map(|secs| started + Duration::from_secs(secs));
 
     let mut meter = meter::Meter::default();
@@ -155,7 +169,7 @@ pub(super) fn execute(
             ));
         }
         if deadline.is_some_and(|at| Instant::now() >= at) {
-            reason = Some("wall");
+            reason = Some(wall_reason);
             code = Some(TIMED_OUT);
             break;
         }
@@ -183,7 +197,7 @@ pub(super) fn execute(
         && millis >= u128::from(cap) * 1000
         && (code == TIMED_OUT || code == KILLED)
     {
-        reason = Some("wall");
+        reason = Some(wall_reason);
     }
     let reason = reason
         .or(meter.crossed)

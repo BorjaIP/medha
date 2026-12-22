@@ -178,7 +178,11 @@ impl<'a> Gate<'a> {
                 {
                     eprintln!("medha: warning: could not record the usage: {err}");
                 }
+                let deadline = spend.as_ref().and_then(|s| s.reason.as_deref()) == Some("deadline");
                 usage.extend(spend);
+                if deadline {
+                    return Err(Fail::Task("deadline".into()));
+                }
                 return Ok((out, code));
             }
             self.pause(ctx, pick)?;

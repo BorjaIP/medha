@@ -51,9 +51,10 @@ night-harness: hermes,codex
 
 | Key | Reads | Left out |
 |---|---|---|
-| `night` | `HH:MM-HH:MM`, two digits each, in the machine's clock. The end may be earlier than the start: the window then crosses midnight. Opening and closing at the same minute is refused | no timer; no time limit for a manual run |
+| `night` | `HH:MM-HH:MM`, two digits each, in the machine's clock. The end may be earlier than the start: the window then crosses midnight. Opening and closing at the same minute is refused | no timer or round window for a manual run |
 | `night-days` | a comma list (`mon,wed,sat`), a range (`mon-fri`, or `sat-mon` across the weekend) or both | every day |
 | `night-tasks` | a whole number from 1 to 999 | 5 with the preset, 1 without |
+| `task-wall` | per-launch deadline, including fallback drivers and goal iterations. A shorter task wall cap wins | 60 minutes |
 | `max-fails` | blocked tasks before the runner stops admitting work (positive integer); a review resets the streak, a skip does not | 3 |
 | `night-harness` | one [declared driver](configuration.md#declared-drivers) from `config.md` or a comma-separated list in priority order | supply `--harness` or a command after `--` |
 | `night-merge` | the preset refuses `auto` as a contract error; remove it before migrating | the night opens pull requests with `--no-auto` and never merges |
@@ -142,7 +143,7 @@ both implementations: they use different locks. Tests named here live in `tests/
 | Schedule and stop | `night-due-test.sh` and `run-verb-preset-test.sh` cover the timer, window, task limit and `max-fails` (the native equivalent of `MAX_FAILS`). `run-verb-test.sh` covers an empty queue and `<project>/.medha/stop`, not `OUT/stop`. No relative `MAX_MINUTES` cap. |
 | Preflight and rounds | The native runner checks the tree, KPI command, GitHub login and fetch as described above. No Codex flag probe, `loop round-start`, `loop check` or `loop round-end`. Neither implementation calls `medha round` to build a `round/<date>` integration branch or run end-to-end checks there. |
 | Lease | `run-verb-refuse-test.sh`: a live PID blocks a second run (exit 6, not 0); dead PIDs are reclaimed. No host, expiry, renewal or lease-loss stop. Bash locks `OUT/night.lease`: two runs with different `OUT` share no lock. |
-| Drivers and retries | `run-verb-drivers-test.sh` covers a declared driver. `run-verb-fallback-test.sh` covers ordered fallback on quota or an unavailable executable, not arbitrary failure. Declare each command yourself. No discovery, built-in prompts, model, permissions, timeout or turn flags. |
+| Drivers and retries | `run-verb-drivers-test.sh` covers a declared driver. `run-verb-fallback-test.sh` covers ordered fallback on quota or an unavailable executable, not arbitrary failure. Declare each command yourself. The runner kills the process group at the deadline, spends the attempt and blocks the task as `deadline` rather than trying another driver. No discovery, built-in prompts, model, permissions or turn flags. |
 | Task selection | `run-verb-test.sh`, `run-verb-guard-test.sh` and `run-verb-refuse-test.sh`: ready tasks, worktrees, start races, review cap and unsafe slug skips. No Bash empty-brief or no-commit verdict, or per-task `base::` pins; `--base` applies to the run (`run-verb-ship-test.sh`). |
 | Verification and push | `run-verb-test.sh` and `run-verb-ship-test.sh`: measured baseline, approved verification, clean push or block. No fixed Cargo and shell reruns, per-task log/status/receipt files, WIP commit, push on red, remote branch deletion and retry, old-tree skip or routine cleanup and prune. |
 | PR text and merging | `run-verb-test.sh` covers PR creation without merging; `pr-template-test.sh` covers the template. The native title and body use the task and verified commit, not the last commit subject and suite output. Only Bash can arm auto-merge (`night-merge-test.sh`). |
