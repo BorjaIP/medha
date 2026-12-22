@@ -235,8 +235,6 @@ suite "pins-test.sh" bash "$root/tests/pins-test.sh"
 suite "xtask check-repo" cargo run --quiet --manifest-path "$root/Cargo.toml" \
   --features xtask --bin xtask -- check-repo --root "$root"
 suite "guardrail-map-test.sh" bash "$root/tests/guardrail-map-test.sh"
-suite "night-loop-test.sh" bash "$root/tests/night-loop-test.sh"
-suite "night-merge-test.sh" bash "$root/tests/night-merge-test.sh"
 suite "night-due-test.sh" bash "$root/tests/night-due-test.sh"
 suite "lesson-test.sh" bash "$root/tests/lesson-test.sh"
 

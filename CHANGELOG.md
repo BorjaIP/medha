@@ -6,27 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
-- **The night loop hands `start` a body it accepts, and closes its round.** The run body carries
-  `repo <path> · branch <name> · base <sha>` before the loop's own words, because `medha start` refuses
-  a body that names neither, and `round-end` is given the KPI value it requires.
-- **The night loop opens its own round and hands `start` arguments it accepts.** `run.sh` calls
-  `medha loop round-start` before the first task and `round-end` after the last, so `loop check` no
-  longer stops the night at a round that was never started. `medha start` is given its body through
-  `--run` and a value for `--no-baseline` instead of a trailing positional, which clap had been
-  reading as `--worktree` and refusing with exit 2.
-- **The night loop runs when the project says, under the conditions it sets.** `loop.md` accepts
-  `night: HH:MM-HH:MM`, `night-days`, `night-tasks` and `night-harness`, and an unreadable value is a
-  contract error naming the line. `medha nightly due` exits 0 inside the window and 7 outside it or with
-  none declared, `medha nightly status` prints the window, the next opening, the last digest and the lease,
-  and `medha nightly timer` writes a systemd user timer that asks `due` before it runs `run.sh`. The
-  conditions the loop cannot check yet are listed in `docs/nightly.md`.
-- **The night loop obeys a refusal, holds a lease and keeps a night's work.** `integrations/night/run.sh`
-  no longer runs `medha start ... || true`: a refusal (the review cap at exit 7, a blocked row, spent
-  attempts) is written as `verdict: refused-<exit>`, the row is skipped and no driver starts. The run
-  holds `<out>/night.lease` (pid, host, expiry) under the vault lock, and a second run exits 0 with
-  `lease held by <pid>`. The brief names the task's worktree instead of the project checkout. A driver
-  that exits non-zero leaves its dirty tree committed as `wip(<slug>): driver exited <rc>` and pushed,
-  and no worktree with commits missing from the remote is removed.
+- **The native runner replaces the Bash night loop.** Set `night`, `night-days`, `night-tasks`
+  and `night-harness` in the project's `loop.md`. Regenerate old units with `medha nightly timer`
+  and reload systemd. The service checks `medha nightly due` before starting
+  `medha run --preset night`. Use `medha nightly status` to find the next opening, the project
+  lock and the latest run note. See [the scheduling guide](docs/nightly.md).
 - **The owner gate starts on a public repository.** GitHub blocks `pull_request_target` on public
   repositories unless an Actions event policy allows it, so `owner-merge.yml` ended `startup_failure`
   with no jobs and `owner_merge` never reported. It now runs on `pull_request`, still judging the diff
@@ -79,17 +63,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   stamp a value the rest of the tooling did not see. Both now read `loop_contract::declare`, the body
   parser is gone, and the suites fail when the declared command exits non-zero or when a body-only
   `kpi::` line pretends to declare one.
-- **The night loop names the base it cuts from and the driver that runs.** `integrations/night/run.sh`
-  now reads the `base::<sha>` token from the task block: the worktree is added at that commit instead
-  of `origin/main`, and the commit count behind the `no-commit` verdict is measured from it, while a
-  task without the token still cuts from `origin/main` and a token that names no commit in the
-  checkout is written down as `bad-base` and skipped. The first driver in `ORDER` is handed to
-  `medha start` as `--harness` (`claude` written as `claude-code`), so the **Run:** line names the
-  driver the loop launched rather than whatever the checkout detected; a driver that fails leaves a
-  log line naming it, and `driver:` in the receipt names the fallback that actually ran.
 - **The loop's `stop:` line runs under a cap.** `medha loop check` ran the `stop:` line of `loop.md`
-  through `shell(line).output()`, which has no deadline, so a line that hung blocked the check — and
-  `integrations/night/run.sh` calls it between tasks — for ever. The goal now goes through
+  through `shell(line).output()`, which has no deadline, so a line that hung blocked the check indefinitely. The goal now goes through
   `run_with_timeout` like every other command `medha` starts, capped by `MEDHA_LOOP_TIMEOUT`
   seconds (300 by default; empty, `0` and unreadable values fall back to it) and read in a new
   `src/verbs/loop/stop_line.rs`. A line still running at the cap is killed and counts as the goal
@@ -275,12 +250,6 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `released` event and leaves the `**Run:**` line alone, so a run that died no longer holds its task
   forever; the next `medha start` overwrites it. Any other status exits 4: from `review` the way back
   is `--reopen`.
-- **The night loop asks the binary instead of reimplementing it.** `integrations/night/run.sh` keeps
-  the loop and the receipts; the preflight, the driver order (`medha harness`), the worktree reaping
-  (`medha cleanup`) and the pull request (`medha pr`, so the body is the repository template) are
-  calls to the binary. The task records its tree with `medha start --worktree`, so `medha cleanup`
-  can give it back, and the verified section carries the suite's own last lines because `medha pr`
-  refuses a promise.
 - **A run can say where it worked, and `medha cleanup` reaps it.** `medha start --worktree <path>`
   writes a `**Worktree:**` line under the run; a relative path or one with a newline is
   refused with exit 2, and without the flag nothing changes. `medha cleanup [--project <slug>] [--dry-run]` walks the done
@@ -311,15 +280,6 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   and failing checks, from one `gh pr list` per project. A missing or failing `gh` is recorded as a
   reason, never fatal. A plain `medha status` still writes nothing. A child process whose output
   passes 64 KB no longer hangs until its timeout.
-- **The board loop is a script with a test, because a loop outlives an agent turn.**
-  `integrations/night/run.sh` takes the next task the board allows, preflights the drivers without
-  spending a token, absorbs a pull request somebody else merged (`queue --accept-merged`), gives each
-  task one worktree and one receipt carrying both exit codes, opens a pull request only after it
-  re-runs both suites itself, and stops on an empty board, a cap, `MAX_FAILS` red tasks in a row or
-  an `<out>/stop` file. A failed `medha ready` ends the night instead of reading as an empty board,
-  and so does a slug outside `[a-z0-9-]+`. It never merges. `tests/night-loop-test.sh` drives it
-  with stubs and proves the stop, the receipt and the missing merge; `docs/loop.md` says which half
-  of the loop is Medha's (`ready`, `loop check`) and which is the harness's.
 - **A done task moves aside instead of leaving the board.** `medha archive` copied the block into
   `logs/YYYY-MM.md` and deleted the task, so the board kept no sign that it had ever been done. The
   block now lands verbatim in the project's `archived.md` under `## <slug>`, `project.md` keeps a
