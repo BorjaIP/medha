@@ -25,3 +25,24 @@ pub(super) fn record(
         Err(err) => format!("medha: warning: the {name} event of {slug} was not logged: {err}\n"),
     }
 }
+
+pub(super) fn started(
+    cli: &Cli,
+    project_dir: &std::path::Path,
+    now: &str,
+    journal: &super::Journal,
+    env: &dyn Fn(&str) -> Option<OsString>,
+) -> String {
+    let id = &journal.id;
+    record(
+        cli,
+        project_dir,
+        now,
+        (
+            "run-started",
+            "-",
+            &format!("run {id} · up to {} task(s)", journal.tasks),
+        ),
+        env,
+    )
+}

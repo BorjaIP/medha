@@ -79,6 +79,7 @@ pub(super) fn run(
 ) -> Result<VerbOutput, MedhaError> {
     let (send, receive) = mpsc::channel();
     let mut plan = Plan::new(ctx);
+    let mut round = super::round::Round::new(ctx, &dir_of(file))?;
     let mut failures = ctx.journal.failures;
     let mut spend = Vec::new();
     let mut stop = None;
@@ -86,7 +87,14 @@ pub(super) fn run(
     std::thread::scope(|scope| {
         loop {
             if stop.is_none() && error.is_none() {
-                match plan.next(ctx, file, failures.stop(max_fails)) {
+                match plan.next(ctx, file, failures.stop(max_fails), round.due()) {
+                    Ok(Admission::Round) => {
+                        match round.before(&mut stderr) {
+                            Ok(reason) => stop = reason,
+                            Err(err) => error = Some(err),
+                        }
+                        continue;
+                    }
                     Ok(Admission::Launch(pick, mode, slot)) => {
                         let send = send.clone();
                         let mut local = ctx.clone();
@@ -130,12 +138,16 @@ pub(super) fn run(
             if plan.complete(slot, verdict.clone()) {
                 continue;
             }
+            if matches!(verdict, Verdict::Review(_) | Verdict::Blocked(_)) {
+                round.completed();
+            }
             if let Err(err) = completed(ctx, file, &pick.slug, &verdict, seconds, &mut stderr) {
                 error = Some(err);
             }
         }
         Ok(())
     })?;
+    round.finish(&mut stderr)?;
     ctx.spend = spend;
     if lock::is_interrupted() {
         stop = Some(Stop::Interrupted);

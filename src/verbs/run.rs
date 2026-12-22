@@ -30,6 +30,7 @@ mod recipe;
 mod recovery;
 mod reservation;
 mod retry;
+mod round;
 mod select;
 mod stops;
 mod text;
@@ -126,17 +127,7 @@ pub fn run(
     let has_fallback = caps_a_run(&fallback);
     let merged = queue::reconcile(cli, &vault, &args.project, clock, env)?;
     let mut stderr = merged.stdout + &merged.stderr;
-    stderr.push_str(&record(
-        cli,
-        &project_dir,
-        &now,
-        (
-            "run-started",
-            "-",
-            &format!("run {id} · up to {} task(s)", journal.tasks),
-        ),
-        env,
-    ));
+    stderr.push_str(&events::started(cli, &project_dir, &now, &journal, env));
     let mut rows = Vec::new();
     let mut ctx = Ctx {
         quota: &quota::Gate::new(&args, &project_dir, env),
@@ -160,6 +151,7 @@ pub fn run(
     if args.parallel.unwrap_or(1) > 1 {
         return pool::run(&mut ctx, &file, stderr, max_fails);
     }
+    let mut round = round::Round::new(&ctx, &project_dir)?;
     let mut report = journal.report.clone();
     let mut seen: Vec<_> = journal.workers.iter().map(|w| w.0.clone()).collect();
     let mut attempted = seen.len();
@@ -219,6 +211,9 @@ pub fn run(
         let (in_review, cap) = review_state(&doc);
         if in_review >= cap {
             break Stop::ReviewCap { in_review, cap };
+        }
+        if let Some(stop) = round.before(&mut stderr)? {
+            break stop;
         }
         if !matches!(mode, Mode::Verify)
             && let Some(stop) = reservation::single(&ctx, &project_dir, &pick)?
@@ -281,6 +276,7 @@ pub fn run(
         let phase = if name == "review" { "reviewed" } else { name };
         journal.phase(&pick.slug, phase, 0, "", &now, env)?;
         failures.record(phase);
+        round.completed();
         report.push_str(&format!("{}: {name} ({detail})\n", pick.slug));
         stderr.push_str(&record(
             cli,
@@ -290,6 +286,7 @@ pub fn run(
             env,
         ));
     };
+    round.finish(&mut stderr)?;
     if !stop.recoverable(args.resume || ctx.quota.stopped()) {
         journal.finish(&stamp(clock), env, cli.wait.as_deref())?;
     }

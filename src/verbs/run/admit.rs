@@ -14,6 +14,7 @@ use super::{
 pub(super) enum Admission {
     Launch(Box<Pick>, Mode, usize),
     Wait,
+    Round,
     Stop(Stop),
 }
 
@@ -101,6 +102,7 @@ impl Plan {
         ctx: &Ctx,
         file: &Path,
         failure_stop: Option<Stop>,
+        round_due: bool,
     ) -> Result<Admission, MedhaError> {
         if self.prior == ctx.journal.workers.len()
             && let Some(stop) = failure_stop
@@ -200,6 +202,9 @@ impl Plan {
                     return Ok(Admission::Wait);
                 }
                 continue;
+            }
+            if round_due {
+                return Ok(Admission::Round);
             }
             if mode != Mode::Verify {
                 let tokens = pick.tokens(&ctx.fallback);

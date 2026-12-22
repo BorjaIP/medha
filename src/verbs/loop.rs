@@ -6,6 +6,7 @@ use crate::error::MedhaError;
 use crate::ledger::Document;
 use crate::verbs::{VerbOutput, stamp};
 
+mod board;
 mod contract;
 mod dispatch;
 mod format;
@@ -19,6 +20,7 @@ mod stop_line;
 pub(crate) mod usd;
 mod world;
 
+pub(crate) use board::BoardRound;
 pub(crate) use goal::GoalRound;
 pub(crate) use world::find_project;
 use world::{World, project_setting};

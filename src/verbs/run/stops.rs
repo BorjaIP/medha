@@ -4,6 +4,7 @@ use crate::verbs::VerbOutput;
 #[derive(Clone)]
 pub(super) enum Stop {
     Quota,
+    Loop(crate::error::LoopStop, String),
     BudgetUsd(String),
     BudgetTokens,
     Drained,
@@ -50,6 +51,10 @@ impl Stop {
 
     pub(super) fn finish(&self, mut report: String, reviewed: usize, blocked: usize) -> VerbOutput {
         match self {
+            Stop::Loop(reason, detail) => {
+                report.push_str(&format!("stop: {} ({detail})\n", reason.as_str()));
+                return ended(report, reason.code());
+            }
             Stop::Quota => {
                 report.push_str("stop: quota\n");
                 return ended(report, exit::RUN_QUOTA);

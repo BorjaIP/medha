@@ -217,6 +217,11 @@ must not go red on the day it lands.
 
 ### Run
 
+A [board run](loop.md#running-the-board) with a valid `loop.md` and no open round records one
+`**Round:**` start, `**Round-baseline:**` and `**Round-end:**` in `.medha/loop-log.md`.
+The runner checks [loop stops](#the-loop-stops) between tasks. These project-level readings
+are separate from each task's `**Run:**` receipt.
+
 Written when execution starts and completed when it ends.
 
 - `started` is set when the task moves to `in-progress`. `ended` stays empty until execution stops (`ended` with no value).
