@@ -6,6 +6,15 @@ use super::select::Pick;
 use super::text::pr_args;
 use super::worker::Ctx;
 
+pub(super) fn require_commit(tree: &Worktree, before: &str) -> Result<(), Fail> {
+    let range = format!("{before}..HEAD");
+    let commits = worktree::git(&tree.path, &["rev-list", "-1", &range]).map_err(fail("git"))?;
+    if commits.is_empty() {
+        return Err(Fail::Task("no-commit".into()));
+    }
+    Ok(())
+}
+
 fn uncommitted(tree: &Worktree) -> Result<Option<String>, Fail> {
     let status = worktree::git(&tree.path, &["status", "--porcelain"]).map_err(fail("git"))?;
     let names: Vec<&str> = status.lines().filter_map(|line| line.get(3..)).collect();

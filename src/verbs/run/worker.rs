@@ -129,14 +129,7 @@ fn prepare(ctx: &Ctx, pick: &Pick, mode: Mode) -> Result<Prepared, Early> {
     {
         return Err(Early::Skip(reason));
     }
-    let base_dir = ctx.repo.join(".medha").join("wt");
-    let parallel = ctx.args.parallel.unwrap_or(1) > 1;
-    let tree = retry::step(parallel, || {
-        retry::refs(ctx, || {
-            worktree::create_for_run(ctx.repo, &base_dir, &pick.slug, &ctx.base.from, parallel)
-        })
-    })
-    .map_err(|err| Early::Skip(format!("worktree: {err}")))?;
+    let tree = super::select::checkout(ctx, pick, mode)?;
     if mode == Mode::Verify {
         return Ok(Prepared {
             tree,
@@ -193,6 +186,7 @@ fn drive(ctx: &mut Ctx, pick: &Pick, prepared: &Prepared) -> Result<String, Fail
             super::goal_drive::iterate(ctx, pick, brief, &exec, &launch)?;
         } else {
             let mut spend = Vec::new();
+            let before = worktree::git(&tree.path, &["rev-parse", "HEAD"]).map_err(fail("git"))?;
             let result = ctx
                 .quota
                 .launch(ctx, pick, &exec, &launch, brief, &mut spend);
@@ -204,6 +198,7 @@ fn drive(ctx: &mut Ctx, pick: &Pick, prepared: &Prepared) -> Result<String, Fail
             if code != 0 {
                 return Err(Fail::Task(format!("driver exited {code}")));
             }
+            super::publish::require_commit(tree, &before)?;
         }
     }
     ctx.phase(pick, "verify", 0, "").map_err(broke("journal"))?;

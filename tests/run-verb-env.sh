@@ -79,7 +79,7 @@ fails=0
 ok()  { printf 'ok   %s\n' "$1"; }
 bad() { printf 'FAIL %s\n' "$1"; fails=$((fails + 1)); }
 check() { [ "$2" = 0 ] && ok "$1" || bad "$1"; }
-task() { printf -- '- [ ] #task owner::agent status::%s priority::%s type::chore slug::%s%s\n  **Title:** %s\n' "$1" "$2" "$3" "$4" "$3"; }
+task() { printf -- '- [ ] #task owner::agent status::%s priority::%s type::chore slug::%s%s\n  **Title:** %s\n  **Description:** Complete the task.\n' "$1" "$2" "$3" "$4" "$3"; }
 proj() {
   {
     printf -- '---\ntitle: Atlas\nproject: atlas\nstatus: active\nrepo: %s\nreview_wip_cap: %s\n---\n\n' "$repo" "$1"
