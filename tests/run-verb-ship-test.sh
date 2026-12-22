@@ -72,6 +72,7 @@ cat > "$tmp/bin/gh" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "$GHLOG"
 case "$*" in
+  "auth status --hostname github.com") exit 0 ;;
   "pr create "*"--head task/t-squash"*) echo https://github.com/o/r/pull/7 ;;
   "pr create "*"--head task/t-open"*) echo https://github.com/o/r/pull/8 ;;
   "pr view 7 "*) cat "$GHLOG.7" ;;

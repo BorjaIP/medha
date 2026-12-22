@@ -32,7 +32,7 @@ Prose for humans only.
 | frontmatter | `night-days: <list or range>` | optional: the days a window may open on, `mon-fri` or `mon,wed,sat`. A window that crosses midnight belongs to the day it opens. Left out, every day |
 | frontmatter | `night-tasks: <n>` | optional: at most this many tasks per night, 1 to 999 |
 | frontmatter | `verify: local\|ci` | Native runs use local acceptance by default. In CI mode GitHub required checks on the protected default branch decide the merge. Any other value exits 4. |
-| frontmatter | `max-fails: <n>` | optional: stop a native run after this many consecutive blocked tasks, positive integer, default 3 |
+| frontmatter | `max-fails: <n>` | stop after this many blocked tasks in a row (positive integer, default 3). A review resets the count; a skip leaves it unchanged. |
 | frontmatter | `night-harness: hermes,codex` | one declared driver or a comma-separated list in [fallback order](nightly.md#when-the-night-runs) |
 | frontmatter | `usd: 5usd` under `budget:` | optional: `medha loop check` and `medha run` stop with `23 budget-usd` when reported spend reaches the limit or a launch reports no cost. With `--parallel 2` and a $5 cap, two $3 launches can finish but no third starts in that open round. |
 | frontmatter | `plateau: <n>` | optional: an integer of 2 or more. `medha loop iter-end` records one KPI reading per iteration, and `medha loop check` stops with `21 plateau` when the last `n` readings of the round show no improvement in the KPI's direction. An unreadable reading counts as no movement, but a window with fewer than two numeric readings is a plateau only when every reading in it is unreadable |
@@ -129,7 +129,7 @@ Workers serialize Git ref changes and retry preparation lock contention three ti
 If any task declares `touch::`, parallel runs skip fresh tasks with missing or malformed scopes
 and defer overlapping globs. Use `--parallel 1` for unscoped tasks in mixed projects.
 
-`medha run` is the native runner. It takes the ready tasks one at a time by default, in `medha ready` order. A missing base or busy project exits 6 (pid in `<project>/.medha/run.lock`; stale leases are reclaimed).
+`medha run` is the native runner. It takes the ready tasks one at a time by default, in `medha ready` order. Before dispatch it checks `gh auth status --hostname <host>` for the origin host (default `github.com`) and runs `git fetch origin`. `--no-pr` skips only login. Either failure, a missing base or a busy project exits 6 (pid in `<project>/.medha/run.lock`; stale leases are reclaimed).
 Each review slot uses `<repo>/.medha/wt/<slug>` on `task/<slug>` from `origin/<base>` or local `<base>`, never the starting directory. The base is `--base` or the repository default (fallback `main`).
 A `.gitignore` of `*` in `<repo>/.medha/` keeps it out of commits. A competing start skips the task and removes the new worktree and branch.
 In local mode the runner measures the baseline there, blocks on a skipped baseline, runs the command under `budget::`, verifies,

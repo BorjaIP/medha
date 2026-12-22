@@ -6,6 +6,7 @@ cat > "$tmp/bin/gh" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "$GHLOG"
 case "$1 $2" in
+  "auth status") exit 0 ;;
   "repo view") echo '{"defaultBranchRef":{"name":"main"}}' ;;
   "pr create") echo "https://github.com/o/r/pull/$(($(grep -c '^pr create' "$GHLOG") + 6))" ;;
   "pr view")

@@ -55,6 +55,7 @@ cat > "$tmp/bin/gh" <<'GH'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "$GHLOG"
 case "$*" in
+  "auth status --hostname github.com") exit 0 ;;
   "pr create "*"--head task/t-paused"*) echo https://github.com/o/r/pull/7 ;;
   "pr create "*"--head task/t-ok"*) echo https://github.com/o/r/pull/8 ;;
   "pr view 7 "*) cat "$GHLOG.7" ;;
