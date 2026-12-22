@@ -4,6 +4,9 @@ set -u
 
 export MDN_NOW="2026-12-19 03:00"
 project="${note%/*}"
+usage='{"type":"result","usage":{"input_tokens":10},"total_cost_usd":2}'
+sed -i "2i echo '$usage'" "$tmp/driver.sh"
+printf 'written-by: me\ncommand: test "$PWD" = "%s" || test -f done.txt\n' "$repo" > "$project/verify.md"
 preset() { in_repo run --project atlas --preset night --no-pr "$@"; }
 contract() {
   {
@@ -115,14 +118,14 @@ check "review resets the streak, skips do not, and two blocks stop before the ne
   for i in 1 2 3 4; do task backlog high "serial-$i" ' budget::5m'; done
 } | proj 5
 contract
-out="$(preset -- false)"
+out="$(preset -- bash -c "echo '$usage'; exit 1")"
 [ "$?" = 6 ] && [[ "$out" == *'stop: failures (3 consecutive blocked)'* ]] && [ "$(status_of serial-4)" = status::backlog ]
 check "the night preset defaults to three consecutive blocks" "$?"
 {
   for i in 1 2 3; do task backlog high "parallel-$i" ' budget::5m'; done
 } | proj 5
 contract 'max-fails: 1'
-out="$(preset --parallel 2 -- false)"
+out="$(preset --parallel 2 -- bash -c "echo '$usage'; exit 1")"
 [ "$?" = 6 ] && [[ "$out" == *'stop: failures (1 consecutive blocked)'* ]] &&
   [ "$(status_of parallel-1)" = status::blocked ] && [ "$(status_of parallel-2)" = status::blocked ] &&
   [ "$(status_of parallel-3)" = status::backlog ]

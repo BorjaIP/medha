@@ -141,6 +141,8 @@ The command receives `MEDHA_RUN`, `MEDHA_TASK` and `MEDHA_PROJECT`. Pass separat
 string substitutes unquoted, so spaces or shell characters break paths. An invalid slug is blocked before a worktree path is built; tasks without
 a wall or token cap in `budget::` (or `--budget` if absent) are skipped. USD, attempts, calls and turns alone do not qualify. `--dry-run` only prints the schedule.
 
+With a valid `loop.md`, the first eligible task opens one round for the board run. The KPI and suite run in the project repository, not each task worktree. Before admitting more work after a task finishes, the runner records a KPI sample if `plateau:` is set and honors `loop check` with its named exit code. Active workers drain. The final KPI and suite result close the round even after task failure. An interrupt or unreadable final measurement leaves a closing entry with `kpi unreadable` rather than an open round. A manually opened round remains under its caller's control. Without a contract, no round is created.
+
 In an open round, each launch reserves its token cap until the batch drains, then reported spend counts. Wall-only tasks reserve no tokens.
 `budget::25m,12.5usd` adds a per-launch cost cap (0–10000 dollars, at most two decimals). [Drivers](configuration.md#declared-drivers) report cost only at exit.
 With a USD round cap, the pool checks spend before admission and drains active workers before refilling. Concurrent launches can overshoot together.

@@ -52,7 +52,7 @@ pub(super) fn dispatch(
                 delta_of(&value, &previous)
             )
         }
-        "round-start" => {
+        "round-start" | "board-start" => {
             let cap = stop_line::stop_timeout(env);
             let value = run_kpi(world, cap, &mut stderr)?;
             let dir = world.run_dir();
@@ -66,7 +66,13 @@ pub(super) fn dispatch(
             let guard = lock::acquire_with(&world.dir, &options, env)?;
             let before = read_snapshot(&world.loop_md)?;
             let text = String::from_utf8_lossy(&before);
-            let round = contract(&world.loop_md, &text)?.round + 1;
+            let current = contract(&world.loop_md, &text)?.round;
+            if command == "board-start" && current != world.contract.round {
+                return Err(MedhaError::Contract(
+                    "the loop round changed before start".into(),
+                ));
+            }
+            let round = current + 1;
             let after = bump_round(&text, round);
             commit(&world.loop_md, after.as_bytes(), Some(&before))?;
             if let Some(dir) = world.log.parent() {
