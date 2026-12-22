@@ -42,6 +42,9 @@ pub(super) fn publish(ctx: &Ctx, pick: &Pick, tree: &Worktree, sha: &str) -> Res
     let opened =
         judged(pr::run_in(&args, &tree.path), "pr").map_err(|failure| tag(failure, &pushed))?;
     let trace = match opened.stdout.lines().find(|line| !line.trim().is_empty()) {
+        Some(line) if ctx.base.ci => {
+            crate::verbs::review::ci::published(line).map_err(Fail::Task)?
+        }
         Some(url) => format!("PR {}", url.trim()),
         None => "PR opened".to_owned(),
     };

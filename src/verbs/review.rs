@@ -19,6 +19,7 @@ use crate::verbs::{
     stamp,
 };
 
+pub(crate) mod ci;
 mod foreign;
 mod taste;
 
@@ -133,11 +134,8 @@ pub fn run(
         .ok_or_else(|| MedhaError::Usage(format!("task not found: {slug}")))?;
     let status = task
         .status()
-        .ok_or_else(|| MedhaError::Contract(format!("{slug} has no status:: field")))?
-        .to_owned();
-    let run = task
-        .last_block(&BlockKind::Run)
-        .map(|block| block.value.clone());
+        .ok_or_else(|| MedhaError::Contract(format!("{slug} has no status:: field")))?;
+    let run = task.last_block(&BlockKind::Run).map(|b| b.value.as_str());
     let baseline = block_of(task, &BlockKind::Baseline).to_owned();
     let seen_trace = block_of(task, &BlockKind::Trace).to_owned();
     let acceptance = block_of(task, &BlockKind::Acceptance).to_owned();
@@ -157,8 +155,10 @@ pub fn run(
         );
     }
 
-    let receipt = run.as_deref().and_then(outcome_in);
-    if receipt != Some("passed") {
+    let ci = ci::prepare(project_dir, repo.as_deref(), task, trace.as_deref(), &now)?;
+    let run = ci.as_deref().or(run);
+    let receipt = run.and_then(outcome_in);
+    if ci.is_none() && receipt != Some("passed") {
         let said = receipt.unwrap_or("nothing");
         recorded(project_dir, 6, slug, &now);
         return refuse(
@@ -177,17 +177,19 @@ pub fn run(
         );
     }
 
-    if let Some(refusal) = baseline_refusal(file, slug, &baseline, run.as_deref()) {
+    if ci.is_none()
+        && let Some(refusal) = baseline_refusal(file, slug, &baseline, run)
+    {
         recorded(project_dir, refusal.err.code(), slug, &now);
         return refuse(cli, refusal, vision.as_deref());
     }
 
-    let names_checkout = run.as_deref().is_some_and(|run| run.contains("checkout:"));
+    let names_checkout = run.is_some_and(|run| run.contains("checkout:"));
     let judged_in = repo
         .or_else(|| names_checkout.then(|| run_dir(project_dir, &doc)))
         .map(|base| checkout_of(task, base, env))
         .transpose()?;
-    if let (Some(sha), Some(dir)) = (run.as_deref().and_then(sha_of), judged_in.as_deref())
+    if let (Some(sha), Some(dir)) = (run.and_then(sha_of), judged_in.as_deref())
         && verdict_is_stale(dir, sha, &seen_trace)
     {
         recorded(project_dir, 6, slug, &now);
@@ -209,7 +211,7 @@ pub fn run(
     }
 
     let mut note = String::new();
-    if let (Some(sha), Some(dir)) = (run.as_deref().and_then(sha_of), judged_in.as_deref()) {
+    if let (Some(sha), Some(dir)) = (run.and_then(sha_of), judged_in.as_deref()) {
         match receipt_on_branch(doc.require_task(slug)?, dir, sha) {
             Ok(said) => note = said.unwrap_or_default(),
             Err(err) => {
@@ -223,7 +225,7 @@ pub fn run(
         }
     }
 
-    if let (Some(sha), Some(dir)) = (run.as_deref().and_then(sha_of), judged_in.as_deref())
+    if let (Some(sha), Some(dir)) = (run.and_then(sha_of), judged_in.as_deref())
         && let Some(why) = foreign_sha(dir, sha, &seen_trace)
     {
         recorded(project_dir, 6, slug, &now);
@@ -242,7 +244,7 @@ pub fn run(
         );
     }
 
-    doc.set_status(slug, "review")?;
+    ci::stamp(&mut doc, slug, ci.as_deref())?;
     if let Some(trace) = &trace {
         let trace = safe_text(trace);
         let current = block_of(doc.require_task(slug)?, &BlockKind::Trace).to_owned();

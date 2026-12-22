@@ -69,6 +69,23 @@ impl Drop for RunLease {
 pub(super) struct Base {
     pub(super) name: String,
     pub(super) from: String,
+    pub(super) ci: bool,
+}
+
+pub(super) fn run_base(
+    repo: &Path,
+    asked: Option<&str>,
+    ci: bool,
+    no_pr: bool,
+) -> Result<Base, MedhaError> {
+    let mut base = resolve_base(repo, asked)?;
+    if ci && (no_pr || base.name != crate::verbs::review::ci::protected(repo)?) {
+        return Err(MedhaError::Contract(
+            "verify: ci requires a pull request against the default branch".to_owned(),
+        ));
+    }
+    base.ci = ci;
+    Ok(base)
 }
 
 fn default_base(repo: &Path) -> String {
@@ -108,10 +125,17 @@ pub(super) fn resolve_base(repo: &Path, asked: Option<&str>) -> Result<Base, Med
             "the base branch `{name}` exists neither as origin/{name} nor locally; pass --base"
         )));
     };
-    Ok(Base { name, from })
+    Ok(Base {
+        name,
+        from,
+        ci: false,
+    })
 }
 
-pub(super) fn acceptance_ready(project_dir: &Path) -> Result<(), MedhaError> {
+pub(super) fn acceptance_ready(project_dir: &Path) -> Result<bool, MedhaError> {
+    if crate::verbs::r#loop::verify_ci(project_dir)? {
+        return Ok(true);
+    }
     let verify_md = project_dir.join("verify.md");
     let refuse = |why: String| MedhaError::Refusal(format!("{why}: {}", verify_md.display()));
     let text = std::fs::read(&verify_md)
@@ -121,6 +145,7 @@ pub(super) fn acceptance_ready(project_dir: &Path) -> Result<(), MedhaError> {
         return Err(refuse("verify.md has no 'command:' line".to_owned()));
     }
     command_trust(&text)
+        .map(|()| false)
         .map_err(|why| refuse(format!("the acceptance command is not trusted ({why})")))
 }
 

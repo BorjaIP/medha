@@ -25,6 +25,49 @@ use world::{World, project_setting};
 
 const DEFAULT_MAX_FAILS: usize = 3;
 
+fn verify_mode(value: &str) -> Result<(), &'static str> {
+    match value {
+        "ci" | "local" => Ok(()),
+        _ => Err("verify: expected ci or local"),
+    }
+}
+
+pub(crate) fn verify_ci(dir: &std::path::Path) -> Result<bool, MedhaError> {
+    let path = dir.join("loop.md");
+    let text = match std::fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(err) => return Err(crate::verbs::io_failure(&path, &err)),
+    };
+    let mut lines = text.lines();
+    if lines.next() != Some("---") {
+        return Ok(false);
+    }
+    let mut ci = None;
+    for line in lines {
+        if line.trim_end() == "---" {
+            return Ok(ci.unwrap_or(false));
+        }
+        if let Some(("verify", raw)) = frontmatter::key_at(line, false) {
+            let fail = |why: &str| frontmatter::problem(&path, None, why);
+            if ci.is_some() {
+                return Err(fail("verify is declared twice"));
+            }
+            let value = format::scalar(raw).map_err(|why| fail(&why))?;
+            verify_mode(&value).map_err(fail)?;
+            ci = Some(value == "ci");
+        }
+    }
+    if ci.is_some() {
+        return Err(frontmatter::problem(
+            &path,
+            None,
+            "the frontmatter is not closed",
+        ));
+    }
+    Ok(false)
+}
+
 pub(crate) fn max_fails(dir: &std::path::Path) -> Result<usize, MedhaError> {
     let path = dir.join("loop.md");
     let text = match std::fs::read_to_string(&path) {

@@ -37,7 +37,7 @@ mod touch;
 mod worker;
 
 use events::record;
-use gate::{RunLease, acceptance_ready, resolve_base, work};
+use gate::{RunLease, acceptance_ready, resolve_base, run_base, work};
 use journal::Journal;
 pub(super) use journal::agents::report as agents;
 use select::{caps_a_run, ordered, repo_root, review_state, same_repo, schedule, skip_reason};
@@ -85,8 +85,8 @@ pub fn run(
     if let Some(plan) = goal::preflight(&args, &doc, &project_dir, &repo, &fallback)? {
         return Ok(plan);
     }
-    acceptance_ready(&project_dir)?;
-    let preflight = super::preflight::check(cli, clock, env, Some(&repo))?;
+    let ci = acceptance_ready(&project_dir)?;
+    let preflight = super::preflight::check(cli, clock, env, Some(&repo), ci)?;
     if preflight.exit_code != 0 {
         return Ok(preflight);
     }
@@ -96,7 +96,7 @@ pub fn run(
     let fresh_base = if args.resume {
         None
     } else {
-        Some(resolve_base(&repo, args.base.as_deref())?)
+        Some(run_base(&repo, args.base.as_deref(), ci, args.no_pr)?)
     };
     let journal = Journal::open(
         &project_dir,
@@ -120,7 +120,7 @@ pub fn run(
             args.parallel = args.parallel.or(journal.parallel);
             args.no_pr |= journal.no_pr;
             fallback = budget(journal.budget.as_deref())?;
-            resolve_base(&repo, Some(&journal.base))?
+            run_base(&repo, Some(&journal.base), ci, args.no_pr)?
         }
     };
     let has_fallback = caps_a_run(&fallback);

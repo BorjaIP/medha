@@ -162,11 +162,11 @@ command and not an edit:
 medha review <project> <slug>
 ```
 
-It reads the last `**Run:**` line and exits **6** unless it says `outcome passed`, printing what
-the receipt actually says. Nothing to review means the task stays `in-progress` and the morning
-queue does not fill with opinions.
+In local mode (the default), review reads the last `**Run:**` and exits **6** unless it says `outcome passed`.
+With `verify: ci` in project `loop.md`, a native run records `outcome ci · PR #7 https://github.com/o/r/pull/7` and names the same PR in `**Trace:**`. Review rejects a CI receipt outside CI mode or for another repository.
+This is pending evidence, not a pass. Use `queue --accept-merged` or `done --merged` for merge proof. A live run blocks a closed unmerged PR or a failed required check; set `close: merged` for automatic closure on proof.
 
-It also asks for the first half of that receipt, the [`**Baseline:**`](#the-baseline-the-other-half-of-the-receipt):
+Local review also asks for the first half of that receipt, the [`**Baseline:**`](#the-baseline-the-other-half-of-the-receipt):
 a task with a passing receipt and no baseline is refused with exit **5**
 (`checks-fail-first: <slug> has no baseline`), and a red baseline whose pass is stamped on the
 same commit is refused with exit **6**.
@@ -1115,10 +1115,10 @@ this section exists to prevent.
 
 | Decision | What it means in the files |
 |---|---|
-| **D9** A passing review satisfies readiness; stacked PRs also require the predecessor on `origin/main` | `blocked_by` resolves on `done`, or on `review` when the last `**Run:**` says `outcome passed`. `medha review` is the only sanctioned way into `review` and exits 6 without that word |
+| **D9** A passing review satisfies readiness; stacked PRs also require the predecessor on `origin/main` | `blocked_by` resolves on `done`, or on `review` when the last `**Run:**` says `outcome passed`. `medha review` is the sanctioned way into `review`; a CI receipt does not settle a dependency |
 | **D10** Budgets are enforced outside the model | `budget::` on the task line, written by a person and enforced by `medha exec`: a deadline for wall, the JSON the harness prints for tokens, calls and USD, `· back:` and `**Rejected:**` for attempts. A task run without the runner has no wall, token or call cap |
 | **D11** A budget stop is its own outcome | `**Budget:** … · stop <dimension>`, status `blocked`. Never `review`: dressing a stop as a success is how a morning review loses its meaning |
-| **D12** Acceptance is authored by the human | `verify.md` sits next to the project note, names its author on `written-by:`, and `medha verify` refuses anything but a declared person's command (exit 18); `medha start` skips a baseline it does not trust, so a worker can ask for verification and cannot choose what it means |
+| **D12** Local acceptance is authored by the human | `verify.md` sits next to the project note, names its author on `written-by:`, and `medha verify` refuses anything but a declared person's command (exit 18); `medha start` skips a baseline it does not trust, so a worker can ask for verification and cannot choose what it means |
 | **D13** One executor host per project | the lock is a directory under the vault; Syncthing is transport. Two hosts is a `*.sync-conflict-*`, and `medha lint` reports it rather than merging |
 | **D14** No daemon, no resident scheduler, no self-grading | there is no process to install: every entry point is a `medha` verb, run by whoever asks, and a foreground verb ends when its work ends. Scheduling stays in systemd. Only `me` moves a task to `done`, except that the loop may close a review on merge evidence when project `loop.md` declares `close: merged`. The traced PR must be `MERGED` with its merge commit on `origin/main`; the PR title supplies the lesson. |
 | **D15** N worktrees, one ledger writer at a time | parallel work runs in N worktrees, the ledger admits one writer at a time, and a budget is reserved before a launch, never after it |

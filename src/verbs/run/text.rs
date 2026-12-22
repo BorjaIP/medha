@@ -81,7 +81,14 @@ pub(super) fn pr_args(ctx: &Ctx, pick: &Pick, sha: &str) -> Result<PrArgs, Fail>
         why_file: write("why.md", format!("{why}\n"))?,
         verified_file: write(
             "verified.md",
-            format!("ok  {} acceptance command passed at {sha}\n", pick.slug),
+            if ctx.base.ci {
+                format!(
+                    "ok  {} required status checks configured; CI pending at {sha}\n",
+                    pick.slug
+                )
+            } else {
+                format!("ok  {} acceptance command passed at {sha}\n", pick.slug)
+            },
         )?,
         closes: None,
         base: ctx.base.name.clone(),

@@ -90,7 +90,7 @@ fn begin(
         project: Some(ctx.args.project.clone()),
         run: Some(body),
         override_wip: None,
-        no_baseline: None,
+        no_baseline: ctx.base.ci.then(|| "verify: ci".to_owned()),
         resume: mode == Mode::Relaunch,
         worktree: Some(worktree_path(ctx.repo, slug).display().to_string()),
         harness: ctx.args.harness.clone(),
@@ -159,8 +159,7 @@ fn prepare(ctx: &Ctx, pick: &Pick, mode: Mode) -> Result<Prepared, Early> {
 }
 
 fn drive(ctx: &mut Ctx, pick: &Pick, prepared: &Prepared) -> Result<String, Fail> {
-    let slug = pick.slug.as_str();
-    let project = ctx.args.project.as_str();
+    let (slug, project) = (pick.slug.as_str(), ctx.args.project.as_str());
     let tree = &prepared.tree;
     if let Some(brief) = &prepared.brief {
         ctx.phase(pick, "started", 0, "")
@@ -219,7 +218,8 @@ fn drive(ctx: &mut Ctx, pick: &Pick, prepared: &Prepared) -> Result<String, Fail
     }
     ctx.phase(pick, "verify", 0, "").map_err(broke("journal"))?;
     judged(
-        verify::run(
+        verify::for_run(
+            ctx.base.ci,
             ctx.cli,
             &VerifyArgs {
                 first: Some(slug.to_owned()),

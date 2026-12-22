@@ -20,7 +20,7 @@ pub fn priority_rank(priority: &str) -> u8 {
     }
 }
 
-const OUTCOMES: [&str; 4] = ["passed", "failed", "budget-stop", "aborted"];
+const OUTCOMES: [&str; 5] = ["passed", "ci", "failed", "budget-stop", "aborted"];
 
 fn is_word_byte(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || byte == b'_'

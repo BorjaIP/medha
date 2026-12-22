@@ -130,6 +130,12 @@ pub(super) fn row_of(task: &crate::ledger::TaskBlock) -> Option<Row> {
     for number in prs_of(&row.trace) {
         push_pr(&mut row.prs, number);
     }
+    if row.outcome == Some("ci") {
+        row.prs = crate::verbs::review::ci::receipt(task)
+            .map(prs_of)
+            .unwrap_or_default();
+        row.sha.clear();
+    }
     Some(row)
 }
 

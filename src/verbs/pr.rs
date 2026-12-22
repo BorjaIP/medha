@@ -161,7 +161,7 @@ fn create(args: &PrArgs, dir: &Path, default_only: bool) -> Result<VerbOutput, M
     Ok(VerbOutput::new(format!("{url} · {note}\n"), stderr))
 }
 
-fn view(dir: &Path, args: &[&str]) -> Value {
+pub(super) fn view(dir: &Path, args: &[&str]) -> Value {
     Command::new("gh")
         .current_dir(dir)
         .args(args)
