@@ -2,7 +2,7 @@
 
 > This document is **agent-agnostic**. Any agent or script can implement a Medha adapter by following this contract alone. No Obsidian plugin, HTTP API, or shared runtime is required.
 
-Medha is the human traceability ledger. Execution is owned by the ODD workflow of the coding agent (task documents live in the repository under `odd/`) and agent memory is owned by Engram. A Medha project file records **what was asked, when it ran and where the evidence is**.
+A Medha project file records **what was asked, when it ran and where the evidence is**. See [concepts](concepts.md#terms-in-the-ledger) for how the task fields fit together.
 
 Validate any project file with `medha lint <project.md>`. Read a digest with `medha index <project.md>` (section 10); write logs with `medha log event` (section 8).
 
@@ -92,10 +92,10 @@ Fields use `key::value` syntax. Order is not significant. All five are required.
 | `status` | `backlog` \| `in-progress` \| `review` \| `done` \| `blocked` | See section 5. |
 | `priority` | `high` \| `medium` \| `low` | |
 | `type` | `feature` \| `fix` \| `research` \| `review` \| `chore` | |
-| `slug` | kebab-case, unique within the project | Stable task identity. Also used as the feature name of the `odd/` document. Pattern: `^[a-z0-9]+(-[a-z0-9]+)*$`. |
+| `slug` | kebab-case, unique within the project | Stable task identity. Pattern: `^[a-z0-9]+(-[a-z0-9]+)*$`. |
 | `blocked_by` | `slug[,slug...]`, optional | Tasks in the same project that must be settled first, or `external:<name>` for something only the owner can change (a credential, a decision, a third party). An unknown slug or a cycle is a lint error; an `external:` entry is not and keeps the task out of `ready` for ever, because no run can make it true. |
 | `milestone` | kebab-case, optional | The milestone this task belongs to, declared in `loop.md`. |
-| `mode` | `goal`, optional | Opts an agent task into [goal mode](loop.md#goal-mode). Only `medha run --goal <slug>` requests iteration. Reaching the goal does not close the task (D14). |
+| `mode` | `goal`, optional | `medha add --goal` sets `mode::goal` to opt an agent task into [goal mode](loop.md#goal-mode). Only `medha run --goal <slug>` requests iteration. Reaching the goal does not close the task (D14). |
 | `budget` | `80k,25m,3a,120c,5usd`, optional | The caps `medha exec` enforces. See [The budget](#the-budget-budget). |
 | `model` | `haiku`, `sonnet`, `opus` or `top`, optional | The most expensive tier that may run it. `medha start` refuses a run above it unless `--escalate "<reason>"` is passed, and that only after two failed fixes. The project default is `model:` in `loop.md`. See [The tier](#the-tier-model). |
 
@@ -135,6 +135,9 @@ the command it launched exits non-zero or a budget stops it; a run without the f
 no block at all. The next `medha exec` on that task prints the latest one as
 `optimizing: <line>` before it launches anything, and `medha lint` warns, without failing,
 on a task with more than one run and none.
+
+The task’s `**Title:**` is the goal. Its `**Description:**` is the intent: why the work matters and what must stay true.
+Both ordinary and goal runs write a worker brief in `.medha/briefs/<slug>.md`. Goal, Intent and Acceptance have separate sections. Intent copies the Description verbatim. Constraints lists `touch::`, `**Scope:**` and each applicable `boundary:` from `loop.md`; the section is omitted when empty.
 
 `**Scope:**` is what a person declared the change would touch, as a comma-separated list of
 globs: `*` stays inside one path segment, `**` crosses them. It is optional, and a task
@@ -240,12 +243,16 @@ reads; nothing has to close the task for the span to exist.
 
 Pointers to the evidence. Everything after the link is optional except where noted in section 5.
 
-- **Link:** a Markdown link to the `odd/` task document. The link text is the repo-relative path (for example `odd/tasks/fix-login.md`); the target is the Windows UNC path so the file opens from Windows tools, for example `\\wsl.localhost\Arch\home\user\projects\sample\odd\tasks\fix-login.md`. The `odd/` document always lives in the repository; the vault only points to it.
-- `engram <topic_key>`: the Engram mirror of the document, for example `engram odd/fix-login/tasks`.
+- **Link:** a task document or other artifact. For a repository document, use its relative path as the label (for example `docs/tasks/fix-login.md`) and the full path as the target. On WSL, `wslpath` can translate the target for Windows tools.
+- `engram <topic_key>`: an optional pointer if the team mirrors the document in Engram.
 - `commits <sha, sha>`: short commit hashes produced by the work, from `git log`. May be empty only for `owner::me` tasks.
 - `PR <#n or url>`: pull request, from `gh pr list`, when one exists.
 
-When a task is small and ODD created no document, the link points to the most useful artifact instead (a changed file, a note), or is omitted when `commits` carries the evidence.
+Without a task document, link a changed file or a note, or omit the link when the commits carry the evidence.
+
+Set `trace.docs: docs/tasks` in [config.md](configuration.md) to snapshot regular `.md` files directly inside that repository-relative directory. `medha trace start` reports `doc_snapshot` (JSON: `doc_snapshots`). `medha trace finish` reports new or changed files as `doc` (JSON: `docs`); `--slug` lists the matching document first even when unchanged.
+
+With the key unset, no documents are captured except for the 0.7 compatibility fallback: if `odd/tasks/` exists, Medha snapshots it, warns once per invocation on stderr and also prints `odd_snapshot` and `odd_doc` (JSON: `odd_snapshots`, `odd_docs`). Add `trace.docs: odd/tasks` to keep that directory without the warning or aliases. Finish reads either snapshot prefix.
 
 ### The budget: `budget::`
 
@@ -531,9 +538,9 @@ command with exit **18**, and `medha start` records `skipped · approval does no
 command`. A file with only `written-by:` keeps working as a legacy approval, and `medha lint`
 warns `legacy-approval`. A terminal stops a careless agent, not one that fakes a terminal.
 
-A task may carry `verify::<script>`, one word of letters, digits and `_ . / -` because the task line
+`medha add --verify <script>` sets `verify::<script>`. It does not replace the goal’s `stop:` command in `loop.md`. The script name is one word of letters, digits and `_ . / -` because the task line
 splits on spaces and a shell character could end the project command early (anything else is exit
-**2**). It adds to the project command and never replaces it: both run, and both must pass.
+**2**). It adds to the project command and never replaces it: the script runs after the project command succeeds, and both must pass.
 
 The command runs in the project's `repo:` when the note declares one, otherwise in the project
 folder; the output is kept in `.verify/<slug>.log` and the sha256 of that output is printed
@@ -942,13 +949,13 @@ Earlier versions of Medha used a larger model. Tools that read old vaults need t
 |---|---|---|
 | `planning` state | Agent drafting a plan. | Map to `backlog`; keep any plan text as a `**Note:**`. |
 | `approved` state | Human approved a plan; ready to run. | Map to `backlog`. |
-| `plans/` folder and Plan index notes | One note per plan with an artifacts table. | Removed. The `odd/` document in the repository replaces it; link it from `**Trace:**`. |
+| `plans/` folder and Plan index notes | One note per plan with an artifacts table. | Removed. Link any task document from `**Trace:**`. |
 | Project `## Plans` and `## Sources` sections, Tasks table | Index tables. | Removed. The `## Tasks` inline lines are the only index. |
 | `tasks/` folder, `Task.md` template | One file per task. | Task becomes an inline entry in `project.md`. |
 | `**Artifact:**` and `**Depends on:**` blocks | Plan link and ordering. | `**Trace:**` link; ordering is by position in the file. |
 | Verification checkpoint tasks (`type::review` created by the agent) | Human check after execution. | Removed. The task itself moves to `review`. |
 | `REVIEW.md`, `GOAL.md` | Reviewer reports and loop goal. | Removed. |
-| `PROGRESS.md`, `checkpoints/` | Session memory. | Removed. Engram owns agent memory. |
+| `PROGRESS.md`, `checkpoints/` | Session memory. | Removed. The harness manages agent memory. |
 | `TASK_HISTORY.md` | Archived done tasks. | Replaced by `logs/YYYY-MM.md` (section 8). Archived tasks are still moved verbatim, never deleted. |
 
 Conversion rules for a legacy project:
@@ -1048,7 +1055,7 @@ A vision is a slogan; a bad Tuesday is a filter. The file is read at the three m
 | `done_count=<n>` | Number of done tasks. |
 | `archive_hint=yes` | Printed only when `done_count` is greater than `--done-hint`; suggest archiving. |
 
-`medha lint` also prints **warnings**, as `file:line: warning: ...`, that never change the exit status. Among them: a task description over 600 characters (continuation lines included), a project folder with no `notes/` folder (section 9), a project folder with no `notes/anti-vision.md` or one whose sentences are not three dated, concrete lines (section 9), and a task in `in-progress` whose `**Run:**` started more than `STALE_AFTER_HOURS` ago (12, the same number `medha status --check` marks a claim stale with) and carries no `ended`, printed as `stale since <ts> with no outcome`. Keep the description short and move the detail to the `odd/` task document.
+`medha lint` also prints **warnings**, as `file:line: warning: ...`, that never change the exit status. Among them: a task description over 600 characters (continuation lines included), a project folder with no `notes/` folder (section 9), a project folder with no `notes/anti-vision.md` or one whose sentences are not three dated, concrete lines (section 9), and a task in `in-progress` whose `**Run:**` started more than `STALE_AFTER_HOURS` ago (12, the same number `medha status --check` marks a claim stale with) and carries no `ended`, printed as `stale since <ts> with no outcome`. Keep the description short and move the detail to a linked note in `notes/`.
 
 ---
 
@@ -1059,7 +1066,7 @@ Obsidian's editor reads a bare `<word>` as an unclosed HTML tag and stops render
 A **tag-like token** is `<`, an optional `/`, an ASCII letter, any of `A-Z a-z 0-9 . _ : -`, optionally whitespace and attributes (anything except `<`, `>` and a backtick), an optional `/` and `>`. Examples: `<branch-name>`, `</x>`, `<a href="x">`, `<br/>`.
 
 - **Rewritten:** every tag-like token outside inline code is wrapped in backticks: `<branch-name>` becomes `` `<branch-name>` ``. Inline code is the text between matching backticks; with an odd number of backticks the text after the last one is left as is. Applying the rule twice changes nothing more.
-- **Left alone:** text already in backticks, `a < b`, `x <3` (a `<` followed by a space or digit), autolinks (`<https://example.com>`, `<user@example.com>`), Templater `<% x %>`, link destinations such as `](<odd/tasks/x y.md>)` and HTML comments.
+- **Left alone:** text already in backticks, `a < b`, `x <3` (a `<` followed by a space or digit), autolinks (`<https://example.com>`, `<user@example.com>`), Templater `<% x %>`, link destinations such as `](<docs/tasks/x y.md>)` and HTML comments.
 - **Enforced:** the skills that write free text (`medha-add`, `medha-run`, `medha-done`, `medha-init`) instruct the model to apply the rule; `medha log event` applies it to the log text automatically; `medha lint` reports any remaining token in the body of `project.md` as an error (not in the frontmatter, not in fenced code blocks, not in inline code).
 - **Verbatim copies:** `/medha-archive` and `medha migrate` copy text as it is and do not rewrite it, so the lint is their safety net. The one exception is a secret: `medha log archive` redacts a token inside the block it moves (section 8, "Secrets in logs") and the block is otherwise untouched.
 

@@ -10,6 +10,8 @@ use crate::error::MedhaError;
 use crate::ledger::{BlockKind, Document, TaskBlock};
 use crate::verbs::{VerbOutput, dir_of, git_output, one_line, project_entries, read_snapshot};
 
+mod evidence;
+
 const CLOSED: [&str; 2] = ["done", "review"];
 
 fn common_dir(worktree: &Path) -> Option<PathBuf> {
@@ -67,7 +69,11 @@ fn no_open_pr(path: &Path) -> Result<String, String> {
     }
 }
 
-fn eligible(path: &Path, tree: &Tree) -> Result<Option<(PathBuf, String)>, String> {
+fn eligible(
+    path: &Path,
+    tree: &Tree<'_>,
+    candidates: &HashSet<PathBuf>,
+) -> Result<Option<(PathBuf, String)>, String> {
     let changes = git_output(path, &["status", "--porcelain"]).ok_or("git status failed")?;
     let Some(common) = common_dir(path) else {
         return if tree.recorded {
@@ -82,6 +88,7 @@ fn eligible(path: &Path, tree: &Tree) -> Result<Option<(PathBuf, String)>, Strin
     if !registered(path) {
         return Err("not a registered worktree".to_owned());
     }
+    evidence::protect(path, &tree.traces, candidates)?;
     let why = if tree.review {
         no_open_pr(path)?
     } else {
@@ -91,7 +98,8 @@ fn eligible(path: &Path, tree: &Tree) -> Result<Option<(PathBuf, String)>, Strin
 }
 
 #[derive(Default)]
-struct Tree {
+struct Tree<'a> {
+    traces: Vec<&'a str>,
     review: bool,
     recorded: bool,
 }
@@ -157,7 +165,7 @@ pub fn run(
     }
 
     let mut open = HashSet::new();
-    let mut closed: BTreeMap<&str, Tree> = BTreeMap::new();
+    let mut closed: BTreeMap<&str, Tree<'_>> = BTreeMap::new();
     for task in docs.iter().flat_map(Document::tasks) {
         let status = task.status().unwrap_or_default();
         for (path, recorded) in trees_of(task) {
@@ -165,12 +173,20 @@ pub fn run(
                 let tree = closed.entry(path).or_default();
                 tree.review |= status == "review";
                 tree.recorded |= recorded;
+                tree.traces.extend(
+                    task.blocks_of(&BlockKind::Trace)
+                        .map(|block| block.value.as_str()),
+                );
             } else {
                 open.insert(path);
             }
         }
     }
 
+    let candidates = closed
+        .keys()
+        .filter_map(|path| std::fs::canonicalize(path).ok())
+        .collect();
     let mut lines = String::new();
     let mut refused = 0;
     let mut prunes: Vec<PathBuf> = Vec::new();
@@ -184,7 +200,7 @@ pub fn run(
         } else if open.contains(raw) && common_dir(path).is_some() {
             Err("an open task still names it".to_owned())
         } else {
-            eligible(path, tree)
+            eligible(path, tree, &candidates)
         };
         let outcome = outcome.and_then(|found| {
             let Some((common, why)) = found else {

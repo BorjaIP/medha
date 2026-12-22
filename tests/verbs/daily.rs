@@ -16,7 +16,7 @@ fn board() -> String {
             "owner::agent status::review priority::medium type::fix slug::fix-it",
             &[
                 "**Title:** Fix it",
-                "**Trace:** [odd/tasks/fix-it.md](x.md) · commits a1b2c3d",
+                "**Trace:** [docs/tasks/fix-it.md](x.md) · commits a1b2c3d",
             ],
         ),
         task(
@@ -68,7 +68,7 @@ fn prints_the_three_buckets_of_an_active_project() -> TestResult {
         format!(
             "Medha Daily - 2026-12-09\n{rule}\n\
              Atlas (atlas)\n\
-             \x20 [review]  fix-it (medium): Fix it -> odd/tasks/fix-it.md\n\
+             \x20 [review]  fix-it (medium): Fix it -> docs/tasks/fix-it.md\n\
              \x20 [review]  no-trace (low): Nothing yet -> -\n\
              \x20 [mine]    my-high (high): My high one\n\
              \x20 [mine]    my-low (low): My low one\n\
@@ -161,7 +161,7 @@ fn json_has_the_documented_shape() -> TestResult {
     assert_eq!(v["totals"]["attention"], 6);
     assert_eq!(v["mine"][0]["slug"], "my-high");
     assert_eq!(v["mine"][0]["owner"], "me");
-    assert_eq!(v["review"][0]["trace"], "odd/tasks/fix-it.md");
+    assert_eq!(v["review"][0]["trace"], "docs/tasks/fix-it.md");
     assert_eq!(v["blocked"][0]["note"], "waiting for a key");
     Ok(())
 }

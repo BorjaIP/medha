@@ -74,6 +74,10 @@ The table is what each harness offers, not what it must do: Medha ships no flow 
    `medha add "<title>" --project <project> --type <t> --priority <p>` — it logs `created`
    itself and prints the slug. `medha start` flips an existing line; it cannot create one, and
    improvising the edit by hand is how a board breaks.
+   Put the intended outcome in the title and the reason in `--description`. For an iterative
+   goal, pass `--goal` to `medha add` to set `mode::goal`. For a task-specific check, pass
+   `--verify <script>` to set `verify::<script>` (one script name, no arguments). This adds
+   a check after the project command; it does not replace the goal's `stop:` in `loop.md`.
    **Quoting.** Each `<placeholder>` is one shell argument: single-quote the value and close the
    quote as `'\''` when the text itself carries a single quote, so a `"`, a backtick or `$(...)` in a
    title taken from the person's request can neither break the command nor execute.
@@ -93,8 +97,8 @@ The table is what each harness offers, not what it must do: Medha ships no flow 
    which can take up to 300 s: give the call a longer timeout, and a red baseline is not a failed
    start — record it and carry on. Exit 7 is the review queue at its cap: stop and show the queue,
    because `--override-wip` is the person's to ask for.
-4. **Do the work** with whatever flow the harness has, and hand it the Title, Description and
-   Acceptance as the brief, plus "Use `<slug>` as the feature name". Do not push or open a pull
+4. **Do the work** with whatever flow the harness has. Pass the Title as the goal, the
+   Description as intent, the task and project constraints, and Acceptance. Do not push or open a pull
    request unless the user or the flow's delivery strategy says so. With `budget::`, start it through
    `medha exec <slug> --project <project> -- <command>`, where `<command>` prints JSON lines with usage
    (`claude -p "" --output-format stream-json --verbose`) — a command that prints none gives the

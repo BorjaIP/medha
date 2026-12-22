@@ -20,6 +20,7 @@ pub struct VaultConfig {
     pub harnesses: Vec<String>,
     pub review: Option<String>,
     pub repo: Option<PathBuf>,
+    pub trace_docs: Option<String>,
 }
 
 fn home_var() -> &'static str {
@@ -63,6 +64,7 @@ pub fn parse_config(text: &str, env: &dyn Fn(&str) -> Option<OsString>) -> Vault
     let mut harnesses: Vec<String> = Vec::new();
     let mut review = String::new();
     let mut repo = String::new();
+    let mut trace_docs = String::new();
     let mut in_list = false;
     for raw in text.trim_start_matches('\u{feff}').lines() {
         let line = raw.split(" #").next().unwrap_or("").trim_end();
@@ -112,12 +114,16 @@ pub fn parse_config(text: &str, env: &dyn Fn(&str) -> Option<OsString>) -> Vault
         if !indented && let Some(value) = item.strip_prefix("repo:") {
             repo = clean_value(value);
         }
+        if !indented && let Some(value) = item.strip_prefix("trace.docs:") {
+            trace_docs = clean_value(value);
+        }
     }
     VaultConfig {
         default: (!default.is_empty()).then(|| expand_path(&default, env)),
         extra: extra.iter().map(|value| expand_path(value, env)).collect(),
         harnesses,
         review: (!review.is_empty()).then_some(review),
+        trace_docs: (!trace_docs.is_empty()).then_some(trace_docs),
         repo: (!repo.is_empty()).then(|| expand_path(&repo, env)),
     }
 }

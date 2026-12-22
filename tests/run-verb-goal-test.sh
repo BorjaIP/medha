@@ -86,8 +86,19 @@ out="$(in_repo lint "$note")"; rc=$?
 [ "$rc" != 0 ] && [[ "$out" == *mode::* ]]
 check "lint rejects an unknown task mode" "$?"
 
-setup_goal t-three 'grep -qx 3 done.txt'
+setup_goal t-three 'grep -qx 3 done.txt' ' budget::5m mode::goal touch::done.txt'
+sed -i '/^  \*\*Acceptance:/a\  **Scope:** Only the result file' "$note"
+sed -i '/^stop:/a\boundary: only done.txt changes enforcement: touch\nboundary: no dependencies enforcement: wish' "$dir/loop.md"
 goal
+brief="$repo/.medha/briefs/t-three.md"
+grep -qx '## Goal' "$brief" && grep -qx 't-three' "$brief" &&
+  grep -qx '## Intent' "$brief" && grep -qx 'Complete the task.' "$brief" &&
+  grep -qx '## Constraints' "$brief" && grep -Fq 'touch::done.txt' "$brief" &&
+  grep -Fq '**Scope:** Only the result file' "$brief" &&
+  grep -Fq 'boundary: only done.txt changes enforcement: touch' "$brief" &&
+  grep -Fq 'boundary: no dependencies enforcement: wish' "$brief" &&
+  grep -qx '## Acceptance' "$brief" && grep -qx 'Check the result' "$brief"
+check "goal iterations include all task and loop constraints" "$?"
 [ "$rc" = 19 ] && [ "$(numbers)" = 1,2,3 ] && [ "$(status_of "$slug")" = status::review ] &&
   [ "$before" = "$(done_rows)" ] && [ "$(grep -c '^pr create' "$GHLOG")" = 1 ] &&
   ! grep -Eq '^pr merge|--draft' "$GHLOG"

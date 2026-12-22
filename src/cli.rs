@@ -170,13 +170,15 @@ pub enum Command {
 
 #[derive(Debug, Subcommand)]
 pub enum TraceAction {
-    #[command(about = "Print repo, branch, base, start time and the odd/tasks snapshot")]
+    #[command(
+        about = "Print repo, branch, base, start time and the configured trace.docs snapshot"
+    )]
     Start {
         #[arg(help = "A directory inside the git repository (default: the current one)")]
         #[arg(default_value = ".")]
         repo: PathBuf,
     },
-    #[command(about = "Print commits, diffstats and the odd docs changed since `start`")]
+    #[command(about = "Print commits, diffstats and the documents changed since `start`")]
     Finish {
         #[arg(help = "A directory inside the git repository")]
         repo: PathBuf,
@@ -185,7 +187,7 @@ pub enum TraceAction {
         base_sha: String,
         #[arg(help = "The saved output of `start`")]
         start_output_file: PathBuf,
-        #[arg(help = "List `odd/tasks/<slug>.md` first, even when unchanged")]
+        #[arg(help = "List `<slug>.md` in trace.docs first, even when unchanged")]
         #[arg(long, value_name = "SLUG")]
         slug: Option<String>,
         #[arg(help = "Also look up the pull request of the branch with `gh`")]

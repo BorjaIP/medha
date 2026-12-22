@@ -20,13 +20,13 @@ tags:
   Keep the old protocol readable for one release.
   **Run:** started 2026-10-10 08:10 · ended 2026-10-10 11:45 · repo /demo/atlas · branch feat/change-log
   **Baseline:** red · exit 1 · 1a2b3c4 · 2026-10-01 09:00 · `bash tests/run.sh`
-  **Trace:** [odd/tasks/sync-engine-rewrite.md](\\wsl.localhost\Demo\demo\atlas\odd\tasks\sync-engine-rewrite.md) · commits abc1234, def5678
+  **Trace:** [docs/tasks/sync-engine-rewrite.md](\\wsl.localhost\Demo\demo\atlas\docs\tasks\sync-engine-rewrite.md) · commits abc1234, def5678
 
 - [ ] #task owner::agent status::review priority::high type::fix slug::fix-offline-merge
   **Title:** Fix lost edits when two devices merge after being offline
   **Run:** started 2026-10-09 13:00 · ended 2026-10-09 15:20 · repo /demo/atlas · branch fix/offline-merge
   **Baseline:** red · exit 1 · 1a2b3c4 · 2026-10-01 09:00 · `bash tests/run.sh`
-  **Trace:** [odd/tasks/fix-offline-merge.md](\\wsl.localhost\Demo\demo\atlas\odd\tasks\fix-offline-merge.md) · commits 9a8b7c6
+  **Trace:** [docs/tasks/fix-offline-merge.md](\\wsl.localhost\Demo\demo\atlas\docs\tasks\fix-offline-merge.md) · commits 9a8b7c6
 
 - [ ] #task owner::agent status::review priority::medium type::feature slug::tag-autocomplete
   **Title:** Autocomplete tags while typing a note
@@ -38,7 +38,7 @@ tags:
   **Title:** Spike: can we export a notebook to PDF without a headless browser?
   **Run:** started 2026-10-09 09:00 · ended 2026-10-09 12:00 · repo /demo/atlas · branch spike/pdf
   **Baseline:** red · exit 1 · 1a2b3c4 · 2026-10-01 09:00 · `bash tests/run.sh`
-  **Trace:** [odd/tasks/export-pdf-spike.md](\\wsl.localhost\Demo\demo\atlas\odd\tasks\export-pdf-spike.md) · commits 1f2e3d4
+  **Trace:** [docs/tasks/export-pdf-spike.md](\\wsl.localhost\Demo\demo\atlas\docs\tasks\export-pdf-spike.md) · commits 1f2e3d4
 
 - [ ] #task owner::agent status::blocked priority::high type::feature slug::attachment-quota
   **Title:** Enforce the attachment quota per workspace
@@ -78,9 +78,9 @@ tags:
 - [x] #task owner::agent status::done priority::low type::chore slug::rename-assets
   **Title:** Rename the asset folder to match the new naming scheme
   **Baseline:** red · exit 1 · 1a2b3c4 · 2026-10-01 09:00 · `bash tests/run.sh`
-  **Trace:** [odd/tasks/rename-assets.md](\\wsl.localhost\Demo\demo\atlas\odd\tasks\rename-assets.md) · commits 0a0b0c0
+  **Trace:** [docs/tasks/rename-assets.md](\\wsl.localhost\Demo\demo\atlas\docs\tasks\rename-assets.md) · commits 0a0b0c0
 
 - [x] #task owner::agent status::done priority::medium type::fix slug::login-timeout
   **Title:** Raise the login timeout on slow networks
   **Baseline:** red · exit 1 · 1a2b3c4 · 2026-10-01 09:00 · `bash tests/run.sh`
-  **Trace:** [odd/tasks/login-timeout.md](\\wsl.localhost\Demo\demo\atlas\odd\tasks\login-timeout.md) · commits 1d2c3b4
+  **Trace:** [docs/tasks/login-timeout.md](\\wsl.localhost\Demo\demo\atlas\docs\tasks\login-timeout.md) · commits 1d2c3b4

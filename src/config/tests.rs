@@ -74,6 +74,7 @@ fn the_documented_keys_are_the_keys_read_with_the_defaults_used() {
             "drivers",
             "review",
             "repo",
+            "trace.docs",
             "land.threshold",
             "land.transport",
             "land.allow_outside"
