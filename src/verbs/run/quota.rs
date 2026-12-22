@@ -5,14 +5,18 @@ use std::time::{Duration, Instant};
 
 use crate::cli::ExecArgs;
 use crate::verbs::POLL;
-use crate::verbs::exec::{Launch, Spend, run_with};
+use crate::verbs::exec::{Launch, Spend};
 use crate::verbs::r#loop::usd;
 
-use super::fault::{Fail, broke};
+use super::fault::Fail;
 use super::select::Pick;
 use super::{Ctx, RunArgs, Stop, VerbOutput, lock, retry, state_file};
 
+#[path = "drivers.rs"]
+pub(super) mod drivers;
+
 pub(super) struct Gate<'a> {
+    alternatives: Vec<crate::config::Driver>,
     dir: &'a Path,
     maximum: Duration,
     total: Duration,
@@ -20,6 +24,7 @@ pub(super) struct Gate<'a> {
 }
 
 struct State {
+    labels: std::collections::BTreeMap<String, String>,
     hits: u64,
     next: Duration,
     paused: Duration,
@@ -53,6 +58,7 @@ impl<'a> Gate<'a> {
         args: &RunArgs,
         dir: &'a Path,
         env: &dyn Fn(&str) -> Option<OsString>,
+        alternatives: Vec<crate::config::Driver>,
     ) -> Self {
         let factor = env("MEDHA_QUOTA_SCALE")
             .and_then(|s| s.to_str()?.parse::<f64>().ok())
@@ -65,9 +71,11 @@ impl<'a> Gate<'a> {
         };
         Self {
             dir,
+            alternatives,
             maximum: scaled(args.quota_max_wait),
             total: scaled(args.quota_total),
             state: Mutex::new(State {
+                labels: Default::default(),
                 hits: 0,
                 next: scaled(args.quota_wait),
                 paused: Duration::ZERO,
@@ -143,6 +151,7 @@ impl<'a> Gate<'a> {
         pick: &Pick,
         args: &ExecArgs,
         launch: &Launch,
+        brief: &Path,
         usage: &mut Vec<Spend>,
     ) -> Result<(VerbOutput, i32), Fail> {
         loop {
@@ -161,8 +170,7 @@ impl<'a> Gate<'a> {
                     }
                 }
             }
-            let (out, code, spend) =
-                run_with(ctx.cli, args, ctx.clock, ctx.env, launch).map_err(broke("driver"))?;
+            let (out, code, spend) = self.try_drivers(ctx, pick, args, launch, brief)?;
             let hit = spend.as_ref().is_some_and(|s| s.quota);
             if !hit {
                 if let Some(entry) = &spend
@@ -186,6 +194,7 @@ mod tests {
     fn overlapping_hits_count_once_toward_the_pause_cap() {
         let seconds = Duration::from_secs;
         let mut state = State {
+            labels: Default::default(),
             hits: 0,
             next: seconds(10),
             paused: Duration::ZERO,

@@ -16,16 +16,24 @@ const KILLED: i32 = 137;
 
 type OnSpawn<'a> = &'a dyn Fn(u32) -> Result<(), MedhaError>;
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct Launch<'a> {
     pub(crate) quota: &'a [String],
     pub(crate) on_spawn: Option<OnSpawn<'a>>,
     pub(crate) caps: Budget,
     pub(crate) direct: bool,
+    pub(crate) fallback: bool,
     pub(crate) dir: Option<PathBuf>,
     pub(crate) env: Vec<(String, String)>,
 }
 
+impl Launch<'_> {
+    pub(super) fn defer_attempt(&self) -> bool {
+        self.fallback || !self.quota.is_empty()
+    }
+}
+
+#[derive(Default)]
 pub(super) struct Execution {
     pub(super) quota: bool,
     pub(super) cents: Option<u64>,
@@ -109,9 +117,20 @@ pub(super) fn execute(
         process.process_group(0);
     }
     let started = Instant::now();
-    let child = process
-        .spawn()
-        .map_err(|err| MedhaError::Failure(format!("cannot start the command: {err}")))?;
+    let child = match process.spawn() {
+        Ok(child) => child,
+        Err(_) if launch.fallback => {
+            return Ok(Execution {
+                quota: true,
+                ..Execution::default()
+            });
+        }
+        Err(err) => {
+            return Err(MedhaError::Failure(format!(
+                "cannot start the command: {err}"
+            )));
+        }
+    };
     let mut driver = Driver(child);
     let child = &mut driver.0;
     if let Some(record) = launch.on_spawn

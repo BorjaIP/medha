@@ -153,6 +153,14 @@ fn describe(run: &Journal, now: NaiveDateTime, mut emit: impl FnMut(&str, Run<'_
     }
 }
 
+fn label<'a>(run: &'a Journal, slug: &str) -> &'a str {
+    run.labels
+        .get(slug)
+        .map(String::as_str)
+        .or_else(|| run.harness.as_deref()?.split(',').next())
+        .unwrap_or(UNKNOWN)
+}
+
 pub(in crate::verbs) fn report(
     vault: &Path,
     json: bool,
@@ -178,10 +186,14 @@ pub(in crate::verbs) fn report(
         }
         let runs = Journal::all(&dir_of(&file))?;
         for run in &runs {
-            groups
-                .entry(run.harness.as_deref().unwrap_or(UNKNOWN))
-                .or_default()
-                .push(run);
+            let mut labels: std::collections::BTreeSet<_> =
+                run.workers.iter().map(|w| label(run, &w.0)).collect();
+            if labels.is_empty() {
+                labels.insert(label(run, ""));
+            }
+            for name in labels {
+                groups.entry(name).or_default().push(run);
+            }
         }
         for (harness, group) in groups {
             if group.is_empty() {
@@ -198,12 +210,15 @@ pub(in crate::verbs) fn report(
                 .filter(|r| r.finished)
                 .max_by_key(|r| (r.stopped.split(" · ").next(), r.created, &r.id));
             for run in group.iter().copied().filter(|r| !r.finished).chain(last) {
-                describe(run, now, |state, run| {
+                describe(run, now, |state, task| {
+                    if label(run, task.slug) != harness {
+                        return;
+                    }
                     emit(Row {
                         project: &project,
                         harness,
                         state,
-                        run: Some(run),
+                        run: Some(task),
                     });
                 });
             }

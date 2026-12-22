@@ -33,7 +33,7 @@ Prose for humans only.
 | frontmatter | `night-tasks: <n>` | optional: at most this many tasks per night, 1 to 999 |
 | frontmatter | `verify: local\|ci` | Native runs use local acceptance by default. In CI mode GitHub required checks on the protected default branch decide the merge. Any other value exits 4. |
 | frontmatter | `max-fails: <n>` | optional: stop a native run after this many consecutive blocked tasks, positive integer, default 3 |
-| frontmatter | `night-harness: <label>` | the night preset's declared driver, such as `hermes`; only the first label of a legacy list is used |
+| frontmatter | `night-harness: hermes,codex` | one declared driver or a comma-separated list in [fallback order](nightly.md#when-the-night-runs) |
 | frontmatter | `usd: 5usd` under `budget:` | optional: `medha loop check` and `medha run` stop with `23 budget-usd` when reported spend reaches the limit or a launch reports no cost. With `--parallel 2` and a $5 cap, two $3 launches can finish but no third starts in that open round. |
 | frontmatter | `plateau: <n>` | optional: an integer of 2 or more. `medha loop iter-end` records one KPI reading per iteration, and `medha loop check` stops with `21 plateau` when the last `n` readings of the round show no improvement in the KPI's direction. An unreadable reading counts as no movement, but a window with fewer than two numeric readings is a plateau only when every reading in it is unreadable |
 | frontmatter | `discovered: <per-task>/<per-run>` | optional: how many tasks `medha add --discovered-by` may file, per source task and per run. Two integers of 1 or more, `3/10` when left out |
@@ -121,7 +121,7 @@ With `verify: local` or no key, preflight runs `bash tests/run.sh` unless `MEDHA
 With `verify: ci`, the worker skips local baselines and `verify.md`, but still runs a task’s `verify::<script>` before publishing. It must arm auto-merge. The receipt names the PR, not a local pass.
 CI is only as strong as branch protection. Without required checks it guarantees nothing: the runner refuses missing or unreadable requirements (exit 4). Require `owner_merge` for sensitive or oversized changes and configure its owner reviewer; Medha does not audit that policy.
 
-`medha run --project atlas --preset night` uses the [night driver, window and shared `night-tasks` limit](nightly.md#when-the-night-runs). The window end or `--until HH:MM` stops new tasks (`stop: window`, exit 0) without interrupting active workers.
+`medha run --project atlas --preset night` uses the [night settings](nightly.md#when-the-night-runs). The window end or `--until HH:MM` stops new tasks (`stop: window`, exit 0) without interrupting active workers.
 
 With `--tasks 10 --parallel 3`, ten attempts share three slots (width 1–8). Admission reserves a worker and a review slot under the vault lock.
 Slots refill on completion unless the round has a USD cap. Parallel runs report elapsed time and skip or block reasons, then summarize in launch order.
@@ -155,9 +155,9 @@ If blocking fails, the task stays in progress (`block-failed`, exit 1). If all a
 
 ### Driver quota
 
-Use the driver's `quota:` list or `--quota 'rate limit|usage limit' -- ./driver.sh`. Only a match on nonzero driver exit pauses new launches, not running workers.
-Successful output stays in the task log. A quota hit contributes no usage record to the round budget.
-The journal records `paused`, the reason and wake time. The runner retries in the same worktree and branch without charging the hit as an attempt.
+Use the driver's `quota:` list or `--quota 'rate limit|usage limit' -- ./driver.sh`. Only nonzero exits can match. Successful output stays in the task log.
+With a night driver list, a match or launch failure tries the next driver in the same worktree without spending an attempt. Quota hits add no round usage.
+Only exhaustion pauses new launches, not running workers. The journal records `paused`, the reason and wake time before retrying.
 Waits start at `--quota-wait` (15m) and double per hit up to `--quota-max-wait` (2h). Use positive durations like `90s`, `15m` or `2h`.
 If a pause would exceed `--quota-total` (6h), or the window closes or the stop file appears while paused, `stop: quota` (exit 24)
 leaves paused tasks in progress. Interrupts still exit 130. The digest's **Quota** section reports hits, paused time and whether quota stopped the run.

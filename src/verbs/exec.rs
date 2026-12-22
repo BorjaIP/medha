@@ -139,7 +139,7 @@ pub(crate) fn run_with(
     let (log, header_len) = capture::begin(project_dir, slug, &opened)?;
     let mut stderr = String::new();
     let entry = format!("**Attempt:** {slug} · {}", &opened[7..]);
-    if launch.quota.is_empty()
+    if !launch.defer_attempt()
         && let Some(warning) = loop_record(project_dir, &entry)
     {
         stderr.push_str(&warning);
@@ -154,7 +154,7 @@ pub(crate) fn run_with(
         eprintln!("optimizing: {prior}");
     }
     let result = execute(&args.command, &log, header_len, &caps, &turn_caps, launch);
-    if !launch.quota.is_empty()
+    if launch.defer_attempt()
         && !result.as_ref().is_ok_and(|r| r.quota)
         && let Some(warning) = vault::record_spend(project_dir, &options, env, &entry)
     {

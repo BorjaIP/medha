@@ -133,7 +133,9 @@ pub(super) fn iterate(
         }
         goal::brief(ctx, pick, brief, &round)?;
         let mut attempts = Vec::new();
-        let result = ctx.quota.launch(ctx, pick, exec, launch, &mut attempts);
+        let result = ctx
+            .quota
+            .launch(ctx, pick, exec, launch, brief, &mut attempts);
         let spend = attempts.last().filter(|s| !s.quota).map(usage);
         ctx.spend.extend(attempts);
         let (out, code) = result?;

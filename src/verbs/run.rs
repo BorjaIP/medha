@@ -69,8 +69,8 @@ pub fn run(
     }
     let mut args = args.clone();
     let mut deadline = preset::apply(&mut args, &project_dir, clock)?;
-    let mut command = if args.resume {
-        Vec::new()
+    let mut commands = if args.resume {
+        (Vec::new(), Vec::new())
     } else {
         recipe::resolve(&mut args, env)?
     };
@@ -117,7 +117,7 @@ pub fn run(
                 args.preset.clone_from(&journal.preset);
                 deadline = preset::apply(&mut args, &project_dir, clock)?;
             }
-            command = recipe::resolve(&mut args, env)?;
+            commands = recipe::resolve(&mut args, env)?;
             args.parallel = args.parallel.or(journal.parallel);
             args.no_pr |= journal.no_pr;
             fallback = budget(journal.budget.as_deref())?;
@@ -130,11 +130,11 @@ pub fn run(
     stderr.push_str(&events::started(cli, &project_dir, &now, &journal, env));
     let mut rows = Vec::new();
     let mut ctx = Ctx {
-        quota: &quota::Gate::new(&args, &project_dir, env),
+        quota: &quota::Gate::new(&args, &project_dir, env, commands.1),
         goal: None,
         deadline,
         spend: Vec::new(),
-        command,
+        command: commands.0,
         cli,
         args: &args,
         clock,

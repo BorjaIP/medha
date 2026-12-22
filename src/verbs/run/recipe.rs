@@ -22,27 +22,45 @@ pub(super) fn restore(args: &mut RunArgs, journal: &Journal) -> Result<(), Medha
 pub(super) fn resolve(
     args: &mut RunArgs,
     env: &dyn Fn(&str) -> Option<OsString>,
-) -> Result<Vec<String>, MedhaError> {
+) -> Result<(Vec<String>, Vec<config::Driver>), MedhaError> {
     if args.goal.is_some() && args.parallel.unwrap_or(1) > 1 {
         return Err(MedhaError::Usage(
             "--goal does not support --parallel above 1".into(),
         ));
     }
+    let mut alternatives = Vec::new();
     let command = match (&args.harness, args.command.is_empty()) {
-        (Some(label), true) => {
-            let driver = config::read_drivers(env)?
-                .into_iter()
-                .find(|d| d.name == *label)
-                .ok_or_else(|| {
-                    MedhaError::Usage(format!("config.md: driver not declared: {label}"))
-                })?;
-            if driver.argv.iter().any(|arg| arg.contains("{model}"))
-                && args
-                    .model
-                    .as_deref()
-                    .is_none_or(|model| model.trim().is_empty())
-            {
-                return Err(MedhaError::Usage(format!("{label} needs --model")));
+        (Some(labels), true) => {
+            let mut declared = config::read_drivers(env)?;
+            let mut resolve = |label: &str| {
+                let index = declared
+                    .iter()
+                    .position(|d| d.name == label)
+                    .ok_or_else(|| {
+                        MedhaError::Usage(format!("config.md: driver not declared: {label}"))
+                    })?;
+                let driver = declared.swap_remove(index);
+                if driver.argv.iter().any(|arg| arg.contains("{model}"))
+                    && args
+                        .model
+                        .as_deref()
+                        .is_none_or(|model| model.trim().is_empty())
+                {
+                    return Err(MedhaError::Usage(format!("{label} needs --model")));
+                }
+                Ok(driver)
+            };
+            let mut names = labels.split(',');
+            let first = names.next().unwrap_or_default();
+            let driver = resolve(first)?;
+            if !args.dry_run {
+                for name in names {
+                    if name != first
+                        && !alternatives.iter().any(|d: &config::Driver| d.name == name)
+                    {
+                        alternatives.push(resolve(name)?);
+                    }
+                }
             }
             args.quota = Some(driver.quota);
             driver.argv
@@ -51,7 +69,7 @@ pub(super) fn resolve(
         (None, true) if args.list_runs || args.resume => Vec::new(),
         _ => return Err(MedhaError::Usage(USAGE.to_owned())),
     };
-    Ok(command)
+    Ok((command, alternatives))
 }
 
 pub(super) fn run_id(now: &str, env: &dyn Fn(&str) -> Option<OsString>) -> String {

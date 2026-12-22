@@ -24,6 +24,14 @@ pub(super) fn apply(
     dir: &Path,
     clock: &dyn Clock,
 ) -> Result<Option<NaiveDateTime>, MedhaError> {
+    if !args.resume
+        && let Some(label) = &args.harness
+        && label.contains(',')
+    {
+        return Err(MedhaError::Usage(format!(
+            "config.md: driver not declared: {label}"
+        )));
+    }
     let night = if args.preset.is_some() {
         let night = declared_night(dir)?;
         if night.auto_merge {
@@ -33,11 +41,12 @@ pub(super) fn apply(
         }
         args.tasks.get_or_insert(night.tasks.unwrap_or(5) as usize);
         if !args.resume && args.harness.is_none() && args.command.is_empty() {
-            args.harness = Some(night.harness.first().cloned().ok_or_else(|| {
-                MedhaError::Contract(
+            if night.harness.is_empty() {
+                return Err(MedhaError::Contract(
                     "loop.md: set night-harness or pass --harness with --preset night".into(),
-                )
-            })?);
+                ));
+            }
+            args.harness = Some(night.harness.join(","));
         }
         night
     } else {
