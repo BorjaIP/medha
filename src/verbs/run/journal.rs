@@ -47,6 +47,8 @@ pub(super) struct Journal {
     #[serde(skip)]
     dir: PathBuf,
     #[serde(skip)]
+    pub labels: std::collections::BTreeMap<String, String>,
+    #[serde(skip)]
     pub workers: Vec<(String, String, String)>,
     #[serde(skip)]
     pub failures: super::failures::Failures,
@@ -153,6 +155,7 @@ impl Journal {
             harness: args.harness.clone(),
             preset: args.preset.clone(),
             no_digest: args.no_digest,
+            labels: Default::default(),
             workers: Vec::new(),
             failures: super::failures::Failures::default(),
             drivers: Vec::new(),
@@ -209,7 +212,11 @@ impl Journal {
         env: Env<'_>,
     ) -> Result<(), MedhaError> {
         let extra = if pgid > 0 {
-            format!(" · identity {}", orphan::capture(pgid))
+            let mut identity = format!(" · identity {}", orphan::capture(pgid));
+            if !sha.is_empty() {
+                identity.push_str(&format!(" · driver {sha}"));
+            }
+            identity
         } else if phase == "paused" {
             format!(" · quota · wake {sha}")
         } else if !sha.is_empty() {

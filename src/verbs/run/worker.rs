@@ -15,9 +15,10 @@ use super::fault::{
 };
 use super::gate::Base;
 use super::publish::publish;
+use super::quota::drivers;
 use super::retry;
 use super::select::{Pick, worktree_path};
-use super::text::{substitute, unmeasured, write_brief};
+use super::text::{unmeasured, write_brief};
 
 #[derive(Clone)]
 pub(super) struct Ctx<'a> {
@@ -93,7 +94,7 @@ fn begin(
         no_baseline: ctx.base.ci.then(|| "verify: ci".to_owned()),
         resume: mode == Mode::Relaunch,
         worktree: Some(worktree_path(ctx.repo, slug).display().to_string()),
-        harness: ctx.args.harness.clone(),
+        harness: drivers::first(ctx.args).map(str::to_owned),
         tier: None,
         escalate: None,
         ask: Vec::new(),
@@ -167,25 +168,12 @@ fn drive(ctx: &mut Ctx, pick: &Pick, prepared: &Prepared) -> Result<String, Fail
         if let Some(why) = &prepared.unmeasured {
             return Err(Fail::Task(why.clone()));
         }
-        let model = ctx.args.model.as_deref().unwrap_or_default();
-        let command = ctx
-            .command
-            .iter()
-            .map(|arg| {
-                if ctx.args.harness.is_some() {
-                    crate::config::expand_argument(arg, slug, &tree.path, brief, model)
-                        .ok_or_else(|| Fail::Task("unknown placeholder".to_owned()))
-                } else {
-                    Ok(substitute(arg, slug, &tree.path, brief))
-                }
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-        let (journal, clock, env) = (ctx.journal, ctx.clock, ctx.env);
-        let record = |pid| journal.phase(slug, "driver", pid, "", &stamp(clock), env);
+        let command = drivers::expand(ctx, &ctx.command, slug, &tree.path, brief)?;
         let launch = Launch {
             quota: ctx.args.quota.as_deref().unwrap_or_default(),
             direct: ctx.args.harness.is_some(),
-            on_spawn: Some(&record),
+            on_spawn: None,
+            fallback: ctx.args.preset.is_some() && ctx.args.harness.is_some(),
             caps: ctx.fallback.clone(),
             dir: Some(tree.path.clone()),
             env: vec![
@@ -205,7 +193,9 @@ fn drive(ctx: &mut Ctx, pick: &Pick, prepared: &Prepared) -> Result<String, Fail
             super::goal_drive::iterate(ctx, pick, brief, &exec, &launch)?;
         } else {
             let mut spend = Vec::new();
-            let result = ctx.quota.launch(ctx, pick, &exec, &launch, &mut spend);
+            let result = ctx
+                .quota
+                .launch(ctx, pick, &exec, &launch, brief, &mut spend);
             ctx.spend.extend(spend);
             let (out, code) = result?;
             if out.exit_code != 0 {

@@ -199,6 +199,10 @@ fn write(
             }
         }
     }
+    let labels = ctx.quota.labels(ctx);
+    if !labels.is_empty() {
+        body.push_str(&format!("\n## Drivers\n\n{labels}"));
+    }
     body.push_str(&ctx.quota.digest(stop));
     if let Some(goal) = &ctx.goal {
         body.push_str(&goal.digest());
@@ -225,6 +229,7 @@ pub(super) fn finish(
     rows: &[(String, Verdict)],
     out: &mut VerbOutput,
 ) {
+    out.stdout.insert_str(0, &ctx.quota.labels(ctx));
     if ctx.args.no_digest {
         return;
     }

@@ -44,12 +44,18 @@ impl Journal {
                         pgid,
                         fields.next()?.strip_prefix("identity ")?.into(),
                     ));
-                }
-                if phase == "paused" {
-                    let i = run.drivers.iter().rposition(|d| d.0 == slug)?;
-                    run.drivers.remove(i);
+                    if let Some(label) = fields
+                        .next()
+                        .and_then(|value| value.strip_prefix("driver "))
+                    {
+                        run.labels.insert(slug.into(), label.into());
+                    }
                 }
                 if let Some(worker) = run.workers.iter_mut().find(|w| w.0 == slug) {
+                    if matches!(phase, "paused" | "fallback") && worker.1 == "driver" {
+                        let i = run.drivers.iter().rposition(|d| d.0 == slug)?;
+                        run.drivers.remove(i);
+                    }
                     worker.1 = phase.into();
                 } else if phase == "blocked" && pgid == 0 {
                     run.workers.push((slug.into(), phase.into(), String::new()));
