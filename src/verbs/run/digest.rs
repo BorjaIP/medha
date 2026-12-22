@@ -6,7 +6,7 @@ use crate::verbs::exec::Spend;
 use crate::verbs::{add, block_of, collapse, field_of, is_kebab_slug, log, note};
 use crate::{lock, worktree};
 
-use super::{Ctx, MedhaError, VerbOutput, Verdict, dir_of, month_of, stamp};
+use super::{Cli, Clock, Ctx, MedhaError, VerbOutput, Verdict, dir_of, month_of, stamp};
 
 pub(super) fn spend(entries: &[Spend]) -> String {
     let total = |field: fn(&Spend) -> Option<u64>| {
@@ -165,7 +165,6 @@ fn write(
 ) -> Result<VerbOutput, MedhaError> {
     let end = stamp(ctx.clock);
     let id = collapse(ctx.run_id);
-    let topic = topic(&id);
     let program = match ctx.command.as_slice() {
         [line] if ctx.args.harness.is_none() => line.split_whitespace().next(),
         [program, ..] => Some(program.as_str()),
@@ -208,9 +207,20 @@ fn write(
         body.push_str(&goal.digest());
     }
     body.push_str(&format!("\n## Needs you\n\n{needs}"));
+    save(ctx.cli, &ctx.args.project, ctx.clock, ctx.env, &id, body)
+}
+
+pub(super) fn save(
+    cli: &Cli,
+    project: &str,
+    clock: &dyn Clock,
+    env: &dyn Fn(&str) -> Option<std::ffi::OsString>,
+    id: &str,
+    body: String,
+) -> Result<VerbOutput, MedhaError> {
     let args = NoteArgs {
-        project: ctx.args.project.clone(),
-        topic,
+        project: project.to_owned(),
+        topic: topic(id),
         title: Some("Run digest".to_owned()),
         body: Some(body),
         body_file: None,
@@ -219,7 +229,7 @@ fn write(
         link_task: None,
         append: false,
     };
-    note::write(ctx.cli, &args, ctx.clock, ctx.env, true)
+    note::write(cli, &args, clock, env, true)
 }
 
 pub(super) fn finish(

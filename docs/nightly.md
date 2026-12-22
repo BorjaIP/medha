@@ -124,6 +124,9 @@ systemctl --user list-timers medha-night-<slug>.timer
 
 ### The digest
 
+If the runner finds the project but refuses to start, the note records the reason and exit
+code, including a failed preflight or a busy project. `--dry-run` and `--no-digest` skip the note.
+
 `medha nightly status` shows the runner, the project's latest `notes/run-*.md` by modification
 time (day or night), and the contents of `.medha/run.lock` if present. It falls back to the last
 legacy digest under `.medha/night` if there is no native note. The lease file alone does not

@@ -1,5 +1,3 @@
-use std::ffi::OsString;
-
 use crate::budget::{Budget, parse_budget};
 use crate::cli::{Cli, RunArgs};
 use crate::clock::Clock;
@@ -28,6 +26,7 @@ mod publish;
 mod quota;
 mod recipe;
 mod recovery;
+mod refusal;
 mod reservation;
 mod retry;
 mod round;
@@ -41,22 +40,24 @@ use events::record;
 use gate::{RunLease, acceptance_ready, resolve_base, run_base, work};
 use journal::Journal;
 pub(super) use journal::agents::report as agents;
+pub use refusal::run;
 use select::{caps_a_run, ordered, repo_root, review_state, same_repo, schedule, skip_reason};
 use stops::Stop;
 use worker::{Ctx, Mode, Verdict};
 
 const USAGE: &str = "usage: medha run --project P [--goal SLUG [--iterations N] | --preset night] [--until HH:MM] [--tasks N] [--parallel N] [--budget SPEC] [--base BRANCH] [--no-pr] [--no-digest] [--dry-run] [--harness LABEL [--model ID] | -- <command...>]";
 
-pub fn run(
+fn execute(
     cli: &Cli,
-    args: &RunArgs,
+    mut args: RunArgs,
     clock: &(dyn Clock + Sync),
-    env: &(dyn Fn(&str) -> Option<OsString> + Sync),
+    env: &(dyn Fn(&str) -> Option<std::ffi::OsString> + Sync),
+    report_refusal: &mut bool,
 ) -> Result<VerbOutput, MedhaError> {
     if args.tasks == Some(0) {
         return Err(MedhaError::Usage("--tasks needs at least 1".to_owned()));
     }
-    let budget = |spec| match spec {
+    let budget = |spec: Option<&str>| match spec {
         Some(spec) => parse_budget(spec).map_err(MedhaError::Usage),
         None => Ok(Budget::default()),
     };
@@ -67,7 +68,7 @@ pub fn run(
     if args.list_runs || args.abandon.is_some() {
         return Journal::manage(&project_dir, args.abandon.as_deref(), &stamp(clock), env);
     }
-    let mut args = args.clone();
+    *report_refusal = !args.no_digest && !args.dry_run;
     let mut deadline = preset::apply(&mut args, &project_dir, clock)?;
     let mut commands = if args.resume {
         (Vec::new(), Vec::new())
@@ -112,6 +113,7 @@ pub fn run(
     let base = match fresh_base {
         Some(base) => base,
         None => {
+            *report_refusal &= !journal.no_digest;
             recipe::restore(&mut args, &journal)?;
             if args.preset.is_none() && journal.preset.is_some() {
                 args.preset.clone_from(&journal.preset);
@@ -126,6 +128,7 @@ pub fn run(
     };
     let has_fallback = caps_a_run(&fallback);
     let merged = queue::reconcile(cli, &vault, &args.project, clock, env)?;
+    *report_refusal = false;
     let mut stderr = merged.stdout + &merged.stderr;
     stderr.push_str(&events::started(cli, &project_dir, &now, &journal, env));
     let mut rows = Vec::new();

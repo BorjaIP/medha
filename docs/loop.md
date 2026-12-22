@@ -194,7 +194,9 @@ The per-source-task cap and the runner's `--tasks` limit still apply.
 
 ## The morning digest
 
-A run writes `notes/run-<run-id>.md` in the project and prints its path last. Reusing the id
+A run refused after project resolution writes the reason and exit code to
+`notes/run-<run-id>.md` without changing the refusal message. Before resolution there is no note.
+A run that starts prints its digest path last. Reusing the id
 replaces that digest, never an unrelated note. Non-kebab or overlong ids use a hash in the
 filename. The note reports the program without arguments, times, stop reason, attempts,
 discoveries and cap refusals. Spend sums the figures behind the driver's `**Budget:**` records;
