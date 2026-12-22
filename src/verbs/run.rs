@@ -92,7 +92,7 @@ fn execute(
     if preflight.exit_code != 0 {
         return Ok(preflight);
     }
-    let max_fails = crate::verbs::r#loop::max_fails(&project_dir)?;
+    let (max_fails, task_wall) = crate::verbs::r#loop::run_limits(&project_dir)?;
     let now = stamp(clock);
     let _lease = RunLease::take(&project_dir, &now)?;
     let fresh_base = if args.resume {
@@ -126,7 +126,6 @@ fn execute(
             run_base(&repo, Some(&journal.base), ci, args.no_pr)?
         }
     };
-    let has_fallback = caps_a_run(&fallback);
     let merged = queue::reconcile(cli, &vault, &args.project, clock, env)?;
     *report_refusal = false;
     let mut stderr = merged.stdout + &merged.stderr;
@@ -136,6 +135,7 @@ fn execute(
         quota: &quota::Gate::new(&args, &project_dir, env, commands.1),
         goal: None,
         deadline,
+        task_wall: select::task_wall(task_wall),
         spend: Vec::new(),
         command: commands.0,
         cli,
@@ -205,7 +205,7 @@ fn execute(
             continue;
         }
         if mode == Mode::Fresh
-            && let Some(why) = skip_reason(&pick, has_fallback)
+            && let Some(why) = skip_reason(&pick, caps_a_run(&ctx.fallback))
         {
             rows.push((pick.slug.clone(), Verdict::Skipped(why.clone())));
             report.push_str(&format!("{}: {why}\n", pick.slug));

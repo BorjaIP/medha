@@ -17,6 +17,11 @@ use super::{Ctx, Mode, retry};
 
 pub(super) const INVALID_SLUG: &str = "the slug is not a task slug";
 
+pub(super) fn task_wall(limit: Option<u64>) -> u64 {
+    const DEFAULT: u64 = 60 * 60;
+    limit.unwrap_or(DEFAULT).min(DEFAULT)
+}
+
 pub(super) struct Pick {
     pub(super) slug: String,
     pub(super) title: String,

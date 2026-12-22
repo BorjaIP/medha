@@ -117,6 +117,7 @@ fn prior_spend(budget: &str) -> Option<Spend> {
         calls: calls.parse().ok(),
         seconds: wall.strip_suffix('s')?.parse().ok()?,
         quota: false,
+        reason: None,
         cents: None,
     })
 }

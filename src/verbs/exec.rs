@@ -1,6 +1,6 @@
 use std::ffi::OsString;
 
-use crate::budget::{Budget, budget_of_line, turn_caps_of_line, usd};
+use crate::budget::{Budget, usd};
 use crate::cli::{Cli, ExecArgs};
 use crate::clock::Clock;
 use crate::error::MedhaError;
@@ -33,6 +33,8 @@ pub fn run(
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Spend {
     pub quota: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
     pub cents: Option<u64>,
     pub tokens: Option<u64>,
     pub calls: Option<u64>,
@@ -79,12 +81,9 @@ pub(crate) fn run_with(
             "{slug} is {what}, not in-progress"
         )));
     }
-    let caps = budget_of_line(header)
-        .map_err(|err| MedhaError::Contract(format!("{slug}: {err}")))?
-        .unwrap_or_else(|| launch.caps.clone());
-    let turn_caps = turn_caps_of_line(header)
-        .map_err(|err| MedhaError::Contract(format!("{slug}: {err}")))?
-        .unwrap_or_default();
+    let (caps, turn_caps) = launch
+        .budget(header)
+        .map_err(|err| MedhaError::Contract(format!("{slug}: {err}")))?;
     let attempt = next_attempt(&doc, task);
     let carried = task
         .last_block(&BlockKind::Optimizing)
@@ -185,6 +184,7 @@ pub(crate) fn run_with(
         .map_or_else(|| "unknown".to_owned(), |value| value.to_string());
     let spend = Some(Spend {
         quota: result.quota,
+        reason: result.reason.map(str::to_owned),
         cents: result.cents,
         tokens: result.tokens,
         calls: result.tokens.and(result.calls),

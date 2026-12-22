@@ -32,6 +32,7 @@ Prose for humans only.
 | frontmatter | `night-days: <list or range>` | optional: the days a window may open on, `mon-fri` or `mon,wed,sat`. A window that crosses midnight belongs to the day it opens. Left out, every day |
 | frontmatter | `night-tasks: <n>` | optional: at most this many tasks per night, 1 to 999 |
 | frontmatter | `verify: local\|ci` | Native runs use local acceptance by default. In CI mode GitHub required checks on the protected default branch decide the merge. Any other value exits 4. |
+| frontmatter | `task-wall: 25m` | optional: shorten the 60-minute deadline for each driver launch. Use the same duration as `budget.wall` (e.g. `90s`, `25m`, `1h`). A shorter task budget wins. |
 | frontmatter | `max-fails: <n>` | stop after this many blocked tasks in a row (positive integer, default 3). A review resets the count; a skip leaves it unchanged. |
 | frontmatter | `night-harness: hermes,codex` | one declared driver or a comma-separated list in [fallback order](nightly.md#when-the-night-runs) |
 | frontmatter | `usd: 5usd` under `budget:` | optional: `medha loop check` and `medha run` stop with `23 budget-usd` when reported spend reaches the limit or a launch reports no cost. With `--parallel 2` and a $5 cap, two $3 launches can finish but no third starts in that open round. |

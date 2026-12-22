@@ -19,6 +19,7 @@ pub(super) struct Contract {
     pub(super) cents: Option<u64>,
     pub(super) tokens: u64,
     pub(super) wall: u64,
+    pub(super) task_wall: Option<u64>,
     pub(super) calls: u64,
     pub(super) attempts: u64,
     pub(super) boundaries: Vec<Boundary>,
@@ -49,6 +50,7 @@ pub(super) fn contract(path: &Path, text: &str) -> Result<Contract, MedhaError> 
     let mut cents = None;
     let mut tokens = None;
     let mut wall = None;
+    let mut task_wall = None;
     let mut calls = None;
     let mut attempts = None;
     let mut boundaries = Vec::new();
@@ -84,6 +86,7 @@ pub(super) fn contract(path: &Path, text: &str) -> Result<Contract, MedhaError> 
                     | "stop"
                     | "plateau"
                     | "max-fails"
+                    | "task-wall"
                     | "model"
                     | "boundary"
                     | "night"
@@ -135,6 +138,7 @@ pub(super) fn contract(path: &Path, text: &str) -> Result<Contract, MedhaError> 
                 "gates" => check_gates(&value).map_err(|why| fail(line, &why))?,
                 "verify" => super::verify_mode(&value).map_err(|why| fail(line, why))?,
                 "stop" => stop = Some(value),
+                "task-wall" => task_wall = Some(cap(path, line, key, Dim::Wall, &value, "")?),
                 "max-fails" => {
                     max_fails = value
                         .parse()
@@ -220,22 +224,11 @@ pub(super) fn contract(path: &Path, text: &str) -> Result<Contract, MedhaError> 
                             fail(line, &format!("budget.usd: cannot read \"{value}\""))
                         })?);
                     }
-                    "tokens" => {
-                        tokens = Some(cap(path, line, "budget.tokens", Dim::Tokens, &value, "")?)
-                    }
-                    "wall" => wall = Some(cap(path, line, "budget.wall", Dim::Wall, &value, "")?),
-                    "calls" => {
-                        calls = Some(cap(path, line, "budget.calls", Dim::Calls, &value, "c")?)
-                    }
+                    "tokens" => tokens = Some(cap(path, line, &slot, Dim::Tokens, &value, "")?),
+                    "wall" => wall = Some(cap(path, line, &slot, Dim::Wall, &value, "")?),
+                    "calls" => calls = Some(cap(path, line, &slot, Dim::Calls, &value, "c")?),
                     "attempts" => {
-                        attempts = Some(cap(
-                            path,
-                            line,
-                            "budget.attempts",
-                            Dim::Attempts,
-                            &value,
-                            "a",
-                        )?)
+                        attempts = Some(cap(path, line, &slot, Dim::Attempts, &value, "a")?)
                     }
                     other => return Err(fail(line, &format!("unknown key budget.{other}"))),
                 }
@@ -290,6 +283,7 @@ pub(super) fn contract(path: &Path, text: &str) -> Result<Contract, MedhaError> 
         cents,
         tokens: tokens.unwrap_or(0),
         wall: wall.unwrap_or(0),
+        task_wall,
         calls: calls.unwrap_or(0),
         attempts: attempts.unwrap_or(0),
         boundaries,
