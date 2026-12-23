@@ -9,12 +9,15 @@ use crate::config;
 use crate::error::MedhaError;
 use crate::ledger::{BlockKind, Document};
 use crate::lock::{self, LockOptions};
-use crate::secrets;
 use crate::verbs::log::{load_log, month_of};
 use crate::verbs::{
     VerbOutput, block_of, commit, dir_of, find_project_in_vault, io_failure, is_kebab_slug,
     json_pretty, project_name, read_snapshot, stamp,
 };
+
+pub(crate) mod known;
+
+use known::KnownNames;
 
 const HEAD: &str = "\
 ---
@@ -187,13 +190,14 @@ pub fn run(
         } else {
             HEAD.to_owned()
         };
+        let known = KnownNames::of_project(&doc, &dir);
         for (slug, title) in &archive {
             let (lines, block) = {
                 let task = doc.require_task(slug)?;
                 let block = task.span.slice(doc.render()).to_owned();
                 (stub(&block, title, slug, &now), block)
             };
-            let (block, changed) = secrets::redact_block(&block);
+            let (block, changed) = known.redact_block(&block);
             if changed {
                 redacted.push(slug.clone());
             }
