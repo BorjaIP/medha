@@ -4,6 +4,7 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 MEDHA_SCRIPTS="${MEDHA_SCRIPTS:-$root/tests/shims}"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
+export XDG_STATE_HOME="$tmp/state"
 vault="$tmp/vault"
 mkdir -p "$vault/medha/atlas/notes" "$tmp/config/medha"
 export XDG_CONFIG_HOME="$tmp/config"

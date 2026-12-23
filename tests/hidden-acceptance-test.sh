@@ -12,7 +12,7 @@ bash "$run" >/dev/null 2>&1; check "stub fails the hidden suite" "$?" "5"
 
 cat > "$tmp/repo/slug.sh" <<'SH'
 #!/usr/bin/env bash
-printf '%s\n' "$1" | iconv -f utf-8 -t ascii//TRANSLIT | tr 'A-Z' 'a-z' | tr -cs 'a-z0-9' '-' | sed 's/^-*//; s/-*$//'
+printf '%s\n' "$1" | sed 's/Ü/U/g; s/ï/i/g; s/Ñ/N/g' | tr 'A-Z' 'a-z' | tr -cs 'a-z0-9' '-' | sed 's/^-*//; s/-*$//'
 SH
 bash "$run" >/dev/null 2>&1; check "real implementation passes" "$?" "0"
 
