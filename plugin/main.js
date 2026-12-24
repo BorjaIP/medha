@@ -35,7 +35,7 @@ function parseFrontmatter(lines) {
 function parseRun(text) {
   const run = {};
   const s = text.match(/started (\d{4}-\d\d-\d\d(?: \d\d:\d\d)?)/);
-  const e = text.match(/ended (\d{4}-\d\d-\d\d(?: \d\d:\d\d)?)/);
+  const e = text.match(/ended (\d{4}-\d\d-\d\d(?: \d\d:\d\d)?)/) || text.match(/\bfinished (\d{4}-\d\d-\d\d(?: \d\d:\d\d)?)/);
   const b = text.match(/branch (\S+)/);
   const a = text.match(/agent (\S+)/);
   const h = text.match(/(?:^|\s)harness(?::|\s+)([^:\s]+)/);
@@ -47,13 +47,16 @@ function parseRun(text) {
   return run;
 }
 
+const HASH = "(?:(?=[a-f]*\\d)[0-9a-f]{6,40}|[0-9a-f]{7,40})\\b";
+const REVISION = HASH + "(?:\\.\\.\\.?" + HASH + ")?";
+const COMMITS = new RegExp("\\b(?:commits?|merged as) +(" + REVISION + "(?:(?: *, *| +(?:and +)?)" + REVISION + ")*)", "gi");
+
 function parseTrace(text) {
-  const trace = { commits: [], pr: null };
-  const c = text.match(/commits? ([0-9a-f, ]+?)(?: ·|$)/);
-  if (c) trace.commits = c[1].split(/[,\s]+/).filter(Boolean);
-  const pr = text.match(/\/pull\/(\d+)/i) || text.match(/\bPR \[?#(\d+)/i);
-  if (pr) trace.pr = pr[1];
-  return trace;
+  const plain = text.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/`/g, "");
+  const commits = [...plain.matchAll(COMMITS)].flatMap((m) => m[1].split(/[,\s]+/).filter((x) => x && x !== "and"));
+  const prs = [...text.matchAll(/\/pull\/(\d+)|\bPR \[?#(\d+)/gi)].map((m) => m[1] || m[2]);
+  const unique = [...new Set(prs)];
+  return { commits: [...new Set(commits)], prs: unique, pr: unique[0] || null };
 }
 
 function parseProject(text, slug, path) {
@@ -102,7 +105,9 @@ function parseProject(text, slug, path) {
     const f = line.match(/^\s+\*\*(\w+):\*\*\s*(.*)$/);
     if (f) {
       field = f[1].toLowerCase();
-      cur.fields[field] = f[2];
+      if (field === "notes") field = "note";
+      if (field === "note" && cur.fields.note) cur.fields.note += "\n" + f[2];
+      else cur.fields[field] = f[2];
     } else if (field && line.trim()) {
       cur.fields[field] += "\n" + line.trim();
     }
@@ -184,8 +189,16 @@ function factText(t, now) {
     out.claim = "claimed " + hours.toFixed(1) + "h";
     if (hours > STALE_HOURS) out.stale = "stale";
   }
-  if (t.trace.pr) out.pr = "#" + t.trace.pr;
+  out.pr = t.trace.prs.map((n) => "#" + n).join(" ");
   return out;
+}
+
+function traceFacts({ commits, prs }) {
+  const facts = [];
+  if (commits.some((c) => c.includes(".."))) facts.push("commits " + commits.join(", "));
+  else if (commits.length) facts.push(commits.length + " commits");
+  if (prs.length) facts.push("PR " + prs.map((n) => "#" + n).join(", "));
+  return facts;
 }
 
 function splitCode(text) {
@@ -689,8 +702,7 @@ class BoardView extends ItemView {
     if (t.run.harness) facts.push("harness " + t.run.harness);
     if (t.run.started) facts.push("started " + t.run.started);
     if (t.run.ended) facts.push("ended " + t.run.ended);
-    if (t.trace.commits.length) facts.push(t.trace.commits.length + " commits");
-    if (t.trace.pr) facts.push("PR #" + t.trace.pr);
+    facts.push(...traceFacts(t.trace));
     if (facts.length) d.createDiv({ cls: "medha-facts", text: facts.join(" · ") });
     const actions = d.createDiv({ cls: "medha-task-actions" });
     const open = actions.createEl("button", { cls: "medha-open", text: "Open in note" });

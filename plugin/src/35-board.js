@@ -266,8 +266,7 @@ class BoardView extends ItemView {
     if (t.run.harness) facts.push("harness " + t.run.harness);
     if (t.run.started) facts.push("started " + t.run.started);
     if (t.run.ended) facts.push("ended " + t.run.ended);
-    if (t.trace.commits.length) facts.push(t.trace.commits.length + " commits");
-    if (t.trace.pr) facts.push("PR #" + t.trace.pr);
+    facts.push(...traceFacts(t.trace));
     if (facts.length) d.createDiv({ cls: "medha-facts", text: facts.join(" · ") });
     const actions = d.createDiv({ cls: "medha-task-actions" });
     const open = actions.createEl("button", { cls: "medha-open", text: "Open in note" });

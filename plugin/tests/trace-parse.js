@@ -45,4 +45,34 @@ t("harness labels override a shared agent but agent-only runs remain visible", (
   assert.deepStrictEqual(summarize([p]).agents, ["codex", "hermes", "legacy"]);
 });
 
+t("commit ranges, backticked, linked and merged hashes are all commits", () => {
+  const url = "https://github.com/example/demo/commit/abc1234";
+  for (const [trace, commits, fact] of [
+    ["commits abc1234..def5678 · diffstat", ["abc1234..def5678"], "commits abc1234..def5678"],
+    ["commit `abc1234`", ["abc1234"], "1 commits"],
+    ["commits `abc1234`, `def5678`", ["abc1234", "def5678"], "2 commits"],
+    ["commit [abc1234](" + url + ")", ["abc1234"], "1 commits"],
+    ["commit [`abc1234`](" + url + ") (main)", ["abc1234"], "1 commits"],
+    ["PR #287 merged as 3f2a9b1", ["3f2a9b1"], "1 commits"],
+    ["commit 3f2a9b1 · merged as 3f2a9b1", ["3f2a9b1"], "1 commits"],
+    ["commit added later", [], ""],
+  ]) {
+    const [task] = project("harness:codex\n  **Trace:** " + trace).tasks;
+    assert.deepStrictEqual(task.trace.commits, commits, trace);
+    const facts = rendered(task, "medha-facts").join("");
+    assert.ok(fact ? facts.includes(fact) : !facts.includes("commit"), trace + " -> " + facts);
+  }
+  assert.strictEqual(project("harness:codex\n  **Trace:** PR #287 merged as 3f2a9b1").tasks[0].trace.pr, "287");
+});
+
+t("every pull request renders once and pr stays the first", () => {
+  const url = "https://github.com/example/demo/pull/";
+  const [task] = project("harness:codex\n  **Trace:** [one](" + url + "7) · " + url + "9 · PR #7 · issue #42 · DP-123").tasks;
+  assert.deepStrictEqual(task.trace.prs, ["7", "9"]);
+  assert.strictEqual(task.trace.pr, "7");
+  assert.deepStrictEqual(rendered(task, "medha-pr"), ["#7 #9"]);
+  assert.ok(rendered(task, "medha-facts")[0].includes("PR #7, #9"));
+  assert.deepStrictEqual(project("harness:codex\n  **Trace:** issue #42 · DP-123").tasks[0].trace.prs, []);
+});
+
 finish("plugin trace and harness");
