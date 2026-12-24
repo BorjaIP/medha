@@ -1,4 +1,5 @@
 use super::runline::normalize_words;
+use crate::ledger::{BlockKind, TaskBlock};
 
 const COMMIT_TYPES: [&str; 11] = [
     "feat", "fix", "docs", "test", "refactor", "chore", "perf", "build", "ci", "style", "revert",
@@ -15,6 +16,27 @@ pub(crate) fn lesson_refusal(lesson: &str, title: &str, slug: &str) -> Option<St
     Some(format!(
         "{complaint}: say what you would want to know next time"
     ))
+}
+
+pub(crate) fn landing_refusals<'a>(
+    lesson: &str,
+    tasks: impl Iterator<Item = &'a TaskBlock>,
+) -> Vec<(&'a str, String)> {
+    let mut tasks = tasks.peekable();
+    if tasks.peek().is_some() && normalize_words(lesson).is_empty() {
+        let missing =
+            "closing a task needs a lesson: --lesson \"<what you would want to know next time>\"";
+        return vec![("", missing.to_owned())];
+    }
+    tasks
+        .filter_map(|task| {
+            let slug = task.slug().unwrap_or_default();
+            let title = task
+                .block(&BlockKind::Title)
+                .map_or("", |block| block.value.as_str());
+            lesson_refusal(lesson, title, slug).map(|why| (slug, why))
+        })
+        .collect()
 }
 
 fn is_commit_subject(text: &str) -> bool {

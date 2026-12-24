@@ -20,7 +20,7 @@ use crate::verbs::verify::{run_is_open, with_ended};
 use crate::verbs::{Target, VerbOutput, commit, io_failure, json_pretty, one_line, resolve_target};
 
 pub(crate) use git::{has_origin_main, on_main, verdict_is_stale};
-pub(crate) use lesson::lesson_refusal;
+pub(crate) use lesson::{landing_refusals, lesson_refusal};
 pub use runline::normalize_words;
 pub(crate) use runline::{hexes_of, sha_of};
 
