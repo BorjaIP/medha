@@ -8,7 +8,7 @@ use crate::clock::Clock;
 use crate::error::MedhaError;
 use crate::ledger::{Document, LogEntry};
 use crate::lock::{self, LockOptions};
-use crate::secrets;
+use crate::verbs::archive::known::KnownNames;
 use crate::verbs::{
     VerbOutput, commit, io_failure, is_kebab_slug, json_pretty, read_snapshot, stamp,
 };
@@ -141,8 +141,9 @@ fn archive_action(
         return Err(MedhaError::Conflict(format!("task is not done: {slug}")));
     }
 
+    let known = KnownNames::of_project(&proj_doc, dir);
     let raw_block = proj_doc.remove_task(slug)?;
-    let (block, redacted) = secrets::redact_block(&raw_block);
+    let (block, redacted) = known.redact_block(&raw_block);
     let mut stderr = String::new();
     if redacted && !cli.json {
         stderr.push_str(&format!(

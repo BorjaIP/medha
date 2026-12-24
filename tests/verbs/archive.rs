@@ -4,6 +4,8 @@ use serde_json::Value;
 
 use crate::common::{Scratch, TestResult, note, read, task};
 
+mod known;
+
 fn done(slug: &str, extra: &[&str]) -> String {
     let mut blocks = vec![format!("**Title:** Task {slug}")];
     blocks.extend(extra.iter().map(|s| (*s).to_owned()));

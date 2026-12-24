@@ -140,6 +140,12 @@ to four rounds.
 
 ## 6. When it stalls
 
+- **`medha queue --land` says `behind main`.** The checks are green but `gh` reports
+  `mergeStateStatus: BEHIND`, so it merges nothing, exits 6 and records `behind` in `land.json`. Run
+  the `gh pr update-branch <n>` it prints. That changes the head, so the judged sha no longer matches:
+  pull the branch, verify and review it again, then land. `medha` never updates the branch itself.
+  Red, conflicting and waiting-for-owner results are reported first, and running checks are still
+  waited for.
 - **`BEHIND` with auto-merge armed.** With `strict: true`, auto-merge does not update the branch for
   you. Run `gh pr update-branch <n>` and it merges on the next green.
 - **`blocked` with `owner_merge` waiting.** That is the gate working. The owner opens the run from

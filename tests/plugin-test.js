@@ -2,7 +2,7 @@
 const assert = require("assert");
 const fs = require("fs");
 const path = require("path");
-const { parseProject, summarize, filterTasks, splitCode, slugify, uniqueSlug, safeText, buildTaskBlock, addTask, removeTask, runCommand, describeError } = require("../plugin/main.js");
+const { parseProject, sortTasks, summarize, filterTasks, splitCode, slugify, uniqueSlug, safeText, buildTaskBlock, addTask, removeTask, runCommand, describeError, BoardView } = require("../plugin/main.js");
 const { execFileSync, spawnSync } = require("child_process");
 const os = require("os");
 const { t, fx, finish } = require("./plugin-harness");
@@ -265,6 +265,26 @@ t("the written note passes medha lint", () => {
   assert.strictEqual(out.status, 0, out.stdout + out.stderr);
   assert.strictEqual((out.stdout + out.stderr).trim(), "");
   fs.rmSync(tmp, { recursive: true });
+});
+
+t("every Note and Notes line is kept, in file order", () => {
+  const p = parseProject("- [ ] #task slug::a\n  **Note:** first\n  **Notes:** second\n  - third\n  **Note:** fourth\n" +
+    "- [ ] #task slug::b\n  **Notes:** only\n", "x", "x");
+  assert.deepStrictEqual(p.tasks.map((x) => x.note), ["first\nsecond\n- third\nfourth", "only"]);
+});
+
+t("an archived stub's finished date is the end date", () => {
+  const p = parseProject("- [x] #task status::done slug::old\n  **Run:** finished 2026-12-01\n" +
+    "- [x] #task status::done slug::new\n  **Run:** finished 2026-12-22 · harness:codex\n", "x", "x");
+  assert.strictEqual(p.tasks[1].run.ended, "2026-12-22");
+  assert.deepStrictEqual(sortTasks(p.tasks, "done").map((x) => x.slug), ["new", "old"]);
+  const seen = [];
+  const element = (opts = {}) => {
+    seen.push(opts.text);
+    return { createDiv: element, createSpan: element, createEl: (_, o) => element(o), appendText: (x) => seen.push(x) };
+  };
+  BoardView.prototype.activityCard(element(), p.tasks, new Date(2026, 11, 24));
+  assert.ok(seen.includes("Agent finished ") && seen.indexOf("new") < seen.indexOf("old"), seen.join("|"));
 });
 
 finish("plugin tests passed");

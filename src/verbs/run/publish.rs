@@ -6,17 +6,32 @@ use super::select::Pick;
 use super::text::pr_args;
 use super::worker::Ctx;
 
-pub(super) fn require_commit(tree: &Worktree, before: &str) -> Result<(), Fail> {
+mod commit;
+
+pub(super) fn require_commit(
+    ctx: &Ctx,
+    pick: &Pick,
+    tree: &Worktree,
+    before: &str,
+) -> Result<(), Fail> {
+    if ctx.args.commit {
+        commit::commit_all(pick, tree)?;
+    }
     let range = format!("{before}..HEAD");
     let commits = worktree::git(&tree.path, &["rev-list", "-1", &range]).map_err(fail("git"))?;
     if commits.is_empty() {
-        return Err(Fail::Task("no-commit".into()));
+        let why = uncommitted(tree)?.map_or_else(String::new, |why| format!(": {why}"));
+        return Err(Fail::Task(format!("no-commit{why}")));
     }
     Ok(())
 }
 
 fn uncommitted(tree: &Worktree) -> Result<Option<String>, Fail> {
-    let status = worktree::git(&tree.path, &["status", "--porcelain"]).map_err(fail("git"))?;
+    let status = worktree::git(
+        &tree.path,
+        &["status", "--porcelain", "--untracked-files=all"],
+    )
+    .map_err(fail("git"))?;
     let names: Vec<&str> = status.lines().filter_map(|line| line.get(3..)).collect();
     if names.is_empty() {
         return Ok(None);

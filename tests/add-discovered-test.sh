@@ -3,6 +3,7 @@ set -u
 root="$(cd "$(dirname "$0")/.." && pwd)"
 bin="${MEDHA_BIN:-$root/target/release/medha}"
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+export XDG_STATE_HOME="$tmp/state"
 export XDG_CONFIG_HOME="$tmp/config" MEDHA_VAULT="$tmp/vault" MEDHA_HOST="$(hostname -s 2>/dev/null || echo test)"
 unset MEDHA_RUN MEDHA_TASK MEDHA_HARNESS
 mkdir -p "$XDG_CONFIG_HOME/medha" "$MEDHA_VAULT/medha/atlas/notes"

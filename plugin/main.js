@@ -35,7 +35,7 @@ function parseFrontmatter(lines) {
 function parseRun(text) {
   const run = {};
   const s = text.match(/started (\d{4}-\d\d-\d\d(?: \d\d:\d\d)?)/);
-  const e = text.match(/ended (\d{4}-\d\d-\d\d(?: \d\d:\d\d)?)/);
+  const e = text.match(/ended (\d{4}-\d\d-\d\d(?: \d\d:\d\d)?)/) || text.match(/\bfinished (\d{4}-\d\d-\d\d(?: \d\d:\d\d)?)/);
   const b = text.match(/branch (\S+)/);
   const a = text.match(/agent (\S+)/);
   const h = text.match(/(?:^|\s)harness(?::|\s+)([^:\s]+)/);
@@ -47,12 +47,18 @@ function parseRun(text) {
   return run;
 }
 
+const HASH = "(?:(?=[a-f]*\\d)[0-9a-f]{6,40}|[0-9a-f]{7,40})\\b";
+const REVISION = HASH + "(?:\\.\\.\\.?" + HASH + ")?";
+const COMMITS = new RegExp("\\b(?:commits?|merged as) +(" + REVISION + "(?:(?: *, *| +(?:and +)?)" + REVISION + ")*)", "gi");
+
 function parseTrace(text) {
-  const trace = { commits: [], pr: null };
-  const c = text.match(/commits? ([0-9a-f, ]+?)(?: ·|$)/);
-  if (c) trace.commits = c[1].split(/[,\s]+/).filter(Boolean);
-  const pr = text.match(/\/pull\/(\d+)/i) || text.match(/\bPR \[?#(\d+)/i);
-  if (pr) trace.pr = pr[1];
+  const plain = text.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/`/g, "");
+  const commits = [...plain.matchAll(COMMITS)].flatMap((m) => m[1].split(/[,\s]+/).filter((x) => x && x !== "and"));
+  const prs = [...text.matchAll(/\/pull\/(\d+)|\bPR \[?#(\d+)/gi)].map((m) => m[1] || m[2]);
+  const unique = [...new Set(prs)];
+  const trace = { commits: [...new Set(commits)], prs: unique, pr: unique[0] || null };
+  const archived = text.match(/\[\[archived#([^\]|]+)(?:\|[^\]]*)?\]\]/);
+  if (archived) trace.archived = archived[1].trim();
   return trace;
 }
 
@@ -102,7 +108,9 @@ function parseProject(text, slug, path) {
     const f = line.match(/^\s+\*\*(\w+):\*\*\s*(.*)$/);
     if (f) {
       field = f[1].toLowerCase();
-      cur.fields[field] = f[2];
+      if (field === "notes") field = "note";
+      if (field === "note" && cur.fields.note) cur.fields.note += "\n" + f[2];
+      else cur.fields[field] = f[2];
     } else if (field && line.trim()) {
       cur.fields[field] += "\n" + line.trim();
     }
@@ -174,7 +182,7 @@ function waiting(s, now) {
   return age ? "waiting " + age.replace(/ ago$/, "") : "";
 }
 
-const STALE_HOURS = 8;
+const STALE_HOURS = 12;
 
 function factText(t, now) {
   const out = { claim: "", stale: "", pr: "" };
@@ -184,8 +192,16 @@ function factText(t, now) {
     out.claim = "claimed " + hours.toFixed(1) + "h";
     if (hours > STALE_HOURS) out.stale = "stale";
   }
-  if (t.trace.pr) out.pr = "#" + t.trace.pr;
+  out.pr = t.trace.prs.map((n) => "#" + n).join(" ");
   return out;
+}
+
+function traceFacts({ commits, prs }) {
+  const facts = [];
+  if (commits.some((c) => c.includes(".."))) facts.push("commits " + commits.join(", "));
+  else if (commits.length) facts.push(commits.length + " commits");
+  if (prs.length) facts.push("PR " + prs.map((n) => "#" + n).join(", "));
+  return facts;
 }
 
 function splitCode(text) {
@@ -403,15 +419,14 @@ class MedhaPlugin extends Plugin {
         project = parseProject(await this.readNote(file), slug, filePath);
       } catch (err) {
         console.error("Medha: cannot read " + filePath, err);
-        failed.push(filePath + ": " + describeError(err));
+        failed.push({ slug, message: filePath + ": " + describeError(err) });
         continue;
       }
       project.notes = noteRows(notes, root + "/" + slug + "/notes");
       projects.push(project);
     }
     projects.sort((a, b) => a.name.localeCompare(b.name));
-    if (failed.length) throw new Error(failed.join("\n"));
-    return projects;
+    return Object.assign(projects, { failed });
   }
 }
 
@@ -429,6 +444,7 @@ class BoardView extends ItemView {
     this.expanded = new Set();
     this.query = "";
     this.error = "";
+    this.failed = [];
   }
   getViewType() { return VIEW_TYPE; }
   getDisplayText() { return "Medha"; }
@@ -437,17 +453,6 @@ class BoardView extends ItemView {
   async onOpen() {
     this.contentEl.addClass("medha-root");
     await this.refresh();
-  }
-
-  async refresh() {
-    try {
-      this.projects = await this.plugin.loadProjects();
-      this.error = "";
-    } catch (err) {
-      this.error = describeError(err);
-      console.error("Medha: cannot read the board", err);
-    }
-    this.render();
   }
 
   set(key, value) {
@@ -468,15 +473,6 @@ class BoardView extends ItemView {
     }
   }
 
-  banner(parent, message) {
-    const card = parent.createDiv({ cls: "medha-card medha-error" });
-    card.createEl("h2", { text: "The board could not be read" });
-    card.createEl("pre", { cls: "medha-error-text", text: message });
-    card.createDiv({ cls: "medha-empty", text: "The vault is fine: this is the plugin. Copy this text into an issue." });
-    const retry = card.createEl("button", { text: "Try again", cls: "mod-cta" });
-    retry.onclick = () => this.refresh();
-  }
-
   paint(el) {
     const scroll = el.scrollTop;
     const focus = el.querySelector(".medha-search input:focus");
@@ -491,7 +487,7 @@ class BoardView extends ItemView {
     const stats = summarize(scoped.map((p) => Object.assign({}, p, { tasks: filterTasks(p.tasks, { owner: s.owner, project: "all", query: "" }) })));
 
     const page = el.createDiv({ cls: "medha-page" });
-    if (this.error) this.banner(page, this.error);
+    if (this.error) this.banner(page, this.error, this.failed);
     this.header(page, now);
     this.statCards(page, stats);
     const grid = page.createDiv({ cls: "medha-grid" });
@@ -689,8 +685,7 @@ class BoardView extends ItemView {
     if (t.run.harness) facts.push("harness " + t.run.harness);
     if (t.run.started) facts.push("started " + t.run.started);
     if (t.run.ended) facts.push("ended " + t.run.ended);
-    if (t.trace.commits.length) facts.push(t.trace.commits.length + " commits");
-    if (t.trace.pr) facts.push("PR #" + t.trace.pr);
+    facts.push(...traceFacts(t.trace));
     if (facts.length) d.createDiv({ cls: "medha-facts", text: facts.join(" · ") });
     const actions = d.createDiv({ cls: "medha-task-actions" });
     const open = actions.createEl("button", { cls: "medha-open", text: "Open in note" });
@@ -699,6 +694,7 @@ class BoardView extends ItemView {
       const file = this.app.vault.getAbstractFileByPath(t.path);
       if (file) await this.app.workspace.getLeaf("tab").openFile(file, { eState: { line: t.line } });
     };
+    this.archivedAction(actions, t);
     if (t.owner === "me" && t.status !== "in-progress") {
       const del = actions.createEl("button", { cls: "medha-delete", text: "Delete task" });
       del.onclick = (e) => {
@@ -802,6 +798,49 @@ Object.assign(BoardView.prototype, {
       richText(text.createSpan(), e.t.title);
       r.createSpan({ cls: "medha-when", text: ago(e.at, now) });
     }
+  }
+});
+Object.assign(BoardView.prototype, {
+  async refresh() {
+    try {
+      this.projects = await this.plugin.loadProjects();
+      this.failed = this.projects.failed;
+      this.error = this.failed.map((f) => f.message).join("\n");
+    } catch (err) {
+      this.failed = [];
+      this.error = describeError(err);
+      console.error("Medha: cannot read the board", err);
+    }
+    this.render();
+  },
+  banner(parent, message, failed) {
+    const missing = (failed || []).map((f) => f.slug);
+    const card = parent.createDiv({ cls: "medha-card medha-error" });
+    card.createEl("h2", { text: missing.length ? "Some projects could not be read" : "The board could not be read" });
+    if (missing.length) card.createDiv({ text: "Missing from the board: " + missing.join(", ") });
+    card.createEl("pre", { cls: "medha-error-text", text: message });
+    const hint = missing.length
+      ? "Every other project is shown. Check the file above, or copy this text into an issue."
+      : "The vault is fine: this is the plugin. Copy this text into an issue.";
+    card.createDiv({ cls: "medha-empty", text: hint });
+    const retry = card.createEl("button", { text: "Try again", cls: "mod-cta" });
+    retry.onclick = () => this.refresh();
+  }
+});
+Object.assign(BoardView.prototype, {
+  archivedAction(actions, t) {
+    const heading = t.trace.archived;
+    if (!heading) return;
+    const button = actions.createEl("button", { cls: "medha-open", text: "Open archived block" });
+    button.onclick = async (e) => {
+      e.stopPropagation();
+      const note = t.path.replace(/project\.md$/, "archived");
+      if (!this.app.vault.getAbstractFileByPath(note + ".md")) {
+        new Notice("Archive not found: " + note + ".md");
+        return;
+      }
+      await this.app.workspace.openLinkText(note + "#" + heading, t.path, "tab");
+    };
   }
 });
 class AddTaskModal extends Modal {
