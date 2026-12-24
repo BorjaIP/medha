@@ -92,4 +92,9 @@ out="$(in_repo run --project atlas --commit --goal edit -- true)"; rc=$?
 [ "$rc" = 2 ] && grep -q "'--commit' cannot be used with '--goal" <<< "$out"
 check "--commit conflicts with --goal" "$?"
 
+out="$(in_repo run --project atlas --resume --commit -- true 2>&1)"; rc=$?
+[ "$rc" = 2 ] && grep -q 'cannot be used with' <<< "$out" &&
+  grep -q -- "'--resume" <<< "$out" && grep -q -- "'--commit" <<< "$out"
+check "--commit conflicts with --resume" "$?"
+
 finish "run commit suite passed"
