@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use crate::common::{Scratch, TestResult, read};
 use crate::queue::{LESSON, board, git, repo_with_remote, review};
 
+mod behind;
 mod config;
 mod pr;
 
