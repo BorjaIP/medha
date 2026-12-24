@@ -22,7 +22,7 @@ function walkDisk(dir, rel) {
       index.set(childRel, node);
       node.children = walkDisk(full, childRel);
     } else if (entry.name.endsWith(".md")) {
-      node = { path: childRel, text: fs.readFileSync(full, "utf8") };
+      node = { path: childRel, diskPath: full };
       index.set(childRel, node);
     } else {
       continue;
@@ -44,7 +44,7 @@ const fakeVault = {
       throw new Error("Cannot read properties of undefined (reading 'startsWith')");
     }
     reads.push(file.path);
-    return file.text;
+    return fs.readFileSync(file.diskPath, "utf8");
   },
   read: async () => {
     throw new Error("vault.read() must not be needed when cachedRead exists");
@@ -58,6 +58,8 @@ instance.app = { vault: fakeVault };
 
 (async () => {
   const projects = await plugin.prototype.loadProjects.call(instance);
+  const unread = projects.failed.map((f) => f.slug + " (" + f.message.split("\n")[0] + ")");
+  assert.ok(unread.length === 0, "could not read project " + unread.join(", "));
   assert.ok(projects.length > 0, "the vault has no project under medha/");
   assert.ok(reads.length === projects.length, "every project must be read once, as a TFile");
   for (const project of projects) {
@@ -77,6 +79,7 @@ instance.app = { vault: fakeVault };
   }
 
   const line = projects.map((p) => `${p.slug}=${p.tasks.length}`).join(" ") + ` notes=${projects.reduce((n, p) => n + p.notes.length, 0)}`;
+  console.log("ok   no project failed to load");
   console.log("ok   the board loads " + line + " (tasks " + total + ")");
   console.log("vault-e2e.js passed");
 })().catch((err) => {
