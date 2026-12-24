@@ -113,7 +113,7 @@ pub struct RunArgs {
     pub no_pr: bool,
     #[arg(
         long,
-        conflicts_with = "goal",
+        conflicts_with_all = ["goal", "resume"],
         help = "Commit what a successful driver left uncommitted, before verify"
     )]
     pub commit: bool,
