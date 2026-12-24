@@ -200,7 +200,7 @@ fn drive(ctx: &mut Ctx, pick: &Pick, prepared: &Prepared) -> Result<String, Fail
             if code != 0 {
                 return Err(Fail::Task(format!("driver exited {code}")));
             }
-            super::publish::require_commit(tree, &before)?;
+            super::publish::require_commit(ctx, pick, tree, &before)?;
         }
     }
     ctx.phase(pick, "verify", 0, "").map_err(broke("journal"))?;
