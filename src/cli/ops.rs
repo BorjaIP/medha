@@ -111,6 +111,12 @@ pub struct RunArgs {
     #[arg(help = "Do not push or open a pull request; review with the commit as the trace")]
     #[arg(long = "no-pr")]
     pub no_pr: bool,
+    #[arg(
+        long,
+        conflicts_with = "goal",
+        help = "Commit what a successful driver left uncommitted, before verify"
+    )]
+    pub commit: bool,
     #[arg(long, help = "Skip the run digest note")]
     pub no_digest: bool,
     #[arg(help = "Print the schedule and change nothing")]
