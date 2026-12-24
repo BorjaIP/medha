@@ -4,7 +4,7 @@ use crate::error::MedhaError;
 use crate::ledger::{BlockKind, Document};
 use crate::lock::{self, LockOptions};
 use crate::text_safety::safe_text;
-use crate::verbs::done::{append_lessons, end_open_run, normalize_words};
+use crate::verbs::done::{append_lessons, end_open_run, lesson_refusal, normalize_words};
 use crate::verbs::log::append_event_locked;
 use crate::verbs::{
     VerbOutput, block_of, commit, dir_of, find_project_in_vault, git_output, read_snapshot, stamp,
@@ -119,14 +119,10 @@ pub(super) fn accept(
                 continue;
             }
         }
-        if !lesson.is_empty() && normalize_words(lesson) == normalize_words(&row.title) {
-            say.refuse(
-                9,
-                slug,
-                &format!(
-                    "the lesson restates the title of {slug}: say what you would want to know next time"
-                ),
-            );
+        if !lesson.is_empty()
+            && let Some(refusal) = lesson_refusal(lesson, &row.title, slug)
+        {
+            say.refuse(9, slug, &refusal);
             continue;
         }
         let text = if normalize_words(lesson).is_empty() && class.name == Some("merged") {
