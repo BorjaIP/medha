@@ -69,15 +69,14 @@ class MedhaPlugin extends Plugin {
         project = parseProject(await this.readNote(file), slug, filePath);
       } catch (err) {
         console.error("Medha: cannot read " + filePath, err);
-        failed.push(filePath + ": " + describeError(err));
+        failed.push({ slug, message: filePath + ": " + describeError(err) });
         continue;
       }
       project.notes = noteRows(notes, root + "/" + slug + "/notes");
       projects.push(project);
     }
     projects.sort((a, b) => a.name.localeCompare(b.name));
-    if (failed.length) throw new Error(failed.join("\n"));
-    return projects;
+    return Object.assign(projects, { failed });
   }
 }
 

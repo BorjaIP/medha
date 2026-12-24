@@ -101,6 +101,34 @@ async function load(vault) {
   return plugin.prototype.loadProjects.call(instance);
 }
 
+class FakeScreen extends FakeEl {
+  createDiv(opts) { const el = new FakeScreen(opts); this.said.push(el); return el; }
+  empty() { this.said = []; }
+  querySelector() { return null; }
+}
+
+async function boardWithOneBroken() {
+  const vault = tempVault(Object.fromEntries(["alpha", "beta", "gamma"].map((slug) =>
+    ["medha/" + slug + "/project.md", GOOD.replace("title: Sample", "title: Name " + slug)])));
+  const disk = diskVault(vault);
+  const instance = Object.create(plugin.prototype);
+  instance.settings = { root: "medha", owner: "agent", tab: "backlog", project: "all" };
+  instance.app = { vault: Object.assign({}, disk, {
+    cachedRead: async (file) => {
+      if (file.path === "medha/gamma/project.md") throw new Error("EACCES: unreadable");
+      return disk.cachedRead(file);
+    },
+  }) };
+  const view = Object.create(BoardView.prototype);
+  Object.assign(view, { plugin: instance, contentEl: new FakeScreen(), projects: [], expanded: new Set(), query: "", error: "" });
+  const report = console.error;
+  console.error = () => {};
+  await view.refresh();
+  console.error = report;
+  fs.rmSync(vault, { recursive: true, force: true });
+  return view.contentEl.texts();
+}
+
 const GOOD = [
   "---", "title: Sample", "project: sample", "status: active", "---", "", "# Sample", "", "## Tasks", "",
   "- [ ] #task owner::agent status::backlog priority::low type::chore slug::one",
@@ -162,8 +190,19 @@ t("a folder with no project.md fails with its path", () => {
 
   const sample = vault || path.join(repo, "examples", "demo");
   const loaded = await load(sample);
+  const partial = await boardWithOneBroken();
+
+  t("one unreadable project leaves the others on the board and is named in the banner", () => {
+    assert.ok(partial.includes("Name alpha") && partial.includes("Name beta"), "the readable projects are not listed");
+    assert.ok(!partial.includes("Name gamma"));
+    assert.ok(partial.includes("Some projects could not be read"));
+    assert.ok(partial.includes("Missing from the board: gamma"), "the banner does not name the broken project");
+    assert.ok(partial.some((line) => line.includes("medha/gamma/project.md: EACCES: unreadable")));
+    assert.ok(!partial.includes("The board could not be read"));
+  });
 
   t("the view data pipeline turns " + sample + " into task rows", () => {
+    assert.deepStrictEqual(loaded.failed, []);
     const all = loaded.flatMap((p) => p.tasks);
     assert.ok(loaded.length > 0, "the board loaded no project");
     assert.ok(all.length > 0, "the board loaded no task");
