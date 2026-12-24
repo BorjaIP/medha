@@ -2,6 +2,15 @@
 const assert = require("assert");
 const fs = require("fs");
 const path = require("path");
+const Module = require("module");
+
+const notices = [];
+const loadModule = Module._load;
+Module._load = function (request, ...rest) {
+  if (request !== "obsidian") return loadModule.call(this, request, ...rest);
+  class Notice { constructor(text) { notices.push(text); } }
+  return { Plugin: class {}, ItemView: class {}, PluginSettingTab: class {}, Setting: class {}, Modal: class {}, Notice, addIcon() {}, setIcon() {} };
+};
 const MedhaPlugin = require("../plugin/main.js");
 const { BoardView, parseProject, summarize, sortTasks, waiting, noteRows, noteTitle } = require("../plugin/main.js");
 const { t, finish } = require("./plugin-harness");
@@ -122,6 +131,7 @@ class FakeEl {
   createSpan(opts) { return this.createDiv(opts); }
   createEl(_tag, opts) { return this.createDiv(opts); }
   appendText(text) { this.said.push(text); }
+  button(text) { return this.said.filter((x) => x instanceof FakeEl).map((x) => (x.said[0] === text ? x : x.button(text))).find(Boolean); }
   texts() { return this.said.flatMap((x) => (x instanceof FakeEl ? x.texts() : x)).filter(Boolean); }
 }
 
@@ -143,7 +153,27 @@ const FACTS_NOTE = "## Tasks\n\n" +
   "- [ ] #task owner::agent status::backlog priority::high type::feature slug::plain\n" +
   "  **Title:** Plain\n\n" +
   "- [ ] #task owner::agent status::backlog priority::high type::feature slug::released\n" +
-  "  **Title:** Released\n  **Run:** started 2026-12-10 01:00 · agent codex\n";
+  "  **Title:** Released\n  **Run:** started 2026-12-10 01:00 · agent codex\n\n" +
+  "- [ ] #task owner::agent status::in-progress priority::high type::feature slug::eleven\n" +
+  "  **Title:** Eleven\n  **Run:** started " + stamp(11 * 60) + " · agent codex\n\n" +
+  "- [ ] #task owner::agent status::in-progress priority::high type::feature slug::thirteen\n" +
+  "  **Title:** Thirteen\n  **Run:** started " + stamp(13 * 60) + " · agent codex\n\n" +
+  "- [x] #task owner::agent status::done priority::high type::feature slug::old\n" +
+  "  **Title:** Old\n  **Run:** finished 2026-12-01\n" +
+  "  **Trace:** the whole block, verbatim, is in [[archived#old]]\n";
+
+let drawTask;
+
+async function clickArchived(present) {
+  const opened = [];
+  const app = {
+    vault: { getAbstractFileByPath: (p) => (present && p === "medha/demo/archived.md" ? { path: p } : null) },
+    workspace: { openLinkText: async (...args) => opened.push(args) },
+  };
+  notices.length = 0;
+  await drawTask("old", app).button("Open archived block").onclick({ stopPropagation() {} });
+  return { opened, notices: notices.slice() };
+}
 
 async function rows() {
   const file = { path: "medha/demo/project.md" };
@@ -158,6 +188,15 @@ async function rows() {
   const [project] = await plugin.loadProjects();
   const view = Object.create(BoardView.prototype);
   view.expanded = new Set();
+  const draw = (x, app) => {
+    const view = Object.create(BoardView.prototype);
+    view.expanded = new Set();
+    view.app = app;
+    const el = new FakeEl();
+    view.taskRow(el, x, true);
+    return el;
+  };
+  drawTask = (slug, app) => draw(project.tasks.find((x) => x.slug === slug), app);
   return Object.fromEntries(project.tasks.map((x) => {
     const el = new FakeEl();
     view.taskRow(el, x, true);
@@ -170,7 +209,11 @@ async function rows() {
   const r = await rows();
   const said = (slug) => r[slug].filter((x) => extra.test(x));
   t("an in-progress Run start shows how long it has been claimed", () => assert.deepStrictEqual(said("fresh"), ["claimed 3.2h"]));
-  t("a claim older than eight hours is stale", () => assert.deepStrictEqual(said("dead"), ["stale", "claimed 26.4h"]));
+  t("a claim older than twelve hours is stale", () => assert.deepStrictEqual(said("dead"), ["stale", "claimed 26.4h"]));
+  t("a run open for 11 hours is not stale and one open for 13 hours is", () => {
+    assert.deepStrictEqual(said("eleven"), ["claimed 11.0h"]);
+    assert.deepStrictEqual(said("thirteen"), ["stale", "claimed 13.0h"]);
+  });
   t("the stale badge sits before the title", () => assert.ok(r.dead.indexOf("stale") < r.dead.indexOf("Dead")));
   t("a Trace that names PR #169 shows #169 and nothing more", () => assert.deepStrictEqual(said("pr"), ["#169"]));
   t("a Run with no parseable start shows no claim", () => assert.deepStrictEqual(said("dateonly"), []));
@@ -180,5 +223,18 @@ async function rows() {
     assert.deepStrictEqual(said("released"), []);
   });
   t("a task with neither a Run nor a PR adds no fact line", () => assert.deepStrictEqual(said("plain"), []));
+  const found = await clickArchived(true);
+  t("an archived pointer opens the project's archived.md at that heading", () => {
+    assert.deepStrictEqual(found.opened, [["medha/demo/archived#old", "medha/demo/project.md", "tab"]]);
+    assert.deepStrictEqual(found.notices, []);
+  });
+  const missing = await clickArchived(false);
+  t("a missing archived.md gives a notice and opens nothing", () => {
+    assert.deepStrictEqual(missing.opened, []);
+    assert.deepStrictEqual(missing.notices, ["Archive not found: medha/demo/archived.md"]);
+  });
+  t("a task without the pointer has no archived action", () => {
+    assert.strictEqual(drawTask("pr", {}).button("Open archived block"), undefined);
+  });
   finish("plugin board tests passed");
 })().catch((err) => { console.error(err); process.exit(1); });

@@ -6,6 +6,7 @@ class BoardView extends ItemView {
     this.expanded = new Set();
     this.query = "";
     this.error = "";
+    this.failed = [];
   }
   getViewType() { return VIEW_TYPE; }
   getDisplayText() { return "Medha"; }
@@ -14,17 +15,6 @@ class BoardView extends ItemView {
   async onOpen() {
     this.contentEl.addClass("medha-root");
     await this.refresh();
-  }
-
-  async refresh() {
-    try {
-      this.projects = await this.plugin.loadProjects();
-      this.error = "";
-    } catch (err) {
-      this.error = describeError(err);
-      console.error("Medha: cannot read the board", err);
-    }
-    this.render();
   }
 
   set(key, value) {
@@ -45,15 +35,6 @@ class BoardView extends ItemView {
     }
   }
 
-  banner(parent, message) {
-    const card = parent.createDiv({ cls: "medha-card medha-error" });
-    card.createEl("h2", { text: "The board could not be read" });
-    card.createEl("pre", { cls: "medha-error-text", text: message });
-    card.createDiv({ cls: "medha-empty", text: "The vault is fine: this is the plugin. Copy this text into an issue." });
-    const retry = card.createEl("button", { text: "Try again", cls: "mod-cta" });
-    retry.onclick = () => this.refresh();
-  }
-
   paint(el) {
     const scroll = el.scrollTop;
     const focus = el.querySelector(".medha-search input:focus");
@@ -68,7 +49,7 @@ class BoardView extends ItemView {
     const stats = summarize(scoped.map((p) => Object.assign({}, p, { tasks: filterTasks(p.tasks, { owner: s.owner, project: "all", query: "" }) })));
 
     const page = el.createDiv({ cls: "medha-page" });
-    if (this.error) this.banner(page, this.error);
+    if (this.error) this.banner(page, this.error, this.failed);
     this.header(page, now);
     this.statCards(page, stats);
     const grid = page.createDiv({ cls: "medha-grid" });
@@ -275,6 +256,7 @@ class BoardView extends ItemView {
       const file = this.app.vault.getAbstractFileByPath(t.path);
       if (file) await this.app.workspace.getLeaf("tab").openFile(file, { eState: { line: t.line } });
     };
+    this.archivedAction(actions, t);
     if (t.owner === "me" && t.status !== "in-progress") {
       const del = actions.createEl("button", { cls: "medha-delete", text: "Delete task" });
       del.onclick = (e) => {

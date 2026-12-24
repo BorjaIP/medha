@@ -35,7 +35,7 @@ function waiting(s, now) {
   return age ? "waiting " + age.replace(/ ago$/, "") : "";
 }
 
-const STALE_HOURS = 8;
+const STALE_HOURS = 12;
 
 function factText(t, now) {
   const out = { claim: "", stale: "", pr: "" };

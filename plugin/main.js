@@ -56,7 +56,10 @@ function parseTrace(text) {
   const commits = [...plain.matchAll(COMMITS)].flatMap((m) => m[1].split(/[,\s]+/).filter((x) => x && x !== "and"));
   const prs = [...text.matchAll(/\/pull\/(\d+)|\bPR \[?#(\d+)/gi)].map((m) => m[1] || m[2]);
   const unique = [...new Set(prs)];
-  return { commits: [...new Set(commits)], prs: unique, pr: unique[0] || null };
+  const trace = { commits: [...new Set(commits)], prs: unique, pr: unique[0] || null };
+  const archived = text.match(/\[\[archived#([^\]|]+)(?:\|[^\]]*)?\]\]/);
+  if (archived) trace.archived = archived[1].trim();
+  return trace;
 }
 
 function parseProject(text, slug, path) {
@@ -179,7 +182,7 @@ function waiting(s, now) {
   return age ? "waiting " + age.replace(/ ago$/, "") : "";
 }
 
-const STALE_HOURS = 8;
+const STALE_HOURS = 12;
 
 function factText(t, now) {
   const out = { claim: "", stale: "", pr: "" };
@@ -416,15 +419,14 @@ class MedhaPlugin extends Plugin {
         project = parseProject(await this.readNote(file), slug, filePath);
       } catch (err) {
         console.error("Medha: cannot read " + filePath, err);
-        failed.push(filePath + ": " + describeError(err));
+        failed.push({ slug, message: filePath + ": " + describeError(err) });
         continue;
       }
       project.notes = noteRows(notes, root + "/" + slug + "/notes");
       projects.push(project);
     }
     projects.sort((a, b) => a.name.localeCompare(b.name));
-    if (failed.length) throw new Error(failed.join("\n"));
-    return projects;
+    return Object.assign(projects, { failed });
   }
 }
 
@@ -442,6 +444,7 @@ class BoardView extends ItemView {
     this.expanded = new Set();
     this.query = "";
     this.error = "";
+    this.failed = [];
   }
   getViewType() { return VIEW_TYPE; }
   getDisplayText() { return "Medha"; }
@@ -450,17 +453,6 @@ class BoardView extends ItemView {
   async onOpen() {
     this.contentEl.addClass("medha-root");
     await this.refresh();
-  }
-
-  async refresh() {
-    try {
-      this.projects = await this.plugin.loadProjects();
-      this.error = "";
-    } catch (err) {
-      this.error = describeError(err);
-      console.error("Medha: cannot read the board", err);
-    }
-    this.render();
   }
 
   set(key, value) {
@@ -481,15 +473,6 @@ class BoardView extends ItemView {
     }
   }
 
-  banner(parent, message) {
-    const card = parent.createDiv({ cls: "medha-card medha-error" });
-    card.createEl("h2", { text: "The board could not be read" });
-    card.createEl("pre", { cls: "medha-error-text", text: message });
-    card.createDiv({ cls: "medha-empty", text: "The vault is fine: this is the plugin. Copy this text into an issue." });
-    const retry = card.createEl("button", { text: "Try again", cls: "mod-cta" });
-    retry.onclick = () => this.refresh();
-  }
-
   paint(el) {
     const scroll = el.scrollTop;
     const focus = el.querySelector(".medha-search input:focus");
@@ -504,7 +487,7 @@ class BoardView extends ItemView {
     const stats = summarize(scoped.map((p) => Object.assign({}, p, { tasks: filterTasks(p.tasks, { owner: s.owner, project: "all", query: "" }) })));
 
     const page = el.createDiv({ cls: "medha-page" });
-    if (this.error) this.banner(page, this.error);
+    if (this.error) this.banner(page, this.error, this.failed);
     this.header(page, now);
     this.statCards(page, stats);
     const grid = page.createDiv({ cls: "medha-grid" });
@@ -711,6 +694,7 @@ class BoardView extends ItemView {
       const file = this.app.vault.getAbstractFileByPath(t.path);
       if (file) await this.app.workspace.getLeaf("tab").openFile(file, { eState: { line: t.line } });
     };
+    this.archivedAction(actions, t);
     if (t.owner === "me" && t.status !== "in-progress") {
       const del = actions.createEl("button", { cls: "medha-delete", text: "Delete task" });
       del.onclick = (e) => {
@@ -814,6 +798,49 @@ Object.assign(BoardView.prototype, {
       richText(text.createSpan(), e.t.title);
       r.createSpan({ cls: "medha-when", text: ago(e.at, now) });
     }
+  }
+});
+Object.assign(BoardView.prototype, {
+  async refresh() {
+    try {
+      this.projects = await this.plugin.loadProjects();
+      this.failed = this.projects.failed;
+      this.error = this.failed.map((f) => f.message).join("\n");
+    } catch (err) {
+      this.failed = [];
+      this.error = describeError(err);
+      console.error("Medha: cannot read the board", err);
+    }
+    this.render();
+  },
+  banner(parent, message, failed) {
+    const missing = (failed || []).map((f) => f.slug);
+    const card = parent.createDiv({ cls: "medha-card medha-error" });
+    card.createEl("h2", { text: missing.length ? "Some projects could not be read" : "The board could not be read" });
+    if (missing.length) card.createDiv({ text: "Missing from the board: " + missing.join(", ") });
+    card.createEl("pre", { cls: "medha-error-text", text: message });
+    const hint = missing.length
+      ? "Every other project is shown. Check the file above, or copy this text into an issue."
+      : "The vault is fine: this is the plugin. Copy this text into an issue.";
+    card.createDiv({ cls: "medha-empty", text: hint });
+    const retry = card.createEl("button", { text: "Try again", cls: "mod-cta" });
+    retry.onclick = () => this.refresh();
+  }
+});
+Object.assign(BoardView.prototype, {
+  archivedAction(actions, t) {
+    const heading = t.trace.archived;
+    if (!heading) return;
+    const button = actions.createEl("button", { cls: "medha-open", text: "Open archived block" });
+    button.onclick = async (e) => {
+      e.stopPropagation();
+      const note = t.path.replace(/project\.md$/, "archived");
+      if (!this.app.vault.getAbstractFileByPath(note + ".md")) {
+        new Notice("Archive not found: " + note + ".md");
+        return;
+      }
+      await this.app.workspace.openLinkText(note + "#" + heading, t.path, "tab");
+    };
   }
 });
 class AddTaskModal extends Modal {
