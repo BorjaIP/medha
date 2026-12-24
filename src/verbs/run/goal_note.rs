@@ -33,10 +33,7 @@ fn write(ctx: &Ctx, heading: Option<String>, body: String) -> Result<(), MedhaEr
 pub(super) fn init(ctx: &Ctx, job: &Pick, stop: &str) -> Result<(), MedhaError> {
     let state = ctx.goal.as_ref().ok_or_else(super::missing)?;
     if !state.path().exists() {
-        let body = format!(
-            "{}\n\nStop: {stop}\n\nAcceptance: {}",
-            state.text, job.acceptance
-        );
+        let body = format!("Stop: {stop}\n\n{}", job.sections(ctx));
         write(ctx, None, body)?;
     }
     complete(ctx)
@@ -69,13 +66,12 @@ pub(in crate::verbs::run) fn brief(
         write(ctx, Some(pending[3..].into()), format!("Started: {now}")).map_err(broke("note"))?;
     }
     let text = format!(
-        "# Goal: {}\n\nIteration: {n} of {}\nProject: {}\nTask: {}\nStop: {}\nRemaining round budget: {remaining}\n\n## Acceptance\n\n{}\n\nState note: {}\n\nRead the note first. Commit your changes on task/{}. Append Did, Learned and Next to the current iteration in the note. File new work only with medha add --discovered-by {}. Do not close the task.\n",
-        state.text,
+        "# Goal iteration\n\nIteration: {n} of {}\nProject: {}\nTask: {}\nStop: {}\nRemaining round budget: {remaining}\n\n{}\n\nState note: {}\n\nRead the note first. Commit your changes on task/{}. Append Did, Learned and Next to the current iteration in the note. File new work only with medha add --discovered-by {}. Do not close the task.\n",
         state.limit,
         ctx.args.project,
         pick.slug,
         round.stop,
-        pick.acceptance,
+        pick.sections(ctx),
         note.display(),
         pick.slug,
         pick.slug

@@ -7,6 +7,18 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- The guides and diagrams now show how to use Medha with your own workflow. A task's
+  description records intent; existing tasks need no migration.
+- Set `trace.docs: docs/tasks` in `config.md` to snapshot Markdown documents there.
+  Trace prints `doc_snapshot` and `doc` (`doc_snapshots` and `docs` in JSON). For 0.7,
+  an unconfigured repository with `odd/tasks/` gets both sets of names and a migration warning.
+- The long-description lint warning now points to `notes/`.
+- Run and goal briefs separate the goal, intent and acceptance criteria and show applicable constraints.
+- `medha add --goal` marks a task for goal mode.
+- `medha add --verify <script>` records a task-specific check after the project check.
+- `medha cleanup` refuses to remove a worktree holding the only copy of an ignored document
+  named in a task's trace.
+
 ## [0.6.4] - 2026-12-22
 
 - **The native runner replaces the Bash night loop.** Set `night`, `night-days`, `night-tasks`

@@ -49,7 +49,7 @@ tags:
 - [ ] #task owner::agent status::review priority::high type::fix slug::fix-login
   **Title:** Fix login
   **Run:** started 2026-10-09 09:00${D}ended 2026-10-09 09:42${D}repo /r${D}branch main
-  **Trace:** [odd/tasks/fix-login.md](\\\\wsl.localhost\\x\\fix-login.md)${D}commits a1b2c3d
+  **Trace:** [docs/tasks/fix-login.md](\\\\wsl.localhost\\x\\fix-login.md)${D}commits a1b2c3d
 
 - [ ] #task owner::me status::review priority::medium type::review slug::read-report
   **Title:** Read report
@@ -79,7 +79,7 @@ for c in backlog=1 in-progress=4 review=2 done=2 blocked=2; do
 done
 has "$out" "owner_counts me=4" && has "$out" "owner_counts agent=7"; check "owner counts" "$?"
 [ "$(printf '%s\n' "$out" | grep -c '^review=')" = 2 ]; check "two review lines" "$?"
-has "$out" "review=fix-login${T}agent${T}high${T}Fix login${T}trace=odd/tasks/fix-login.md"; check "review line with trace" "$?"
+has "$out" "review=fix-login${T}agent${T}high${T}Fix login${T}trace=docs/tasks/fix-login.md"; check "review line with trace" "$?"
 has "$out" "review=read-report${T}me${T}medium${T}Read report${T}trace="; check "review line without trace" "$?"
 has "$out" "blocked=pick-parser${T}agent${T}medium${T}Pick a parser${T}waiting for the user"; check "blocked with note" "$?"
 has "$out" "blocked=no-note${T}me${T}low${T}Blocked without note${T}"; check "blocked without note" "$?"

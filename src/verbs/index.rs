@@ -200,8 +200,8 @@ mod tests {
     #[test]
     fn trace_prefers_the_link_text() {
         assert_eq!(
-            trace_summary("[odd/tasks/a.md](\\\\wsl\\a.md) · commits a1b"),
-            "odd/tasks/a.md"
+            trace_summary("[docs/tasks/a.md](\\\\wsl\\a.md) · commits a1b"),
+            "docs/tasks/a.md"
         );
         assert_eq!(
             trace_summary("commits 5776c7b · diffstat 3 files changed"),
