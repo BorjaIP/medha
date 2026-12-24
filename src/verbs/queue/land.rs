@@ -8,7 +8,7 @@ use crate::config::{self, Transport};
 use crate::error::MedhaError;
 use crate::ledger::{BlockKind, Document, TaskBlock};
 use crate::score;
-use crate::verbs::done::normalize_words;
+use crate::verbs::done::landing_refusals;
 use crate::verbs::one_line;
 use crate::verbs::{VerbOutput, dir_of, find_project_in_vault, read_snapshot, run_dir};
 
@@ -231,16 +231,14 @@ pub(super) fn land(
         ready.push((task, score.value));
     }
 
-    if policy.transport != Transport::None
-        && !ready.is_empty()
-        && normalize_words(lesson).is_empty()
-    {
-        return Ok(VerbOutput {
-            stderr: "medha: closing a task needs a lesson: --lesson \"<what you would want to know next time>\"\n"
-                .to_owned(),
-            exit_code: 9,
-            ..VerbOutput::default()
-        });
+    if policy.transport != Transport::None {
+        let refusals = landing_refusals(lesson, ready.iter().map(|(task, _)| *task));
+        if !refusals.is_empty() {
+            for (slug, why) in refusals {
+                say.refuse(9, slug, &why);
+            }
+            return Ok(say.finish());
+        }
     }
 
     let mut landed: Vec<String> = Vec::new();

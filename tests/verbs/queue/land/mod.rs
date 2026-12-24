@@ -6,6 +6,7 @@ use crate::queue::{LESSON, board, git, repo_with_remote, review};
 
 mod behind;
 mod config;
+mod lesson;
 mod pr;
 
 fn policy(scratch: &Scratch, lines: &str) -> Result<(), Box<dyn std::error::Error>> {
