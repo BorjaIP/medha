@@ -37,7 +37,7 @@ pub(super) fn gh_view(dir: &Path) -> Result<Value, (u8, String)> {
             "pr",
             "view",
             "--json",
-            "number,baseRefName,headRefOid,mergeable,statusCheckRollup",
+            "number,baseRefName,headRefOid,mergeable,mergeStateStatus,statusCheckRollup",
         ])
         .current_dir(dir)
         .stdin(Stdio::null())
