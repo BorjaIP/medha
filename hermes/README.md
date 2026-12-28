@@ -8,9 +8,14 @@ Markdown format and its rules live in [`../docs/protocol.md`](../docs/protocol.m
 
 ## What ships
 
-`plugin.json` is the manifest: it names the nine skill paths under `skills/` and declares no
-tools. The nine are `medha-add`, `medha-archive`, `medha-daily`, `medha-done`, `medha-init`,
-`medha-note`, `medha-run`, `medha-status` and `medha-track`.
+`plugin.json` is the manifest: `name`, `version`, `description` and nothing that describes
+behaviour, because the Agent Plugins v1 schema has no field for skills. The nine skills ship as
+directories under `skills/`, each with its `SKILL.md`, and a Hermes that reads the package
+discovers them there — the schema ignores a `skills` key in the manifest, which is how an earlier
+package of this one installed with nothing in it. The nine are `medha-add`, `medha-archive`,
+`medha-daily`, `medha-done`, `medha-init`, `medha-note`, `medha-run`, `medha-status` and
+`medha-track`, and they are byte-identical to the top-level `skills/` the other harnesses get:
+`tests/skills-test.sh` fails when the two trees differ.
 
 There is no Python in this directory, no import of a `medha` module and no MCP server. The
 previous version registered seven tools from `__init__.py` and `board.py`; a second
