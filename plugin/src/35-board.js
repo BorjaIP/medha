@@ -104,6 +104,7 @@ class BoardView extends ItemView {
     const refresh = right.createEl("button", { cls: "medha-icon-btn", attr: { "aria-label": "Refresh" } });
     setIcon(refresh, "refresh-cw");
     refresh.onclick = () => this.refresh();
+    this.captureBox(parent);
   }
 
   addTask() {
@@ -111,9 +112,7 @@ class BoardView extends ItemView {
       new Notice("No Medha project found under “" + this.plugin.settings.root + "/”.");
       return;
     }
-    const current = this.plugin.settings.project;
-    const start = this.projects.find((p) => p.slug === current) || this.projects.find((p) => p.status === "active") || this.projects[0];
-    new AddTaskModal(this.app, this.projects, start.slug, async (input) => {
+    new AddTaskModal(this.app, this.projects, this.captureTarget().slug, async (input) => {
       const file = this.app.vault.getAbstractFileByPath(input.project.path);
       if (!file) throw new Error("Project note not found: " + input.project.path);
       let slug = "";
