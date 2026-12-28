@@ -29,7 +29,7 @@ function tableRows(lines) {
 }
 
 function bullets(lines) {
-  return (lines || []).map((l) => l.match(/^\s*[-*]\s+(.*\S)\s*$/)).filter(Boolean).map((m) => m[1])
+  return (lines || []).map((l) => l.match(/^\s*[-*]\s+(.*\S)\s*$/)).filter(Boolean).map((m) => m[1].replace(/\\\|/g, "|"))
     .filter((w) => !/^nothing waits on you$/i.test(w));
 }
 

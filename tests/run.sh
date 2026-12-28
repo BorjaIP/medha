@@ -227,7 +227,9 @@ suite "owner-merge-test.sh" bash "$root/tests/owner-merge-test.sh"
 suite "plugin-test.js" node "$root/tests/plugin-test.js"
 suite "plugin-board-test.js" node "$root/tests/plugin-board-test.js"
 suite "plugin-vault-test.js" node "$root/tests/plugin-vault-test.js"
-suite "plugin trace-parse" node "$root/plugin/tests/trace-parse.js"
+for plugin_test in "$root"/plugin/tests/*.js; do
+  [ "$(basename "$plugin_test")" = fake.js ] || suite "plugin $(basename "$plugin_test")" node "$plugin_test"
+done
 suite "plugin bundle" cargo run --quiet --manifest-path "$root/Cargo.toml" \
   --features xtask --bin xtask -- plugin bundle --check --root "$root"
 suite "vault-e2e.js" node "$root/tests/vault-e2e.js"
