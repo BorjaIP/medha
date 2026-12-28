@@ -49,8 +49,10 @@ Object.assign(BoardView.prototype, {
     };
     show();
     input.onkeydown = async (e) => {
-      if (e.key !== "Enter" || e.isComposing) return;
+      if (e.key !== "Enter" || e.isComposing || this.capturing) return;
       e.preventDefault();
+      this.capturing = true;
+      input.disabled = true;
       try {
         const slug = await this.capture(project, input.value);
         const at = new Date().toTimeString().slice(0, 5);
@@ -59,6 +61,9 @@ Object.assign(BoardView.prototype, {
         await this.refresh();
       } catch (err) {
         show(err && err.message ? err.message : String(err));
+      } finally {
+        this.capturing = false;
+        input.disabled = false;
       }
     };
   }
