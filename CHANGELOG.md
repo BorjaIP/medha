@@ -7,6 +7,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-28
+
+- The Hermes package carries its nine skills as directories under `hermes/skills/`. The Agent
+  Plugins v1 loader reads them there and ignores a `skills` key in `plugin.json`, so the 0.7.0
+  package installed with no skill in it.
+- The `medha-run` skill runs `medha verify` before `medha review`, and `medha-done` documents
+  closing a merged batch: `queue --accept-merged`, `--merged <N>` and `lint --receipts`.
+
 ## [0.7.0] - 2026-12-28
 
 - The guides and diagrams now show how to use Medha with your own workflow. A task's
