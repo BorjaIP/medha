@@ -127,6 +127,11 @@ for dir in ../compat "$r" external; do
   echo "trace.docs: $dir" > "$MEDHA_CONFIG"
   "$trace" start "$r" >/dev/null 2>&1; [ "$?" = 2 ]; check "reject outside directory: $dir" "$?"
 done
+mkdir -p "$r/docs"
+echo kept > "$r/docs/tasks.md"
+echo 'trace.docs: docs/tasks.md' > "$MEDHA_CONFIG"
+"$trace" start "$r" >/dev/null 2>&1; [ "$?" = 2 ]; check "reject a file standing where the directory should be" "$?"
+[ -f "$r/docs/tasks.md" ]; check "reject: the file is left alone" "$?"
 : > "$MEDHA_CONFIG"
 
 r="$tmp/detached"; mkrepo "$r"; commit "$r" a.txt one; commit "$r" b.txt two

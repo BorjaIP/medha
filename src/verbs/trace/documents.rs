@@ -35,6 +35,9 @@ impl Documents {
         }
         let prefix = relative.join("/");
         let path = repo.join(&prefix);
+        if path.exists() && !path.is_dir() {
+            return Err(invalid_dir(dir));
+        }
         if path.is_dir() {
             let root = repo.canonicalize().map_err(|_| invalid_dir(dir))?;
             if !path.canonicalize().is_ok_and(|p| p.starts_with(root)) {
