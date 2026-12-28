@@ -9,6 +9,12 @@ Object.assign(BoardView.prototype, {
       this.error = describeError(err);
       console.error("Medha: cannot read the board", err);
     }
+    this.state = {};
+    try {
+      for (const p of this.projects) this.state[p.slug] = await this.plugin.loadState(p);
+    } catch (err) {
+      console.error("Medha: cannot read the night files", err);
+    }
     this.render();
   },
   banner(parent, message, failed) {

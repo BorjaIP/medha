@@ -77,7 +77,8 @@ function parseProject(text, slug, path) {
     cur.description = (cur.fields.description || "").trim();
     cur.acceptance = (cur.fields.acceptance || "").trim();
     cur.note = (cur.fields.note || "").trim();
-    cur.run = parseRun(cur.fields.run || "");
+    cur.runText = cur.fields.run || "";
+    cur.run = parseRun(cur.runText);
     const running = Boolean(cur.run.started) && !cur.run.ended;
     if (running && cur.status === "backlog") cur.openRun = true;
     else if (running && !STATUSES.includes(cur.status)) cur.status = "in-progress";
