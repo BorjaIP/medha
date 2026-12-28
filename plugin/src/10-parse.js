@@ -83,7 +83,8 @@ function parseProject(text, slug, path) {
     if (running && cur.status === "backlog") cur.openRun = true;
     else if (running && !STATUSES.includes(cur.status)) cur.status = "in-progress";
     else if (!STATUSES.includes(cur.status)) cur.status = "backlog";
-    cur.trace = parseTrace(cur.fields.trace || "");
+    cur.traceText = cur.fields.trace || "";
+    cur.trace = parseTrace(cur.traceText);
     delete cur.fields;
     project.tasks.push(cur);
     cur = null;

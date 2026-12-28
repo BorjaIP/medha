@@ -161,3 +161,8 @@
 .medha-capture-input { width: 100%; }
 .medha-capture-log { display: flex; flex-direction: column; gap: 2px; font-size: var(--font-ui-smaller); color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .medha-capture-error { color: var(--color-red); }
+
+.medha-stuck-row { padding: 8px 18px; display: flex; flex-direction: column; gap: 4px; }
+.medha-stuck-row .medha-side-row { padding: 0; }
+.medha-stuck-row button { margin-left: auto; flex: none; }
+.medha-stuck-why { color: var(--text-faint); font-size: var(--font-ui-smaller); }

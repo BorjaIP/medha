@@ -83,7 +83,8 @@ function parseProject(text, slug, path) {
     if (running && cur.status === "backlog") cur.openRun = true;
     else if (running && !STATUSES.includes(cur.status)) cur.status = "in-progress";
     else if (!STATUSES.includes(cur.status)) cur.status = "backlog";
-    cur.trace = parseTrace(cur.fields.trace || "");
+    cur.traceText = cur.fields.trace || "";
+    cur.trace = parseTrace(cur.traceText);
     delete cur.fields;
     project.tasks.push(cur);
     cur = null;
@@ -495,6 +496,7 @@ class BoardView extends ItemView {
     const main = grid.createDiv({ cls: "medha-main" });
     const side = grid.createDiv({ cls: "medha-side" });
     this.taskCard(main, tasks);
+    this.stuckCard(main, filterTasks(all, { owner: "all", project: s.project, query: "" }), now);
     this.progressCard(main);
     this.nightCard(side, now);
     this.reviewCard(side, filterTasks(all, { owner: "all", project: s.project, query: "" }));
@@ -1217,6 +1219,231 @@ Object.assign(BoardView.prototype, {
     }, 4);
   }
 });
+const BLOCK_RANK = { Title: 0, Description: 1, Acceptance: 2, Scope: 3, Run: 4, Worktree: 5, Baseline: 6, Trace: 7, Rejected: 8, Optimizing: 9, Note: 10, Budget: 11, Plan: 12, Origin: 14 };
+const CONTROL = /[\x00-\x08\x0b\x0c\x0e-\x1f]/;
+const CREDENTIAL = /\.env\b|(?:token|secret|passw(?:or)?d|api[-_ ]?key|credential)s?\s*[:=]|[A-Za-z0-9+/_-]{32,}|\b(?:ghp|gho|sk|xox[bp])[-_][A-Za-z0-9-]{10,}/i;
+
+const splitLines = (text) => text.match(/[^\n]*\n|[^\n]+/g) || [];
+const bare = (line) => line.replace(/\r?\n$/, "");
+const eolOf = (text) => ((text.match(/\r\n/g) || []).length > (text.match(/(?<!\r)\n/g) || []).length ? "\r\n" : "\n");
+
+function insertAfter(lines, at, text, eol) {
+  if (lines[at].endsWith("\n")) {
+    lines.splice(at + 1, 0, text + eol);
+  } else {
+    lines[at] += eol;
+    lines.splice(at + 1, 0, text);
+  }
+}
+
+function runIsOpen(run) {
+  return !run.split(" · ").some((part) => {
+    const p = part.trim();
+    return p.startsWith("ended ") && /^\d/.test(p.slice(6).trimStart());
+  });
+}
+
+function withEnded(run, ended) {
+  const parts = run.split(" · ").filter((p) => !p.trimStart().startsWith("ended"));
+  const at = parts.findIndex((p) => p.startsWith("started ") || p.startsWith("verified "));
+  if (at < 0) parts.push("ended " + ended);
+  else parts.splice(at + 1, 0, "ended " + ended);
+  return parts.join(" · ");
+}
+
+function releaseReason(reason) {
+  const why = String(reason).replace(/[\r\n\t]/g, " ").trim();
+  if (!why) throw new Error("A release needs a reason");
+  if (CONTROL.test(why)) throw new Error("The reason has control characters");
+  if (CREDENTIAL.test(why)) throw new Error("The reason looks like it names a credential: write it without");
+  return why;
+}
+
+function scanBlocks(lines, head) {
+  const blocks = [];
+  let lead = null;
+  let end = head + 1;
+  for (let i = head + 1; i < lines.length; i++) {
+    const line = bare(lines[i]);
+    if (/^[ \t]*$/.test(line)) continue;
+    if (!/^[ \t]/.test(line)) break;
+    const m = line.match(/^([ \t]*)\*\*([^*:]+):\*\*/);
+    if (m) blocks.push({ name: m[2], indent: m[1], line: i, end: i });
+    else if (end !== i) continue;
+    else if (blocks.length) blocks[blocks.length - 1].end = i;
+    else lead = i;
+    end = i + 1;
+  }
+  return { blocks, lead };
+}
+
+const blockValue = (lines, b) => lines.slice(b.line, b.end + 1)
+  .map((l, i) => (i ? bare(l) : bare(l).replace(/^[ \t]*\*\*[^*:]+:\*\*/, "")).trim()).filter(Boolean).join(" ");
+
+function releaseTask(text, slug, reason, now, drawn) {
+  const why = releaseReason(reason);
+  const lines = splitLines(text);
+  const tokens = (line) => bare(line).split(/[ \t]+/);
+  const head = lines.findIndex((l) => /^- \[[ xX]\] #task(?:[ \t]|$)/.test(bare(l)) && tokens(l).includes("slug::" + slug));
+  if (head < 0) throw new Error("Task not found: " + slug);
+  const statuses = tokens(lines[head]).filter((tok) => /^status::./.test(tok));
+  if (statuses.length !== 1) throw new Error(slug + " needs exactly one status:: field");
+  const status = statuses[0].slice(8);
+  if (drawn && status !== drawn) throw new Error("The row changed, refresh");
+  const { blocks, lead } = scanBlocks(lines, head);
+  const run = blocks.filter((b) => b.name === "Run").pop();
+  const value = run ? blockValue(lines, run) : "";
+  const open = Boolean(run) && runIsOpen(value);
+  if (!(status === "in-progress" || status === "blocked" || (status === "backlog" && open))) {
+    throw new Error(slug + " cannot be released: it is " + status + ", not in-progress, blocked or backlog with an open run (a task in review goes back with --reopen)");
+  }
+  if (open && run.end > run.line) throw new Error("A Run on several lines cannot be edited here: use medha done --release");
+  lines[head] = lines[head].replace(/(?<=[ \t])status::[^ \t\r\n]+/, "status::backlog").replace(/^- \[[xX]\]/, "- [ ]");
+  if (open) lines[run.line] = lines[run.line].replace(/^([ \t]*\*\*Run:\*\*) ?[^\r\n]*/, (_, pre) => pre + " " + withEnded(value, now) + " · released");
+  const upTo = blocks.filter((b) => (BLOCK_RANK[b.name] ?? 13) <= BLOCK_RANK.Note);
+  const anchor = upTo.length ? upTo[upTo.length - 1].end : (lead ?? head);
+  const indent = blocks.length ? blocks[0].indent : "  ";
+  insertAfter(lines, anchor, indent + "**Note:** Released: " + safeText(why), eolOf(text));
+  return lines.join("");
+}
+
+function appendReleased(logText, month, slug, reason, now) {
+  const line = "- " + now + " · released · " + slug + " · " + safeText(releaseReason(reason));
+  if (logText === null) return "# Log " + month + "\n\n" + line + "\n";
+  const lines = splitLines(logText);
+  if (!lines.length) return line;
+  insertAfter(lines, lines.length - 1, line, eolOf(logText));
+  return lines.join("");
+}
+
+Object.assign(module.exports, { releaseTask, appendReleased });
+const STUCK_HOURS = 48;
+
+function stuckRows(tasks, now) {
+  const rows = [];
+  for (const t of tasks) {
+    if (t.status !== "in-progress" && t.status !== "review") continue;
+    const plain = (t.traceText || "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/`/g, "");
+    const said = (word) => t.trace.prs.find((n) => new RegExp("(?:/pull/|PR #)" + n + "\\b[\\s·,:-]*(?:(?:was|is|got|has been)\\s+)?" + word + "\\b", "i").test(plain));
+    const last = toDate(stampOf(t));
+    const old = Boolean(last) && now - last > STUCK_HOURS * 3600000;
+    const done = "medha done --project " + t.project + " " + t.slug;
+    const add = (reason, action, command) => rows.push({ task: t, reason, action, command: command || "" });
+    const merged = t.status === "in-progress" && said("merged");
+    const closed = t.status === "in-progress" && said("closed");
+    if (merged) add("merged: PR #" + merged, "close", done + " --merged " + merged + ' --lesson "<lesson>"');
+    else if (closed) add("closed: PR #" + closed, "release");
+    else if (old && t.status === "review") add("stale: in review, last activity " + ago(last, now), "reopen", done + ' --reopen "<reason>"');
+    else if (old && !t.run.branch && !t.trace.pr) add("stuck: no branch and no PR, last activity " + ago(last, now), "release");
+    else if (old) add("stale: last activity " + ago(last, now), "release");
+  }
+  return rows;
+}
+
+class ReleaseModal extends Modal {
+  constructor(app, task, onSubmit) {
+    super(app);
+    this.task = task;
+    this.onSubmit = onSubmit;
+    this.reason = "";
+  }
+
+  onOpen() {
+    const { contentEl } = this;
+    contentEl.addClass("medha-modal");
+    contentEl.createEl("h2", { text: "Release this task?" });
+    richText(contentEl.createDiv({ cls: "medha-modal-hint" }), this.task.title);
+    new Setting(contentEl).setName("Reason").setDesc("Written to the task as a note and to the log. It goes back to the backlog.").addText((t) => {
+      t.onChange((v) => (this.reason = v));
+      t.inputEl.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); this.submit(); } });
+      setTimeout(() => t.inputEl.focus(), 0);
+    });
+    this.error = contentEl.createDiv({ cls: "medha-modal-error" });
+    const row = contentEl.createDiv({ cls: "modal-button-container" });
+    row.createEl("button", { cls: "mod-warning", text: "Release" }).onclick = () => this.submit();
+    row.createEl("button", { text: "Cancel" }).onclick = () => this.close();
+  }
+
+  async submit() {
+    if (!this.reason.trim()) {
+      this.error.setText("Write a reason first.");
+      return;
+    }
+    try {
+      await this.onSubmit(this.reason);
+      this.close();
+    } catch (e) {
+      this.error.setText(describeError(e));
+    }
+  }
+
+  onClose() {
+    this.contentEl.empty();
+  }
+}
+
+Object.assign(BoardView.prototype, {
+  stuckCard(parent, tasks, now) {
+    safeCard(this, parent, "Not moving", (card) => {
+      card.createDiv({ cls: "medha-card-head" }).createEl("h2", { text: "Not moving" });
+      const list = card.createDiv({ cls: "medha-side-list" });
+      const rows = stuckRows(tasks, now);
+      if (!rows.length) list.createDiv({ cls: "medha-empty", text: "nothing is stuck" });
+      else collapseList(list, rows, (r) => this.stuckEntry(list, r), 6);
+    });
+  },
+  stuckEntry(list, r) {
+    const t = r.task;
+    const row = list.createDiv({ cls: "medha-stuck-row" });
+    const line = row.createDiv({ cls: "medha-side-row" });
+    richText(line.createSpan({ cls: "medha-side-title" }), t.title);
+    line.createSpan({ cls: "medha-chip is-warn", text: r.reason });
+    const why = r.action === "release" ? this.leaseWhy(t.project) : "";
+    const label = { close: "Copy close command", reopen: "Copy reopen command", release: "Release" }[r.action];
+    const button = line.createEl("button", { cls: r.action === "release" ? "mod-warning" : "", text: label });
+    if (why) {
+      button.disabled = true;
+      row.createDiv({ cls: "medha-stuck-why", text: why });
+    }
+    button.onclick = r.action === "release"
+      ? () => new ReleaseModal(this.app, t, (reason) => this.releaseRow(t, reason)).open()
+      : async () => {
+        await navigator.clipboard.writeText(r.command);
+        new Notice("Command copied");
+      };
+  },
+  leaseWhy(slug) {
+    const state = (this.state || {})[slug];
+    const lock = state && state.lock;
+    if (!state || !("lock" in state) || (lock && lock.unavailable)) return "the night lease cannot be read in this vault";
+    if (lock && lock.error) return "the night lease could not be read: " + lock.error;
+    return lock ? "the night holds the lease" : "";
+  },
+  async releaseRow(t, reason, now = new Date()) {
+    const vault = this.app.vault;
+    const dir = t.path.replace(/\/project\.md$/, "");
+    if (!vault.adapter) throw new Error("This vault cannot tell whether the night holds the lease");
+    if (await vault.adapter.exists(dir + "/.medha/run.lock")) throw new Error("The night holds the lease (.medha/run.lock): try again when it ends");
+    const file = vault.getAbstractFileByPath(t.path);
+    if (!file) throw new Error("Project note not found: " + t.path);
+    const p = (n) => String(n).padStart(2, "0");
+    const stamp = now.getFullYear() + "-" + p(now.getMonth() + 1) + "-" + p(now.getDate()) + " " + p(now.getHours()) + ":" + p(now.getMinutes());
+    await vault.process(file, (data) => releaseTask(data, t.slug, reason, stamp, t.status));
+    try {
+      const month = stamp.slice(0, 7);
+      const at = dir + "/logs/" + month + ".md";
+      const log = vault.getAbstractFileByPath(at);
+      if (log) await vault.process(log, (data) => appendReleased(data, month, t.slug, reason, stamp));
+      else await vault.create(at, appendReleased(null, month, t.slug, reason, stamp));
+    } catch (err) {
+      new Notice(t.slug + " was released but not logged: " + describeError(err));
+    }
+    new Notice("Released: " + t.slug);
+    await this.refresh();
+  }
+});
+
+Object.assign(module.exports, { stuckRows });
 function parseCapture(line) {
   let type = "chore";
   const unknown = [];
