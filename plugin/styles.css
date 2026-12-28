@@ -147,3 +147,17 @@
 .medha-list::-webkit-scrollbar-track { background: transparent; }
 .medha-list::-webkit-scrollbar-thumb { background: var(--background-modifier-border); border-radius: 8px; }
 .medha-list::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
+
+.medha-night { padding: 0 18px 14px; display: flex; flex-direction: column; gap: 6px; }
+.medha-night-row { display: flex; align-items: center; gap: 8px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.medha-night-row.is-warn { color: var(--color-orange); }
+.medha-night-row.is-empty { color: var(--text-faint); }
+.medha-night-task { display: flex; align-items: center; gap: 8px; }
+.medha-night .medha-side-list { padding: 0; }
+.medha-night-pre { margin: 0; max-height: 240px; overflow: auto; white-space: pre-wrap; font-size: var(--font-ui-smaller); }
+.medha-night-pre.is-hidden { display: none; }
+
+.medha-stuck-row { padding: 8px 18px; display: flex; flex-direction: column; gap: 4px; }
+.medha-stuck-row .medha-side-row { padding: 0; }
+.medha-stuck-row button { margin-left: auto; flex: none; }
+.medha-stuck-why { color: var(--text-faint); font-size: var(--font-ui-smaller); }

@@ -77,12 +77,14 @@ function parseProject(text, slug, path) {
     cur.description = (cur.fields.description || "").trim();
     cur.acceptance = (cur.fields.acceptance || "").trim();
     cur.note = (cur.fields.note || "").trim();
-    cur.run = parseRun(cur.fields.run || "");
+    cur.runText = cur.fields.run || "";
+    cur.run = parseRun(cur.runText);
     const running = Boolean(cur.run.started) && !cur.run.ended;
     if (running && cur.status === "backlog") cur.openRun = true;
     else if (running && !STATUSES.includes(cur.status)) cur.status = "in-progress";
     else if (!STATUSES.includes(cur.status)) cur.status = "backlog";
-    cur.trace = parseTrace(cur.fields.trace || "");
+    cur.traceText = cur.fields.trace || "";
+    cur.trace = parseTrace(cur.traceText);
     delete cur.fields;
     project.tasks.push(cur);
     cur = null;
@@ -494,7 +496,9 @@ class BoardView extends ItemView {
     const main = grid.createDiv({ cls: "medha-main" });
     const side = grid.createDiv({ cls: "medha-side" });
     this.taskCard(main, tasks);
+    this.stuckCard(main, filterTasks(all, { owner: "all", project: s.project, query: "" }), now);
     this.progressCard(main);
+    this.nightCard(side, now);
     this.reviewCard(side, filterTasks(all, { owner: "all", project: s.project, query: "" }));
     this.notesCard(side, this.projects.find((p) => p.slug === s.project));
     this.activityCard(side, filterTasks(all, { owner: "all", project: s.project, query: "" }), now);
@@ -811,6 +815,12 @@ Object.assign(BoardView.prototype, {
       this.error = describeError(err);
       console.error("Medha: cannot read the board", err);
     }
+    this.state = {};
+    try {
+      for (const p of this.projects) this.state[p.slug] = await this.plugin.loadState(p);
+    } catch (err) {
+      console.error("Medha: cannot read the night files", err);
+    }
     this.render();
   },
   banner(parent, message, failed) {
@@ -969,3 +979,473 @@ class MedhaSettings extends PluginSettingTab {
 
 module.exports = MedhaPlugin;
 Object.assign(module.exports, { default: MedhaPlugin, BoardView, parseProject, summarize, filterTasks, sortTasks, ago, waiting, splitCode, slugify, uniqueSlug, safeText, buildTaskBlock, addTask, removeTask, runCommand, noteTitle, noteRows, describeError });
+const ROUND_END = /^\*\*Round-end:\*\*\s*(\d+)\s*·\s*ended\s+([^·]+?)\s*·\s*kpi\s+([^·]+?)\s*·\s*delta\s+(.+?)\s*$/;
+const DAY_NAMES = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+const OUTCOME_WORDS = /(?<![A-Za-z0-9_])outcome\s+(passed|ci|failed|budget-stop|aborted)(?![A-Za-z0-9_])/;
+
+function parseLoopLog(text) {
+  const rounds = [];
+  for (const line of String(text || "").split(/\r?\n/)) {
+    const m = line.match(ROUND_END);
+    if (m) rounds.push({ round: Number(m[1]), ended: m[2], kpi: m[3], delta: m[4] });
+  }
+  return rounds;
+}
+
+function digestSections(text) {
+  const sections = {};
+  let name = "";
+  for (const line of String(text || "").split(/\r?\n/)) {
+    const head = line.match(/^##\s+(.+?)\s*$/);
+    if (head) name = head[1].toLowerCase();
+    else if (name) (sections[name] = sections[name] || []).push(line);
+  }
+  return sections;
+}
+
+function tableRows(lines) {
+  const rows = (lines || []).filter((l) => l.trim().startsWith("|")).map((l) =>
+    l.trim().replace(/^\||\|$/g, "").split(/(?<!\\)\|/).map((c) => c.replace(/\\\|/g, "|").trim()));
+  return rows.slice(1).filter((r) => !r.every((c) => /^:?-+:?$/.test(c)));
+}
+
+function bullets(lines) {
+  return (lines || []).map((l) => l.match(/^\s*[-*]\s+(.*\S)\s*$/)).filter(Boolean).map((m) => m[1].replace(/\\\|/g, "|"))
+    .filter((w) => !/^nothing waits on you$/i.test(w));
+}
+
+function parseDigest(text, name) {
+  const body = String(text || "");
+  const sections = digestSections(body);
+  const dated = (name || "").match(/\d{4}-\d\d-\d\d/) || body.match(/^(?:# Night digest |End: )(\d{4}-\d\d-\d\d)/m);
+  const digest = { date: dated ? dated[1] || dated[0] : "", attempts: null, tasks: [], waits: [] };
+  if (sections.attempts) {
+    digest.tasks = tableRows(sections.attempts).map((r) => ({ slug: r[0], verdict: r[1] || "", pr: r[4] && r[4] !== "-" ? r[4] : "" }));
+    digest.attempts = digest.tasks.length;
+    digest.waits = bullets(sections["needs you"]);
+    return digest;
+  }
+  const count = body.match(/^- attempts:\s*(\d+)\s*$/m);
+  digest.tasks = tableRows(sections.tasks).map((r) => ({ slug: r[0], verdict: r[1] || "", pr: r[2] && r[2] !== "-" ? r[2] : "" }));
+  digest.attempts = count ? Number(count[1]) : null;
+  digest.waits = bullets(sections["what waits on you"]);
+  return digest;
+}
+
+function parseWindow(value) {
+  const clock = (s) => (/^([01]\d|2[0-3]):([0-5]\d)$/.test(s) ? Number(s.slice(0, 2)) * 60 + Number(s.slice(3)) : null);
+  const [from, to] = String(value).split("-");
+  const start = clock(from);
+  const end = clock(to);
+  if (start === null || end === null || String(value).split("-").length !== 2) throw new Error('night: expected HH:MM-HH:MM, got "' + value + '"');
+  if (start === end) throw new Error('night: "' + value + '" opens and closes at the same minute');
+  return { start, end };
+}
+
+function parseDays(value) {
+  const bad = () => new Error('night-days: expected a comma list or a range of mon..sun, got "' + value + '"');
+  const day = (s) => {
+    const at = DAY_NAMES.indexOf(s.trim());
+    if (at < 0) throw bad();
+    return at;
+  };
+  const days = new Set();
+  for (const item of String(value).split(",")) {
+    const [from, to] = item.includes("-") ? item.split(/-(.*)/s).slice(0, 2).map(day) : [day(item), day(item)];
+    for (let at = from; ; at = (at + 1) % 7) {
+      days.add(at);
+      if (at === to) break;
+    }
+  }
+  return days;
+}
+
+function parseNight(fm) {
+  return { window: fm.night ? parseWindow(fm.night) : null, days: fm["night-days"] ? parseDays(fm["night-days"]) : null };
+}
+
+function nextOpening(night, now) {
+  if (!night.window) return null;
+  const pad = (n) => String(n).padStart(2, "0");
+  for (let ahead = 0; ahead <= 7; ahead++) {
+    const at = new Date(now.getFullYear(), now.getMonth(), now.getDate() + ahead, Math.floor(night.window.start / 60), night.window.start % 60);
+    if (at > now && (!night.days || night.days.has((at.getDay() + 6) % 7))) {
+      return at.getFullYear() + "-" + pad(at.getMonth() + 1) + "-" + pad(at.getDate()) + " " + pad(at.getHours()) + ":" + pad(at.getMinutes());
+    }
+  }
+  return null;
+}
+
+function outcomeOf(t) {
+  for (const text of [t.runText, t.note]) {
+    const m = String(text || "").match(OUTCOME_WORDS);
+    if (m) return m[1];
+  }
+  return null;
+}
+
+function readyRows(project) {
+  const satisfied = (slug) => project.tasks.some((o) => o.slug === slug && (o.status === "done" || (o.status === "review" && outcomeOf(o) === "passed")));
+  const waitingOn = (t) => String(t.blocked_by || "").split(",").filter(Boolean).some((entry) =>
+    entry.startsWith("external:") ? entry.slice(9).trim() : !satisfied(entry));
+  return project.tasks.filter((t) => t.status === "backlog" && t.owner === "agent" && !waitingOn(t));
+}
+
+function safeCard(view, parent, title, draw) {
+  const card = parent.createDiv({ cls: "medha-card" });
+  try {
+    draw.call(view, card);
+  } catch (err) {
+    console.error("Medha: cannot draw " + title, err);
+    card.empty();
+    card.toggleClass("medha-error", true);
+    card.createDiv({ cls: "medha-empty", text: title + " could not be drawn: " + describeError(err) });
+  }
+  return card;
+}
+
+Object.assign(module.exports, { parseLoopLog, parseDigest, parseNight, nextOpening, readyRows, safeCard });
+async function attempt(read) {
+  try {
+    return await read();
+  } catch (err) {
+    console.error("Medha: cannot read a night file", err);
+    return { error: describeError(err) };
+  }
+}
+
+Object.assign(MedhaPlugin.prototype, {
+  async loadState(project) {
+    const vault = this.app.vault;
+    const adapter = vault.adapter;
+    const dir = project.path.replace(/\/project\.md$/, "");
+    const dot = (read) => (adapter ? attempt(read) : { unavailable: true });
+    const dotText = async (name) => {
+      const at = dir + "/.medha/" + name;
+      return (await adapter.exists(at)) ? { text: await adapter.read(at) } : null;
+    };
+    const state = {};
+    state.loop = await attempt(async () => {
+      const file = vault.getAbstractFileByPath(dir + "/loop.md");
+      if (!file) return null;
+      const text = await this.readNote(file);
+      return { text, fm: parseFrontmatter(text.split(/\r?\n/)).fm };
+    });
+    state.log = await dot(() => dotText("loop-log.md"));
+    state.lock = await dot(() => dotText("run.lock"));
+    state.night = await dot(async () => {
+      if (!(await adapter.exists(dir + "/.medha/night"))) return null;
+      const { files } = await adapter.list(dir + "/.medha/night");
+      return { names: files.map((f) => f.split("/").pop()).filter((n) => /^digest-.*\.md$/.test(n)).sort() };
+    });
+    state.digest = await attempt(async () => {
+      const [native] = (project.notes || []).filter((r) => !r.folder && /\/run-[^/]*\.md$/.test(r.path))
+        .sort((a, b) => (b.mtime || 0) - (a.mtime || 0) || b.path.localeCompare(a.path));
+      const file = native && vault.getAbstractFileByPath(native.path);
+      if (file) return { name: native.path.split("/").pop(), path: native.path, text: await this.readNote(file), native: true };
+      if (!state.night || state.night.error || state.night.unavailable) return state.night;
+      const name = state.night.names[state.night.names.length - 1];
+      return name ? { name, text: (await dotText("night/" + name)).text, native: false } : null;
+    });
+    return state;
+  }
+});
+Object.assign(BoardView.prototype, {
+  nightCard(parent, now) {
+    const s = this.plugin.settings;
+    const declares = (p) => (((this.state || {})[p.slug] || {}).loop || {}).fm?.night;
+    for (const p of this.projects) {
+      if (s.project === "all" ? declares(p) : p.slug === s.project) {
+        safeCard(this, parent, "Night · " + p.name, (card) => this.nightBody(card, p, now));
+      }
+    }
+  },
+  nightBody(card, project, now) {
+    const state = (this.state || {})[project.slug] || {};
+    card.createDiv({ cls: "medha-card-head" }).createEl("h2", { text: "Night · " + project.name });
+    const body = card.createDiv({ cls: "medha-night" });
+    const say = (text, cls) => body.createDiv({ cls: "medha-night-row" + (cls ? " " + cls : ""), text });
+    const failed = (what, part) => say(what + " could not be read: " + part.error, "is-warn");
+    const night = parseNight((state.loop && state.loop.fm) || {});
+    say(night.window ? "next " + (nextOpening(night, now) || "none") : "no night window declared");
+    if (!("lock" in state) || (state.lock && state.lock.unavailable)) {
+      say("Night files cannot be read in this vault.", "is-empty");
+      return;
+    }
+    if (!state.night && !state.digest) {
+      say("The loop has never run here.", "is-empty");
+      return;
+    }
+    const lock = state.lock;
+    if (lock && lock.error) failed("lease", lock);
+    else say("lease " + (lock ? "held by " + (lock.text.split(/\r?\n/)[0].trim() || "unknown") : "none"));
+    const rounds = state.log && state.log.text ? parseLoopLog(state.log.text) : [];
+    const last = rounds[rounds.length - 1];
+    if (state.log && state.log.error) failed("loop-log", state.log);
+    else say(last ? "round " + last.round + " · ended " + last.ended + " · kpi " + last.kpi + " · delta " + last.delta : "no rounds yet");
+    this.nightDigest(body, project, state.digest);
+  },
+  nightDigest(body, project, digest) {
+    if (!digest) {
+      body.createDiv({ cls: "medha-night-row is-empty", text: "no digest yet" });
+      return;
+    }
+    if (digest.error) {
+      body.createDiv({ cls: "medha-night-row is-warn", text: "digest could not be read: " + digest.error });
+      return;
+    }
+    const d = parseDigest(digest.text, digest.name);
+    const ready = readyRows(project).length;
+    const head = body.createDiv({ cls: "medha-night-row" });
+    head.createSpan({ text: "digest " + (d.date || digest.name) });
+    const key = "night#" + project.slug;
+    const pre = digest.native ? null : body.createEl("pre", { cls: "medha-night-pre" + (this.expanded.has(key) ? "" : " is-hidden"), text: digest.text });
+    const open = head.createEl("button", { cls: "medha-link", text: digest.native ? "Open digest" : "Show digest" });
+    open.onclick = async () => {
+      if (pre) {
+        this.expanded.has(key) ? this.expanded.delete(key) : this.expanded.add(key);
+        pre.toggleClass("is-hidden", !this.expanded.has(key));
+        return;
+      }
+      const file = this.app.vault.getAbstractFileByPath(digest.path);
+      if (file) await this.app.workspace.getLeaf("tab").openFile(file);
+    };
+    if (d.attempts === 0 && ready) body.createDiv({ cls: "medha-night-row is-warn", text: "idle: 0 attempts, " + ready + " ready" });
+    else body.createDiv({ cls: "medha-night-row", text: d.attempts === null ? "attempts unknown" : d.attempts + (d.attempts === 1 ? " attempt" : " attempts") });
+    const list = body.createDiv({ cls: "medha-side-list" });
+    collapseList(list, d.tasks, (t) => {
+      const r = list.createDiv({ cls: "medha-night-task" });
+      r.createSpan({ cls: "medha-side-title", text: t.slug });
+      r.createSpan({ cls: "medha-chip", text: t.verdict });
+    }, 4);
+  }
+});
+const BLOCK_RANK = { Title: 0, Description: 1, Acceptance: 2, Scope: 3, Run: 4, Worktree: 5, Baseline: 6, Trace: 7, Rejected: 8, Optimizing: 9, Note: 10, Budget: 11, Plan: 12, Origin: 14 };
+const CONTROL = /[\x00-\x08\x0b\x0c\x0e-\x1f]/;
+const CREDENTIAL = /\.env\b|(?:token|secret|passw(?:or)?d|api[-_ ]?key|credential)s?\s*[:=]|[A-Za-z0-9+/_-]{32,}|\b(?:ghp|gho|sk|xox[bp])[-_][A-Za-z0-9-]{10,}/i;
+
+const splitLines = (text) => text.match(/[^\n]*\n|[^\n]+/g) || [];
+const bare = (line) => line.replace(/\r?\n$/, "");
+const eolOf = (text) => ((text.match(/\r\n/g) || []).length > (text.match(/(?<!\r)\n/g) || []).length ? "\r\n" : "\n");
+
+function insertAfter(lines, at, text, eol) {
+  if (lines[at].endsWith("\n")) {
+    lines.splice(at + 1, 0, text + eol);
+  } else {
+    lines[at] += eol;
+    lines.splice(at + 1, 0, text);
+  }
+}
+
+function runIsOpen(run) {
+  return !run.split(" · ").some((part) => {
+    const p = part.trim();
+    return p.startsWith("ended ") && /^\d/.test(p.slice(6).trimStart());
+  });
+}
+
+function withEnded(run, ended) {
+  const parts = run.split(" · ").filter((p) => !p.trimStart().startsWith("ended"));
+  const at = parts.findIndex((p) => p.startsWith("started ") || p.startsWith("verified "));
+  if (at < 0) parts.push("ended " + ended);
+  else parts.splice(at + 1, 0, "ended " + ended);
+  return parts.join(" · ");
+}
+
+function releaseReason(reason) {
+  const why = String(reason).replace(/[\r\n\t]/g, " ").trim();
+  if (!why) throw new Error("A release needs a reason");
+  if (CONTROL.test(why)) throw new Error("The reason has control characters");
+  if (CREDENTIAL.test(why)) throw new Error("The reason looks like it names a credential: write it without");
+  return why;
+}
+
+function scanBlocks(lines, head) {
+  const blocks = [];
+  let lead = null;
+  let end = head + 1;
+  for (let i = head + 1; i < lines.length; i++) {
+    const line = bare(lines[i]);
+    if (/^[ \t]*$/.test(line)) continue;
+    if (!/^[ \t]/.test(line)) break;
+    const m = line.match(/^([ \t]*)\*\*([^*:]+):\*\*/);
+    if (m) blocks.push({ name: m[2], indent: m[1], line: i, end: i });
+    else if (end !== i) continue;
+    else if (blocks.length) blocks[blocks.length - 1].end = i;
+    else lead = i;
+    end = i + 1;
+  }
+  return { blocks, lead };
+}
+
+const blockValue = (lines, b) => lines.slice(b.line, b.end + 1)
+  .map((l, i) => (i ? bare(l) : bare(l).replace(/^[ \t]*\*\*[^*:]+:\*\*/, "")).trim()).filter(Boolean).join(" ");
+
+function releaseTask(text, slug, reason, now, drawn) {
+  const why = releaseReason(reason);
+  const lines = splitLines(text);
+  const tokens = (line) => bare(line).split(/[ \t]+/);
+  const head = lines.findIndex((l) => /^- \[[ xX]\] #task(?:[ \t]|$)/.test(bare(l)) && tokens(l).includes("slug::" + slug));
+  if (head < 0) throw new Error("Task not found: " + slug);
+  const statuses = tokens(lines[head]).filter((tok) => /^status::./.test(tok));
+  if (statuses.length !== 1) throw new Error(slug + " needs exactly one status:: field");
+  const status = statuses[0].slice(8);
+  if (drawn && status !== drawn) throw new Error("The row changed, refresh");
+  const { blocks, lead } = scanBlocks(lines, head);
+  const run = blocks.filter((b) => b.name === "Run").pop();
+  const value = run ? blockValue(lines, run) : "";
+  const open = Boolean(run) && runIsOpen(value);
+  if (!(status === "in-progress" || status === "blocked" || (status === "backlog" && open))) {
+    throw new Error(slug + " cannot be released: it is " + status + ", not in-progress, blocked or backlog with an open run (a task in review goes back with --reopen)");
+  }
+  if (open && run.end > run.line) throw new Error("A Run on several lines cannot be edited here: use medha done --release");
+  lines[head] = lines[head].replace(/(?<=[ \t])status::[^ \t\r\n]+/, "status::backlog").replace(/^- \[[xX]\]/, "- [ ]");
+  if (open) lines[run.line] = lines[run.line].replace(/^([ \t]*\*\*Run:\*\*) ?[^\r\n]*/, (_, pre) => pre + " " + withEnded(value, now) + " · released");
+  const upTo = blocks.filter((b) => (BLOCK_RANK[b.name] ?? 13) <= BLOCK_RANK.Note);
+  const anchor = upTo.length ? upTo[upTo.length - 1].end : (lead ?? head);
+  const indent = blocks.length ? blocks[0].indent : "  ";
+  insertAfter(lines, anchor, indent + "**Note:** Released: " + safeText(why), eolOf(text));
+  return lines.join("");
+}
+
+function appendReleased(logText, month, slug, reason, now) {
+  const line = "- " + now + " · released · " + slug + " · " + safeText(releaseReason(reason));
+  if (logText === null) return "# Log " + month + "\n\n" + line + "\n";
+  const lines = splitLines(logText);
+  if (!lines.length) return line;
+  insertAfter(lines, lines.length - 1, line, eolOf(logText));
+  return lines.join("");
+}
+
+Object.assign(module.exports, { releaseTask, appendReleased });
+const STUCK_HOURS = 48;
+const escapeRegExp = (text) => String(text).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+function stuckRows(tasks, now) {
+  const rows = [];
+  for (const t of tasks) {
+    if (t.status !== "in-progress" && t.status !== "review") continue;
+    const plain = (t.traceText || "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/`/g, "");
+    const said = (word) => t.trace.prs.find((n) => new RegExp("(?:/pull/|PR #)" + escapeRegExp(n) + "(?!\\w)[\\s·,:-]*(?:(?:was|is|got|has been)\\s+)?" + word + "\\b", "i").test(plain));
+    const last = toDate(stampOf(t));
+    const old = Boolean(last) && now - last > STUCK_HOURS * 3600000;
+    const done = "medha done --project " + t.project + " " + t.slug;
+    const add = (reason, action, command) => rows.push({ task: t, reason, action, command: command || "" });
+    const merged = t.status === "in-progress" && said("merged");
+    const closed = t.status === "in-progress" && said("closed");
+    if (merged) add("merged: PR #" + merged, "close", done + " --merged " + merged + ' --lesson "<lesson>"');
+    else if (closed) add("closed: PR #" + closed, "release");
+    else if (old && t.status === "review") add("stale: in review, last activity " + ago(last, now), "reopen", done + ' --reopen "<reason>"');
+    else if (old && !t.run.branch && !t.trace.pr) add("stuck: no branch and no PR, last activity " + ago(last, now), "release");
+    else if (old) add("stale: last activity " + ago(last, now), "release");
+  }
+  return rows;
+}
+
+class ReleaseModal extends Modal {
+  constructor(app, task, onSubmit) {
+    super(app);
+    this.task = task;
+    this.onSubmit = onSubmit;
+    this.reason = "";
+  }
+
+  onOpen() {
+    const { contentEl } = this;
+    contentEl.addClass("medha-modal");
+    contentEl.createEl("h2", { text: "Release this task?" });
+    richText(contentEl.createDiv({ cls: "medha-modal-hint" }), this.task.title);
+    new Setting(contentEl).setName("Reason").setDesc("Written to the task as a note and to the log. It goes back to the backlog.").addText((t) => {
+      t.onChange((v) => (this.reason = v));
+      t.inputEl.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); this.submit(); } });
+      setTimeout(() => t.inputEl.focus(), 0);
+    });
+    this.error = contentEl.createDiv({ cls: "medha-modal-error" });
+    const row = contentEl.createDiv({ cls: "modal-button-container" });
+    row.createEl("button", { cls: "mod-warning", text: "Release" }).onclick = () => this.submit();
+    row.createEl("button", { text: "Cancel" }).onclick = () => this.close();
+  }
+
+  async submit() {
+    if (!this.reason.trim()) {
+      this.error.setText("Write a reason first.");
+      return;
+    }
+    try {
+      await this.onSubmit(this.reason);
+      this.close();
+    } catch (e) {
+      this.error.setText(describeError(e));
+    }
+  }
+
+  onClose() {
+    this.contentEl.empty();
+  }
+}
+
+Object.assign(BoardView.prototype, {
+  stuckCard(parent, tasks, now) {
+    safeCard(this, parent, "Not moving", (card) => {
+      card.createDiv({ cls: "medha-card-head" }).createEl("h2", { text: "Not moving" });
+      const list = card.createDiv({ cls: "medha-side-list" });
+      const rows = stuckRows(tasks, now);
+      if (!rows.length) list.createDiv({ cls: "medha-empty", text: "nothing is stuck" });
+      else collapseList(list, rows, (r) => this.stuckEntry(list, r), 6);
+    });
+  },
+  stuckEntry(list, r) {
+    const t = r.task;
+    const row = list.createDiv({ cls: "medha-stuck-row" });
+    const line = row.createDiv({ cls: "medha-side-row" });
+    richText(line.createSpan({ cls: "medha-side-title" }), t.title);
+    line.createSpan({ cls: "medha-chip is-warn", text: r.reason });
+    const why = r.action === "release" ? this.leaseWhy(t.project) : "";
+    const label = { close: "Copy close command", reopen: "Copy reopen command", release: "Release" }[r.action];
+    const button = line.createEl("button", { cls: r.action === "release" ? "mod-warning" : "", text: label });
+    if (why) {
+      button.disabled = true;
+      row.createDiv({ cls: "medha-stuck-why", text: why });
+    }
+    button.onclick = r.action === "release"
+      ? () => new ReleaseModal(this.app, t, (reason) => this.releaseRow(t, reason)).open()
+      : async () => {
+        await navigator.clipboard.writeText(r.command);
+        new Notice("Command copied");
+      };
+  },
+  leaseWhy(slug) {
+    const state = (this.state || {})[slug];
+    const lock = state && state.lock;
+    if (!state || !("lock" in state) || (lock && lock.unavailable)) return "the night lease cannot be read in this vault";
+    if (lock && lock.error) return "the night lease could not be read: " + lock.error;
+    return lock ? "the night holds the lease" : "";
+  },
+  async releaseRow(t, reason, now = new Date()) {
+    const vault = this.app.vault;
+    const dir = t.path.replace(/\/project\.md$/, "");
+    if (!vault.adapter) throw new Error("This vault cannot tell whether the night holds the lease");
+    if (await vault.adapter.exists(dir + "/.medha/run.lock")) throw new Error("The night holds the lease (.medha/run.lock): try again when it ends");
+    const file = vault.getAbstractFileByPath(t.path);
+    if (!file) throw new Error("Project note not found: " + t.path);
+    const p = (n) => String(n).padStart(2, "0");
+    const stamp = now.getFullYear() + "-" + p(now.getMonth() + 1) + "-" + p(now.getDate()) + " " + p(now.getHours()) + ":" + p(now.getMinutes());
+    await vault.process(file, (data) => releaseTask(data, t.slug, reason, stamp, t.status));
+    try {
+      const month = stamp.slice(0, 7);
+      const at = dir + "/logs/" + month + ".md";
+      const log = vault.getAbstractFileByPath(at);
+      if (log) await vault.process(log, (data) => appendReleased(data, month, t.slug, reason, stamp));
+      else {
+        if (!(await vault.adapter.exists(dir + "/logs"))) await vault.createFolder(dir + "/logs");
+        await vault.create(at, appendReleased(null, month, t.slug, reason, stamp));
+      }
+    } catch (err) {
+      new Notice(t.slug + " was released but not logged: " + describeError(err));
+    }
+    new Notice("Released: " + t.slug);
+    await this.refresh();
+  }
+});
+
+Object.assign(module.exports, { stuckRows });
