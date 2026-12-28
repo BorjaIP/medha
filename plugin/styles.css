@@ -156,3 +156,8 @@
 .medha-night .medha-side-list { padding: 0; }
 .medha-night-pre { margin: 0; max-height: 240px; overflow: auto; white-space: pre-wrap; font-size: var(--font-ui-smaller); }
 .medha-night-pre.is-hidden { display: none; }
+
+.medha-capture { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
+.medha-capture-input { width: 100%; }
+.medha-capture-log { display: flex; flex-direction: column; gap: 2px; font-size: var(--font-ui-smaller); color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.medha-capture-error { color: var(--color-red); }
