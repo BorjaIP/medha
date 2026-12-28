@@ -57,6 +57,7 @@ class BoardView extends ItemView {
     const side = grid.createDiv({ cls: "medha-side" });
     this.taskCard(main, tasks);
     this.progressCard(main);
+    this.nightCard(side, now);
     this.reviewCard(side, filterTasks(all, { owner: "all", project: s.project, query: "" }));
     this.notesCard(side, this.projects.find((p) => p.slug === s.project));
     this.activityCard(side, filterTasks(all, { owner: "all", project: s.project, query: "" }), now);
