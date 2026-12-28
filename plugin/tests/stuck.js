@@ -165,4 +165,13 @@ t("a project with no logs folder gets the folder and the same bytes as medha don
   assert.ok(bytes(a, "logs/2026-12.md", "nolog").toString().endsWith("- 2026-12-28 22:00 · released · closed-pr · r\n"));
 });
 
+t("a reference with a dot or a parenthesis neither throws nor over-matches", () => {
+  const task = (pr, trace) => ({ slug: "x", project: "p", status: "in-progress", run: { started: "2026-12-28 20:00" }, trace: { prs: [pr], pr }, traceText: trace });
+  const classify = (pr, trace) => stuckRows([task(pr, trace)], at(NOW)).map((r) => r.action);
+  assert.deepStrictEqual(classify("101", "PR #101 merged"), ["close"]);
+  assert.deepStrictEqual(classify("10.1(", "PR #10.1( merged"), ["close"]);
+  assert.deepStrictEqual(classify("1.1", "PR #101 merged"), []);
+  assert.deepStrictEqual(classify("1+", "PR #111 closed"), []);
+});
+
 finish("plugin stuck.js");
