@@ -156,3 +156,6 @@
 .medha-night .medha-side-list { padding: 0; }
 .medha-night-pre { margin: 0; max-height: 240px; overflow: auto; white-space: pre-wrap; font-size: var(--font-ui-smaller); }
 .medha-night-pre.is-hidden { display: none; }
+.medha-wait-tabs { margin: 0 18px 8px; }
+.medha-card .is-hidden { display: none; }
+.medha-empty.is-warn { color: var(--color-orange); }
