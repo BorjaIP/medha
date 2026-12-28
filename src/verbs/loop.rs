@@ -89,17 +89,19 @@ pub(crate) fn run_limits(dir: &std::path::Path) -> Result<RunLimits, MedhaError>
         Err(err) => return Err(crate::verbs::io_failure(&path, &err)),
     };
     let mut declared = false;
-    for line in text
+    for (index, line) in text
         .lines()
         .skip(1)
         .take_while(|line| line.trim_end() != "---")
+        .enumerate()
     {
         match frontmatter::key_at(line, false) {
             Some(("max-fails" | "task-wall", _)) => declared = true,
             Some(("boundary", value)) => {
-                if let Ok(value) = format::scalar(value) {
-                    limits.boundaries.push(value);
-                }
+                let value = format::scalar(value).map_err(|why| {
+                    frontmatter::problem(&path, Some(index + 2), &format!("boundary: {why}"))
+                })?;
+                limits.boundaries.push(value);
             }
             _ => {}
         }
@@ -224,6 +226,23 @@ mod tests {
     use super::contract::Contract;
     use super::log::Logged;
     use super::measure::measure;
+
+    #[test]
+    fn a_boundary_that_does_not_parse_is_refused_at_its_line()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let dir = std::env::temp_dir().join(format!("medha-limits-{}", std::process::id()));
+        std::fs::create_dir_all(&dir)?;
+        std::fs::write(dir.join("loop.md"), "---\nboundary: \"no new deps\n---\n")?;
+        let Some(err) = super::run_limits(&dir).err() else {
+            return Err("a malformed boundary was dropped".into());
+        };
+        assert!(
+            format!("{err}").contains(":2: boundary: unterminated quote"),
+            "{err}"
+        );
+        std::fs::remove_dir_all(&dir)?;
+        Ok(())
+    }
 
     fn contract(stop: Option<&str>) -> Contract {
         Contract {
