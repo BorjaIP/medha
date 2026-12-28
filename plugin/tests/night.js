@@ -85,6 +85,15 @@ t("idle counts the ready rows the way medha ready does", async () => {
   assert.ok(nightCard(view).texts().includes("idle: 0 attempts, " + ready.length + " ready"));
 });
 
+t("readyRows agrees with medha ready on an external blocker and on review rows that passed or failed", async () => {
+  const vault = fakeVault(path.join(__dirname, "fixtures", "ready"));
+  const { view } = boardView(vault, { project: "shapes" });
+  await quiet(() => view.refresh());
+  const printed = JSON.parse(medha(["ready", "--project", "shapes", "--json"], vault).stdout).map((x) => x.slug);
+  assert.deepStrictEqual(printed, ["plain", "after-passed"]);
+  assert.deepStrictEqual(readyRows(view.projects.find((p) => p.slug === "shapes")).map((x) => x.slug), printed);
+});
+
 t("nextOpening equals the next line of medha nightly due for seven clocks", async () => {
   const vault = fakeVault(fixture);
   const declare = (fm) => {
