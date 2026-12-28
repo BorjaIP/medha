@@ -27,7 +27,7 @@ pub(super) struct Pick {
     pub(super) title: String,
     pub(super) kind: String,
     pub(super) description: String,
-    pub(super) acceptance: String,
+    pub(super) brief: super::text::Brief,
     base: Option<String>,
     predecessors: Vec<(String, String)>,
     attempt: u64,
@@ -72,7 +72,7 @@ pub(super) fn pick(doc: &Document, task: &TaskBlock) -> Pick {
         title: block_of(task, &BlockKind::Title).to_owned(),
         kind: field_of(task, "type").to_owned(),
         description: block_of(task, &BlockKind::Description).to_owned(),
-        acceptance: block_of(task, &BlockKind::Acceptance).to_owned(),
+        brief: super::text::Brief::read(doc, task),
         budget,
         predecessors: crate::verbs::split_blockers(task)
             .0
@@ -169,7 +169,7 @@ pub(super) fn checkout(ctx: &Ctx, pick: &Pick, mode: Mode) -> Result<worktree::W
 }
 
 pub(super) fn skip_reason(pick: &Pick, fallback: bool) -> Option<String> {
-    if pick.description.trim().is_empty() && pick.acceptance.trim().is_empty() {
+    if pick.description.trim().is_empty() && pick.brief.acceptance.trim().is_empty() {
         return Some("skipped: no-brief".into());
     }
     match &pick.problem {

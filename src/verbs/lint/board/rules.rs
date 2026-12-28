@@ -14,7 +14,7 @@ impl Scan {
         if let Some((line, len)) = task.description
             && len > 600
         {
-            self.warn(line, format!("description is {len} chars (over 600); move the detail to the odd/ task document and keep a short summary"));
+            self.warn(line, format!("description is {len} chars (over 600); move the detail to notes/ and keep a short summary"));
         }
         for (key, allowed) in [
             ("owner", &["me", "agent"][..]),

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg viewBox="0 0 1040 620" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="medha-flow-title medha-flow-desc" id="medha-flow-root">
   <title id="medha-flow-title">How a Medha task flows</title>
-  <desc id="medha-flow-desc">Swimlane diagram: the human runs /medha-run, Medha records the task first in the Obsidian vault, gentle-ai ODD does the work in the repo and mirrors it to Engram, Medha traces the run from git and moves it to review, the human closes it with /medha-done, and /medha-archive moves done tasks to the monthly log.</desc>
+  <desc id="medha-flow-desc">Swimlane diagram: the human runs /medha-run, Medha records the task first in the Obsidian vault, the harness works in the repository and may save notes, Medha traces the run from git and moves it to review, the human closes it with /medha-done, and /medha-archive moves done tasks to archived.md.</desc>
   <defs>
       <style>#medha-flow-root { --color-paper:  #ffffff;
       --color-ink:    #0a0a0a;
@@ -29,7 +29,7 @@
   <line x1="152" y1="40" x2="152" y2="540" stroke="#0a0a0a" stroke-opacity="0.30" stroke-width="1"/>
   <text class="ey" x="52" y="84" fill="#0a0a0a">YOU</text>
     <text class="ln" x="52" y="100" fill="#595959">the human</text>
-  <text class="ey" x="52" y="228" fill="#0a0a0a">GENTLE-AI</text>
+  <text class="ey" x="52" y="228" fill="#0a0a0a">HARNESS</text>
     <text class="ln" x="52" y="244" fill="#595959">execution,</text>
     <text class="ln" x="52" y="258" fill="#595959">memory</text>
   <text class="ey" x="52" y="428" fill="#0a0a0a">MEDHA</text>
@@ -65,8 +65,8 @@
     <text class="sb" x="392.0" y="399" fill="#595959" text-anchor="middle">init guard + task</text>
   <rect x="452" y="260" width="192" height="64" rx="6" fill="#ffffff"/>
     <rect x="452" y="260" width="192" height="64" rx="6" fill="#ffffff" stroke="#0a0a0a" stroke-width="1"/>
-    <text class="nm" x="548.0" y="286" fill="#0a0a0a" text-anchor="middle">ODD does the work</text>
-    <text class="sb" x="548.0" y="303" fill="#595959" text-anchor="middle">explore · odd doc · commits</text>
+    <text class="nm" x="548.0" y="286" fill="#0a0a0a" text-anchor="middle">Do the work</text>
+    <text class="sb" x="548.0" y="303" fill="#595959" text-anchor="middle">task document · commits</text>
   <rect x="640" y="356" width="152" height="64" rx="6" fill="#ffffff"/>
     <rect x="640" y="356" width="152" height="64" rx="6" fill="#ffffff" stroke="#0a0a0a" stroke-width="1"/>
     <text class="nm" x="716.0" y="382" fill="#0a0a0a" text-anchor="middle">Trace the run</text>
@@ -82,11 +82,11 @@
   <rect x="380" y="160" width="152" height="64" rx="6" fill="#ffffff"/>
     <rect x="380" y="160" width="152" height="64" rx="6" fill="#0a0a0a" fill-opacity="0.05" stroke="#404040" stroke-width="1"/>
     <text class="nm" x="456.0" y="186" fill="#0a0a0a" text-anchor="middle">Code repo</text>
-    <text class="sb" x="456.0" y="203" fill="#595959" text-anchor="middle">odd/tasks/&lt;slug&gt;.md</text>
+    <text class="sb" x="456.0" y="203" fill="#595959" text-anchor="middle">code and documents</text>
   <rect x="556" y="160" width="152" height="64" rx="6" fill="#ffffff"/>
     <rect x="556" y="160" width="152" height="64" rx="6" fill="#0a0a0a" fill-opacity="0.05" stroke="#404040" stroke-width="1"/>
-    <text class="nm" x="632.0" y="186" fill="#0a0a0a" text-anchor="middle">Engram</text>
-    <text class="sb" x="632.0" y="203" fill="#595959" text-anchor="middle">odd/&lt;slug&gt;/tasks</text>
+    <text class="nm" x="632.0" y="186" fill="#0a0a0a" text-anchor="middle">Agent memory</text>
+    <text class="sb" x="632.0" y="203" fill="#595959" text-anchor="middle">optional notes</text>
   <rect x="316" y="468" width="660" height="56" rx="6" fill="#ffffff"/>
     <rect x="316" y="468" width="660" height="56" rx="6" fill="#0a0a0a" fill-opacity="0.05" stroke="#404040" stroke-width="1"/>
     <text class="nm" x="646" y="490" fill="#0a0a0a" text-anchor="middle">Obsidian vault</text>

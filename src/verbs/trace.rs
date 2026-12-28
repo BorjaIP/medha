@@ -1,3 +1,6 @@
+mod documents;
+
+use documents::Documents;
 use std::collections::HashSet;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -9,7 +12,7 @@ use serde_json::json;
 use crate::cli::{Cli, TraceAction};
 use crate::clock::Clock;
 use crate::error::MedhaError;
-use crate::verbs::{Ran, VerbOutput, git_output, json_pretty, run_with_timeout, stamp};
+use crate::verbs::{Ran, VerbOutput, git_output, run_with_timeout, stamp};
 
 const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbf2158";
 const GH_TIMEOUT: Duration = Duration::from_secs(15);
@@ -40,30 +43,6 @@ fn branch_of(repo: &Path) -> String {
         Some(sha) => format!("detached@{sha}"),
         None => "(no commits)".to_owned(),
     }
-}
-
-fn snapshot(repo: &Path) -> Vec<(String, String)> {
-    let dir = repo.join("odd").join("tasks");
-    let Ok(entries) = std::fs::read_dir(&dir) else {
-        return Vec::new();
-    };
-    let mut docs: Vec<(String, String)> = entries
-        .filter_map(Result::ok)
-        .filter(|entry| entry.path().is_file())
-        .filter_map(|entry| {
-            let name = entry.file_name().to_string_lossy().into_owned();
-            name.ends_with(".md").then(|| {
-                let hash = git_output(
-                    repo,
-                    &["hash-object", "--", &entry.path().to_string_lossy()],
-                )
-                .unwrap_or_default();
-                (format!("odd/tasks/{name}"), hash)
-            })
-        })
-        .collect();
-    docs.sort_by(|a, b| a.0.as_bytes().cmp(b.0.as_bytes()));
-    docs
 }
 
 fn shortstat(repo: &Path, args: &[&str]) -> String {
@@ -114,57 +93,58 @@ pub fn run(
     cli: &Cli,
     action: &TraceAction,
     clock: &dyn Clock,
-    _env: &dyn Fn(&str) -> Option<OsString>,
+    env: &dyn Fn(&str) -> Option<OsString>,
 ) -> Result<VerbOutput, MedhaError> {
+    let repo = resolve_repo(match action {
+        TraceAction::Start { repo } | TraceAction::Finish { repo, .. } => repo,
+    })?;
+    let docs = Documents::read(&repo, env)?;
     match action {
-        TraceAction::Start { repo } => start(cli, repo, clock),
+        TraceAction::Start { .. } => Ok(start(cli, &repo, clock, &docs)),
         TraceAction::Finish {
-            repo,
+            repo: _,
             base_sha,
             start_output_file,
             slug,
             pr,
         } => finish(
             cli,
-            repo,
+            &repo,
             base_sha,
             start_output_file,
             slug.as_deref(),
             *pr,
             clock,
+            &docs,
         ),
     }
 }
 
-fn start(cli: &Cli, repo: &Path, clock: &dyn Clock) -> Result<VerbOutput, MedhaError> {
-    let repo = resolve_repo(repo)?;
-    let branch = branch_of(&repo);
-    let base = git_output(&repo, &["rev-parse", "--short", "HEAD"]).unwrap_or_default();
+fn start(cli: &Cli, repo: &Path, clock: &dyn Clock, docs: &Documents) -> VerbOutput {
+    let branch = branch_of(repo);
+    let base = git_output(repo, &["rev-parse", "--short", "HEAD"]).unwrap_or_default();
     let started = stamp(clock);
-    let docs = snapshot(&repo);
     let repo_text = repo.display().to_string();
 
     if cli.json {
         let snapshots: Vec<_> = docs
+            .snapshots
             .iter()
             .map(|(path, hash)| json!({"hash": hash, "path": path}))
             .collect();
-        return Ok(VerbOutput::new(
-            json_pretty(&json!({
-                "base": base,
-                "branch": branch,
-                "odd_snapshots": snapshots,
-                "repo": repo_text,
-                "started": started,
-            })),
-            String::new(),
-        ));
+        return docs.json(json!({
+            "base": base,
+            "branch": branch,
+            "doc_snapshots": snapshots,
+            "repo": repo_text,
+            "started": started,
+        }));
     }
     let mut out = format!("repo={repo_text}\nbranch={branch}\nbase={base}\nstarted={started}\n");
-    for (path, hash) in &docs {
-        out.push_str(&format!("odd_snapshot={path}\t{hash}\n"));
+    for (path, hash) in &docs.snapshots {
+        docs.field(&mut out, "doc_snapshot", &format!("{path}\t{hash}"));
     }
-    Ok(VerbOutput::new(out, String::new()))
+    docs.output(out)
 }
 
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
@@ -176,8 +156,8 @@ fn finish(
     slug: Option<&str>,
     want_pr: bool,
     clock: &dyn Clock,
+    docs: &Documents,
 ) -> Result<VerbOutput, MedhaError> {
-    let repo = resolve_repo(repo)?;
     let start_text = std::fs::read(start_file)
         .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
         .map_err(|_| {
@@ -187,57 +167,50 @@ fn finish(
             ))
         })?;
     let ended = stamp(clock);
-    let branch = branch_of(&repo);
+    let branch = branch_of(repo);
 
     let (mut commits, mut stat_committed, mut stat_uncommitted) =
         (String::new(), String::new(), String::new());
-    if git_output(&repo, &["rev-parse", "--verify", "-q", "HEAD"]).is_some() {
+    if git_output(repo, &["rev-parse", "--verify", "-q", "HEAD"]).is_some() {
         let range = if base.is_empty() {
             "HEAD".to_owned()
         } else {
             format!("{base}..HEAD")
         };
-        commits = git_output(&repo, &["rev-list", "--reverse", "--abbrev-commit", &range])
+        commits = git_output(repo, &["rev-list", "--reverse", "--abbrev-commit", &range])
             .unwrap_or_default()
             .lines()
             .collect::<Vec<_>>()
             .join(",");
         let from = if base.is_empty() { EMPTY_TREE } else { base };
-        stat_committed = shortstat(&repo, &["diff", "--shortstat", from, "HEAD"]);
-        stat_uncommitted = shortstat(&repo, &["diff", "--shortstat", "HEAD"]);
+        stat_committed = shortstat(repo, &["diff", "--shortstat", from, "HEAD"]);
+        stat_uncommitted = shortstat(repo, &["diff", "--shortstat", "HEAD"]);
     }
 
     let old: HashSet<&str> = start_text
         .lines()
-        .filter_map(|line| line.strip_prefix("odd_snapshot="))
+        .filter_map(|line| {
+            line.strip_prefix("doc_snapshot=")
+                .or_else(|| line.strip_prefix("odd_snapshot="))
+        })
         .map(|line| line.trim_end_matches('\r'))
         .collect();
-    let changed: Vec<String> = snapshot(&repo)
-        .into_iter()
-        .filter(|(path, hash)| !old.contains(format!("{path}\t{hash}").as_str()))
-        .map(|(path, _)| path)
-        .collect();
-
-    let mut ordered: Vec<String> = Vec::new();
-    let own = slug
-        .filter(|s| !s.is_empty())
-        .map(|s| format!("odd/tasks/{s}.md"))
-        .filter(|rel| repo.join(rel).is_file());
-    if let Some(rel) = &own {
-        ordered.push(rel.clone());
+    let own = slug.map(|s| format!("{s}.md"));
+    let mut ordered = Vec::new();
+    for (path, hash) in &docs.snapshots {
+        if own.as_deref() == path.rsplit('/').next() {
+            ordered.insert(0, path.as_str());
+        } else if !old.contains(format!("{path}\t{hash}").as_str()) {
+            ordered.push(path.as_str());
+        }
     }
-    ordered.extend(
-        changed
-            .into_iter()
-            .filter(|path| Some(path) != own.as_ref()),
-    );
 
     let repo_text = repo.display().to_string();
     let links: Vec<String> = ordered
         .iter()
         .map(|rel| unc_link(&format!("{repo_text}/{rel}")))
         .collect();
-    let pr = want_pr.then(|| pull_request(&repo, &branch));
+    let pr = want_pr.then(|| pull_request(repo, &branch));
 
     if cli.json {
         let commit_list: Vec<&str> = if commits.is_empty() {
@@ -245,25 +218,22 @@ fn finish(
         } else {
             commits.split(',').collect()
         };
-        return Ok(VerbOutput::new(
-            json_pretty(&json!({
-                "branch": branch,
-                "commits": commit_list,
-                "diffstat_committed": stat_committed,
-                "diffstat_uncommitted": stat_uncommitted,
-                "ended": ended,
-                "odd_docs": ordered,
-                "pr": pr,
-                "unc_links": links,
-            })),
-            String::new(),
-        ));
+        return Ok(docs.json(json!({
+            "branch": branch,
+            "commits": commit_list,
+            "diffstat_committed": stat_committed,
+            "diffstat_uncommitted": stat_uncommitted,
+            "ended": ended,
+            "docs": ordered,
+            "pr": pr,
+            "unc_links": links,
+        })));
     }
     let mut out = format!(
         "ended={ended}\nbranch={branch}\ncommits={commits}\ndiffstat_committed={stat_committed}\ndiffstat_uncommitted={stat_uncommitted}\n"
     );
     for rel in &ordered {
-        out.push_str(&format!("odd_doc={rel}\n"));
+        docs.field(&mut out, "doc", rel);
     }
     for link in &links {
         out.push_str(&format!("unc_link={link}\n"));
@@ -271,5 +241,5 @@ fn finish(
     if let Some(pr) = &pr {
         out.push_str(&format!("pr={pr}\n"));
     }
-    Ok(VerbOutput::new(out, String::new()))
+    Ok(docs.output(out))
 }

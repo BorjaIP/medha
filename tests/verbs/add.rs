@@ -86,6 +86,33 @@ fn every_option_lands_on_the_task() -> TestResult {
 }
 
 #[test]
+fn goal_and_verify_are_independent_task_fields() -> TestResult {
+    let scratch = Scratch::new("add-goal")?;
+    let file = board(&scratch)?;
+    for (slug, flags, expected) in [
+        ("goal", &["--goal"][..], "mode::goal"),
+        ("check", &["--verify", "./test.sh"], "verify::./test.sh"),
+        (
+            "both",
+            &["--goal", "--verify", "./test.sh"],
+            "mode::goal verify::./test.sh",
+        ),
+    ] {
+        let mut args = vec!["add", slug, "--project", "atlas"];
+        args.extend_from_slice(flags);
+        let out = scratch.run(&args)?;
+        assert_eq!(out.code, 0, "{}", out.stderr);
+        let text = read(&file)?;
+        assert!(
+            text.contains(&format!("slug::{slug} {expected}\n")),
+            "{text}"
+        );
+    }
+    assert_eq!(scratch.run(&["lint", &file.display().to_string()])?.code, 0);
+    Ok(())
+}
+
+#[test]
 fn a_crlf_bom_board_keeps_its_bytes() -> TestResult {
     let scratch = Scratch::new("add-crlf")?;
     let text = format!(
@@ -187,7 +214,10 @@ fn bad_input_is_refused_before_anything_is_written() -> TestResult {
     let scratch = Scratch::new("add-invalid")?;
     let file = board(&scratch)?;
     let before = fs::read(&file)?;
-    let cases: [(&[&str], i32); 10] = [
+    let cases: [(&[&str], i32); 13] = [
+        (&["add", "x", "--project", "atlas", "--verify", ""], 2),
+        (&["add", "x", "--project", "atlas", "--verify", "a b"], 2),
+        (&["add", "x", "--project", "atlas", "--verify", "a;b"], 2),
         (&["add", "  ", "--project", "atlas"], 2),
         (
             &["add", "x", "--project", "atlas", "--slug", "Not_Kebab"],

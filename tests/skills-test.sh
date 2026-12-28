@@ -43,6 +43,9 @@ says "$f" 'already initialized' && pass "medha-init: idempotent re-run message" 
 says "$f" 'notes/' && says "$f" 'medha init' && pass "medha-init: creates notes/ through medha init" || bad "medha-init: missing the notes/ folder step"
 
 run_skill="$sk/medha-run/SKILL.md"
+for flag in --goal --verify; do
+  says "$run_skill" "medha add .*$flag" && pass "medha-run: add supports $flag" || bad "medha-run: lost add $flag"
+done
 says "$run_skill" 'in-progress' && says "$run_skill" 'before the first write' && says "$run_skill" 'medha start' \
   && says "$run_skill" '\*\*Run:\*\*' && says "$run_skill" '\*\*Baseline:\*\*' \
   && pass "medha-run: invariant 1, in-progress before the first write through medha start" || bad "medha-run: lost 'in-progress before the first write' through medha start"
