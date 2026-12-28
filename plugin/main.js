@@ -1435,7 +1435,10 @@ Object.assign(BoardView.prototype, {
       const at = dir + "/logs/" + month + ".md";
       const log = vault.getAbstractFileByPath(at);
       if (log) await vault.process(log, (data) => appendReleased(data, month, t.slug, reason, stamp));
-      else await vault.create(at, appendReleased(null, month, t.slug, reason, stamp));
+      else {
+        if (!(await vault.adapter.exists(dir + "/logs"))) await vault.createFolder(dir + "/logs");
+        await vault.create(at, appendReleased(null, month, t.slug, reason, stamp));
+      }
     } catch (err) {
       new Notice(t.slug + " was released but not logged: " + describeError(err));
     }

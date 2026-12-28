@@ -31,10 +31,10 @@ const card = (view, tasks) => {
   view.stuckCard(el, tasks, at(NOW));
   return el;
 };
-const file = (vault, name) => path.join(vault.root, "medha", "board", name);
-const bytes = (vault, name) => fs.readFileSync(file(vault, name));
-const cli = (vault, slug, reason, clock = NOW) => {
-  const run = medha(["--now", clock, "done", file(vault, "project.md"), slug, "--release", reason], vault);
+const file = (vault, name, project = "board") => path.join(vault.root, "medha", project, name);
+const bytes = (vault, name, project) => fs.readFileSync(file(vault, name, project));
+const cli = (vault, slug, reason, clock = NOW, project) => {
+  const run = medha(["--now", clock, "done", file(vault, "project.md", project), slug, "--release", reason], vault);
   assert.strictEqual(run.status, 0, run.stderr);
 };
 
@@ -148,6 +148,21 @@ t("release refuses what the CLI refuses, a changed row, and a reason that names 
   await assert.rejects(() => view.releaseRow(Object.assign({}, row(view, "closed-pr"), { status: "review" }), "r", at(NOW)), /row changed/);
   await assert.rejects(() => view.releaseRow(row(view, "stale-review"), "r", at(NOW)), /cannot be released/);
   assert.ok(bytes(vault, "project.md").equals(before), "nothing was written");
+});
+
+t("a project with no logs folder gets the folder and the same bytes as medha done --release", async () => {
+  const a = fakeVault(fixture);
+  const b = fakeVault(fixture);
+  const made = [];
+  a.createFolder = async (p) => { made.push(p); fs.mkdirSync(path.join(a.root, p)); };
+  a.create = async (p, text) => fs.writeFileSync(path.join(a.root, p), text);
+  assert.ok(!fs.existsSync(file(a, "logs", "nolog")), "the fixture has no logs folder");
+  const { view } = await open({ project: "nolog" }, a);
+  await quiet(() => view.releaseRow(view.projects.find((p) => p.slug === "nolog").tasks[0], "r", at(NOW)));
+  cli(b, "closed-pr", "r", NOW, "nolog");
+  assert.deepStrictEqual(made, ["medha/nolog/logs"]);
+  for (const name of ["project.md", "logs/2026-12.md"]) assert.ok(bytes(a, name, "nolog").equals(bytes(b, name, "nolog")), name + " differs");
+  assert.ok(bytes(a, "logs/2026-12.md", "nolog").toString().endsWith("- 2026-12-28 22:00 · released · closed-pr · r\n"));
 });
 
 finish("plugin stuck.js");
