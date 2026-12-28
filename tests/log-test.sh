@@ -233,4 +233,27 @@ MDN_NOW="2026-10-14 13:00" "$log" archive "$ar" "$ar/project.md" leaky 2>"$tmp/a
   && grep -q 'warning: redacted a secret in the archived block' "$tmp/archsecret.err"
 check "secrets: archive block redacted, other lines verbatim" "$?"
 
+kn="$tmp/archknown"; mkdir -p "$kn/notes"; : > "$kn/notes/run-engine-design-2026-12-18.md"
+cat > "$kn/project.md" <<'MD'
+---
+title: K
+project: k
+status: active
+---
+# K
+
+## Tasks
+
+- [x] #task owner::agent status::done priority::low type::chore slug::e2e-pr-squash-accept
+  **Title:** Known
+  **Trace:** branch task/e2e-pr-squash-accept · [[notes/run-engine-design-2026-12-18]]
+  **Note:** id 4f9aQ2wE7rT1yU6iO3pA8sD5
+MD
+MDN_NOW="2026-10-14 14:00" "$log" archive "$kn" "$kn/project.md" e2e-pr-squash-accept 2>"$tmp/archknown.err"; rc=$?
+[ "$rc" = 0 ] && grep -qF 'slug::e2e-pr-squash-accept' "$kn/logs/2026-10.md" \
+  && grep -qxF "  **Trace:** branch task/e2e-pr-squash-accept${SEP}[[notes/run-engine-design-2026-12-18]]" "$kn/logs/2026-10.md" \
+  && grep -qxF '  **Note:** id [redacted]' "$kn/logs/2026-10.md" \
+  && grep -q 'warning: redacted a secret in the archived block' "$tmp/archknown.err"
+check "secrets: log archive keeps published names and redacts the rest" "$?"
+
 if [ "$fail" -eq 0 ]; then echo "all tests passed"; else echo "$fail test(s) failed"; exit 1; fi

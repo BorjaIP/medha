@@ -16,6 +16,8 @@ use crate::verbs::{
 };
 
 pub(crate) mod checkout;
+mod ci;
+pub(crate) use ci::for_run;
 mod command;
 pub(crate) mod contract;
 pub(crate) mod detect;

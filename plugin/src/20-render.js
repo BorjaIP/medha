@@ -35,7 +35,7 @@ function waiting(s, now) {
   return age ? "waiting " + age.replace(/ ago$/, "") : "";
 }
 
-const STALE_HOURS = 8;
+const STALE_HOURS = 12;
 
 function factText(t, now) {
   const out = { claim: "", stale: "", pr: "" };
@@ -45,8 +45,16 @@ function factText(t, now) {
     out.claim = "claimed " + hours.toFixed(1) + "h";
     if (hours > STALE_HOURS) out.stale = "stale";
   }
-  if (t.trace.pr) out.pr = "#" + t.trace.pr;
+  out.pr = t.trace.prs.map((n) => "#" + n).join(" ");
   return out;
+}
+
+function traceFacts({ commits, prs }) {
+  const facts = [];
+  if (commits.some((c) => c.includes(".."))) facts.push("commits " + commits.join(", "));
+  else if (commits.length) facts.push(commits.length + " commits");
+  if (prs.length) facts.push("PR " + prs.map((n) => "#" + n).join(", "));
+  return facts;
 }
 
 function splitCode(text) {

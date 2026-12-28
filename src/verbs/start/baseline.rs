@@ -6,8 +6,8 @@ use crate::error::MedhaError;
 use crate::ledger::{BlockKind, Document};
 use crate::verbs::verify::contract::approval_changed;
 use crate::verbs::{
-    Ran, acceptance_command, command_trust, commit, git_output, read_snapshot, run_dir,
-    run_with_timeout, shell,
+    Ran, acceptance_command, command_trust, commit, git_output, read_snapshot, run_with_timeout,
+    shell,
 };
 
 const MAX_BASELINE_SECS: u64 = 300;
@@ -25,7 +25,7 @@ pub(crate) fn baseline_timeout(env: &dyn Fn(&str) -> Option<OsString>) -> u64 {
 pub(crate) fn measure_baseline(
     slug: &str,
     project_dir: &Path,
-    doc: &Document,
+    dir: &Path,
     now: &str,
     env: &dyn Fn(&str) -> Option<OsString>,
     stderr: &mut String,
@@ -47,7 +47,7 @@ pub(crate) fn measure_baseline(
         }
         return format!("skipped · command not written by a person · {now}");
     }
-    let dir = run_dir(project_dir, doc);
+    let dir = dir.to_path_buf();
     if !dir.is_dir() {
         return format!("skipped · repo not found · {now}");
     }

@@ -27,6 +27,10 @@ pub fn run(
     clock: &dyn Clock,
     env: &dyn Fn(&str) -> Option<OsString>,
 ) -> Result<VerbOutput, MedhaError> {
+    if args.agents {
+        let vault = config::resolve_vault(cli.vault.as_deref(), env)?;
+        return crate::verbs::run::agents(&vault, cli.json, clock, env);
+    }
     let config_file = config::config_file(env)?;
     let mut report = Report::new(config_file.clone());
 

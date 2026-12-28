@@ -20,7 +20,7 @@ fn default_order() -> Vec<String> {
     DEFAULT.iter().map(|name| (*name).to_owned()).collect()
 }
 
-fn installed(binary: &str, env: &dyn Fn(&str) -> Option<OsString>) -> bool {
+pub(crate) fn installed(binary: &str, env: &dyn Fn(&str) -> Option<OsString>) -> bool {
     let Some(path) = env("PATH") else {
         return false;
     };
@@ -125,9 +125,21 @@ pub fn run(
                 .collect();
             Ok(VerbOutput::new(lines, String::new()))
         }
+        Some("list") if args.names.is_empty() => {
+            let mut lines = String::new();
+            for driver in config::read_drivers(env)? {
+                lines.push_str(&format!(
+                    "{}\t{}\t{}\n",
+                    driver.name,
+                    driver.command,
+                    driver.quota.join("|")
+                ));
+            }
+            Ok(VerbOutput::new(lines, String::new()))
+        }
         Some("set") => set(args, env),
         Some(other) => Err(MedhaError::Usage(format!(
-            "unknown harness command: {other} (use `medha harness set <names>`)"
+            "use `medha harness list` or `medha harness set <names>`, not {other}"
         ))),
     }
 }

@@ -16,6 +16,7 @@ use crate::verbs::{VerbOutput, field_value, json_pretty, one_line, stamp};
 
 mod checks;
 mod project;
+pub(super) mod remote;
 
 use checks::{
     baseline, config_readable, failed_round, forge_warning, lock_free, machine, run_command,
@@ -146,9 +147,19 @@ pub fn run(
     clock: &dyn Clock,
     env: &dyn Fn(&str) -> Option<OsString>,
 ) -> Result<VerbOutput, MedhaError> {
+    check(cli, clock, env, None, false)
+}
+
+pub(super) fn check(
+    cli: &Cli,
+    clock: &dyn Clock,
+    env: &dyn Fn(&str) -> Option<OsString>,
+    run_repo: Option<&Path>,
+    ci: bool,
+) -> Result<VerbOutput, MedhaError> {
     let mut report = Report::new(cli, clock, env);
     let config_path = config::config_file(env)?;
-    let repo = repository(&config_path, env);
+    let repo = run_repo.map_or_else(|| repository(&config_path, env), Path::to_owned);
     if repo.as_os_str().is_empty() {
         return Ok(report.fail(
             "tree clean",
@@ -164,10 +175,12 @@ pub fn run(
     }
     report.pass("tree clean");
 
-    if let Err(why) = baseline(&repo, env) {
-        return Ok(report.fail("baseline green", &why));
+    if !ci {
+        if let Err(why) = baseline(&repo, env) {
+            return Ok(report.fail("baseline green", &why));
+        }
+        report.pass("baseline green");
     }
-    report.pass("baseline green");
 
     if let Err(why) = config_readable(&config_path, env) {
         return Ok(report.fail("config readable", &why));
@@ -179,7 +192,7 @@ pub fn run(
         Ok(project) => project,
         Err(why) => return Ok(report.fail("lock free", &why)),
     };
-    if let Err(why) = lock_free(&project, cli.wait.as_deref(), env) {
+    if let Err(why) = lock_free(&project, cli.wait.as_deref(), env, run_repo.is_some()) {
         return Ok(report.fail("lock free", &why));
     }
     report.pass("lock free");
@@ -220,7 +233,9 @@ pub fn run(
         }
     }
     report.pass("host matches");
-    if let Some(message) = forge_warning() {
+    if run_repo.is_none()
+        && let Some(message) = forge_warning()
+    {
         report.warn(message);
     }
 

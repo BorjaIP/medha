@@ -5,6 +5,7 @@ use crate::cli::{Cli, NightlyArgs};
 use crate::clock::Clock;
 use crate::error::MedhaError;
 use crate::night::{Days, Night, State};
+use crate::paths::state_file;
 use crate::verbs::r#loop::{declared_night, find_project};
 use crate::verbs::{VerbOutput, stamp};
 
@@ -48,7 +49,25 @@ fn due(night: &Night, clock: &dyn Clock) -> VerbOutput {
 }
 
 fn last_digest(dir: &Path) -> String {
-    let found = std::fs::read_dir(super::units::out_dir(dir))
+    let native = std::fs::read_dir(dir.join("notes"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| {
+            let name = entry.file_name();
+            let name = name.to_str()?;
+            if !name.starts_with("run-") || !name.ends_with(".md") {
+                return None;
+            }
+            let meta = entry.metadata().ok()?;
+            meta.is_file()
+                .then_some((meta.modified().ok()?, entry.path()))
+        })
+        .max();
+    if let Some((_, path)) = native {
+        return path.display().to_string();
+    }
+    let found = std::fs::read_dir(state_file(dir, "night"))
         .into_iter()
         .flatten()
         .flatten()
@@ -62,9 +81,14 @@ fn last_digest(dir: &Path) -> String {
 }
 
 fn status(night: &Night, dir: &Path, clock: &dyn Clock) -> VerbOutput {
+    let lease = match std::fs::read_to_string(state_file(dir, "run.lock")) {
+        Ok(holder) => holder.trim().to_owned(),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => "none".into(),
+        Err(err) => err.to_string(),
+    };
     VerbOutput::new(
         format!(
-            "{}digest: {}\nlease: none\n",
+            "{}runner: medha run --preset night\ndigest: {}\nlease: {lease}\n",
             schedule(night, clock),
             last_digest(dir)
         ),

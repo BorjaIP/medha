@@ -11,6 +11,7 @@ use crate::verbs::{
 };
 
 use super::git::{note_repo, verdict_is_stale};
+use super::lesson::lesson_refusal;
 use super::merged;
 use super::runline::{normalize_words, outcome_of, sha_of};
 use super::{Report, append_lessons, end_open_run, optional_text, snapshot};
@@ -145,12 +146,11 @@ pub(super) fn close_task(
         }
         None => None,
     };
-    if let Some(text) = &lesson
-        && normalize_words(text) == normalize_words(&seen.title)
+    if let Some(refusal) = lesson
+        .as_deref()
+        .and_then(|text| lesson_refusal(text, &seen.title, slug))
     {
-        return Err(MedhaError::Lesson(format!(
-            "the lesson restates the title of {slug}: say what you would want to know next time"
-        )));
+        return Err(MedhaError::Lesson(refusal));
     }
 
     if let Some(text) = &lesson {

@@ -38,6 +38,12 @@ pub struct LockOptions {
 }
 
 impl LockOptions {
+    pub(crate) fn for_run_finish(mut self) -> Self {
+        const RUN_FINISH_GRACE: Duration = Duration::from_secs(3);
+        self.timeout = self.timeout.max(RUN_FINISH_GRACE);
+        self
+    }
+
     pub fn from_env(
         env: &dyn Fn(&str) -> Option<OsString>,
         wait: Option<&str>,
@@ -59,6 +65,10 @@ pub struct VaultLockGuard {
 }
 
 impl VaultLockGuard {
+    pub(crate) fn borrowed(&self) -> bool {
+        self.borrowed
+    }
+
     #[must_use]
     pub fn lock_path(&self) -> &Path {
         &self.lock_path
@@ -129,6 +139,15 @@ pub fn acquire_with(
     options: &LockOptions,
     env: &dyn Fn(&str) -> Option<OsString>,
 ) -> Result<VaultLockGuard, LockError> {
+    acquire(vault, options, env, false)
+}
+
+pub(crate) fn acquire(
+    vault: &Path,
+    options: &LockOptions,
+    env: &dyn Fn(&str) -> Option<OsString>,
+    finalizing: bool,
+) -> Result<VaultLockGuard, LockError> {
     let root = resolve_vault_root(vault)?;
     let lock_dir = resolve_lock_dir(env)?;
     let lock_path = lock_file_for(&root, &lock_dir);
@@ -149,7 +168,7 @@ pub fn acquire_with(
     let deadline = deadline_after(Instant::now(), options.timeout);
     let token = new_token();
     loop {
-        if is_interrupted() {
+        if is_interrupted() && !finalizing {
             return Err(interrupt_error());
         }
         if claim_slot(&lock_path, options, deadline)? {
@@ -179,6 +198,9 @@ pub fn acquire_with(
                 });
             }
         }
+        if finalizing && is_interrupted() {
+            return Err(interrupt_error());
+        }
         if Instant::now() >= deadline {
             return Err(timeout_error(&lock_path, options));
         }
@@ -186,7 +208,7 @@ pub fn acquire_with(
     }
 }
 
-fn inherited(lock: &Path, env: &dyn Fn(&str) -> Option<OsString>) -> bool {
+pub(crate) fn inherited(lock: &Path, env: &dyn Fn(&str) -> Option<OsString>) -> bool {
     let Some(pid) = env(ENV_LOCK_PID).and_then(|pid| pid.into_string().ok()) else {
         return false;
     };

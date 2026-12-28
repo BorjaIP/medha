@@ -1,8 +1,6 @@
 use std::ffi::OsString;
-use std::fs::OpenOptions;
-use std::io::Write;
 
-use crate::budget::{budget_of_line, parse_budget, turn_caps_of_line};
+use crate::budget::{Budget, usd};
 use crate::cli::{Cli, ExecArgs};
 use crate::clock::Clock;
 use crate::error::MedhaError;
@@ -12,40 +10,45 @@ use crate::verbs::{
     VerbOutput, header_of, loop_record, next_attempt, read_snapshot, resolve_target, stamp,
 };
 
+mod capture;
+mod cost;
 mod meter;
 mod vault;
 mod watch;
 
-use vault::{close, write_budget, write_optimizing};
+use vault::{close, raw_caps, write_budget, write_optimizing};
 use watch::execute;
 
-fn raw_caps(line: &str) -> (Option<String>, Option<String>) {
-    let (mut tokens, mut wall) = (None, None);
-    for value in line
-        .split([' ', '\t', '\r'])
-        .filter_map(|token| token.strip_prefix("budget::"))
-    {
-        for item in value.split(',') {
-            if let Ok(budget) = parse_budget(item) {
-                if budget.tokens.is_some() {
-                    tokens = Some(item.to_owned());
-                }
-                if budget.wall.is_some() {
-                    wall = Some(item.to_owned());
-                }
-            }
-        }
-    }
-    (tokens, wall)
-}
+pub(crate) use watch::Launch;
 
-#[allow(clippy::too_many_lines)]
 pub fn run(
     cli: &Cli,
     args: &ExecArgs,
     clock: &dyn Clock,
     env: &dyn Fn(&str) -> Option<OsString>,
 ) -> Result<VerbOutput, MedhaError> {
+    run_with(cli, args, clock, env, &Launch::default()).map(|(output, _, _)| output)
+}
+
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+pub(crate) struct Spend {
+    pub quota: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    pub cents: Option<u64>,
+    pub tokens: Option<u64>,
+    pub calls: Option<u64>,
+    pub seconds: u128,
+}
+
+#[allow(clippy::too_many_lines)]
+pub(crate) fn run_with(
+    cli: &Cli,
+    args: &ExecArgs,
+    clock: &dyn Clock,
+    env: &dyn Fn(&str) -> Option<OsString>,
+    launch: &Launch,
+) -> Result<(VerbOutput, i32, Option<Spend>), MedhaError> {
     if args.command.is_empty() {
         return Err(MedhaError::Usage(
             "usage: medha exec <project.md> <slug> -- <command...>".to_owned(),
@@ -59,7 +62,6 @@ pub fn run(
     )?;
     let (file, slug, project_dir) = (&target.file, &target.slug, &target.project_dir);
     let now = stamp(clock);
-
     let options = LockOptions::from_env(env, cli.wait.as_deref())?;
     let guard = lock::acquire_with(project_dir, &options, env)?;
     let before = read_snapshot(file)?;
@@ -79,12 +81,9 @@ pub fn run(
             "{slug} is {what}, not in-progress"
         )));
     }
-    let caps = budget_of_line(header)
-        .map_err(|err| MedhaError::Contract(format!("{slug}: {err}")))?
-        .unwrap_or_default();
-    let turn_caps = turn_caps_of_line(header)
-        .map_err(|err| MedhaError::Contract(format!("{slug}: {err}")))?
-        .unwrap_or_default();
+    let (caps, turn_caps) = launch
+        .budget(header)
+        .map_err(|err| MedhaError::Contract(format!("{slug}: {err}")))?;
     let attempt = next_attempt(&doc, task);
     let carried = task
         .last_block(&BlockKind::Optimizing)
@@ -100,20 +99,19 @@ pub fn run(
             &format!("stop attempts · {attempt}/{cap}"),
             false,
         )?;
-        return Ok(VerbOutput {
-            stdout: format!("refused: attempt {attempt} of {cap}\n"),
-            stderr: String::new(),
-            exit_code: 8,
-        });
+        return Ok((
+            VerbOutput {
+                stdout: format!("refused: attempt {attempt} of {cap}\n"),
+                stderr: String::new(),
+                exit_code: 8,
+            },
+            1,
+            None,
+        ));
     }
 
     let (raw_tokens, raw_wall) = raw_caps(header);
-    let declared = caps.tokens.is_some()
-        || caps.wall.is_some()
-        || caps.attempts.is_some()
-        || caps.calls.is_some()
-        || turn_caps.turns.is_some()
-        || turn_caps.size.is_some();
+    let declared = caps != Budget::default() || turn_caps != Default::default();
     let mut opened = format!("opened {now}");
     if let Some(raw) = &raw_wall {
         opened.push_str(&format!(" · wall {raw}"));
@@ -127,6 +125,9 @@ pub fn run(
     if let Some(cap) = caps.calls {
         opened.push_str(&format!(" · calls {cap}"));
     }
+    if let Some(cap) = caps.cents {
+        opened.push_str(&format!(" · usd ${}", usd::amount(cap)));
+    }
     if let Some(raw) = &turn_caps.raw_turns {
         opened.push_str(&format!(" · turns {raw}"));
     }
@@ -134,23 +135,12 @@ pub fn run(
         opened.push_str(&format!(" · maxturn {raw}"));
     }
 
-    let verify_dir = project_dir.join(".verify");
-    std::fs::create_dir_all(&verify_dir).map_err(|err| {
-        MedhaError::Usage(format!("cannot create {}: {err}", verify_dir.display()))
-    })?;
-    let log = verify_dir.join(format!("{slug}.runs.log"));
+    let (log, header_len) = capture::begin(project_dir, slug, &opened)?;
     let mut stderr = String::new();
-    OpenOptions::new()
-        .append(true)
-        .create(true)
-        .open(&log)
-        .and_then(|mut handle| handle.write_all(format!("--- {opened}\n").as_bytes()))
-        .map_err(|err| MedhaError::Usage(format!("cannot write {}: {err}", log.display())))?;
-    let header_len = std::fs::metadata(&log).map(|meta| meta.len()).unwrap_or(0);
-    if let Some(warning) = loop_record(
-        project_dir,
-        &format!("**Attempt:** {slug} · {}", &opened[7..]),
-    ) {
+    let entry = format!("**Attempt:** {slug} · {}", &opened[7..]);
+    if !launch.defer_attempt()
+        && let Some(warning) = loop_record(project_dir, &entry)
+    {
         stderr.push_str(&warning);
     }
     if declared {
@@ -162,7 +152,14 @@ pub fn run(
     if let Some(prior) = &carried {
         eprintln!("optimizing: {prior}");
     }
-    let result = execute(&args.command, &log, header_len, &caps, &turn_caps)?;
+    let result = execute(&args.command, &log, header_len, &caps, &turn_caps, launch);
+    if launch.defer_attempt()
+        && !result.as_ref().is_ok_and(|r| r.quota)
+        && let Some(warning) = vault::record_spend(project_dir, &options, env, &entry)
+    {
+        stderr.push_str(&warning);
+    }
+    let result = result?;
     let failed = result.reason.is_some() || result.code != 0;
     if failed
         && let Some(optimizing) = &args.optimizing
@@ -180,26 +177,34 @@ pub fn run(
     let reported_calls = result
         .calls
         .map_or_else(|| "unknown".to_owned(), |value| value.to_string());
-    let used_calls = if result.tokens.is_some() {
-        reported_calls.as_str()
-    } else {
-        "unknown"
-    };
+    let used_calls = result.tokens.map_or("unknown", |_| reported_calls.as_str());
+    let cost = cost::field(project_dir, result.cents, caps.cents);
     let peak = result
         .peak
         .map_or_else(|| "unknown".to_owned(), |value| value.to_string());
+    let spend = Some(Spend {
+        quota: result.quota,
+        reason: result.reason.map(str::to_owned),
+        cents: result.cents,
+        tokens: result.tokens,
+        calls: result.tokens.and(result.calls),
+        seconds,
+    });
     let spent_line = format!(
-        "spent {used_tokens} tokens, {used_calls} calls, {} turns, peak {peak}, {seconds}s",
+        "spent {used_tokens} tokens, {used_calls} calls{cost}, {} turns, peak {peak}, {seconds}s",
         result.turns
     );
-    if let Some(warning) = loop_record(
-        project_dir,
-        &format!("**Budget:** {spent_line} · {slug} · {now}"),
-    ) {
+    if launch.dir.is_some() && result.tokens.is_none() {
+        eprintln!("medha: warning: {slug}: usage unknown; the driver reported no tokens as JSON");
+    }
+    let line = format!("**Budget:** {spent_line} · {slug} · {now}");
+    if !result.quota
+        && let Some(warning) = vault::record_spend(project_dir, &options, env, &line)
+    {
         stderr.push_str(&warning);
     }
 
-    if let Some(reason) = result.reason {
+    if let Some(reason) = result.reason.filter(|_| !result.quota) {
         let (over, extra) = match reason {
             "turns" => {
                 let cap = turn_caps.turns.unwrap_or(0);
@@ -217,6 +222,10 @@ pub fn run(
                     .map_or_else(String::new, |loader| format!(" · loaded by {loader}"));
                 (format!("{loaded}/{cap}"), named)
             }
+            "usd" => (
+                usd::detail(result.cents, caps.cents.unwrap_or(0)),
+                String::new(),
+            ),
             "tokens" => (
                 format!("{used_tokens}/{}", caps.tokens.unwrap_or(0)),
                 String::new(),
@@ -246,14 +255,19 @@ pub fn run(
                 file.display()
             ));
         }
-        return Ok(VerbOutput {
-            stdout: format!("budget: {slug} stopped on {reason} at {over}{extra}\n"),
-            stderr,
-            exit_code: 8,
-        });
+        return Ok((
+            VerbOutput {
+                stdout: format!("budget: {slug} stopped on {reason} at {over}{extra}\n"),
+                stderr,
+                exit_code: 8,
+            },
+            result.code,
+            spend,
+        ));
     }
 
     if declared
+        && !result.quota
         && close(
             file,
             project_dir,
@@ -274,9 +288,13 @@ pub fn run(
         "{slug} finished inside budget in {seconds}s (command exited {}, log .verify/{slug}.runs.log)\n",
         result.code
     ));
-    Ok(VerbOutput {
-        stdout: String::new(),
-        stderr,
-        exit_code: 0,
-    })
+    Ok((
+        VerbOutput {
+            stdout: String::new(),
+            stderr,
+            exit_code: 0,
+        },
+        result.code,
+        spend,
+    ))
 }

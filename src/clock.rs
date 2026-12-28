@@ -39,7 +39,7 @@ pub fn parse_stamp(text: &str, source: &str) -> Result<NaiveDateTime, MedhaError
         })
 }
 
-pub fn resolve(flag: Option<&str>, env: Option<&str>) -> Result<Box<dyn Clock>, MedhaError> {
+pub fn resolve(flag: Option<&str>, env: Option<&str>) -> Result<Box<dyn Clock + Sync>, MedhaError> {
     if let Some(text) = flag {
         return Ok(Box::new(FixedClock(parse_stamp(text, "--now")?)));
     }

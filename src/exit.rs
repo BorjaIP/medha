@@ -19,6 +19,11 @@ pub const LOOP_LAST: i32 = 17;
 pub const UNTRUSTED: i32 = 18;
 pub const LOOP_GOAL: i32 = 19;
 pub const FINDINGS: i32 = 20;
+pub const LOOP_PLATEAU: i32 = 21;
+pub const RUN_REVIEW_CAP: i32 = 22;
+pub const LOOP_BUDGET_USD: i32 = 23;
+pub const RUN_QUOTA: i32 = 24;
+pub const RUN_ITERATIONS: i32 = 25;
 pub const INTERRUPTED: i32 = 130;
 
 #[derive(Serialize)]

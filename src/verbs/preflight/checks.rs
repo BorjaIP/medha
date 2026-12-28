@@ -67,13 +67,17 @@ pub(super) fn lock_free(
     project: &Path,
     wait: Option<&str>,
     env: &dyn Fn(&str) -> Option<OsString>,
+    allow_inherited: bool,
 ) -> Result<(), String> {
     let lock = lock::lock_path(project, env).map_err(|err| err.to_string())?;
     let grace = LockOptions::from_env(env, wait)
         .map_err(|err| err.to_string())?
         .grace_secs;
     let exists = std::fs::symlink_metadata(&lock).is_ok();
-    if exists && lock::inspect(&lock, grace).is_none() {
+    if exists
+        && lock::inspect(&lock, grace).is_none()
+        && !(allow_inherited && lock::inherited(&lock, env))
+    {
         let pid = std::fs::read_to_string(lock.join("pid"))
             .map_or_else(|_| "unknown".to_owned(), |text| text.trim().to_owned());
         return Err(format!("{} is held by pid {pid}", lock.display()));

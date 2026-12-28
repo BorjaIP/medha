@@ -63,8 +63,8 @@ pub struct AddArgs {
     #[arg(help = "Kebab-case slug (default: derived from the title)")]
     #[arg(long, value_name = "KEBAB")]
     pub slug: Option<String>,
-    #[arg(long, default_value = "agent", value_parser = ["me", "agent"])]
-    pub owner: String,
+    #[arg(long, value_parser = ["me", "agent"])]
+    pub owner: Option<String>,
     #[arg(long, default_value = "medium", value_parser = ["high", "medium", "low"])]
     pub priority: String,
     #[arg(
@@ -91,6 +91,9 @@ pub struct AddArgs {
     #[arg(help = "Do nothing when the same task is already there")]
     #[arg(long = "if-absent")]
     pub if_absent: bool,
+    #[arg(help = "The in-progress task this one was found while working on")]
+    #[arg(long = "discovered-by", value_name = "SLUG")]
+    pub discovered_by: Option<String>,
 }
 #[derive(Debug, Args)]
 pub struct ExecArgs {

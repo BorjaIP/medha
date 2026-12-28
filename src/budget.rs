@@ -1,4 +1,5 @@
 mod model;
+pub(crate) mod usd;
 
 pub use model::{TIERS, Tier, model_of_line, parse_default, project_default};
 
@@ -8,11 +9,12 @@ pub struct Budget {
     pub wall: Option<u64>,
     pub attempts: Option<u64>,
     pub calls: Option<u64>,
+    pub cents: Option<u64>,
     pub raw_tokens: Option<String>,
     pub raw_wall: Option<String>,
 }
 
-const UNREADABLE: &str = "tokens 80k|1.5m|80000, wall 90s|25m|2h, attempts 3a, calls 120c";
+const UNREADABLE: &str = "tokens 80k|1.5m|80000, wall 90s|25m|2h, attempts 3a, calls 120c, USD 5usd|12.5usd (0 to 10000, at most 2 decimal places)";
 
 #[derive(Clone, Copy)]
 enum Dim {
@@ -124,6 +126,16 @@ pub fn parse_budget(value: &str) -> Result<Budget, String> {
     }
     let mut budget = Budget::default();
     for item in value.split(',') {
+        if let Some(value) = item.strip_suffix("usd") {
+            if budget.cents.is_some() {
+                return Err("budget:: declares usd twice".to_owned());
+            }
+            budget.cents = Some(
+                usd::cap(value)
+                    .ok_or_else(|| format!("budget:: cannot read \"{item}\" ({UNREADABLE})"))?,
+            );
+            continue;
+        }
         let (dim, amount) = classify(item)
             .ok_or_else(|| format!("budget:: cannot read \"{item}\" ({UNREADABLE})"))?;
         let (slot, name) = match dim {
@@ -153,6 +165,35 @@ mod tests {
     use super::*;
 
     #[test]
+    fn usd_accepts_only_bounded_decimal_amounts() {
+        for value in ["0usd", "5usd", "12.5usd", "0.01usd", "10000.00usd"] {
+            assert!(parse_budget(value).is_ok(), "{value}");
+        }
+        for value in [
+            "-1usd",
+            "+2usd",
+            ".5usd",
+            "1.usd",
+            "1.000usd",
+            "10000.01usd",
+            "1e2usd",
+            "usd",
+            "0usd,1usd",
+        ] {
+            assert!(parse_budget(value).is_err(), "{value}");
+        }
+    }
+
+    #[test]
+    fn usd_round_trips_as_integer_cents() {
+        for (value, cents) in [("0", 0), ("12.5", 1250), ("0.29", 29), ("10000", 1_000_000)] {
+            let budget = parse_budget(&format!("3a,{value}usd,2c")).unwrap_or_default();
+            assert_eq!(budget.cents, Some(cents));
+            assert_eq!(usd::parse(&usd::amount(cents)), Some(cents));
+        }
+    }
+
+    #[test]
     fn reads_every_dimension() {
         let budget = parse_budget("80k,25m,3a,120c").unwrap_or_default();
         assert_eq!(
@@ -162,6 +203,7 @@ mod tests {
                 wall: Some(1500),
                 attempts: Some(3),
                 calls: Some(120),
+                cents: None,
                 raw_tokens: Some("80k".to_owned()),
                 raw_wall: Some("25m".to_owned()),
             }

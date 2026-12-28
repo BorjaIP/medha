@@ -4,7 +4,7 @@ use crate::error::MedhaError;
 use crate::ledger::{BlockKind, Document};
 use crate::lock::{self, LockOptions};
 use crate::text_safety::safe_text;
-use crate::verbs::done::{append_lessons, end_open_run, normalize_words};
+use crate::verbs::done::{append_lessons, end_open_run, lesson_refusal, normalize_words};
 use crate::verbs::log::append_event_locked;
 use crate::verbs::{
     VerbOutput, block_of, commit, dir_of, find_project_in_vault, git_output, read_snapshot, stamp,
@@ -15,6 +15,7 @@ use super::evidence::classify;
 use super::loading::{open_rows, repo_of, row_of};
 use super::model::{Ctx, Say};
 use super::prs::Prs;
+use super::reconcile::{permits_close, reconcile_review, reviews};
 
 pub(super) fn accept(
     ctx: &Ctx,
@@ -39,6 +40,8 @@ pub(super) fn accept(
     let mut closing: Vec<(&str, String)> = Vec::new();
     let mut seen: Vec<&str> = Vec::new();
     let mut prs = Prs::default();
+    let auto_close = ctx.from_run
+        && Document::read_file(&dir.join("loop.md")).is_ok_and(|doc| permits_close(&doc));
     for slug in slugs.iter().map(String::as_str) {
         if seen.contains(&slug) {
             continue;
@@ -48,6 +51,18 @@ pub(super) fn accept(
             say.refuse(3, slug, &format!("{slug} not found in {project}"));
             continue;
         };
+        if ctx.from_run {
+            if let Some(title) = reconcile_review(repo.as_deref(), &mut doc, slug, &mut say.out)? {
+                if auto_close {
+                    closing.push((slug, title));
+                } else {
+                    say.out.push_str(&format!(
+                        "{slug}: would close ({title}); set close: merged in loop.md\n"
+                    ));
+                }
+            }
+            continue;
+        }
         match task.status() {
             Some("done") => {
                 say.out.push_str(&format!("{slug}: already done\n"));
@@ -104,14 +119,10 @@ pub(super) fn accept(
                 continue;
             }
         }
-        if !lesson.is_empty() && normalize_words(lesson) == normalize_words(&row.title) {
-            say.refuse(
-                9,
-                slug,
-                &format!(
-                    "the lesson restates the title of {slug}: say what you would want to know next time"
-                ),
-            );
+        if !lesson.is_empty()
+            && let Some(refusal) = lesson_refusal(lesson, &row.title, slug)
+        {
+            say.refuse(9, slug, &refusal);
             continue;
         }
         let text = if normalize_words(lesson).is_empty() && class.name == Some("merged") {
@@ -140,6 +151,9 @@ pub(super) fn accept(
         closing.clear();
     }
     if closing.is_empty() {
+        if ctx.from_run && doc.render_bytes() != before {
+            commit(&file, doc.render_bytes(), Some(&before))?;
+        }
         return Ok(say.finish());
     }
 
@@ -192,6 +206,10 @@ pub(super) fn accept_merged(
 ) -> Result<VerbOutput, MedhaError> {
     let file = find_project_in_vault(&ctx.vault, project)?;
     let doc = Document::from_bytes(&read_snapshot(&file)?)?;
+    let candidates = ctx.from_run.then(|| reviews(&doc));
+    if candidates.as_ref().is_some_and(Vec::is_empty) {
+        return Ok(VerbOutput::default());
+    }
     let Some(repo) = repo_of(&file, &doc, ctx.env) else {
         return Ok(VerbOutput {
             stderr: format!(
@@ -214,6 +232,9 @@ pub(super) fn accept_merged(
             });
         }
     };
+    if let Some(slugs) = candidates {
+        return accept(ctx, project, false, true, &slugs, lesson);
+    }
     let mut prs = Prs::default();
     let mut say = Say::default();
     let mut merged: Vec<(String, String)> = Vec::new();

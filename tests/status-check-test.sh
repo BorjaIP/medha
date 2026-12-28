@@ -2,7 +2,7 @@
 set -u
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 medha="${MEDHA_BIN:-$root/target/release/medha}"
-tmp="$(mktemp -d)"
+tmp="$(cd "$(mktemp -d)" && pwd -P)"
 trap 'rm -rf "$tmp"' EXIT
 fails=0
 ok() { echo "ok   $1"; }

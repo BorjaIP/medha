@@ -9,14 +9,29 @@ use crate::lock::{self, LockOptions};
 use crate::text_safety::safe_text;
 use crate::verbs::done::normalize_words;
 use crate::verbs::{
-    VerbOutput, block_of, commit, json_pretty, one_line, project_name, read_snapshot,
+    Target, VerbOutput, block_of, commit, json_pretty, one_line, project_name, read_snapshot,
     resolve_target,
 };
+
+pub(super) enum Policy {
+    BacklogOnly,
+    Normal,
+    Force,
+}
 
 pub fn run(
     cli: &Cli,
     args: &BlockArgs,
     env: &dyn Fn(&str) -> Option<OsString>,
+) -> Result<VerbOutput, MedhaError> {
+    run_with(cli, args, env, false)
+}
+
+pub(crate) fn run_with(
+    cli: &Cli,
+    args: &BlockArgs,
+    env: &dyn Fn(&str) -> Option<OsString>,
+    finalizing: bool,
 ) -> Result<VerbOutput, MedhaError> {
     let Some(reason) = args
         .reason
@@ -35,9 +50,25 @@ pub fn run(
         [args.first.as_deref(), args.second.as_deref()],
         env,
     )?;
+    let policy = if args.force {
+        Policy::Force
+    } else {
+        Policy::Normal
+    };
+    apply(cli, &target, &reason, policy, env, finalizing)
+}
+
+pub(super) fn apply(
+    cli: &Cli,
+    target: &Target,
+    reason: &str,
+    policy: Policy,
+    env: &dyn Fn(&str) -> Option<OsString>,
+    finalizing: bool,
+) -> Result<VerbOutput, MedhaError> {
     let (file, slug, project_dir) = (&target.file, &target.slug, &target.project_dir);
     let options = LockOptions::from_env(env, cli.wait.as_deref())?;
-    let _guard = lock::acquire_with(project_dir, &options, env)?;
+    let _guard = lock::acquire(project_dir, &options, env, finalizing)?;
 
     let before = read_snapshot(file)?;
     let mut doc = Document::from_bytes(&before)?;
@@ -49,13 +80,18 @@ pub fn run(
         .to_owned();
     let project = project_name(&doc, project_dir);
 
-    if status == "done" && !args.force {
-        return Err(MedhaError::Contract(format!(
+    let refusal = match policy {
+        Policy::BacklogOnly if status != "backlog" => Some("task left the backlog".to_owned()),
+        Policy::Normal if status == "done" => Some(format!(
             "{slug} is done: blocking it would hide that it was closed (--force blocks it anyway)"
-        )));
+        )),
+        _ => None,
+    };
+    if let Some(reason) = refusal {
+        return Err(MedhaError::Contract(reason));
     }
 
-    let note = format!("blocked: {}", safe_text(&reason));
+    let note = format!("blocked: {}", safe_text(reason));
     let current = block_of(doc.require_task(slug)?, &BlockKind::Note).to_owned();
     let value = if current.is_empty() {
         note

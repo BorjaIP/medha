@@ -36,6 +36,8 @@ fn loop_stop_reasons_map_to_10_through_17_and_19() {
         (LoopStop::RedBaseline, 16, "red-baseline"),
         (LoopStop::Gate, 17, "gate"),
         (LoopStop::Goal, 19, "goal"),
+        (LoopStop::Plateau, 21, "plateau"),
+        (LoopStop::BudgetUsd, 23, "budget-usd"),
     ];
     assert_eq!(expected.len(), LoopStop::ALL.len());
     for (reason, code, name) in expected {
@@ -49,6 +51,9 @@ fn loop_stop_reasons_map_to_10_through_17_and_19() {
     assert_eq!(exit::LOOP_FIRST, 10);
     assert_eq!(exit::LOOP_LAST, 17);
     assert_eq!(exit::LOOP_GOAL, 19);
+    assert_eq!(exit::LOOP_PLATEAU, 21);
+    assert_eq!(exit::RUN_REVIEW_CAP, 22);
+    assert_ne!(exit::RUN_REVIEW_CAP, exit::LOOP_PLATEAU);
 }
 
 #[test]
@@ -68,9 +73,30 @@ fn constants_match_the_table() {
         (exit::LOOP_LAST, 17),
         (exit::UNTRUSTED, 18),
         (exit::LOOP_GOAL, 19),
+        (exit::RUN_QUOTA, 24),
+        (exit::RUN_ITERATIONS, 25),
         (exit::INTERRUPTED, 130),
     ];
     for (constant, documented) in table {
         assert_eq!(constant, documented);
     }
+}
+
+#[test]
+fn invalid_verify_mode_is_a_contract_error() -> crate::support::TestResult {
+    use crate::support::{medha, run, text};
+    use std::fs;
+
+    let dir = std::env::temp_dir().join(format!("medha-mode-{}", std::process::id()));
+    fs::create_dir(&dir)?;
+    fs::write(dir.join("project.md"), "---\nproject: atlas\n---\n")?;
+    fs::write(dir.join("loop.md"), "---\nverify: other\n---\n")?;
+    let path = dir.to_str().ok_or("invalid path")?;
+    let result = run(&mut medha(&["loop", "status", "--project", path]));
+    fs::remove_dir_all(dir)?;
+    let (out, code) = result?;
+    assert_eq!(code, exit::CONTRACT);
+    let error = text(&out.stderr)?;
+    assert!(error.contains("local") && error.contains("ci"), "{error}");
+    Ok(())
 }

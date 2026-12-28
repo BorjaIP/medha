@@ -68,6 +68,12 @@ There is no MCP server, no hook and no tool. Everything here is instructions a m
 checks. A harness that needs a typed surface gets it from the binary, not from a second
 implementation inside the plugin.
 
+## Running a harness
+
+`medha harness list` shows [declared drivers](configuration.md#declared-drivers) for
+`medha run --harness <label>`, including each command and its optional list of literal,
+case-insensitive quota terms. The preference order from `medha harness` is independent.
+
 ## What each harness brings
 
 Medha ships no flow: the harness decides how the work happens and Medha records that it did.

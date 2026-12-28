@@ -15,6 +15,7 @@ pub(super) struct Logged {
     pub(super) start_kpi: String,
     pub(super) baseline: String,
     pub(super) gates: i64,
+    pub(super) cents: Option<u64>,
     pub(super) tokens: Option<f64>,
     pub(super) calls: Option<f64>,
     pub(super) attempts: i64,
@@ -22,6 +23,7 @@ pub(super) struct Logged {
     pub(super) end_kpi: String,
     pub(super) previous: String,
     pub(super) counts: Vec<String>,
+    pub(super) iters: Vec<String>,
 }
 
 fn after(text: &str, word: &str) -> String {
@@ -55,10 +57,12 @@ pub(super) fn read_log(path: &Path, want: u64) -> Option<Logged> {
     let mut gates: HashMap<u64, i64> = HashMap::new();
     let mut ended: HashMap<u64, String> = HashMap::new();
     let mut closing: HashMap<u64, String> = HashMap::new();
+    let mut cents = Some(0u64);
     let mut spent: HashMap<u64, Option<f64>> = HashMap::new();
     let mut calls: HashMap<u64, Option<f64>> = HashMap::new();
     let mut attempts: HashMap<u64, i64> = HashMap::new();
     let mut failing: HashMap<u64, String> = HashMap::new();
+    let mut iters: HashMap<u64, Vec<String>> = HashMap::new();
     let mut current = 0u64;
 
     for raw in text.split('\n') {
@@ -89,6 +93,9 @@ pub(super) fn read_log(path: &Path, want: u64) -> Option<Logged> {
                     continue;
                 };
                 current = round;
+                if current == want {
+                    cents = Some(0);
+                }
                 failing.remove(&round);
                 started.insert(round, after(second, "started"));
                 values.insert(round, after(rest.get(1).copied().unwrap_or(""), "kpi"));
@@ -99,6 +106,11 @@ pub(super) fn read_log(path: &Path, want: u64) -> Option<Logged> {
                 spent.remove(&round);
                 calls.remove(&round);
                 attempts.remove(&round);
+                iters.remove(&round);
+            }
+            "**Iter:**" => {
+                let reading = after(rest.get(1).copied().unwrap_or(""), "kpi");
+                iters.entry(current).or_default().push(reading);
             }
             "**Round-baseline:**" => {
                 if let Some(round) = round_of {
@@ -116,6 +128,13 @@ pub(super) fn read_log(path: &Path, want: u64) -> Option<Logged> {
             "**Budget:**" => {
                 let open = ended.get(&current).is_none_or(String::is_empty);
                 if head.get(1).copied() == Some("spent") && open {
+                    if current == want {
+                        let cost = first
+                            .split(", ")
+                            .find_map(|part| part.strip_prefix('$'))
+                            .and_then(crate::budget::usd::parse);
+                        cents = cents.zip(cost).map(|(sum, cost)| sum.saturating_add(cost));
+                    }
                     let token_value = head.get(2).and_then(|text| amount(text));
                     let call_value = calls_in(first);
                     let token_sum = spent.entry(current).or_insert(Some(0.0));
@@ -159,6 +178,7 @@ pub(super) fn read_log(path: &Path, want: u64) -> Option<Logged> {
         start_kpi: values.get(&want).cloned().unwrap_or_default(),
         baseline: baseline.get(&want).cloned().unwrap_or_default(),
         gates: gates.get(&want).copied().unwrap_or(0),
+        cents,
         tokens: spent.get(&want).copied().unwrap_or(Some(0.0)),
         calls: calls.get(&want).copied().unwrap_or(Some(0.0)),
         attempts: attempts.get(&want).copied().unwrap_or(0),
@@ -166,6 +186,7 @@ pub(super) fn read_log(path: &Path, want: u64) -> Option<Logged> {
         end_kpi: closing.get(&want).cloned().unwrap_or_default(),
         previous,
         counts,
+        iters: iters.remove(&want).unwrap_or_default(),
     })
 }
 

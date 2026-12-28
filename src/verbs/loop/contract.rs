@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 use std::path::Path;
 
+use crate::discovered_limits;
 use crate::error::MedhaError;
 use crate::loop_contract::{self, Boundary};
 use crate::night::{self, Night};
@@ -13,8 +14,12 @@ pub(super) struct Contract {
     pub(super) kpi: String,
     pub(super) direction: String,
     pub(super) stop: Option<String>,
+    pub(super) plateau: Option<u64>,
+    pub(super) max_fails: usize,
+    pub(super) cents: Option<u64>,
     pub(super) tokens: u64,
     pub(super) wall: u64,
+    pub(super) task_wall: Option<u64>,
     pub(super) calls: u64,
     pub(super) attempts: u64,
     pub(super) boundaries: Vec<Boundary>,
@@ -40,8 +45,12 @@ pub(super) fn contract(path: &Path, text: &str) -> Result<Contract, MedhaError> 
     let mut kpi = None;
     let mut direction = None;
     let mut stop = None;
+    let mut plateau = None;
+    let mut max_fails = super::DEFAULT_MAX_FAILS;
+    let mut cents = None;
     let mut tokens = None;
     let mut wall = None;
+    let mut task_wall = None;
     let mut calls = None;
     let mut attempts = None;
     let mut boundaries = Vec::new();
@@ -75,12 +84,20 @@ pub(super) fn contract(path: &Path, text: &str) -> Result<Contract, MedhaError> 
                     | "budget"
                     | "stages"
                     | "stop"
+                    | "plateau"
+                    | "max-fails"
+                    | "task-wall"
                     | "model"
                     | "boundary"
                     | "night"
                     | "night-days"
                     | "night-tasks"
                     | "night-harness"
+                    | "night-merge"
+                    | "verify"
+                    | "close"
+                    | "discovered"
+                    | "discovered-owner"
             ) {
                 return Err(fail(line, &format!("unknown key {key}")));
             }
@@ -119,7 +136,33 @@ pub(super) fn contract(path: &Path, text: &str) -> Result<Contract, MedhaError> 
                     direction = Some(dir);
                 }
                 "gates" => check_gates(&value).map_err(|why| fail(line, &why))?,
+                "verify" => super::verify_mode(&value).map_err(|why| fail(line, why))?,
                 "stop" => stop = Some(value),
+                "task-wall" => task_wall = Some(cap(path, line, key, Dim::Wall, &value, "")?),
+                "max-fails" => {
+                    max_fails = value
+                        .parse()
+                        .ok()
+                        .filter(|n| digits(&value) && *n > 0)
+                        .ok_or_else(|| fail(line, "max-fails: expected a positive integer"))?;
+                }
+                "discovered-owner" if !matches!(value.as_str(), "me" | "agent") => {
+                    return Err(fail(line, "discovered-owner: expected me or agent"));
+                }
+                "plateau" => {
+                    plateau = Some(
+                        value
+                            .parse::<u64>()
+                            .ok()
+                            .filter(|window| digits(&value) && value.len() <= 9 && *window >= 2)
+                            .ok_or_else(|| {
+                                fail(
+                                    line,
+                                    &format!("plateau: \"{value}\" is not an integer >= 2"),
+                                )
+                            })?,
+                    );
+                }
                 "model" => {
                     crate::budget::parse_default(&value).map_err(|why| fail(line, &why))?;
                 }
@@ -133,8 +176,15 @@ pub(super) fn contract(path: &Path, text: &str) -> Result<Contract, MedhaError> 
                 "night-tasks" => {
                     night.tasks = Some(night::parse_tasks(&value).map_err(|why| fail(line, &why))?)
                 }
+                "night-merge" => night.auto_merge = value == "auto",
                 "night-harness" => {
                     night.harness = night::parse_harness(&value).map_err(|why| fail(line, &why))?
+                }
+                "discovered" => {
+                    discovered_limits::parse_caps(&value).map_err(|why| fail(line, &why))?;
+                }
+                "discovered-owner" => {
+                    discovered_limits::parse_owner(&value).map_err(|why| fail(line, &why))?;
                 }
                 "boundary" => {
                     let (text, enforcement) =
@@ -168,22 +218,17 @@ pub(super) fn contract(path: &Path, text: &str) -> Result<Contract, MedhaError> 
             let value = scalar(rest).map_err(|why| fail(line, &why))?;
             if section == Section::Budget {
                 match key {
-                    "tokens" => {
-                        tokens = Some(cap(path, line, "budget.tokens", Dim::Tokens, &value, "")?)
+                    "usd" => {
+                        let amount = value.strip_suffix("usd").unwrap_or(&value);
+                        cents = Some(crate::budget::usd::cap(amount).ok_or_else(|| {
+                            fail(line, &format!("budget.usd: cannot read \"{value}\""))
+                        })?);
                     }
-                    "wall" => wall = Some(cap(path, line, "budget.wall", Dim::Wall, &value, "")?),
-                    "calls" => {
-                        calls = Some(cap(path, line, "budget.calls", Dim::Calls, &value, "c")?)
-                    }
+                    "tokens" => tokens = Some(cap(path, line, &slot, Dim::Tokens, &value, "")?),
+                    "wall" => wall = Some(cap(path, line, &slot, Dim::Wall, &value, "")?),
+                    "calls" => calls = Some(cap(path, line, &slot, Dim::Calls, &value, "c")?),
                     "attempts" => {
-                        attempts = Some(cap(
-                            path,
-                            line,
-                            "budget.attempts",
-                            Dim::Attempts,
-                            &value,
-                            "a",
-                        )?)
+                        attempts = Some(cap(path, line, &slot, Dim::Attempts, &value, "a")?)
                     }
                     other => return Err(fail(line, &format!("unknown key budget.{other}"))),
                 }
@@ -233,8 +278,12 @@ pub(super) fn contract(path: &Path, text: &str) -> Result<Contract, MedhaError> 
         kpi: kpi.unwrap_or_default(),
         direction: direction.unwrap_or_default(),
         stop,
+        plateau,
+        max_fails,
+        cents,
         tokens: tokens.unwrap_or(0),
         wall: wall.unwrap_or(0),
+        task_wall,
         calls: calls.unwrap_or(0),
         attempts: attempts.unwrap_or(0),
         boundaries,

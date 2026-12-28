@@ -188,7 +188,7 @@ pub(super) fn classify(repo: Option<&Path>, row: &Row, prs: &mut Prs) -> Class {
     if matches!(row.outcome, Some("failed" | "budget-stop" | "aborted")) {
         return class;
     }
-    if row.outcome != Some("passed") {
+    if row.outcome != Some("passed") && !(row.outcome == Some("ci") && row.prs.len() == 1) {
         return class;
     }
     if !class.proof.is_empty() {

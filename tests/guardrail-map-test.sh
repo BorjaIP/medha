@@ -28,7 +28,6 @@ note       3 1 task not found
 note       4 2 the note already exists, or the text names a credential
 pr         4 1 the template drifted from what the verb fills in
 queue      3 3 task not found in the queue loop and in the land loop, or origin cannot be fetched
-review     4 2 the task is not in progress
 round      4 8 no loop.md or repository to close a round in
 round      5 2 the end-to-end command failed
 start      4 3 the task line has no status field, or its budget:: or model:: cannot be read (lint names them)
@@ -69,17 +68,51 @@ code() {
 }
 
 codes() {
+  if [[ $1 == */src/verbs/run.rs ]] && code "$1" | grep -qF 'exit_code: u8::try_from(state.code)'; then
+    local src="${1%/verbs/run.rs}"
+    awk '
+      /^pub const LOOP_/ { sub(/:$/, "", $3); value["exit::" $3] = $6 + 0 }
+      /pub const ALL: \[LoopStop;/, /\];/ {
+        if ($1 ~ /^LoopStop::/) { sub(/,$/, "", $1); stop[$1] = 1 }
+      }
+      $1 in stop && $2 == "=>" {
+        sub(/,$/, "", $NF)
+        if ($3 == "return") print value[$NF]
+        else print value["exit::LOOP_FIRST"] + $3
+        delete stop[$1]
+      }
+    ' "$src/exit.rs" "$src/error.rs"
+  fi
+  if [[ $1 == */src/verbs/loop.rs ]] \
+    && code "$1" | grep -qF 'exit_code: u8::try_from(reason.code())' \
+    && code "${1%/verbs/loop.rs}/error.rs" | grep -qF 'LoopStop::Plateau => return exit::LOOP_PLATEAU'; then
+    sed -nE 's/^pub const LOOP_PLATEAU: i32 = ([0-9]+);$/\1/p' "${1%/verbs/loop.rs}/exit.rs"
+  fi
+  if [[ $1 == */src/verbs/loop.rs ]] \
+    && code "$1" | grep -qF 'exit_code: u8::try_from(reason.code())' \
+    && code "${1%/verbs/loop.rs}/error.rs" | grep -qF 'LoopStop::BudgetUsd => return exit::LOOP_BUDGET_USD'; then
+    sed -nE 's/^pub const LOOP_BUDGET_USD: i32 = ([0-9]+);$/\1/p' "${1%/verbs/loop.rs}/exit.rs"
+  fi
+  if [[ $1 == */src/verbs/run.rs ]] && code "$1" | grep -qF 'ended(report, exit::LOOP_BUDGET_USD)'; then
+    sed -nE 's/^pub const LOOP_BUDGET_USD: i32 = ([0-9]+);$/\1/p' "${1%/verbs/run.rs}/exit.rs"
+  fi
+  if [[ $1 == */src/verbs/run.rs ]] && code "$1" | grep -qF 'ended(report, exit::RUN_QUOTA)'; then
+    sed -nE 's/^pub const RUN_QUOTA: i32 = ([0-9]+);$/\1/p' "${1%/verbs/run.rs}/exit.rs"
+  fi
+  if [[ $1 == */src/verbs/run.rs ]] && code "$1" | grep -qw 'exit::RUN_ITERATIONS'; then
+    sed -nE 's/^pub const RUN_ITERATIONS: i32 = ([0-9]+);$/\1/p' "${1%/verbs/run.rs}/exit.rs"
+  fi
   if [[ $1 != *.rs ]]; then
     code "$1" | grep -oE '(^|[^A-Za-z0-9_.-])exit [0-9]+' | grep -oE '[0-9]+$'
     return
   fi
   code "$1" | tr -s ' \n' ' ' \
-    | grep -oE 'VerbOutput::new|MedhaError::[A-Za-z]+|exit_code: u8::from|(exit_code: |refuse\( ?|else \{ )([0-9]+|exit::BUDGET)' \
+    | grep -oE 'VerbOutput::new|MedhaError::[A-Za-z]+|exit_code: u8::from|exit_code: u8::try_from\(exit::RUN_REVIEW_CAP\)|(exit_code: |refuse\( ?|else \{ )([0-9]+|exit::BUDGET)' \
     | sed -E 's/^VerbOutput::new$/0/; s/^exit_code: u8::from$/1/
         s/^MedhaError::Failure$/1/; s/^MedhaError::Usage$/2/; s/^MedhaError::Conflict$/3/
         s/^MedhaError::Contract$/4/; s/^MedhaError::Verification$/5/; s/^MedhaError::Refusal$/6/
         s/^MedhaError::ReviewCap$/7/; s/^(MedhaError::Budget|.*exit::BUDGET)$/8/
-        s/^MedhaError::Lesson$/9/; s/^MedhaError::Untrusted$/18/; s/^MedhaError::Findings$/20/;
+        s/^MedhaError::Lesson$/9/; s/^.*RUN_REVIEW_CAP.*$/22/; s/^MedhaError::Untrusted$/18/; s/^MedhaError::Findings$/20/;
         s/^.*[^0-9]([0-9]+)$/\1/' \
     | grep -E '^[0-9]+$'
 }
@@ -107,6 +140,15 @@ check() {
 
   [ -f "$doc" ] || { echo "docs/guardrails.md is missing"; return 1; }
   grep -qxF "$header" "$doc" || { echo "the table header is not: $header"; return 1; }
+  local run_codes
+  run_codes="$(codes "$repo/src/verbs/run.rs")"
+  signals_for() {
+    if [[ $1 == "$repo/src/verbs/run.rs" ]]; then
+      printf '%s\n' "$run_codes"
+    else
+      codes "$1"
+    fi
+  }
 
   while IFS=$'\037' read -r name scope path signals override blind; do
     if [ "$name" = MALFORMED ]; then problem "row does not have six cells: $scope"; continue; fi
@@ -133,7 +175,7 @@ check() {
       token="${BASH_REMATCH[1]}"
       rest="${rest/"\`$token\`"/}"
       if [[ $token =~ ^exit\ ([0-9]+)$ ]]; then
-        codes "$repo/$path" | grep -qx "${token#exit }" \
+        signals_for "$repo/$path" | grep -qx "${token#exit }" \
           || problem "$name: $path never says \"$token\""
         documented="$documented$path:${token#exit } "
       else
@@ -158,7 +200,7 @@ check() {
         problem "src/verbs/$verb.rs: exit $code appears $count time(s), the allowlist says $want"
       fi
       used="$used$verb:$code "
-    done < <(codes "$file" | sort -n | uniq -c)
+    done < <(signals_for "$file" | sort -n | uniq -c)
   done
   while read -r verb code _; do
     [ -n "$verb" ] || continue
@@ -186,7 +228,8 @@ trap 'rm -rf "$tmp"' EXIT
 breaks() {
   local what="$1" expect="$2" out
   rm -rf "$tmp/repo"
-  mkdir -p "$tmp/repo"
+  mkdir -p "$tmp/repo/plugin"
+  cp -R "$root/plugin/src" "$tmp/repo/plugin/"
   cp -R "$root/docs" "$root/src" "$root/tests" "$root/.github" "$root/.pr_agent.toml" "$tmp/repo/"
   (cd "$tmp/repo" && eval "$3")
   if out="$(check "$tmp/repo")"; then
@@ -230,6 +273,14 @@ breaks "an empty blind spot" "Probe row: Does not cover is empty" \
   'add_row "Probe row" task "$ok_path" "\`exit 1\`" nobody ""'
 breaks "an undocumented refusal" "src/verbs/lint.rs: exit 9 is in no guardrail row" \
   'printf "MedhaError::Lesson(\n" >> src/verbs/lint.rs'
+breaks "an undocumented plateau stop" "src/verbs/loop.rs: exit 21 is in no guardrail row" \
+  'sed -i.bak "/\`exit 21\`/d" docs/guardrails.md'
+breaks "an undocumented iteration cap" "src/verbs/run.rs: exit 25 is in no guardrail row" \
+  'sed -i.bak "/\`exit 25\`/d" docs/guardrails.md'
+breaks "an undocumented goal stop" "src/verbs/run.rs: exit 19 is in no guardrail row" \
+  'sed -i.bak "/medha run.*\`exit 19\`/d" docs/guardrails.md'
+breaks "a plateau stop with no dispatch" 'loop.rs never says "exit 21"' \
+  'sed -i.bak "s/reason.code()/0/" src/verbs/loop/dispatch.rs'
 breaks "a new use of an allowlisted exit" "exit 4 appears 2 time(s), the allowlist says 1" \
   'printf "MedhaError::Contract(\n" >> src/verbs/add.rs'
 

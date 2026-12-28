@@ -7,7 +7,7 @@ use crate::ledger::{BlockKind, Document};
 use crate::lock::{self, LockOptions, VaultLockGuard};
 use crate::text_safety::safe_text;
 use crate::verbs::{
-    self, commit, frontmatter_value, header_of, next_attempt, record_gate_refusal,
+    self, commit, frontmatter_value, header_of, next_attempt, record_gate_refusal, run_dir,
     verify::run_is_open, waiting_on,
 };
 
@@ -24,7 +24,7 @@ pub use run::run;
 
 const DEFAULT_REVIEW_CAP: usize = 5;
 
-fn review_cap(doc: &Document) -> (usize, Option<String>) {
+pub(crate) fn review_cap(doc: &Document) -> (usize, Option<String>) {
     match frontmatter_value(doc, "review_wip_cap") {
         None | Some("") => (DEFAULT_REVIEW_CAP, None),
         Some(value) if value.bytes().all(|b| b.is_ascii_digit()) => {
@@ -203,7 +203,11 @@ pub(crate) fn begin(
             format!("waived · {} · {now}", safe_text(reason))
         } else {
             drop(guard);
-            measure_baseline(slug, project_dir, doc, now, env, &mut stderr, quiet)
+            let dir = worktree
+                .map(Path::new)
+                .filter(|path| path.is_dir())
+                .map_or_else(|| run_dir(project_dir, doc), Path::to_path_buf);
+            measure_baseline(slug, project_dir, &dir, now, env, &mut stderr, quiet)
         };
         let written = if waiver.is_some() {
             write_baseline(file, slug, &baseline)

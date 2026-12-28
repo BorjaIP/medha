@@ -116,7 +116,7 @@ disagree. Bumping the reviewer's pin means re-reading its default list.
 | `merge_scope` | `.github/scripts/owner-merge.sh` from the base branch, on the file list the API returns | nothing: it decides whether `owner_merge` runs; a file list or a script it cannot read makes it run, and it stays green so the hold never reads as a fix | `gh api repos/BorjaIP/medha/pulls/<n>/files --jq '.[].filename' \| CHANGED_LINES=<n> MAX_CHANGED_LINES=2500 bash .github/scripts/owner-merge.sh` |
 | `owner_merge` | nothing until the owner approves it in the `owner-merge` environment, then a check that the environment has a required reviewer | a merge nobody approved; an environment with no reviewer is red | — |
 | `analysis` | OSSF Scorecard | nothing that blocks | — |
-| `nightly` | the nightly binary and the end-to-end round | nothing that blocks; it reports | `bash integrations/night/run.sh` |
+| `nightly` | builds the CLI, runs the suite and vault checks, then publishes the plugin prerelease | a failed build or check stops publication | `cargo build --release && bash tests/run.sh && node tests/vault-e2e.js` |
 | `release` | the release checklist against the tag | a tag that is not on `main`, a version that disagrees | `cargo xtask check-versions` |
 | `linux`, `macos`, `windows`, `publish` | build and publish the CLI for the three targets | a target that does not compile | `cargo build --release` |
 

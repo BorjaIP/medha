@@ -7,6 +7,7 @@ lint="$MEDHA_SCRIPTS/medha-lint.sh"
 fixture="$root/tests/fixtures/plugin/project.md"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
+export XDG_STATE_HOME="$tmp/state"
 
 fails=0
 ok() { echo "ok   $1"; }

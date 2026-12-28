@@ -35,10 +35,10 @@ function parseFrontmatter(lines) {
 function parseRun(text) {
   const run = {};
   const s = text.match(/started (\d{4}-\d\d-\d\d(?: \d\d:\d\d)?)/);
-  const e = text.match(/ended (\d{4}-\d\d-\d\d(?: \d\d:\d\d)?)/);
+  const e = text.match(/ended (\d{4}-\d\d-\d\d(?: \d\d:\d\d)?)/) || text.match(/\bfinished (\d{4}-\d\d-\d\d(?: \d\d:\d\d)?)/);
   const b = text.match(/branch (\S+)/);
   const a = text.match(/agent (\S+)/);
-  const h = text.match(/harness:(\S+)/);
+  const h = text.match(/(?:^|\s)harness(?::|\s+)([^:\s]+)/);
   if (s) run.started = s[1];
   if (e) run.ended = e[1];
   if (b) run.branch = b[1];
@@ -47,12 +47,18 @@ function parseRun(text) {
   return run;
 }
 
+const HASH = "(?:(?=[a-f]*\\d)[0-9a-f]{6,40}|[0-9a-f]{7,40})\\b";
+const REVISION = HASH + "(?:\\.\\.\\.?" + HASH + ")?";
+const COMMITS = new RegExp("\\b(?:commits?|merged as) +(" + REVISION + "(?:(?: *, *| +(?:and +)?)" + REVISION + ")*)", "gi");
+
 function parseTrace(text) {
-  const trace = { commits: [], pr: null };
-  const c = text.match(/commits? ([0-9a-f, ]+?)(?: ·|$)/);
-  if (c) trace.commits = c[1].split(/[,\s]+/).filter(Boolean);
-  const pr = text.match(/PR #(\d+)/);
-  if (pr) trace.pr = pr[1];
+  const plain = text.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/`/g, "");
+  const commits = [...plain.matchAll(COMMITS)].flatMap((m) => m[1].split(/[,\s]+/).filter((x) => x && x !== "and"));
+  const prs = [...text.matchAll(/\/pull\/(\d+)|\bPR \[?#(\d+)/gi)].map((m) => m[1] || m[2]);
+  const unique = [...new Set(prs)];
+  const trace = { commits: [...new Set(commits)], prs: unique, pr: unique[0] || null };
+  const archived = text.match(/\[\[archived#([^\]|]+)(?:\|[^\]]*)?\]\]/);
+  if (archived) trace.archived = archived[1].trim();
   return trace;
 }
 
@@ -102,7 +108,9 @@ function parseProject(text, slug, path) {
     const f = line.match(/^\s+\*\*(\w+):\*\*\s*(.*)$/);
     if (f) {
       field = f[1].toLowerCase();
-      cur.fields[field] = f[2];
+      if (field === "notes") field = "note";
+      if (field === "note" && cur.fields.note) cur.fields.note += "\n" + f[2];
+      else cur.fields[field] = f[2];
     } else if (field && line.trim()) {
       cur.fields[field] += "\n" + line.trim();
     }
@@ -119,7 +127,10 @@ function summarize(projects) {
     for (const t of p.tasks) {
       byStatus[t.status] = (byStatus[t.status] || 0) + 1;
       if (t.status !== "done") open++;
-      if (t.status === "in-progress" && t.run.agent) agents.add(t.run.agent);
+      if (t.status === "in-progress") {
+        const label = t.run.harness || t.run.agent;
+        if (label) agents.add(label);
+      }
     }
   }
   return { projects: projects.filter((p) => p.status === "active").length, open, byStatus, agents: [...agents].sort() };

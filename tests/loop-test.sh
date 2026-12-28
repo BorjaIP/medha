@@ -68,7 +68,7 @@ fresh() {
     task done closed-before '**Trace:** commits abc1234'
     task in-progress x '**Description:** the work' '**Run:** started 2026-12-08 09:00 · ended'
   } > "$note"
-  printf 'command: bash tests/run.sh\n' > "$dir/verify.md"
+  printf 'written-by: me\ncommand: bash tests/run.sh\n' > "$dir/verify.md"
   contract "$@"
   printf '[ ! -f red ]\n' > "$repo/tests/run.sh"
   echo 5 > "$repo/kpi.txt"

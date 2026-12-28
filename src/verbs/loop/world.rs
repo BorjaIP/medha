@@ -11,6 +11,7 @@ use crate::verbs::{self, dir_of, git_output, io_failure, run_dir};
 use super::contract::Contract;
 
 pub(super) struct World {
+    pub(super) tree: Option<PathBuf>,
     pub(super) dir: PathBuf,
     pub(super) note: PathBuf,
     pub(super) loop_md: PathBuf,
@@ -21,7 +22,9 @@ pub(super) struct World {
 
 impl World {
     pub(super) fn run_dir(&self) -> PathBuf {
-        run_dir(&self.dir, &self.doc)
+        self.tree
+            .clone()
+            .unwrap_or_else(|| run_dir(&self.dir, &self.doc))
     }
 
     pub(super) fn options(

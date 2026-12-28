@@ -95,7 +95,8 @@ Fields use `key::value` syntax. Order is not significant. All five are required.
 | `slug` | kebab-case, unique within the project | Stable task identity. Also used as the feature name of the `odd/` document. Pattern: `^[a-z0-9]+(-[a-z0-9]+)*$`. |
 | `blocked_by` | `slug[,slug...]`, optional | Tasks in the same project that must be settled first, or `external:<name>` for something only the owner can change (a credential, a decision, a third party). An unknown slug or a cycle is a lint error; an `external:` entry is not and keeps the task out of `ready` for ever, because no run can make it true. |
 | `milestone` | kebab-case, optional | The milestone this task belongs to, declared in `loop.md`. |
-| `budget` | `80k,25m,3a,120c`, optional | The caps `medha exec` enforces. See [The budget](#the-budget-budget). |
+| `mode` | `goal`, optional | Opts an agent task into [goal mode](loop.md#goal-mode). Only `medha run --goal <slug>` requests iteration. Reaching the goal does not close the task (D14). |
+| `budget` | `80k,25m,3a,120c,5usd`, optional | The caps `medha exec` enforces. See [The budget](#the-budget-budget). |
 | `model` | `haiku`, `sonnet`, `opus` or `top`, optional | The most expensive tier that may run it. `medha start` refuses a run above it unless `--escalate "<reason>"` is passed, and that only after two failed fixes. The project default is `model:` in `loop.md`. See [The tier](#the-tier-model). |
 
 The checkbox mirrors the status: `- [x]` if and only if `status::done`; every other status uses `- [ ]`.
@@ -125,6 +126,7 @@ A blank line does not close a task: a `**Field:**` below it is still that task's
   **Optimizing:** <what a failed run was actually pursuing, in one sentence>
   **Budget:** opened <YYYY-MM-DD HH:MM> · <caps> · spent <tokens> tokens, <calls> calls, <turns> turns, peak <tokens>, <seconds>s
   **Plan:** sha256:<64 hex> · <YYYY-MM-DD HH:MM>
+  **Origin:** discovered by <slug> · run <id|unknown> · <harness> · <YYYY-MM-DD HH:MM>
 ```
 
 `**Optimizing:**` is the sentence a failed run gave when asked what it was actually
@@ -160,11 +162,11 @@ command and not an edit:
 medha review <project> <slug>
 ```
 
-It reads the last `**Run:**` line and exits **6** unless it says `outcome passed`, printing what
-the receipt actually says. Nothing to review means the task stays `in-progress` and the morning
-queue does not fill with opinions.
+In local mode (the default), review reads the last `**Run:**` and exits **6** unless it says `outcome passed`.
+With `verify: ci` in project `loop.md`, a native run records `outcome ci · PR #7 https://github.com/o/r/pull/7` and names the same PR in `**Trace:**`. Review rejects a CI receipt outside CI mode or for another repository.
+This is pending evidence, not a pass. Use `queue --accept-merged` or `done --merged` for merge proof. A live run blocks a closed unmerged PR or a failed required check; set `close: merged` for automatic closure on proof.
 
-It also asks for the first half of that receipt, the [`**Baseline:**`](#the-baseline-the-other-half-of-the-receipt):
+Local review also asks for the first half of that receipt, the [`**Baseline:**`](#the-baseline-the-other-half-of-the-receipt):
 a task with a passing receipt and no baseline is refused with exit **5**
 (`checks-fail-first: <slug> has no baseline`), and a red baseline whose pass is stamped on the
 same commit is refused with exit **6**.
@@ -215,6 +217,11 @@ must not go red on the day it lands.
 
 ### Run
 
+A [board run](loop.md#running-the-board) with a valid `loop.md` and no open round records one
+`**Round:**` start, `**Round-baseline:**` and `**Round-end:**` in `.medha/loop-log.md`.
+The runner checks [loop stops](#the-loop-stops) between tasks. These project-level readings
+are separate from each task's `**Run:**` receipt.
+
 Written when execution starts and completed when it ends.
 
 - `started` is set when the task moves to `in-progress`. `ended` stays empty until execution stops (`ended` with no value).
@@ -246,19 +253,25 @@ A run needs a stop that is not the model's own judgement. A person puts the caps
 line:
 
 ```
-- [ ] #task owner::agent status::in-progress priority::high type::feature slug::x budget::80k,25m,3a,120c
+- [ ] #task owner::agent status::in-progress priority::high type::feature slug::x budget::80k,25m,3a,120c,5usd
 ```
 
 | Dimension | Written as | Counted from |
 |---|---|---|
 | tokens | `80k`, `1.5m`, `80000` | `usage.input_tokens + usage.output_tokens` of each JSON line the command prints (also `message.usage` and `result.usage`) |
-| wall | `90s`, `25m`, `2h` | `timeout -k 5` around the command |
+| wall | `90s`, `25m`, `2h` | elapsed time since launch |
 | attempts | `3a` | every `· back:` in `**Run:**` plus every `**Rejected:**` line, counted before launch |
+| USD | `5usd`, `12.5usd` | [Reported launch cost](configuration.md#declared-drivers) in dollars, from 0 to 10000 with at most two decimal places |
 | calls | `120c` | every `"type":"tool_use"` node of those JSON lines |
 
-Any subset, in any order; a missing dimension is not enforced. `m` means both minutes and
+Any subset, in any order; standalone `medha exec` enforces only declared caps. `m` means both minutes and
 millions, so the decimal point decides: `25m` is minutes, `1.5m` or `2.0m` is tokens. A
-dimension that cannot be read, is zero or is repeated is a `medha lint` error, never a default.
+dimension that cannot be read, is zero (except USD) or is repeated is a `medha lint` error, never a default.
+
+Each `medha run` driver launch, including a fallback or goal iteration, has a 60-minute deadline
+even when it reports no usage. The top-level `task-wall:` in `loop.md` and the wall cap in
+`budget::` (or `--budget` if no task budget is declared) can only shorten it. At expiry the
+runner kills the process group, spends the attempt and records `deadline` in the journal and blocked task.
 
 `medha queue --back` writes both a `· back:` and a `**Rejected:**` line, so one send-back
 made with it spends **two** attempts. Size `attempts` with that in mind.
@@ -287,6 +300,11 @@ whose attempts are spent is refused before anything starts: the line says `stop 
 stays `in-progress`, and `medha start` refuses it with exit 8 and the same
 `refused: attempt N of M`. Finishing inside budget never moves the status: `medha verify`
 decides whether the work reaches review.
+
+A dollar cap is checked after the command exits. At or above it the task is blocked with
+`stop usd · $2.00/$1.00` and exit 8. Otherwise the spend line includes the cost after calls,
+such as `$0.75`. Missing cost under a dollar cap is `unknown usd`, not zero: the task cap cannot
+be enforced, but a round with a dollar cap stops before the next launch.
 
 Tokens and calls are only as good as what the harness prints. A harness that reports no usage
 is recorded as `unknown`, not zero, and without JSON usage both caps are unenforced. The line also
@@ -732,7 +750,7 @@ a missing clone is not evidence of drift.
 | `medha queue --accept atlas wire-it --force --lesson "..."` | closes it even when the verdict is `[stale]` or failed |
 | `medha queue --accept-merged atlas` | prints the tasks already on `origin/main`; writes nothing |
 | `medha queue --accept-merged atlas --yes --lesson "..."` | closes those and only those (`--dry-run` wins over `--yes`); a row whose cited sha is not in the clone or whose cited `PR #N` cannot be resolved, and that nothing else proves landed, is refused with exit 9, never closed on trust |
-| `medha queue --land atlas [slug...] --lesson "..."` | lands every named task (or every task in review) whose confidence is at or above `land.threshold` and whose pull request judges that commit with every check finished and green, then closes it through the same path as `--accept-merged`. A check that is still running is not a green check, and neither is a legacy commit status with `state: PENDING`. `--poll N` waits up to N seconds for a running check instead of refusing at once, with backoff capped at 30 s and a sleep that never runs past the deadline |
+| `medha queue --land atlas [slug...] --lesson "..."` | lands every named task (or every task in review) whose confidence is at or above `land.threshold` and whose pull request judges that commit with every check finished and green, then closes it through the same path as `--accept-merged`. A check that is still running is not a green check, and neither is a legacy commit status with `state: PENDING`. `--poll N` waits up to N seconds for a running check instead of refusing at once, with backoff capped at 30 s and a sleep that never runs past the deadline. The owner runs `--land` on a terminal; the night never passes `--yes` or `--land` |
 | `medha queue --weekly [atlas]` | the lessons of the last seven days, then the older ones that are candidates for a rule, then the projects whose anti-vision carries a sentence dated this week |
 | `medha queue --back atlas wire-it "reason"` | returns it to `in-progress` and appends `· back: reason` to the `**Run:**` |
 
@@ -1101,19 +1119,20 @@ closed, not a property of every intermediate commit.
 
 ## 13. What the loop promises
 
-Seven decisions from `notes/decisions.md` (D9-D15) change what a user is promised, so they are
+Eight decisions from `notes/decisions.md` (D9-D16) change what a user is promised, so they are
 written here next to the mechanism that enforces each. A promise without a mechanism is the thing
 this section exists to prevent.
 
 | Decision | What it means in the files |
 |---|---|
-| **D9** The loop advances on `review` **with** a passing receipt | `blocked_by` resolves on `done`, or on `review` when the last `**Run:**` says `outcome passed`. `medha review` is the only sanctioned way into `review` and exits 6 without that word |
-| **D10** Budgets are enforced outside the model | `budget::` on the task line, written by a person and enforced by `medha exec`: a deadline for wall, the JSON the harness prints for tokens and calls, `· back:` and `**Rejected:**` for attempts. A task run without the runner has no wall, token or call cap |
+| **D9** A passing review satisfies readiness; stacked PRs also require the predecessor on `origin/main` | `blocked_by` resolves on `done`, or on `review` when the last `**Run:**` says `outcome passed`. `medha review` is the sanctioned way into `review`; a CI receipt does not settle a dependency |
+| **D10** Budgets are enforced outside the model | `budget::` on the task line, written by a person and enforced by `medha exec`: a deadline for wall, the JSON the harness prints for tokens, calls and USD, `· back:` and `**Rejected:**` for attempts. A task run without the runner has no wall, token or call cap |
 | **D11** A budget stop is its own outcome | `**Budget:** … · stop <dimension>`, status `blocked`. Never `review`: dressing a stop as a success is how a morning review loses its meaning |
-| **D12** Acceptance is authored by the human | `verify.md` sits next to the project note, names its author on `written-by:`, and `medha verify` refuses anything but a declared person's command (exit 18); `medha start` skips a baseline it does not trust, so a worker can ask for verification and cannot choose what it means |
+| **D12** Local acceptance is authored by the human | `verify.md` sits next to the project note, names its author on `written-by:`, and `medha verify` refuses anything but a declared person's command (exit 18); `medha start` skips a baseline it does not trust, so a worker can ask for verification and cannot choose what it means |
 | **D13** One executor host per project | the lock is a directory under the vault; Syncthing is transport. Two hosts is a `*.sync-conflict-*`, and `medha lint` reports it rather than merging |
-| **D14** No daemon, no scheduler, no self-grading | there is no process to install: every entry point is a `medha` verb, run by whoever asks. Only `me` moves a task to `done` |
-| **D15** Parallelism arrives last | worktrees and leases exist in the skills; the ledger only guarantees one writer at a time |
+| **D14** No daemon, no resident scheduler, no self-grading | there is no process to install: every entry point is a `medha` verb, run by whoever asks, and a foreground verb ends when its work ends. Scheduling stays in systemd. Only `me` moves a task to `done`, except that the loop may close a review on merge evidence when project `loop.md` declares `close: merged`. The traced PR must be `MERGED` with its merge commit on `origin/main`; the PR title supplies the lesson. |
+| **D15** N worktrees, one ledger writer at a time | parallel work runs in N worktrees, the ledger admits one writer at a time, and a budget is reserved before a launch, never after it |
+| **D16** A native runner launches only what the owner declared | discovered work enters the backlog with an `**Origin:**` and never starts itself; `medha run` launches only the command the owner declared; what happens inside a launch is the harness's business, and no harness name is compiled into the binary because drivers are declared in `config.md` |
 
 What this section does **not** promise: that a skill is followed, that a model obeys a refusal in
 prose, or that a transcript cannot contain an instruction. Those are data problems, and the answer
@@ -1150,6 +1169,7 @@ budget:
   wall: 3h
   calls: 400
   attempts: 9
+  usd: 5usd
 stages:
   plan:   {model: opus, tokens: 60k}
   apply:  {model: sonnet, tokens: 300k}
@@ -1163,9 +1183,9 @@ boundary: no new dependency enforcement: wish
 - blind:: it cannot see a bug the suite never covered
 ```
 
-Nothing is defaulted. An unknown key, a missing key (all seven, and all four budgets), a cap
+Nothing is defaulted. An unknown key, a missing key (all seven, and all four required budgets), a cap
 that cannot be read, a `--direction` that is not `up|down|none`, or a stage without `model` is
-**exit 4**. The one key that may be left out is `model:`, the project's [tier](#the-tier-model) for
+**exit 4**. Optional keys include `budget.usd` (e.g. `5usd` or `5`) and `model:`, the project's [tier](#the-tier-model) for
 every task that declares none: without it every tier is allowed. Token and wall caps use the grammar
 of [`budget::`](#the-budget-budget); `calls` and `attempts` are plain integers. `gates` and `stages`
 are validated and are for whoever drives the loop: `medha loop` does not pick a model or meter a
@@ -1183,15 +1203,19 @@ there are none, and exits 1 — its existing error exit, no new code — when a 
 outside the six or has no `enforcement:`, naming the line and the unknown check.
 
 The `--direction` at the end of `kpi` is read by `medha loop` and **not passed** to the command.
-The command runs in the project's `repo:`, must exit 0 and print one number.
+The command runs in the project's `repo:` (the task worktree for `run --goal`), must exit 0 and print one number.
+The suite is the approved `command:` in `verify.md` or, for standalone rounds without that line,
+`bash tests/run.sh`. An unapproved command is refused. A timeout on `kpi`, `round-start` or `round-end`
+kills the command group and refuses with exit 4; the goal test instead treats a timeout as not met.
 
 ### A round
 
 | Command | What it does |
 |---|---|
 | `kpi` | Prints `<value> <direction> <delta-vs-previous-round>`; the delta is `unknown` before the first round. |
-| `round-start` | Runs the KPI and `bash tests/run.sh`, then, under the vault lock, adds one to `round` (nothing else writes it) and appends `**Round:** N · started <date> · kpi <value>` to `.medha/loop-log.md`. |
-| `round-end --kpi <value> [--failing <n>]` | Appends `**Round:** N · failing K · sha <7>` and the value with its delta. Without `--failing` it runs `bash tests/run.sh` to [count](#the-stall-rule). |
+| `round-start` | Runs the KPI and suite, then, under the vault lock, adds one to `round` (nothing else writes it) and appends `**Round:** N · started <date> · kpi <value>` to `.medha/loop-log.md`. |
+| `round-end --kpi <value> [--failing <n>]` | Appends `**Round:** N · failing K · sha <7>` and the value with its delta. Without `--failing` it runs the suite to [count](#the-stall-rule). |
+| `iter-end` | Runs the KPI under the `MEDHA_LOOP_TIMEOUT` cap and appends `**Iter:** <n> · <date> · kpi <value\|unreadable> · <ok\|failed>` to the open round, then prints `iter <n> · kpi <value> · <outcome>`. A command that prints no number is `unreadable`, and one that exits non-zero or hits the cap is also `failed`; neither moves the reading. A round that already ended is refused (exit 2). |
 | `status` | One line per round. A round with no `round-end` is still counted and says `incomplete`. |
 | `contract` | Prints the KPI and every `boundary:` line with its enforcement. It never runs anything. |
 | `check` | Prints one line, `go` or `stop <condition> · <detail>`, and exits with the code below. The detail is `<spent>/<cap>`, except for `stall`. |
@@ -1211,21 +1235,33 @@ stamped. A different hash, a missing file, no stamp, or not exactly one `## Prop
 **exit 6** (`plan changed after the stamp: <old7> -> <new7>`), and the plan must not be applied.
 Nothing is normalised: a changed blank line is a changed plan.
 
-### The eight stops
+### The loop stops
 
-`check` evaluates them in this order and reports the first one that holds.
+`check` evaluates the round stops in this order and reports the first one that holds.
+`run --goal` tests the goal first and also enforces its own iteration limit.
 
 | Exit | Condition | Decided by |
 |---|---|---|
+| 23 | `budget-usd` | The round has a dollar cap and its reported costs total at least that much, or any spent line lacks a known cost. `medha run` applies this check before the next launch in an open round. |
 | 10 | `budget-tokens` | Sum of the `**Budget:** spent` lines of the round in `.medha/loop-log.md` ≥ `budget.tokens`; a round that holds a line reporting `unknown` is `unknown/<cap>` and stops. |
 | 11 | `budget-wall` | Seconds since `round-start` (until `round-end` once it ended) ≥ `budget.wall`. |
 | 12 | `budget-calls` | Calls, summed the same way, ≥ `budget.calls`, and `unknown/<cap>` on a line that reports none. |
 | 13 | `budget-attempts` | Runs `medha exec` launched in the round ≥ `budget.attempts`. |
 | 14 | `stall` | The newest failing count is above 0 and not below the count two recorded rounds ago ([the stall rule](#the-stall-rule)). |
 | 15 | `regression` | The round's KPI moved against `--direction` from the previous round's (for the first round, from its own start). |
-| 16 | `red-baseline` | `bash tests/run.sh` exited non-zero at `round-start`. |
+| 16 | `red-baseline` | The suite exited non-zero at `round-start`. |
 | 17 | `gate` | During the round `medha queue` refused a close (5 or 6), or `medha start` refused on the review WIP cap (7). |
 | 19 | `goal` | The `stop:` line of `loop.md` exited 0: the objective the loop was declared for is met. It runs capped by `MEDHA_LOOP_TIMEOUT` seconds (300 by default), and a line still running at the cap is not the goal. |
+| 21 | `plateau` | `plateau: N` is declared in `loop.md` and the last N `**Iter:**` readings of the round show no improvement on the first of them, in the `--direction` of the KPI (any change counts as movement when the direction is `none`). `unreadable` readings do not move, and N or more of them in a row are a plateau. Checked last, so `goal` wins. |
+| 25 | `iterations` | `run --goal` only: the run has completed `--iterations N` launches (default 10, range 1–100). The cap applies across resumes. |
+
+Examples of `stop:` for standalone `medha loop check`:
+
+| You want | The line |
+|---|---|
+| **this task**, until its acceptance passes | `stop: bash tests/run.sh` |
+| **these five tasks**, then stop | `stop: test "$(grep -c '^- \[x\] #task.*slug::\(a\|b\|c\|d\|e\)' medha/atlas/project.md)" -ge 5` |
+| **the whole backlog**, until it is empty | `stop: test "$(grep -c '^- \[ \] #task.*owner::agent' medha/atlas/project.md)" -eq 0` |
 
 The `goal` line is the only stop decided by a command the project writes, so it runs under the
 same watchdog as every other command `medha` starts: `MEDHA_LOOP_TIMEOUT` sets its cap in

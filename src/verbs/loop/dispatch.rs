@@ -8,9 +8,10 @@ use crate::verbs::{VerbOutput, commit, read_snapshot};
 
 use super::contract::contract;
 use super::format::{delta_of, digits, is_number};
+use super::iter;
 use super::log::{current_round, read_log, round_wall, status};
 use super::measure::{
-    SUITE, append_log, bump_round, failing_count, head_sha, measure, run_kpi, run_suite,
+    append_log, bump_round, failing_count, head_sha, measure, run_kpi, run_suite, suite_command,
 };
 use super::plan;
 use super::stop_line;
@@ -32,7 +33,7 @@ pub(super) fn dispatch(
     let mut stderr = String::new();
     let stdout = match command {
         "kpi" => {
-            let value = run_kpi(world, &mut stderr)?;
+            let value = run_kpi(world, stop_line::stop_timeout(env), &mut stderr)?;
             let mut previous = String::new();
             if world.contract.round >= 1
                 && let Some(logged) = read_log(&world.log, world.contract.round)
@@ -51,19 +52,27 @@ pub(super) fn dispatch(
                 delta_of(&value, &previous)
             )
         }
-        "round-start" => {
-            let value = run_kpi(world, &mut stderr)?;
+        "round-start" | "board-start" => {
+            let cap = stop_line::stop_timeout(env);
+            let value = run_kpi(world, cap, &mut stderr)?;
             let dir = world.run_dir();
+            let suite = suite_command(world)?;
             stderr.push_str(&format!(
-                "medha: running the baseline in {}: bash {SUITE}\n",
+                "medha: running the baseline in {}: {suite}\n",
                 dir.display()
             ));
-            let baseline = run_suite(&dir, None)?;
+            let baseline = run_suite(&dir, &suite, cap, None)?;
             let options = world.options(cli, env)?;
             let guard = lock::acquire_with(&world.dir, &options, env)?;
             let before = read_snapshot(&world.loop_md)?;
             let text = String::from_utf8_lossy(&before);
-            let round = contract(&world.loop_md, &text)?.round + 1;
+            let current = contract(&world.loop_md, &text)?.round;
+            if command == "board-start" && current != world.contract.round {
+                return Err(MedhaError::Contract(
+                    "the loop round changed before start".into(),
+                ));
+            }
+            let round = current + 1;
             let after = bump_round(&text, round);
             commit(&world.loop_md, after.as_bytes(), Some(&before))?;
             if let Some(dir) = world.log.parent() {
@@ -126,11 +135,12 @@ pub(super) fn dispatch(
                         .parent()
                         .unwrap_or_else(|| Path::new("."))
                         .join(format!("loop-suite-{}.log", world.contract.round));
+                    let suite = suite_command(world)?;
                     stderr.push_str(&format!(
-                        "medha: running the suite in {}: bash {SUITE}\n",
+                        "medha: running the suite in {}: {suite}\n",
                         dir.display()
                     ));
-                    let code = run_suite(&dir, Some(&log))?;
+                    let code = run_suite(&dir, &suite, stop_line::stop_timeout(env), Some(&log))?;
                     failing_count(&log, code)?
                 }
             };
@@ -164,6 +174,10 @@ pub(super) fn dispatch(
                 world.contract.round
             )
         }
+        "iter-end" => {
+            let (iteration, reading, outcome) = iter::iter_end(world, cli, now, env, &mut stderr)?;
+            format!("iter {iteration} · kpi {reading} · {outcome}\n")
+        }
         "status" => {
             if !world.log.is_file() {
                 "no round has been started\n".to_owned()
@@ -186,27 +200,19 @@ pub(super) fn dispatch(
             out
         }
         "check" => {
-            let logged = current_round(world)?;
-            let wall = round_wall(&logged, now)?;
-            let cap = stop_line::stop_timeout(env);
-            let out = "go\n".to_owned();
-            for reason in LoopStop::ALL {
-                let (detail, stop) =
-                    measure(reason, &logged, wall, &world.contract, cap, &mut stderr);
-                if stop {
-                    let note = if reason == LoopStop::Stall {
-                        STALL_NOTE
-                    } else {
-                        ""
-                    };
-                    return Ok(VerbOutput {
-                        stdout: format!("stop {} · {detail}{note}\n", reason.as_str()),
-                        stderr,
-                        exit_code: u8::try_from(reason.code()).unwrap_or(1),
-                    });
-                }
+            if let Some((reason, detail)) = check(world, now, env, &mut stderr)? {
+                let note = if reason == LoopStop::Stall {
+                    STALL_NOTE
+                } else {
+                    ""
+                };
+                return Ok(VerbOutput {
+                    stdout: format!("stop {} · {detail}{note}\n", reason.as_str()),
+                    stderr,
+                    exit_code: u8::try_from(reason.code()).unwrap_or(1),
+                });
             }
-            out
+            "go\n".to_owned()
         }
         "stop" => {
             let condition = operand.unwrap_or_default();
@@ -251,4 +257,30 @@ pub(super) fn dispatch(
         stderr,
         exit_code: 0,
     })
+}
+
+pub(super) fn check(
+    world: &World,
+    now: &str,
+    env: &dyn Fn(&str) -> Option<OsString>,
+    stderr: &mut String,
+) -> Result<Option<(LoopStop, String)>, MedhaError> {
+    let logged = current_round(world)?;
+    let wall = round_wall(&logged, now)?;
+    let cap = stop_line::stop_timeout(env);
+    if let (Some(tree), Some(line)) = (&world.tree, &world.contract.stop)
+        && stop_line::goal_in(line, Some(tree), cap, stderr)
+    {
+        return Ok(Some((LoopStop::Goal, line.clone())));
+    }
+    for reason in LoopStop::ALL {
+        if reason == LoopStop::Goal && world.tree.is_some() {
+            continue;
+        }
+        let (detail, stop) = measure(reason, &logged, wall, &world.contract, cap, stderr);
+        if stop {
+            return Ok(Some((reason, detail)));
+        }
+    }
+    Ok(None)
 }

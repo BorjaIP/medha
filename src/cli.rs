@@ -11,11 +11,12 @@ pub use start::StartArgs;
 mod delivery;
 mod ops;
 mod project;
+mod quota;
 mod report;
 mod task;
 
 pub use delivery::{LoopArgs, PrArgs, QueueArgs, RoundArgs};
-pub use ops::{CleanupArgs, HarnessArgs, NightlyArgs};
+pub use ops::{CleanupArgs, HarnessArgs, NightlyArgs, RunArgs, SkillsArgs};
 pub use project::{AcceptanceArgs, ArchiveArgs, InitArgs, MigrateArgs, NoteArgs, VerifyArgs};
 pub use report::{
     AuditArgs, DailyArgs, IndexArgs, LintArgs, ListArgs, ReadyArgs, ScoreArgs, StatusArgs,
@@ -139,8 +140,16 @@ pub enum Command {
     Queue(QueueArgs),
     #[command(about = "The harness preference order, and the one config line that sets it")]
     Harness(HarnessArgs),
+    #[command(
+        about = "Report installed skills that differ from the embedded ones, or call a retired script (read-only)"
+    )]
+    Skills(SkillsArgs),
     #[command(about = "Remove the worktrees that done and review tasks no longer need")]
     Cleanup(CleanupArgs),
+    #[command(
+        about = "Run the owner's command on ready tasks, one at a time by default, each in its own worktree, and leave each in review or blocked"
+    )]
+    Run(RunArgs),
     #[command(
         about = "The contract of a round: the KPI, the bookkeeping, the eight stops, the plan gate"
     )]

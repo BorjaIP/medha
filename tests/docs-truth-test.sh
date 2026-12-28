@@ -53,6 +53,58 @@ for path in prose[:-4] + sorted((root / "skills").glob("*/SKILL.md")):
             if program != "medha" or verb not in verbs:
                 bad(f"{path.relative_to(root)}: `{program} {verb}` is not a medha command")
 
+protocol = " ".join((root / "docs" / "protocol.md").read_text().split())
+loop = " ".join((root / "docs" / "loop.md").read_text().split())
+github = " ".join((root / "docs" / "github.md").read_text().split())
+concepts = " ".join((root / "docs" / "concepts.md").read_text().split())
+nightly = " ".join((root / "docs" / "nightly.md").read_text().split())
+required = (
+    (protocol, "docs/protocol.md", "**D14** No daemon, no resident scheduler, no self-grading"),
+    (protocol, "docs/protocol.md", "Scheduling stays in systemd. Only `me` moves a task to `done`"),
+    (protocol, "docs/protocol.md", "**D15** N worktrees, one ledger writer at a time"),
+    (protocol, "docs/protocol.md", "a budget is reserved before a launch, never after it"),
+    (protocol, "docs/protocol.md", "**D16** A native runner launches only what the owner declared"),
+    (protocol, "docs/protocol.md", "discovered work enters the backlog with an `**Origin:**` and never starts itself"),
+    (protocol, "docs/protocol.md", "no harness name is compiled into the binary because drivers are declared in `config.md`"),
+    (loop, "docs/loop.md", "`medha run` launches the command the owner declared; what happens inside a launch is the harness's business."),
+    (loop, "docs/loop.md", "`medha run` is the native runner. It takes the ready tasks one at a time"),
+    (github, "docs/github.md", "`medha queue <project> --accept-merged` previews"),
+    (github, "docs/github.md", '`medha queue <project> --accept-merged --yes --lesson "<lesson>"`'),
+    (github, "docs/github.md", '`medha done <slug> --merged <n> --lesson "<lesson>"`'),
+    (concepts, "docs/concepts.md", "Only the owner runs `medha queue --land`"),
+    (loop, "docs/loop.md", "only when the requested and actual bases match the repository default"),
+    (loop, "docs/loop.md", "it closes all proven merges through the queue and saves each PR title as a one-line lesson"),
+    (loop, "docs/loop.md", "Otherwise it only reports what would close"),
+    (protocol, "docs/protocol.md", "the loop may close a review on merge evidence when project `loop.md` declares `close: merged`"),
+    (nightly, "docs/nightly.md", "Day and night runs share the project lock at `.medha/run.lock`"),
+    (nightly, "docs/nightly.md", "Without `close: merged`, the runner only previews which rows would close"),
+    (nightly, "docs/nightly.md", "`ExecStart=` is `medha run --project <slug> --preset night`"),
+    (protocol, "docs/protocol.md", "The owner runs `--land` on a terminal; the night never passes `--yes` or `--land`"),
+)
+for text, name, sentence in required:
+    if sentence not in text:
+        bad(f"{name} lost the sentence {sentence!r}")
+for page, name in ((loop, "loop"), (github, "github"), (concepts, "concepts")):
+    for term in ("`close: merged`",):
+        if term not in page:
+            bad(f"docs/{name}.md lost {term!r}")
+
+denial = re.compile(r"\b(?:loop|run|runner) (?:never|does not|cannot|can't) (?:auto-)?(?:merges?|closes?)\b", re.I)
+for path in (root / "docs").glob("*.md"):
+    plain = re.sub(r"[`*_]", "", " ".join(path.read_text().split()))
+    match = denial.search(plain)
+    if match:
+        bad(f"{path.relative_to(root)} contradicts the loop policy: {match.group()!r}")
+
+if "there is no night lease" in nightly:
+    bad("docs/nightly.md says there is no night lease")
+digest = (root / "src" / "verbs" / "run" / "digest.rs").read_text()
+for heading in ("## Attempts", "## Needs you"):
+    if heading not in digest or heading not in nightly:
+        bad(f"native run digest and docs/nightly.md must both name {heading!r}")
+if "## Rows closed" in digest:
+    bad("the run digest claims to report closed rows")
+
 ci = root / "docs" / "ci.md"
 jobs = 0
 if not ci.exists():
