@@ -166,3 +166,7 @@
 .medha-stuck-row .medha-side-row { padding: 0; }
 .medha-stuck-row button { margin-left: auto; flex: none; }
 .medha-stuck-why { color: var(--text-faint); font-size: var(--font-ui-smaller); }
+
+.medha-wait-tabs { margin: 0 18px 8px; }
+.medha-card .is-hidden { display: none; }
+.medha-empty.is-warn { color: var(--color-orange); }
