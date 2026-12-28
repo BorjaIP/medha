@@ -7,6 +7,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-28
+
 - The guides and diagrams now show how to use Medha with your own workflow. A task's
   description records intent; existing tasks need no migration.
 - Set `trace.docs: docs/tasks` in `config.md` to snapshot Markdown documents there.
@@ -18,6 +20,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `medha add --verify <script>` records a task-specific check after the project check.
 - `medha cleanup` refuses to remove a worktree holding the only copy of an ignored document
   named in a task's trace.
+- A `trace.docs` that names an existing file is a usage error instead of an empty snapshot.
+- A `boundary:` line in `loop.md` that does not parse is a contract error at its line, not
+  a constraint silently dropped from the brief.
 
 ## [0.6.4] - 2026-12-22
 
