@@ -139,5 +139,18 @@ t("a second Enter while the first capture is still refreshing writes nothing and
   assert.strictEqual(input.disabled, false);
   assert.strictEqual(view.contentEl.texts().filter((x) => /^fix-login(-2)? · \d\d:\d\d$/.test(x)).length, 1);
 });
+t("a lease taken while the row is written leaves the row and tells the person", async () => {
+  const { view, vault } = await open({ project: "atlas" });
+  let written = false;
+  const write = vault.process;
+  vault.process = async (...args) => { const out = await write(...args); written = true; return out; };
+  const exists = vault.adapter.exists;
+  vault.adapter.exists = async (p) => (/run\.lock$/.test(p) ? written : exists(p));
+  notices.length = 0;
+  await enter(view, "Fix login #fix");
+  assert.ok(notices.some((x) => /night started during the capture.*fix-login/.test(x)), JSON.stringify(notices));
+  assert.ok(fs.readFileSync(vault.file, "utf8").includes("slug::fix-login\n"));
+  assert.ok(view.contentEl.texts().some((x) => /^fix-login · \d\d:\d\d$/.test(x)));
+});
 
 finish("capture");
