@@ -104,9 +104,15 @@ The table is what each harness offers, not what it must do: Medha ships no flow 
    (`claude -p "" --output-format stream-json --verbose`) — a command that prints none gives the
    caps nothing to count and the budget is silently unenforced. Exit 8 is a budget stop — report
    the `**Budget:**` line, do not rerun it, do not edit `budget::`, do not move the task to `review`.
-5. **Close the metadata.** `medha trace finish <repo> <base> <snapshot> --slug <slug> --pr`,
-   with `--pr` only when the branch has a remote and a pull request. Then
-   `medha review <slug> --trace "<the document, the PR <n>, the commits or the diffstat>"`: it
+5. **Verify, then close the metadata.** `medha trace finish <repo> <base> <snapshot> --slug <slug>
+   --pr`, with `--pr` only when the branch has a remote and a pull request. Then
+   `medha verify <slug> --project <project>`: it runs the acceptance command in the worktree the run
+   recorded, writes `outcome passed|failed`, `sha:` and `diff:` into the `**Run:**` line, and appends
+   one line to the project's `verify.md` under `## Runs` (time, slug, command hash, rc, duration,
+   `sha:` and log digest), so an attempt that failed before the note could be written is still on
+   record. `medha review` refuses a task whose receipt is not `passed`, so a run that skips it
+   cannot leave the run. Then
+   `medha review <slug> --trace "<the document, the PR <n>, the commits or the diffstat>": it
    records the evidence and moves the task to review, keeping the `[ ]`. The trace merges — an
    existing `**Trace:**` is extended, never replaced, and the same text twice is not appended
    twice. `ended` and the branch are the only fields the note still gets by hand.
