@@ -17,6 +17,7 @@ vaults:
   - /absolute/path/to/a/second/vault
 harnesses: hermes, claude-code, codex
 repo: /absolute/path/to/a/repository
+trace.docs: docs/tasks
 land.threshold: 80
 land.transport: pr
 land.allow_outside: false
@@ -31,9 +32,15 @@ land.allow_outside: false
 | `drivers` | no | Commands for `medha run --harness`, keyed by harness label. No built-in commands. |
 | `review` | no | The marker a review comment carries so `medha findings` can find it: the body of the comment that contains this string is read as the review. Defaults to `pr-agent:review:full`; set it to your reviewer's marker, or leave it and pass a body with `--body-file`. |
 | `repo` | no | The repository `medha preflight` checks when `MEDHA_REPO` is unset ([nightly.md](nightly.md)). A path; `~` is expanded. No default: without either, preflight fails its first check. |
+| `trace.docs` | no | Directory relative to the repository root. `medha trace` snapshots its immediate `.md` files. No directory by default, except for the 0.7 fallback below. |
 | `land.threshold` | no | Integer 0-100, default `80`. The minimum `confidence` [protocol.md](protocol.md) computes for a task that `medha queue --land` may land. One number per vault: there is no per-task override. |
 | `land.transport` | no | `pr`, `push` or `none`, default `pr`. What runs after a task clears the threshold: `gh pr merge --squash --delete-branch` (needs an authenticated `gh`), `git push origin HEAD:main` (needs a clean tree and a remote you may write to), or nothing at all. |
 | `land.allow_outside` | no | `true` or `false`, default `false`. Whether `medha verify` may judge a `checkout:` outside the root of `repo:`, such as a worktree created beside it. |
+
+In 0.7, if `trace.docs` is unset and `odd/tasks/` exists, each trace invocation warns once
+and prints both the current and legacy names. Add `trace.docs: odd/tasks` to keep that directory
+without the warning or aliases. Absolute paths, parent components and directories resolving
+outside the repository are refused.
 
 The `land.*` lines are read at indent 0. A threshold outside 0-100, an unknown transport or an
 `allow_outside` that is neither word is a usage error, exit 2, on the call that reads it — never a silent fallback to the

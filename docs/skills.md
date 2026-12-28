@@ -53,7 +53,9 @@ Records a `backlog` task and nothing else. Defaults: `owner::agent`, `priority::
 /medha-run next
 ```
 
-The single trigger of the flow. Writes the task as `in-progress` with a `**Run:**` block first, runs the work through ODD in the main thread (slug as the ODD feature name), then fills the Run end and the `**Trace:**` block from git and `gh` via `medha trace` and sets `review`. `task:<slug>` starts a backlog task or resumes an interrupted `in-progress` one (keeping the original start and base); `next` takes the first agent task in `backlog`. It never sets `done`, never toggles receipt-driven development and does not push. Needs git and, for the work itself, Claude Code with gentle-ai ODD.
+The skill records `in-progress` and `**Run:**` before the first write. The harness does the work, then the skill collects evidence with `medha trace` and submits it for review. It does not close the task. Use `task:<slug>` to start or resume, keeping the original start and base, or `next` for the first row from `medha ready`.
+
+When creating a task, the skill can pass `--goal` to `medha add` for `mode::goal` and `--verify <script>` for `verify::<script>`. These are CLI flags, not slash-command arguments. The script adds a task check. To iterate, use `medha run --goal <slug>` with a `stop:` command in `loop.md`.
 
 ### Durable notes after a run
 

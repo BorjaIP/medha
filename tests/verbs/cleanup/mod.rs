@@ -6,6 +6,7 @@ use std::process::Command;
 use crate::common::{Scratch, TestResult, note, task};
 
 mod checkout;
+mod evidence;
 
 fn git(dir: &Path, args: &[&str]) -> Result<(), Box<dyn Error>> {
     let out = Command::new("git")

@@ -77,6 +77,13 @@ pub fn run(
     if let Some(budget) = &args.budget {
         parse_budget(budget).map_err(MedhaError::Contract)?;
     }
+    if let Some(script) = &args.verify
+        && !super::verify::valid_script(script)
+    {
+        return Err(MedhaError::Usage(
+            "--verify: expected one script name (letters, digits and _ . / -)".to_owned(),
+        ));
+    }
     if let Some(source) = &args.discovered_by {
         if !is_kebab_slug(source) {
             return Err(MedhaError::Usage(format!(
@@ -96,13 +103,15 @@ pub fn run(
     blocks.extend(text(&args.description).map(|d| (BlockKind::Description, d)));
     blocks.extend(text(&args.acceptance).map(|a| (BlockKind::Acceptance, a)));
     let extra_fields = [
-        ("blocked_by", &args.blocked_by),
-        ("milestone", &args.milestone),
-        ("budget", &args.budget),
-        ("touch", &args.touch),
+        ("blocked_by", args.blocked_by.as_deref()),
+        ("milestone", args.milestone.as_deref()),
+        ("budget", args.budget.as_deref()),
+        ("touch", args.touch.as_deref()),
+        ("mode", args.goal.then_some("goal")),
+        ("verify", args.verify.as_deref()),
     ]
     .into_iter()
-    .filter_map(|(key, value)| value.as_ref().map(|v| (key.to_owned(), v.clone())))
+    .filter_map(|(key, value)| value.map(|v| (key.to_owned(), v.to_owned())))
     .collect();
 
     let vault = config::resolve_vault(cli.vault.as_deref(), env)?;

@@ -92,7 +92,7 @@ fn execute(
     if preflight.exit_code != 0 {
         return Ok(preflight);
     }
-    let (max_fails, task_wall) = crate::verbs::r#loop::run_limits(&project_dir)?;
+    let limits = crate::verbs::r#loop::run_limits(&project_dir)?;
     let now = stamp(clock);
     let _lease = RunLease::take(&project_dir, &now)?;
     let fresh_base = if args.resume {
@@ -135,7 +135,7 @@ fn execute(
         quota: &quota::Gate::new(&args, &project_dir, env, commands.1),
         goal: None,
         deadline,
-        task_wall: select::task_wall(task_wall),
+        limits: &limits,
         spend: Vec::new(),
         command: commands.0,
         cli,
@@ -152,7 +152,7 @@ fn execute(
         return goal::run(&mut ctx, &file, spec, stderr);
     }
     if args.parallel.unwrap_or(1) > 1 {
-        return pool::run(&mut ctx, &file, stderr, max_fails);
+        return pool::run(&mut ctx, &file, stderr, limits.max_fails);
     }
     let mut round = round::Round::new(&ctx, &project_dir)?;
     let mut report = journal.report.clone();
@@ -163,7 +163,7 @@ fn execute(
     let (mut reviewed, mut blocked) = (0usize, 0usize);
     let stop = loop {
         if pending.len() == 0
-            && let Some(stop) = failures.stop(max_fails)
+            && let Some(stop) = failures.stop(limits.max_fails)
         {
             break stop;
         }
