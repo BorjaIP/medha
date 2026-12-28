@@ -4,9 +4,9 @@
 
 # Medha
 
-**Done is not a claim. It is a receipt.** Medha keeps a task ledger as plain Markdown in your vault. A
-task cannot close without a run, a commit and a link to the evidence, so every agent that says it
-finished has to show it.
+**Done is not a claim. It is a receipt.** You write the intent and what would prove it; agents find the
+way there. Medha keeps both as plain Markdown in your vault, and an agent's task cannot close without a
+link to the evidence.
 
 > A task does not close on the agent's word, the same way nobody is hired on one.
 
@@ -32,9 +32,9 @@ finished has to show it.
 
 Medha keeps one Markdown note per project in your Obsidian vault. Each project is a folder:
 `project.md` is the ledger, `logs/` keeps the receipts by date and `notes/` the durable
-knowledge by subject. Each task records what was asked, when it ran (repository, branch,
-base commit) and a trace that points to the evidence. **No service, no port, no database**:
-the vault is the ledger.
+knowledge by subject. Each task records the intent, the acceptance, when it ran (repository,
+branch, base commit) and a trace that points to the evidence. **No service, no port, no
+database**: the vault is the ledger.
 
 ## Why
 
@@ -45,9 +45,8 @@ cannot answer *what did they actually do?*
 Medha answers that with the smallest possible thing: who did it, how, when and what proves
 it.
 
-- **Your method, not theirs.** [ODD](https://github.com/Gentleman-Programming/gentle-ai),
-  TDD (yours or the one your harness ships), a review skill or none: the receipt is the
-  same whatever drove the work.
+- **Your method, not theirs.** TDD, a spec tool, the flow your harness ships or none: you
+  state the outcome, and the receipt is the same whatever drove the work.
 - **Markdown all the way down.** No database, no port, no daemon: one project, one note, in
   the vault you already open.
 - **The board is for you.** Totals, the review queue, what each agent is working on. The
@@ -58,6 +57,47 @@ it.
   all. The receipt is required either way, so a loop signs nothing it cannot prove.
 
 ![Left, what the agent does; right, what Medha records](assets/flow.svg)
+
+## Intent, goal, acceptance, loop
+
+Medha fits **intent-driven development**. The term has no single definition; here it means that a
+person writes the outcome, the limits and the proof, and the agent chooses the steps. Medha does not
+need a spec or a list of steps to start.
+
+| | What you write | Where it lives |
+|---|---|---|
+| **Intent** | why it matters and what must stay true | the task's `**Description:**`, or a note when it needs more room |
+| **Goal** | the outcome, in one line | the task's `**Title:**` |
+| **Acceptance** | what proves it, each item naming the command that decides it | the task's `**Acceptance:**` |
+| **Check** | the command Medha runs to judge the work | `verify.md`, written or approved by a person |
+
+```bash
+medha add "Search answers in under 200 ms" --project atlas --owner agent --slug fast-search \
+  --description "People leave when search feels slow. Results must not change." \
+  --acceptance '1. `bash tests/latency.sh` exits 0.'
+```
+
+Then the loop runs, and it ends with you:
+
+1. **Work.** `/medha-run task:fast-search` hands the task to your agent, which works it with its own flow.
+2. **Verify.** `medha verify` runs the check and writes the result on the task. The agent can ask for
+   the check but cannot pass in another command.
+3. **Review.** `medha review` refuses work without a passing check or, when the project uses
+   `verify: ci`, without its pull request.
+4. **Close.** You accept it or send it back with a reason. A project can also let proven merges close
+   by themselves.
+
+When one attempt is not enough, add `mode::goal` to the task line and a `stop:` command to the
+project's `loop.md`:
+
+```bash
+medha run --project atlas --goal fast-search --iterations 8 --budget 25m --harness hermes
+```
+
+Each iteration starts a fresh agent on the same branch. The loop ends when `stop:` exits 0, or earlier
+on a budget, a stalled number or the iteration limit. Reaching the goal never closes the task: it goes
+to review if the check passes, and is blocked if not. `--harness` needs a driver declared in your [configuration](docs/configuration.md);
+[goal mode](docs/loop.md#goal-mode) has the rest.
 
 ## Install
 
@@ -122,8 +162,8 @@ with `vault: /path/to/your/vault`; the first skill asks for it if it is missing.
 This vault keeps a Medha ledger in medha/<project>/project.md.
 
 - No ledger yet: /medha-init.
-- Work to start: /medha-run "<what I asked>". Opens the task,
-  works it with your own flow, fills the receipt.
+- Work to start: /medha-run "<the outcome I want>". Opens the
+  task, works it with your own flow, fills the receipt.
 - Something found on the way: /medha-track.
 - What needs me: /medha-daily. Is it coherent: /medha-status.
 - Receipt from git when the project has one: repo, branch,
@@ -146,6 +186,7 @@ Everything else is a file away and your agent can read it for you.
 | [comparison](docs/comparison.md) | how it sits next to Backlog.md, Task Master and Beads |
 | [protocol](docs/protocol.md) | the exact Markdown format, fields and rules |
 | [workflow](docs/workflow.md) | the loop from request to archive |
+| [loop](docs/loop.md) | goal mode, budgets, boundaries and every way a run stops |
 | [skills](docs/skills.md) | every skill and what it does |
 | [harnesses](docs/harnesses.md) | exact commands per harness and what is verified |
 | [ci](docs/ci.md) | every job a pull request runs, how long it takes and what its red means |

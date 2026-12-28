@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::cli::PrArgs;
+use crate::ledger::{BlockKind, Document, TaskBlock};
 use crate::verbs::VerbOutput;
 
 use super::fault::{Fail, fail};
@@ -26,6 +27,57 @@ pub(super) fn substitute(arg: &str, slug: &str, tree: &Path, brief: &Path) -> St
         .replace("{brief}", &brief.display().to_string())
 }
 
+pub(super) struct Brief {
+    intent: String,
+    constraints: Vec<String>,
+    pub(super) acceptance: String,
+}
+
+impl Brief {
+    pub(super) fn read(doc: &Document, task: &TaskBlock) -> Self {
+        let verbatim = |kind| {
+            task.block(&kind).map_or_else(String::new, |block| {
+                doc.render()[block.value_span.start..block.full_span.end]
+                    .trim_end_matches(['\r', '\n'])
+                    .to_owned()
+            })
+        };
+        let mut constraints = task
+            .fields("touch")
+            .map(|field| format!("touch::{}", field.value))
+            .collect::<Vec<_>>();
+        let scope = verbatim(BlockKind::Scope);
+        if !scope.is_empty() {
+            constraints.push(format!("**Scope:** {scope}"));
+        }
+        Self {
+            intent: verbatim(BlockKind::Description),
+            constraints,
+            acceptance: verbatim(BlockKind::Acceptance),
+        }
+    }
+}
+
+impl Pick {
+    pub(super) fn sections(&self, ctx: &Ctx) -> String {
+        let mut text = format!(
+            "## Goal\n\n{}\n\n## Intent\n\n{}",
+            self.title, self.brief.intent
+        );
+        if !self.brief.constraints.is_empty() || !ctx.limits.boundaries.is_empty() {
+            text.push_str("\n\n## Constraints\n");
+            for line in &self.brief.constraints {
+                text.push_str(&format!("\n- {line}"));
+            }
+            for boundary in &ctx.limits.boundaries {
+                text.push_str(&format!("\n- boundary: {boundary}"));
+            }
+        }
+        text.push_str(&format!("\n\n## Acceptance\n\n{}", self.brief.acceptance));
+        text
+    }
+}
+
 pub(super) fn write_brief(ctx: &Ctx, pick: &Pick) -> Result<PathBuf, Fail> {
     let state = ctx.repo.join(".medha");
     let briefs = state.join("briefs");
@@ -36,8 +88,10 @@ pub(super) fn write_brief(ctx: &Ctx, pick: &Pick) -> Result<PathBuf, Fail> {
     }
     let path = briefs.join(format!("{}.md", pick.slug));
     let text = format!(
-        "# {}\n\nslug: {}\nproject: {}\n\n## Description\n\n{}\n\n## Acceptance\n\n{}\n",
-        pick.title, pick.slug, ctx.args.project, pick.description, pick.acceptance
+        "# Task\n\nslug: {}\nproject: {}\n\n{}\n",
+        pick.slug,
+        ctx.args.project,
+        pick.sections(ctx)
     );
     std::fs::write(&path, text).map_err(fail("cannot write the brief"))?;
     Ok(path)
