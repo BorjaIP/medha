@@ -8,6 +8,8 @@ Object.assign(BoardView.prototype, {
       const b = head.createEl("button", { cls: "medha-link", text: "All projects" });
       b.onclick = () => this.set("project", "all");
     }
+    const week = this.motionOf(s.project);
+    if (week) head.createSpan({ cls: "medha-count", text: weeklyLine(week.weekly) });
     const table = card.createDiv({ cls: "medha-table" });
     const hd = table.createDiv({ cls: "medha-tr is-head" });
     for (const c of ["Project", "Status", "Progress", "Review", "Open"]) hd.createDiv({ text: c });
@@ -16,6 +18,8 @@ Object.assign(BoardView.prototype, {
       const pct = p.tasks.length ? Math.round((100 * done) / p.tasks.length) : 0;
       const tr = table.createDiv({ cls: "medha-tr is-click" + (s.project === p.slug ? " is-on" : "") });
       const name = tr.createDiv({ cls: "medha-td-name" });
+      const ring = this.motionOf(p.slug);
+      if (ring) name.createSpan({ cls: "medha-donut", attr: { style: "background:" + ring.donut.css, title: ring.donut.title } });
       name.createSpan({ cls: "medha-dot", attr: { style: "background:hsl(" + hue(p.slug) + " 60% 55%)" } });
       name.createSpan({ text: p.name });
       tr.createDiv().createSpan({ cls: "medha-pill", text: p.status });

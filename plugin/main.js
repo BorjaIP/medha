@@ -501,6 +501,7 @@ class BoardView extends ItemView {
     this.taskCard(main, tasks);
     this.stuckCard(main, filterTasks(all, { owner: "all", project: s.project, query: "" }), now);
     this.progressCard(main);
+    this.motionCards(main);
     this.nightCard(side, now);
     this.reviewCard(side, filterTasks(all, { owner: "all", project: s.project, query: "" }));
     this.notesCard(side, this.projects.find((p) => p.slug === s.project));
@@ -720,6 +721,8 @@ Object.assign(BoardView.prototype, {
       const b = head.createEl("button", { cls: "medha-link", text: "All projects" });
       b.onclick = () => this.set("project", "all");
     }
+    const week = this.motionOf(s.project);
+    if (week) head.createSpan({ cls: "medha-count", text: weeklyLine(week.weekly) });
     const table = card.createDiv({ cls: "medha-table" });
     const hd = table.createDiv({ cls: "medha-tr is-head" });
     for (const c of ["Project", "Status", "Progress", "Review", "Open"]) hd.createDiv({ text: c });
@@ -728,6 +731,8 @@ Object.assign(BoardView.prototype, {
       const pct = p.tasks.length ? Math.round((100 * done) / p.tasks.length) : 0;
       const tr = table.createDiv({ cls: "medha-tr is-click" + (s.project === p.slug ? " is-on" : "") });
       const name = tr.createDiv({ cls: "medha-td-name" });
+      const ring = this.motionOf(p.slug);
+      if (ring) name.createSpan({ cls: "medha-donut", attr: { style: "background:" + ring.donut.css, title: ring.donut.title } });
       name.createSpan({ cls: "medha-dot", attr: { style: "background:hsl(" + hue(p.slug) + " 60% 55%)" } });
       name.createSpan({ text: p.name });
       tr.createDiv().createSpan({ cls: "medha-pill", text: p.status });
@@ -817,6 +822,12 @@ Object.assign(BoardView.prototype, {
       for (const p of this.projects) this.state[p.slug] = await this.plugin.loadState(p);
     } catch (err) {
       console.error("Medha: cannot read the night files", err);
+    }
+    try {
+      this.motion = computeMotion(this.projects, this.state, new Date());
+    } catch (err) {
+      this.motion = null;
+      console.error("Medha: cannot compute the motion stats", err);
     }
     this.render();
   },
@@ -1536,6 +1547,225 @@ Object.assign(BoardView.prototype, {
   async openAt(path, line) {
     const file = this.app.vault.getAbstractFileByPath(path);
     if (file) await this.app.workspace.getLeaf("tab").openFile(file, line === undefined ? undefined : { eState: { line } });
+  }
+});
+const HEAT_DAYS = 84;
+const DONUT = [["backlog", "var(--text-faint)"], ["in-progress", "var(--color-blue)"], ["review", "var(--color-orange)"], ["done", "var(--color-green)"]];
+
+const pad2 = (n) => String(n).padStart(2, "0");
+const dayKey = (d) => d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
+const dayShift = (d, by) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + by);
+const mondayOf = (d) => dayShift(d, -((d.getDay() + 6) % 7));
+
+function harnessOf(text) {
+  for (const field of text.split(" · ")) {
+    const spec = field.startsWith("harness ") || field.startsWith("harness:") ? field.slice(8) : null;
+    if (spec === null) continue;
+    const kind = spec.includes(":") ? spec.slice(0, spec.indexOf(":")) : spec;
+    if (!/\s/.test(kind)) return kind;
+  }
+  return null;
+}
+
+function stampAfter(value, word) {
+  const at = value.indexOf(word);
+  if (at < 0) return null;
+  const rest = value.slice(at + word.length);
+  const cut = rest.indexOf(" · ");
+  return (cut < 0 ? rest : rest.slice(0, cut)).trim().split(/\s+/).slice(0, 2).join(" ");
+}
+
+function stampSeconds(stamp) {
+  const m = String(stamp).match(/^(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d)$/);
+  if (!m) return null;
+  const [y, mo, d, h, mi] = m.slice(1).map(Number);
+  const at = new Date(Date.UTC(y, mo - 1, d, h, mi));
+  const same = at.getUTCFullYear() === y && at.getUTCMonth() === mo - 1 && at.getUTCDate() === d && at.getUTCHours() === h && at.getUTCMinutes() === mi;
+  return same ? at.getTime() / 1000 : null;
+}
+
+function runFacts(t) {
+  let harness = "unknown";
+  let latency = null;
+  for (const value of t.runTexts || []) {
+    const named = harnessOf(value);
+    if (named !== null) harness = named;
+    const start = stampSeconds(stampAfter(value, "started "));
+    const end = stampSeconds(stampAfter(value, "ended "));
+    if (start !== null && end !== null) latency = end - start;
+  }
+  return { harness, latency };
+}
+
+function harnessTable(tasks) {
+  const rows = new Map();
+  for (const t of tasks) {
+    const { harness, latency } = runFacts(t);
+    if (!rows.has(harness)) rows.set(harness, { runs: 0, done: 0, review: 0, blocked: 0, latency: [] });
+    const row = rows.get(harness);
+    row.runs++;
+    if (["done", "review", "blocked"].includes(t.status)) row[t.status]++;
+    if (latency !== null) row.latency.push(latency);
+  }
+  return [...rows.keys()].sort().map((harness) => {
+    const row = rows.get(harness);
+    const sorted = row.latency.slice().sort((a, b) => a - b);
+    return {
+      harness,
+      runs: row.runs,
+      done: row.done,
+      review: row.review,
+      blocked: row.blocked,
+      pass_rate: row.done / row.runs,
+      median_latency_s: sorted.length ? sorted[Math.floor(sorted.length / 2)] : null
+    };
+  });
+}
+
+function runDays(t) {
+  return (t.runTexts || []).flatMap((text) => {
+    const run = parseRun(text);
+    return [run.started, run.ended].filter(Boolean).map((stamp) => stamp.slice(0, 10));
+  });
+}
+
+function lastRuns(tasks) {
+  const last = {};
+  for (const t of tasks) {
+    const harness = runFacts(t).harness;
+    for (const day of runDays(t)) if (day > (last[harness] || "")) last[harness] = day;
+  }
+  return last;
+}
+
+function weekly(tasks, now) {
+  const start = mondayOf(now);
+  const prev = dayShift(start, -7);
+  const next = dayShift(start, 7);
+  let current = 0;
+  let before = 0;
+  for (const t of tasks) {
+    const at = t.status === "done" ? toDate(t.run.ended) : null;
+    if (!at) continue;
+    if (at >= start && at < next) current++;
+    else if (at >= prev && at < start) before++;
+  }
+  return { current, before, delta: current - before };
+}
+
+function heatmap(tasks, now) {
+  const counts = {};
+  for (const t of tasks) for (const day of runDays(t)) counts[day] = (counts[day] || 0) + 1;
+  const first = dayShift(mondayOf(now), -(HEAT_DAYS - 7));
+  const today = dayKey(now);
+  const cells = [];
+  for (let i = 0; i < HEAT_DAYS; i++) {
+    const date = dayKey(dayShift(first, i));
+    cells.push({ date, count: counts[date] || 0, future: date > today, level: 0 });
+  }
+  const max = Math.max(...cells.map((c) => c.count));
+  for (const c of cells) c.level = c.count ? Math.ceil((4 * c.count) / max) : 0;
+  return { cells, max, total: cells.reduce((sum, c) => sum + c.count, 0) };
+}
+
+function kpiPoints(rounds) {
+  return rounds.map((r) => ({ round: r.round, kpi: parseFloat(r.kpi), delta: r.delta, ended: r.ended })).filter((p) => Number.isFinite(p.kpi));
+}
+
+function donut(tasks) {
+  const stops = [];
+  const parts = [];
+  let at = 0;
+  for (const [status, color] of DONUT) {
+    const n = tasks.filter((t) => t.status === status).length;
+    parts.push(n + " " + status);
+    if (!n) continue;
+    const to = at + (100 * n) / tasks.length;
+    stops.push(color + " " + at + "% " + to + "%");
+    at = to;
+  }
+  if (at < 99.999) stops.push("var(--background-modifier-border) " + at + "% 100%");
+  return { css: "conic-gradient(" + stops.join(", ") + ")", title: parts.join(" · ") };
+}
+
+function computeMotion(projects, state, now) {
+  const stats = (tasks) => ({ weekly: weekly(tasks, now), heat: heatmap(tasks, now), table: harnessTable(tasks), last: lastRuns(tasks), donut: donut(tasks) });
+  const motion = { all: stats(projects.flatMap((p) => p.tasks)), bySlug: {} };
+  for (const p of projects) {
+    const log = ((state || {})[p.slug] || {}).log;
+    motion.bySlug[p.slug] = Object.assign(stats(p.tasks), { points: kpiPoints(parseLoopLog((log && log.text) || "")) });
+  }
+  return motion;
+}
+
+Object.assign(module.exports, { harnessTable, lastRuns, weekly, heatmap, kpiPoints, donut, computeMotion });
+const signed = (n) => (n > 0 ? "+" + n : String(n));
+const weeklyLine = (w) => "done this week " + w.current + " (" + signed(w.delta) + ")";
+const latencyText = (secs) => (secs === null ? "–" : secs >= 3600 ? Math.trunc(secs / 3600) + "h" : Math.trunc(secs / 60) + "m");
+
+Object.assign(BoardView.prototype, {
+  motionOf(slug) {
+    const m = this.motion;
+    return (m && (slug === "all" ? m.all : m.bySlug[slug])) || null;
+  },
+  motionCards(parent) {
+    const slug = this.plugin.settings.project;
+    safeCard(this, parent, "Motion", (card) => this.heatBody(card, this.motionOf(slug)));
+    safeCard(this, parent, "Harnesses", (card) => this.harnessBody(card, this.motionOf(slug)));
+    safeCard(this, parent, "KPI", (card) => this.kpiBody(card));
+  },
+  heatBody(card, m) {
+    const head = card.createDiv({ cls: "medha-card-head" });
+    head.createEl("h2", { text: "Motion · last 12 weeks" });
+    if (!m) return card.createDiv({ cls: "medha-empty", text: "Motion could not be computed." });
+    head.createSpan({ cls: "medha-count", text: m.heat.total + " run events" });
+    const grid = card.createDiv({ cls: "medha-heat" });
+    for (const c of m.heat.cells) {
+      const cls = "medha-heat-cell is-l" + c.level + (c.future ? " is-future" : "");
+      grid.createDiv({ cls, attr: { title: c.date + " · " + c.count + (c.count === 1 ? " event" : " events") } });
+    }
+    const legend = card.createDiv({ cls: "medha-heat-legend" });
+    legend.createSpan({ text: "less" });
+    for (let level = 0; level <= 4; level++) legend.createDiv({ cls: "medha-heat-cell is-l" + level });
+    legend.createSpan({ text: "more" });
+  },
+  harnessBody(card, m) {
+    card.createDiv({ cls: "medha-card-head" }).createEl("h2", { text: "Harnesses" });
+    if (!m || !m.table.length) return card.createDiv({ cls: "medha-empty", text: "No tasks yet." });
+    const table = card.createDiv({ cls: "medha-table" });
+    const head = table.createDiv({ cls: "medha-tr is-harness is-head" });
+    for (const c of ["Harness", "Runs", "Done", "Pass", "Review", "Blocked", "Median", "Last run"]) head.createDiv({ text: c });
+    for (const r of m.table) {
+      const tr = table.createDiv({ cls: "medha-tr is-harness" });
+      const cells = [r.harness, r.runs, r.done, Math.round(r.pass_rate * 100) + "%", r.review, r.blocked, latencyText(r.median_latency_s), m.last[r.harness] || "–"];
+      for (const text of cells) tr.createDiv({ text: String(text) });
+    }
+  },
+  kpiBody(card) {
+    const s = this.plugin.settings;
+    card.createDiv({ cls: "medha-card-head" }).createEl("h2", { text: "KPI by round" });
+    const shown = this.projects.filter((p) => (s.project === "all" || p.slug === s.project) && (this.motionOf(p.slug) || { points: [] }).points.length);
+    if (!shown.length) return card.createDiv({ cls: "medha-empty", text: "no rounds yet" });
+    for (const p of shown) {
+      const points = this.motionOf(p.slug).points;
+      const last = points[points.length - 1];
+      const box = card.createDiv({ cls: "medha-kpi" });
+      box.createDiv({ cls: "medha-kpi-label", text: p.name + " · round " + last.round + " · kpi " + last.kpi + " · " + last.delta });
+      this.kpiLine(box, points);
+    }
+  },
+  kpiLine(box, points) {
+    const [w, h, pad] = [240, 56, 6];
+    const values = points.map((p) => p.kpi);
+    const [lo, hi] = [Math.min(...values), Math.max(...values)];
+    const x = (i) => (points.length === 1 ? w / 2 : pad + (i * (w - 2 * pad)) / (points.length - 1));
+    const y = (v) => (hi === lo ? h / 2 : h - pad - ((v - lo) * (h - 2 * pad)) / (hi - lo));
+    const svg = box.createSvg("svg", { cls: "medha-kpi-chart", attr: { viewBox: "0 0 " + w + " " + h, role: "img", "aria-label": "kpi per round" } });
+    svg.createSvg("polyline", { attr: { points: points.map((p, i) => x(i) + "," + y(p.kpi)).join(" "), fill: "none", stroke: "currentColor", "stroke-width": 2 } });
+    points.forEach((p, i) => {
+      const dot = svg.createSvg("circle", { attr: { cx: x(i), cy: y(p.kpi), r: 3, fill: "currentColor" } });
+      dot.createSvg("title", { text: "round " + p.round + " · kpi " + p.kpi + " · delta " + p.delta + " · " + p.ended });
+    });
   }
 });
 function parseCapture(line) {

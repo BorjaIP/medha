@@ -15,6 +15,12 @@ Object.assign(BoardView.prototype, {
     } catch (err) {
       console.error("Medha: cannot read the night files", err);
     }
+    try {
+      this.motion = computeMotion(this.projects, this.state, new Date());
+    } catch (err) {
+      this.motion = null;
+      console.error("Medha: cannot compute the motion stats", err);
+    }
     this.render();
   },
   banner(parent, message, failed) {

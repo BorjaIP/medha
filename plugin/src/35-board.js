@@ -58,6 +58,7 @@ class BoardView extends ItemView {
     this.taskCard(main, tasks);
     this.stuckCard(main, filterTasks(all, { owner: "all", project: s.project, query: "" }), now);
     this.progressCard(main);
+    this.motionCards(main);
     this.nightCard(side, now);
     this.reviewCard(side, filterTasks(all, { owner: "all", project: s.project, query: "" }));
     this.notesCard(side, this.projects.find((p) => p.slug === s.project));
