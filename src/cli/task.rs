@@ -88,6 +88,14 @@ pub struct AddArgs {
     #[arg(help = "Comma-separated globs the task may change")]
     #[arg(long, value_name = "GLOB,...")]
     pub touch: Option<String>,
+    #[arg(long, help = "Set mode::goal for iterative runs with medha run --goal")]
+    pub goal: bool,
+    #[arg(
+        long,
+        value_name = "SCRIPT",
+        help = "Set verify::<script> for an extra task check after the project check"
+    )]
+    pub verify: Option<String>,
     #[arg(help = "Do nothing when the same task is already there")]
     #[arg(long = "if-absent")]
     pub if_absent: bool,

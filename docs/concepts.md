@@ -4,25 +4,39 @@
 
 Medha is a **human traceability ledger** over agent work. It answers three questions about every task: what was asked, when did it run and where is the evidence.
 
-The harness plans the work. Medha can launch a command you declare and record the result:
+Medha records the work and runs the commands you declare. Your team chooses the method and the harness owns the flow. ODD, SDD, IDD and plain tickets all work. Here IDD means stating the outcome, limits and proof while leaving the steps to the agent.
 
 | Concern | Owner |
 |---|---|
-| Planning, task breakdown, TDD, commits, the loop a task runs in | whatever flow the harness runs: ODD, TDD, `/goal`, a subagent, or none |
-| Agent memory | Engram |
+| Planning, task breakdown, TDD, commits, the loop a task runs in | the harness |
+| Agent memory | the team’s chosen tool, if any |
 | Human record: request, run, evidence, review | **Medha** (a Markdown note in your vault) |
 
-What each side produces is in the README section [How Medha uses gentle-ai](../README.md#how-medha-uses-gentle-ai) and the flow is drawn in [workflow.md](workflow.md).
+See [Intent, goal, acceptance, loop](../README.md#intent-goal-acceptance-loop) for an example and [workflow.md](workflow.md) for the diagram.
+
+## Terms in the ledger
+
+These are names for existing fields and settings, not new syntax.
+
+| Term | In Medha | Where |
+|---|---|---|
+| Intent: why it matters and what must stay true | `**Description:**` | Task in `project.md` |
+| Longer intent | A note linked from the task | Project `notes/` |
+| Goal: the outcome | `**Title:**`; `mode::goal` for iteration | Task |
+| Constraints | `touch::`, `**Scope:**`, `boundary:`, `notes/anti-vision.md` | Task, `loop.md`, project note |
+| Acceptance | `**Acceptance:**`, each item naming its command | Task |
+| Verification | Project `verify.md`, task `verify::<script>`, or `verify: ci` | Project, task, `loop.md` |
+| Stops | `stop:`, `budget:`, `plateau:`, `--iterations` | `loop.md`, command line |
 
 ## The vault and the repository
 
 - The **vault** holds one note per project: `<vault>/medha/<slug>/project.md`, with inline `#task` lines.
-- The **repository** holds the work, including ODD's task documents under `odd/tasks/`. They always stay in the repository.
-- The `**Trace:**` block of a task links the two: a Markdown link to the `odd/` document (a Windows UNC path, for WSL), plus branch, commits and pull request as text.
+- The **repository** holds the work and any task documents the team keeps with the code.
+- The task’s `**Trace:**` links to evidence such as a document, commits or a pull request.
 
 ## Metadata comes from git
 
-Dates, branch, commits, diff stat, pull request and the changed `odd/tasks/*.md` files are collected by `medha trace` from `git` and `gh`. They are not taken from the model's own summary.
+`medha trace` timestamps the run, reads the branch, commits and diff stats from git, and can look up the pull request with `gh`. To include changed Markdown documents, set `trace.docs` in [config.md](configuration.md).
 
 ## Task states
 
@@ -54,7 +68,7 @@ one-line lesson.
 
 ## Agent-agnostic scope
 
-The note format and its state machine are plain Markdown and can be read or written by any tool; [protocol.md](protocol.md) is the contract. The skills and installers are not agent-agnostic: they exist for Claude Code and Codex, `/medha-run` assumes the gentle-ai ODD workflow and skills are instructions whose behavior depends on the model that follows them.
+The ledger is plain Markdown. [protocol.md](protocol.md) defines its format and state transitions. [Harnesses](harnesses.md) explains how to use the skills or call the CLI directly.
 
 ## Why "Medha"
 

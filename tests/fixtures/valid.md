@@ -25,7 +25,7 @@ tags:
   **Description:** Redirect loops after logout.
   **Run:** started 2026-10-10 09:00 · ended 2026-10-10 09:42 · repo /home/user/projects/sample · branch fix/login
   **Baseline:** red · exit 1 · 1a2b3c4 · 2026-10-01 09:00 · `bash tests/run.sh`
-  **Trace:** [odd/tasks/fix-login.md](\\wsl.localhost\Arch\home\user\projects\sample\odd\tasks\fix-login.md) · engram odd/fix-login/tasks · commits a1b2c3d, d4e5f6a · PR #12
+  **Trace:** [docs/tasks/fix-login.md](\\wsl.localhost\Arch\home\user\projects\sample\docs\tasks\fix-login.md) · engram work/fix-login/tasks · commits a1b2c3d, d4e5f6a · PR #12
 
 - [x] #task owner::agent status::done priority::low type::research slug::compare-parsers
   **Title:** Compare parsers

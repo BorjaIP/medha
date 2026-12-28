@@ -70,30 +70,48 @@ pub(crate) fn verify_ci(dir: &std::path::Path) -> Result<bool, MedhaError> {
     Ok(false)
 }
 
-pub(crate) fn run_limits(dir: &std::path::Path) -> Result<(usize, Option<u64>), MedhaError> {
+pub(crate) struct RunLimits {
+    pub max_fails: usize,
+    pub task_wall: Option<u64>,
+    pub boundaries: Vec<String>,
+}
+
+pub(crate) fn run_limits(dir: &std::path::Path) -> Result<RunLimits, MedhaError> {
+    let mut limits = RunLimits {
+        max_fails: DEFAULT_MAX_FAILS,
+        task_wall: None,
+        boundaries: Vec::new(),
+    };
     let path = dir.join("loop.md");
     let text = match std::fs::read_to_string(&path) {
         Ok(text) => text,
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
-            return Ok((DEFAULT_MAX_FAILS, None));
-        }
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(limits),
         Err(err) => return Err(crate::verbs::io_failure(&path, &err)),
     };
-    if text
+    let mut declared = false;
+    for (index, line) in text
         .lines()
         .skip(1)
         .take_while(|line| line.trim_end() != "---")
-        .any(|line| {
-            matches!(
-                frontmatter::key_at(line, false),
-                Some(("max-fails" | "task-wall", _))
-            )
-        })
+        .enumerate()
     {
-        let limits = contract::contract(&path, &text)?;
-        return Ok((limits.max_fails, limits.task_wall));
+        match frontmatter::key_at(line, false) {
+            Some(("max-fails" | "task-wall", _)) => declared = true,
+            Some(("boundary", value)) => {
+                let value = format::scalar(value).map_err(|why| {
+                    frontmatter::problem(&path, Some(index + 2), &format!("boundary: {why}"))
+                })?;
+                limits.boundaries.push(value);
+            }
+            _ => {}
+        }
     }
-    Ok((DEFAULT_MAX_FAILS, None))
+    if declared {
+        let contract = contract::contract(&path, &text)?;
+        limits.max_fails = contract.max_fails;
+        limits.task_wall = contract.task_wall;
+    }
+    Ok(limits)
 }
 
 pub(super) fn usage() -> MedhaError {
@@ -208,6 +226,23 @@ mod tests {
     use super::contract::Contract;
     use super::log::Logged;
     use super::measure::measure;
+
+    #[test]
+    fn a_boundary_that_does_not_parse_is_refused_at_its_line()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let dir = std::env::temp_dir().join(format!("medha-limits-{}", std::process::id()));
+        std::fs::create_dir_all(&dir)?;
+        std::fs::write(dir.join("loop.md"), "---\nboundary: \"no new deps\n---\n")?;
+        let Some(err) = super::run_limits(&dir).err() else {
+            return Err("a malformed boundary was dropped".into());
+        };
+        assert!(
+            format!("{err}").contains(":2: boundary: unterminated quote"),
+            "{err}"
+        );
+        std::fs::remove_dir_all(&dir)?;
+        Ok(())
+    }
 
     fn contract(stop: Option<&str>) -> Contract {
         Contract {

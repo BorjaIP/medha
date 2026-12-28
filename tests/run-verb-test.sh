@@ -31,7 +31,10 @@ out="$(in_repo run --project atlas --tasks 0 -- true)"; rc=$?
 [ "$rc" = 2 ]; check "--tasks 0 is a usage error" "$?"
 
 {
-  task backlog high t-ok ' budget::5m'
+  task backlog high t-ok ' budget::5m touch::done.txt'
+  echo '    Keep  spacing and line breaks.'
+  echo '  **Acceptance:** Check done.txt'
+  echo '  **Scope:** Only the result file'
   task backlog medium t-fail ' budget::5m'
   task backlog medium t-red ' budget::5m'
   task backlog low t-nocap ''
@@ -40,6 +43,16 @@ done_before="$(done_rows)"
 out="$(in_repo run --project atlas --tasks 3 -- "${driver[@]}")"; rc=$?
 [ "$rc" = 0 ] && printf '%s\n' "$out" | grep -q 'stop: tasks (3 attempted)'
 check "--tasks 3 attempts three tasks and stops with exit 0" "$?"
+brief="$repo/.medha/briefs/t-ok.md"
+grep -qx '## Goal' "$brief" && grep -qx 't-ok' "$brief" &&
+  grep -qx '## Intent' "$brief" && grep -qx 'Complete the task.' "$brief" &&
+  grep -qx '    Keep  spacing and line breaks.' "$brief" &&
+  grep -qx '## Constraints' "$brief" && grep -Fq 'touch::done.txt' "$brief" &&
+  grep -Fq '**Scope:** Only the result file' "$brief" &&
+  grep -qx '## Acceptance' "$brief" && grep -qx 'Check done.txt' "$brief"
+check "run separates goal, verbatim intent, constraints and acceptance" "$?"
+! grep -qx '## Constraints' "$repo/.medha/briefs/t-fail.md"
+check "run omits empty constraints" "$?"
 [ "$(status_of t-ok)" = status::review ] && block t-ok | grep -q 'outcome passed' && block t-ok | grep -q '\*\*Baseline:\*\* red'
 check "a ready task ends in review with outcome passed and a baseline" "$?"
 block t-ok | grep -q "checkout:$repo/.medha/wt/t-ok" && block t-ok | grep -q "\*\*Worktree:\*\* $repo/.medha/wt/t-ok"

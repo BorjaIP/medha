@@ -33,6 +33,13 @@ use diff::{changed_files, judged};
 pub(crate) use receipt::{receipt_of, run_is_open, with_ended, without_receipt};
 use trace::Run as TraceRun;
 
+pub(super) fn valid_script(script: &str) -> bool {
+    !script.is_empty()
+        && script
+            .chars()
+            .all(|c| c.is_alphanumeric() || "_./-".contains(c))
+}
+
 #[allow(clippy::too_many_lines)]
 pub fn run(
     cli: &Cli,
@@ -110,13 +117,7 @@ pub fn run(
     let touch = field_of(task, "touch").to_owned();
     let command_line = match field_of(task, "verify") {
         "" => command_line,
-        extra
-            if extra
-                .chars()
-                .all(|c| c.is_alphanumeric() || "_./-".contains(c)) =>
-        {
-            format!("({command_line}) && ({extra})")
-        }
+        extra if valid_script(extra) => format!("({command_line}) && ({extra})"),
         extra => {
             return Err(MedhaError::Usage(format!(
                 "verify:: must be one word naming a script (letters, digits and _ . / -): {extra}"
