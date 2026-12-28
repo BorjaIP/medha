@@ -31,24 +31,19 @@ Object.assign(BoardView.prototype, {
   reviewCard(parent, tasks) {
     const card = parent.createDiv({ cls: "medha-card" });
     const head = card.createDiv({ cls: "medha-card-head" });
-    head.createEl("h2", { text: "Waiting for your review" });
+    head.createEl("h2", { text: "Waiting on you" });
     const rows = sortTasks(tasks.filter((t) => t.status === "review"), "review");
-    head.createSpan({ cls: "medha-count", text: String(rows.length) });
-    const list = card.createDiv({ cls: "medha-side-list" });
-    if (!rows.length) {
-      list.createDiv({ cls: "medha-empty", text: "Nothing to review." });
-      return;
-    }
-    collapseList(list, rows, (t) => {
+    const tabs = card.createDiv({ cls: "medha-tabs medha-wait-tabs" });
+    const list = card.createDiv({ cls: paneClass(this, "rows") });
+    if (!rows.length) list.createDiv({ cls: "medha-empty", text: "Nothing to review." });
+    else collapseList(list, rows, (t) => {
       const r = list.createDiv({ cls: "medha-side-row" });
       r.createSpan({ cls: "medha-dot", attr: { style: "background:hsl(" + hue(t.project) + " 60% 55%)" } });
       richText(r.createSpan({ cls: "medha-side-title" }), t.title);
       r.createSpan({ cls: "medha-when", text: waiting(t.run.ended || t.run.started, new Date()) || "—" });
-      r.onclick = async () => {
-        const file = this.app.vault.getAbstractFileByPath(t.path);
-        if (file) await this.app.workspace.getLeaf("tab").openFile(file, { eState: { line: t.line } });
-      };
-    }, 8)
+      r.onclick = () => this.openAt(t.path, t.line);
+    }, 8);
+    this.waitingTabs(card, { head, tabs, list }, rows);
   },
   notesCard(parent, project) {
     if (!project) return;

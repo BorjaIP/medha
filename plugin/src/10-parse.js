@@ -56,7 +56,8 @@ function parseTrace(text) {
   const commits = [...plain.matchAll(COMMITS)].flatMap((m) => m[1].split(/[,\s]+/).filter((x) => x && x !== "and"));
   const prs = [...text.matchAll(/\/pull\/(\d+)|\bPR \[?#(\d+)/gi)].map((m) => m[1] || m[2]);
   const unique = [...new Set(prs)];
-  const trace = { commits: [...new Set(commits)], prs: unique, pr: unique[0] || null };
+  const link = [...text.matchAll(/https?:\/\/[^\s)\]>]+\/pull\/(\d+)/g)].find((m) => m[1] === unique[0]);
+  const trace = { commits: [...new Set(commits)], prs: unique, pr: unique[0] || null, url: link ? link[0] : null };
   const archived = text.match(/\[\[archived#([^\]|]+)(?:\|[^\]]*)?\]\]/);
   if (archived) trace.archived = archived[1].trim();
   return trace;
@@ -77,7 +78,8 @@ function parseProject(text, slug, path) {
     cur.description = (cur.fields.description || "").trim();
     cur.acceptance = (cur.fields.acceptance || "").trim();
     cur.note = (cur.fields.note || "").trim();
-    cur.run = parseRun(cur.fields.run || "");
+    cur.runText = cur.fields.run || "";
+    cur.run = parseRun(cur.runText);
     const running = Boolean(cur.run.started) && !cur.run.ended;
     if (running && cur.status === "backlog") cur.openRun = true;
     else if (running && !STATUSES.includes(cur.status)) cur.status = "in-progress";
