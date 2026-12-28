@@ -96,7 +96,7 @@ function parseProject(text, slug, path) {
     const head = line.match(/^- \[( |x|X)\] #task\b(.*)$/);
     if (head) {
       finish();
-      cur = { project: slug, path, line: i, checked: head[1] !== " ", fields: {} };
+      cur = { project: slug, path, line: i, checked: head[1] !== " ", fields: {}, runTexts: [] };
       for (const m of head[2].matchAll(/([\w-]+)::(\S+)/g)) cur[m[1]] = m[2];
       cur.owner = cur.owner || "agent";
       cur.status = cur.status || "backlog";
@@ -112,10 +112,12 @@ function parseProject(text, slug, path) {
     if (f) {
       field = f[1].toLowerCase();
       if (field === "notes") field = "note";
+      if (field === "run") cur.runTexts.push(f[2]);
       if (field === "note" && cur.fields.note) cur.fields.note += "\n" + f[2];
       else cur.fields[field] = f[2];
     } else if (field && line.trim()) {
       cur.fields[field] += "\n" + line.trim();
+      if (field === "run") cur.runTexts[cur.runTexts.length - 1] += " " + line.trim();
     }
   }
   finish();
