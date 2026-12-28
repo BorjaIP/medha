@@ -73,26 +73,22 @@ if hermes is not None:
     if revived:
         bad(f"hermes/plugin.json names the retired tools again: {', '.join(revived)}")
 
-    declared = hermes.get("skills")
-    if not isinstance(declared, list) or len(declared) != 9:
-        bad(f"hermes/plugin.json must declare nine skills, got {declared!r}")
-        declared = []
+    for key in ("skills", "tools", "provides_tools"):
+        if key in hermes:
+            bad(f"hermes/plugin.json declares {key!r}, which the Agent Plugins v1 loader "
+                "ignores or refuses: the package carries its skills as directories")
     listed = []
-    for entry in declared:
-        if not isinstance(entry, str):
-            bad(f"hermes/plugin.json skill entry is not a string: {entry!r}")
-            continue
-        path = (root / entry).resolve()
+    for path in sorted((root / "hermes" / "skills").glob("*/")):
         skill_md = path / "SKILL.md"
-        if not path.is_relative_to(root.resolve()) or not skill_md.is_file():
-            bad(f"hermes/plugin.json names {entry!r}, which has no SKILL.md")
+        if not skill_md.is_file():
+            bad(f"hermes/skills/{path.name} has no SKILL.md")
             continue
         listed.append(path.name)
         frontmatter = re.search(r"^name:\s*(\S+)\s*$", skill_md.read_text(), re.M)
         if frontmatter is None or frontmatter.group(1) != path.name:
-            bad(f"{entry}: SKILL.md name does not match its directory")
+            bad(f"hermes/skills/{path.name}: SKILL.md name does not match its directory")
     if sorted(listed) != skills:
-        bad(f"hermes/plugin.json declares {sorted(listed)}, the repository ships {skills}")
+        bad(f"hermes/skills carries {sorted(listed)}, the repository ships {skills}")
 
 leftover = sorted(p.relative_to(root).as_posix() for p in (root / "hermes").rglob("*.py"))
 if leftover:

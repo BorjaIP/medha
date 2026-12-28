@@ -123,4 +123,25 @@ if grep -rl 'TASK_HISTORY' "$sk" "$root/README.md" "$root/docs" --exclude=protoc
   bad "TASK_HISTORY still referenced: $(grep -rl 'TASK_HISTORY' "$sk" "$root/README.md" "$root/docs" --exclude=protocol.md | tr '\n' ' ')"
 else pass "no TASK_HISTORY outside protocol.md"; fi
 
+if diff -r "$sk" "$root/hermes/skills" >/dev/null 2>&1; then
+  pass "hermes: the package carries the same nine skills"
+else
+  bad "hermes: hermes/skills differs from skills/, which is what Hermes installs"
+fi
+
+if python3 - "$root/hermes/plugin.json" <<'PY'
+import json, sys
+schema = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
+allowed = {"$schema", "name", "version", "description", "author", "homepage",
+           "repository", "license", "keywords", "extensions"}
+data = json.load(open(sys.argv[1]))
+extra = set(data) - allowed
+if data.get("$schema") != schema:
+    print("plugin.json is not an Agent Plugins v1 manifest"); raise SystemExit(1)
+if extra:
+    print("plugin.json declares fields the schema ignores: " + ", ".join(sorted(extra)))
+    raise SystemExit(1)
+PY
+then pass "hermes: plugin.json declares only schema fields"; else bad "hermes: plugin.json declares a field the loader ignores"; fi
+
 if [ "$fail" -eq 0 ]; then echo "all skills tests passed"; else echo "$fail skills test(s) failed"; exit 1; fi
