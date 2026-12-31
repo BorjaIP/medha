@@ -32,9 +32,10 @@ pub fn resolve_vault_root(path: &Path) -> Result<PathBuf, LockError> {
         path.is_some_and(|path| path.file_name() == Some(OsStr::new("medha")))
     };
     let project = dir
-        .parent()
-        .filter(|up| is_medha(up.parent()) && up.join("project.md").is_file())
-        .map(Path::to_path_buf);
+        .ancestors()
+        .skip(1)
+        .find(|up| is_medha(up.parent()) && up.join("project.md").is_file())
+        .map(|up| up.to_path_buf());
     let dir = project.unwrap_or(dir);
     let owner = dir.parent().filter(|parent| is_medha(Some(parent)));
     Ok(match owner {
@@ -138,13 +139,19 @@ mod tests {
         let _ = std::fs::remove_dir_all(&base);
         let project = base.join("vault/medha/atlas");
         let src = base.join("work/medha/src/lib");
-        for dir in [project.join("logs"), project.join("notes"), src.clone()] {
+        for dir in [
+            project.join("logs"),
+            project.join("notes"),
+            project.join("notes/2026"),
+            src.clone(),
+        ] {
             std::fs::create_dir_all(dir)?;
         }
         for file in [
             project.join("project.md"),
             project.join("logs/2026-12.md"),
             project.join("notes/topic.md"),
+            project.join("notes/2026/12.md"),
             src.join("mod.rs"),
         ] {
             std::fs::write(file, b"")?;
@@ -155,6 +162,7 @@ mod tests {
         assert_eq!(root(&project)?, vault);
         assert_eq!(root(&project.join("logs/2026-12.md"))?, vault);
         assert_eq!(root(&project.join("notes/topic.md"))?, vault);
+        assert_eq!(root(&project.join("notes/2026/12.md"))?, vault);
         assert_eq!(root(&src)?, std::fs::canonicalize(&src)?);
         assert_eq!(root(&src.join("mod.rs"))?, std::fs::canonicalize(&src)?);
         std::fs::remove_dir_all(&base)

@@ -7,6 +7,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- A log or note nested any number of directories below `<vault>/medha/<project>` resolves to the
+  project's vault, so it takes the same lock as the project instead of a lock of its own.
+
 ## [0.7.2] - 2026-12-31
 
 - The Obsidian board gains five cards: the Night summary, the queue of what waits on a person,
