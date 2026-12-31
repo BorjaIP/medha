@@ -7,6 +7,13 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-12-31
+
+- The Obsidian board gains five cards: the Night summary, the queue of what waits on a person,
+  the rows that stopped moving, the progress and motion numbers, and a one-line capture box.
+- The stuck card escapes a pull request reference before it reaches a RegExp and creates the
+  `logs/` folder before the first released entry.
+
 ## [0.7.1] - 2026-12-28
 
 - The Hermes package carries its nine skills as directories under `hermes/skills/`. The Agent
