@@ -1327,13 +1327,14 @@ function appendReleased(logText, month, slug, reason, now) {
 
 Object.assign(module.exports, { releaseTask, appendReleased });
 const STUCK_HOURS = 48;
+const escapeRegExp = (text) => String(text).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 function stuckRows(tasks, now) {
   const rows = [];
   for (const t of tasks) {
     if (t.status !== "in-progress" && t.status !== "review") continue;
     const plain = (t.traceText || "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/`/g, "");
-    const said = (word) => t.trace.prs.find((n) => new RegExp("(?:/pull/|PR #)" + n + "\\b[\\s·,:-]*(?:(?:was|is|got|has been)\\s+)?" + word + "\\b", "i").test(plain));
+    const said = (word) => t.trace.prs.find((n) => new RegExp("(?:/pull/|PR #)" + escapeRegExp(n) + "(?!\\w)[\\s·,:-]*(?:(?:was|is|got|has been)\\s+)?" + word + "\\b", "i").test(plain));
     const last = toDate(stampOf(t));
     const old = Boolean(last) && now - last > STUCK_HOURS * 3600000;
     const done = "medha done --project " + t.project + " " + t.slug;
@@ -1443,7 +1444,10 @@ Object.assign(BoardView.prototype, {
       const at = dir + "/logs/" + month + ".md";
       const log = vault.getAbstractFileByPath(at);
       if (log) await vault.process(log, (data) => appendReleased(data, month, t.slug, reason, stamp));
-      else await vault.create(at, appendReleased(null, month, t.slug, reason, stamp));
+      else {
+        if (!(await vault.adapter.exists(dir + "/logs"))) await vault.createFolder(dir + "/logs");
+        await vault.create(at, appendReleased(null, month, t.slug, reason, stamp));
+      }
     } catch (err) {
       new Notice(t.slug + " was released but not logged: " + describeError(err));
     }
