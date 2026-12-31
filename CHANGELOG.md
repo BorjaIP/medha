@@ -7,6 +7,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- A create-only write on a filesystem with no hard links (FAT32, exFAT, CIFS/SMB) re-checks the
+  target before its `rename`, so a file that landed in between is reported as `TargetModified`
+  instead of replaced.
+
 ## [0.7.2] - 2026-12-31
 
 - The Obsidian board gains five cards: the Night summary, the queue of what waits on a person,

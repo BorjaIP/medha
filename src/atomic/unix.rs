@@ -55,8 +55,15 @@ pub(super) fn replace_file(
             Err(err) if err.kind() == io::ErrorKind::AlreadyExists => {
                 return Err(target_created(target));
             }
-            Err(_) => {}
+            Err(_) => return rename_unless_taken(tmp, target),
         }
+    }
+    fs::rename(tmp, target).map_err(|err| classify_io_error(target, WriteStage::Rename, err))
+}
+
+fn rename_unless_taken(tmp: &Path, target: &Path) -> Result<(), AtomicWriteError> {
+    if target.try_exists().unwrap_or(false) {
+        return Err(target_created(target));
     }
     fs::rename(tmp, target).map_err(|err| classify_io_error(target, WriteStage::Rename, err))
 }
@@ -126,6 +133,31 @@ mod tests {
                 "errno {code}"
             );
         }
+    }
+
+    #[test]
+    fn the_rename_fallback_reports_a_file_that_landed_in_between() -> io::Result<()> {
+        let base = std::env::temp_dir().join(format!("medha-fallback-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(&base)?;
+        let tmp = base.join("note.md.tmp");
+        let target = base.join("note.md");
+        fs::write(&tmp, b"mine")?;
+        fs::write(&target, b"external")?;
+
+        let err = rename_unless_taken(&tmp, &target).err();
+        assert!(
+            matches!(err, Some(AtomicWriteError::TargetModified { .. })),
+            "{err:?}"
+        );
+        assert_eq!(fs::read(&target)?, b"external");
+        assert!(tmp.exists());
+
+        fs::remove_file(&target)?;
+        rename_unless_taken(&tmp, &target).map_err(io::Error::other)?;
+        assert_eq!(fs::read(&target)?, b"mine");
+        assert!(!tmp.exists());
+        fs::remove_dir_all(&base)
     }
 
     mod errno {
