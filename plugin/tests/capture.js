@@ -3,7 +3,7 @@ const assert = require("assert");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const { FakeEl, fakeVault, medha, boardView, loadPlugin, suite } = require("./fake");
+const { FakeEl, fakeVault, medha, boardView, loadPlugin, suite, notices } = require("./fake");
 
 const { t, finish } = suite();
 
@@ -115,6 +115,42 @@ t("two captures raise the backlog by two and the box lists them newest first", a
   assert.deepStrictEqual(rows.map((x) => x.split(" · ")[0]), ["write-the-docs", "fix-login"]);
   assert.strictEqual(placeholders[placeholders.length - 1], "Capture into atlas…");
   assert.ok(said.includes("Fix login"), "the board shows the new row");
+});
+
+t("a second Enter while the first capture is still refreshing writes nothing and lists one line", async () => {
+  const { view, vault } = await open({ project: "atlas" });
+  const input = view.contentEl.find("medha-capture-input");
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const refresh = view.refresh.bind(view);
+  view.refresh = async () => { await gate; return refresh(); };
+  input.value = "Fix login #fix";
+  const enter1 = { key: "Enter", preventDefault() {} };
+  const first = quiet(() => input.onkeydown(enter1));
+  while (!fs.readFileSync(vault.file, "utf8").includes("slug::fix-login")) await new Promise((resolve) => setImmediate(resolve));
+  assert.strictEqual(input.disabled, true);
+  input.value = "Fix login #fix";
+  await input.onkeydown(enter1);
+  release();
+  await first;
+  const text = fs.readFileSync(vault.file, "utf8");
+  assert.strictEqual(text.match(/slug::fix-login\b/g).length, 1);
+  assert.ok(!text.includes("slug::fix-login-2"));
+  assert.strictEqual(input.disabled, false);
+  assert.strictEqual(view.contentEl.texts().filter((x) => /^fix-login(-2)? · \d\d:\d\d$/.test(x)).length, 1);
+});
+t("a lease taken while the row is written leaves the row and tells the person", async () => {
+  const { view, vault } = await open({ project: "atlas" });
+  let written = false;
+  const write = vault.process;
+  vault.process = async (...args) => { const out = await write(...args); written = true; return out; };
+  const exists = vault.adapter.exists;
+  vault.adapter.exists = async (p) => (/run\.lock$/.test(p) ? written : exists(p));
+  notices.length = 0;
+  await enter(view, "Fix login #fix");
+  assert.ok(notices.some((x) => /night started during the capture.*fix-login/.test(x)), JSON.stringify(notices));
+  assert.ok(fs.readFileSync(vault.file, "utf8").includes("slug::fix-login\n"));
+  assert.ok(view.contentEl.texts().some((x) => /^fix-login · \d\d:\d\d$/.test(x)));
 });
 
 finish("capture");

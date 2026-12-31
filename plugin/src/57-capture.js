@@ -19,11 +19,14 @@ Object.assign(BoardView.prototype, {
     const current = this.plugin.settings.project;
     return this.projects.find((p) => p.slug === current) || this.projects.find((p) => p.status === "active") || this.projects[0];
   },
+  async leaseHeld(project) {
+    const adapter = this.app.vault.adapter;
+    return Boolean(adapter) && (await adapter.exists(project.path.replace(/\/project\.md$/, "/.medha/run.lock")));
+  },
   async capture(project, line) {
     const { title, type } = parseCapture(line);
     const vault = this.app.vault;
-    const lock = project.path.replace(/\/project\.md$/, "/.medha/run.lock");
-    if (vault.adapter && (await vault.adapter.exists(lock))) throw new Error("the night holds the lease");
+    if (await this.leaseHeld(project)) throw new Error("the night holds the lease");
     const file = vault.getAbstractFileByPath(project.path);
     if (!file) throw new Error("Project note not found: " + project.path);
     let slug = "";
@@ -34,6 +37,7 @@ Object.assign(BoardView.prototype, {
       slug = added.slug;
       return added.text;
     });
+    if (await this.leaseHeld(project).catch(() => false)) new Notice("The night started during the capture. The row " + slug + " stays in the backlog.");
     return slug;
   },
   captureBox(parent) {
@@ -49,8 +53,10 @@ Object.assign(BoardView.prototype, {
     };
     show();
     input.onkeydown = async (e) => {
-      if (e.key !== "Enter" || e.isComposing) return;
+      if (e.key !== "Enter" || e.isComposing || this.capturing) return;
       e.preventDefault();
+      this.capturing = true;
+      input.disabled = true;
       try {
         const slug = await this.capture(project, input.value);
         const at = new Date().toTimeString().slice(0, 5);
@@ -59,6 +65,9 @@ Object.assign(BoardView.prototype, {
         await this.refresh();
       } catch (err) {
         show(err && err.message ? err.message : String(err));
+      } finally {
+        this.capturing = false;
+        input.disabled = false;
       }
     };
   }
