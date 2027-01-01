@@ -12,9 +12,8 @@ use serde_json::json;
 use crate::cli::{Cli, TraceAction};
 use crate::clock::Clock;
 use crate::error::MedhaError;
-use crate::verbs::{Ran, VerbOutput, git_output, run_with_timeout, stamp};
+use crate::verbs::{EMPTY_TREE, Ran, VerbOutput, git_output, run_with_timeout, stamp};
 
-const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbf2158";
 const GH_TIMEOUT: Duration = Duration::from_secs(15);
 
 fn resolve_repo(path: &Path) -> Result<PathBuf, MedhaError> {

@@ -13,6 +13,7 @@ use crate::text_safety::safe_text;
 use crate::verbs::done::{normalize_words, sha_of, verdict_is_stale};
 use crate::verbs::start::questions;
 use crate::verbs::verify::checkout::{checkout_of, receipt_on_branch};
+use crate::verbs::verify::with_confidence;
 use crate::verbs::{
     VerbOutput, block_of, commit, frontmatter_value, json_pretty, one_line, outcome_in,
     project_name, read_snapshot, record_gate_refusal, resolve_repo_dir, resolve_target, run_dir,
@@ -257,6 +258,16 @@ pub fn run(
             format!("{current} · {trace}")
         };
         doc.upsert_block(slug, BlockKind::Trace, &value)?;
+    }
+    // the trace is half of what the score reads, so the stamp waits until it is written
+    let run_line = doc
+        .require_task(slug)?
+        .last_block(&BlockKind::Run)
+        .map(|block| block.value.clone())
+        .filter(|run| run.contains("confidence "));
+    if let (Some(dir), Some(current)) = (judged_in.as_deref(), run_line) {
+        let value = crate::score::of(dir, &current, doc.require_task(slug)?).value;
+        doc.upsert_last_block(slug, BlockKind::Run, &with_confidence(&current, value))?;
     }
     commit(file, doc.render_bytes(), Some(&before))?;
 

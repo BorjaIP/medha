@@ -30,7 +30,7 @@ use command::{run_command, timeout_secs};
 use contract::{approve_hint, propose_hint};
 pub(crate) use diff::glob_matches;
 use diff::{changed_files, judged};
-pub(crate) use receipt::{receipt_of, run_is_open, with_ended, without_receipt};
+pub(crate) use receipt::{receipt_of, run_is_open, with_confidence, with_ended, without_receipt};
 use trace::Run as TraceRun;
 
 pub(super) fn valid_script(script: &str) -> bool {

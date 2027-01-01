@@ -31,5 +31,7 @@ fn verify(scratch: &Scratch, extra: &[&str]) -> Result<Out, Box<dyn std::error::
 }
 
 fn running(blocks: &[&str]) -> String {
-    task(RUNNING, blocks)
+    // a red baseline: without one the receipt proves nothing (-50)
+    let baseline = "**Baseline:** red · exit 1 · no-git · 2026-12-09 09:00 · `false`";
+    task(RUNNING, &[&[baseline], blocks].concat())
 }

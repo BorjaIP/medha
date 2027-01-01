@@ -16,9 +16,17 @@ mod rebase;
 pub(super) const LESSON: &str = "Read the evidence before closing.";
 
 pub(super) fn review(slug: &str, blocks: &[&str]) -> String {
+    let mut all: Vec<&str> = blocks.to_vec();
+    // a red baseline: without one the task proves nothing and cannot land (-50)
+    if !blocks
+        .iter()
+        .any(|block| block.starts_with("**Baseline:**"))
+    {
+        all.push("**Baseline:** red · exit 1 · no-git · 2026-12-09 09:00 · `false`");
+    }
     task(
         &format!("owner::agent status::review priority::low type::chore slug::{slug}"),
-        blocks,
+        &all,
     )
 }
 
