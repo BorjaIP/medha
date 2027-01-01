@@ -212,7 +212,6 @@ pub(super) fn land(
         let run = task
             .last_block(&BlockKind::Run)
             .map_or("", |block| block.value.as_str());
-        // verify and review score the run's checkout, not the project's repo
         let judged = checkout_of(task, work.clone(), ctx.env)?;
         let (score, notes) = score::assess(&judged, run, task);
         if score.value < policy.threshold {

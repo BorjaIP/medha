@@ -105,7 +105,6 @@ pub(crate) fn kill_tree(child: &mut std::process::Child) {
     let _ = child.wait();
 }
 
-/// The tree git hashes for an empty tree: `git hash-object -t tree /dev/null`.
 pub(crate) const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
 #[must_use]

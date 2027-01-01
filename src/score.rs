@@ -225,7 +225,6 @@ pub fn assess(dir: &Path, run: &str, task: &TaskBlock) -> (Score, Vec<String>) {
         total -= 10;
         notes.push("working tree dirty -10".to_owned());
     }
-    // green, waived, skipped or missing: no baseline means the pass proves nothing
     let baseline = task
         .block(&BlockKind::Baseline)
         .map_or("", |block| block.value.as_str());

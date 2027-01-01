@@ -17,7 +17,6 @@ pub(super) const LESSON: &str = "Read the evidence before closing.";
 
 pub(super) fn review(slug: &str, blocks: &[&str]) -> String {
     let mut all: Vec<&str> = blocks.to_vec();
-    // a red baseline: without one the task proves nothing and cannot land (-50)
     if !blocks
         .iter()
         .any(|block| block.starts_with("**Baseline:**"))

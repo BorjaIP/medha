@@ -94,7 +94,6 @@ fn a_task_is_scored_in_the_checkout_its_run_names() -> TestResult {
             ],
         ),
     )?;
-    // the repo's own tree changed a.txt, which is outside the scope; the worktree did not
     review_json(&wt, &base, "pass", &["medium"])?;
 
     let out = scratch.run(&["queue", "--land", "atlas", "ready"])?;
