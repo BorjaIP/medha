@@ -23,6 +23,8 @@ pub(crate) mod contract;
 pub(crate) mod detect;
 mod diff;
 mod receipt;
+pub(crate) mod section;
+pub(crate) mod stacks;
 mod trace;
 
 use checkout::{branch_note, checkout_of};
