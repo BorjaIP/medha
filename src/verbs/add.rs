@@ -8,7 +8,7 @@ use crate::clock::Clock;
 use crate::config;
 use crate::discovered_limits::Limits;
 use crate::error::MedhaError;
-use crate::ledger::{BlockKind, Document, NewTask};
+use crate::ledger::{BlockKind, Document, NewTask, checks};
 use crate::lock::{self, LockOptions};
 use crate::text_safety::safe_text;
 use crate::verbs::log::{Prepared, append_event_locked, prepare_event};
@@ -92,6 +92,8 @@ pub fn run(
         }
         discovered::refuse_high(&args.priority)?;
     }
+    let check_lines: Vec<&str> = args.check.iter().map(String::as_str).collect();
+    checks::parse_all(&check_lines).map_err(|why| MedhaError::Usage(format!("--check: {why}")))?;
     let title = safe_text(&raw_title);
     let text = |value: &Option<String>| {
         value
@@ -102,6 +104,11 @@ pub fn run(
     let mut blocks = vec![(BlockKind::Title, title.clone())];
     blocks.extend(text(&args.description).map(|d| (BlockKind::Description, d)));
     blocks.extend(text(&args.acceptance).map(|a| (BlockKind::Acceptance, a)));
+    blocks.extend(
+        check_lines
+            .iter()
+            .map(|line| (BlockKind::Check, checks::canonical_line(line))),
+    );
     let extra_fields = [
         ("blocked_by", args.blocked_by.as_deref()),
         ("milestone", args.milestone.as_deref()),
@@ -153,6 +160,11 @@ pub fn run(
         }
         None => args.discovered_by.is_none() || !discovered::archived(&project_dir, &slug),
     };
+    if !created && !check_lines.is_empty() {
+        return Err(MedhaError::Conflict(
+            crate::verbs::acceptance::checks::existing(&project, &slug, &status),
+        ));
+    }
 
     let mut stderr = String::new();
     let now = stamp(clock);

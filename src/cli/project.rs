@@ -97,6 +97,14 @@ pub struct AcceptanceArgs {
     #[arg(help = "With --approve, the command a person types instead of the one in verify.md")]
     #[arg(long, value_name = "CMD", requires = "approve")]
     pub command: Option<String>,
+    #[arg(
+        long = "check",
+        value_name = "LINE",
+        allow_hyphen_values = true,
+        conflicts_with_all = ["propose", "approve"],
+        help = "Write a **Check:** line on a backlog task (id: fmt · kind: command · run: cargo fmt); repeatable"
+    )]
+    pub check: Vec<String>,
 }
 #[derive(Debug, Args)]
 pub struct VerifyArgs {

@@ -34,6 +34,7 @@ out="$(in_repo run --project atlas --tasks 0 -- true)"; rc=$?
   task backlog high t-ok ' budget::5m touch::done.txt'
   echo '    Keep  spacing and line breaks.'
   echo '  **Acceptance:** Check done.txt'
+  echo '  **Check:** id: done · kind: file-contains · path: done.txt · text: ok'
   echo '  **Scope:** Only the result file'
   task backlog medium t-fail ' budget::5m'
   task backlog medium t-red ' budget::5m'
@@ -49,8 +50,10 @@ grep -qx '## Goal' "$brief" && grep -qx 't-ok' "$brief" &&
   grep -qx '    Keep  spacing and line breaks.' "$brief" &&
   grep -qx '## Constraints' "$brief" && grep -Fq 'touch::done.txt' "$brief" &&
   grep -Fq '**Scope:** Only the result file' "$brief" &&
-  grep -qx '## Acceptance' "$brief" && grep -qx 'Check done.txt' "$brief"
-check "run separates goal, verbatim intent, constraints and acceptance" "$?"
+  grep -qx '## Acceptance' "$brief" && grep -qx 'Check done.txt' "$brief" &&
+  grep -qx '## Checks' "$brief" &&
+  grep -qxF -- '- id: done · kind: file-contains · path: done.txt · text: ok' "$brief"
+check "run separates goal, verbatim intent, constraints, acceptance and its checks" "$?"
 ! grep -qx '## Constraints' "$repo/.medha/briefs/t-fail.md"
 check "run omits empty constraints" "$?"
 [ "$(status_of t-ok)" = status::review ] && block t-ok | grep -q 'outcome passed' && block t-ok | grep -q '\*\*Baseline:\*\* red'

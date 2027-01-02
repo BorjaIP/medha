@@ -1,4 +1,4 @@
-const BLOCK_RANK = { Title: 0, Description: 1, Acceptance: 2, Scope: 3, Run: 4, Worktree: 5, Baseline: 6, Trace: 7, Rejected: 8, Optimizing: 9, Note: 10, Budget: 11, Plan: 12, Origin: 14 };
+const BLOCK_RANK = { Title: 0, Description: 1, Acceptance: 2, Check: 3, Scope: 4, Run: 5, Worktree: 6, Baseline: 7, Trace: 8, Rejected: 9, Optimizing: 10, Note: 11, Budget: 12, Plan: 13, Origin: 15 };
 const CONTROL = /[\x00-\x08\x0b\x0c\x0e-\x1f]/;
 const CREDENTIAL = /\.env\b|(?:token|secret|passw(?:or)?d|api[-_ ]?key|credential)s?\s*[:=]|[A-Za-z0-9+/_-]{32,}|\b(?:ghp|gho|sk|xox[bp])[-_][A-Za-z0-9-]{10,}/i;
 
@@ -79,7 +79,7 @@ function releaseTask(text, slug, reason, now, drawn) {
   if (open && run.end > run.line) throw new Error("A Run on several lines cannot be edited here: use medha done --release");
   lines[head] = lines[head].replace(/(?<=[ \t])status::[^ \t\r\n]+/, "status::backlog").replace(/^- \[[xX]\]/, "- [ ]");
   if (open) lines[run.line] = lines[run.line].replace(/^([ \t]*\*\*Run:\*\*) ?[^\r\n]*/, (_, pre) => pre + " " + withEnded(value, now) + " · released");
-  const upTo = blocks.filter((b) => (BLOCK_RANK[b.name] ?? 13) <= BLOCK_RANK.Note);
+  const upTo = blocks.filter((b) => (BLOCK_RANK[b.name] ?? 14) <= BLOCK_RANK.Note);
   const anchor = upTo.length ? upTo[upTo.length - 1].end : (lead ?? head);
   const indent = blocks.length ? blocks[0].indent : "  ";
   insertAfter(lines, anchor, indent + "**Note:** Released: " + safeText(why), eolOf(text));
