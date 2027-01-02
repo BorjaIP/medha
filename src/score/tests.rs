@@ -7,7 +7,7 @@ use super::*;
 use crate::ledger::Document;
 use crate::verbs::verify::{receipt_of, without_receipt};
 
-const TASK: &str = "- [ ] #task owner::agent status::review slug::x\n  **Trace:** commit abc1234\n";
+const TASK: &str = "- [ ] #task owner::agent status::review slug::x\n  **Trace:** commit abc1234\n  **Baseline:** red · exit 1 · abc9999 · 2026-12-08 11:20 · `bash tests/run.sh`\n";
 
 fn scratch(tag: &str) -> Result<PathBuf, Box<dyn std::error::Error>> {
     let nanos = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
@@ -236,7 +236,8 @@ fn a_second_verify_replaces_the_confidence() {
             "sha:31167ee",
             Some("diff:+61/-12,4f"),
             95,
-            &["tests/run.sh".to_owned()]
+            &["tests/run.sh".to_owned()],
+            None
         )
     );
     assert_eq!(rebuilt.matches("confidence ").count(), 1, "{rebuilt}");
@@ -250,4 +251,43 @@ fn a_second_verify_replaces_the_confidence() {
             .is_some_and(|diff| { rebuilt.find("confidence 95").is_some_and(|at| diff < at) }),
         "the number must follow the diff: {rebuilt}"
     );
+}
+
+#[test]
+fn a_task_that_proves_nothing_cannot_land() -> Result<(), Box<dyn std::error::Error>> {
+    let run = "outcome passed · sha:abc1234 · diff:+240/-0,2f";
+    let mut dirs = Vec::new();
+    for (baseline, said) in [
+        (
+            Some("green · exit 0 · abc9999 · 2026-12-08 11:20 · `true`"),
+            "green",
+        ),
+        (Some("waived · docs only · 2026-12-08 11:20"), "waived"),
+        (
+            Some("skipped · no acceptance command · 2026-12-08 11:20"),
+            "skipped",
+        ),
+        (None, "missing"),
+    ] {
+        let dir = scratch("proves-nothing")?;
+        reviewed(&dir, "abc1234", "pass", &[])?;
+        let block = baseline
+            .map(|value| format!("  **Baseline:** {value}\n"))
+            .unwrap_or_default();
+        let doc = task_of(&format!(
+            "- [ ] #task owner::agent status::review slug::x\n  **Trace:** commit abc1234\n{block}"
+        ))?;
+        let task = doc.find_task("x")?.ok_or("no task")?;
+        let (score, notes) = assess(&dir, run, task);
+        assert_eq!(score.value, 50, "{said}: {notes:?}");
+        assert!(
+            notes.iter().any(|note| note.contains(said)),
+            "{said}: {notes:?}"
+        );
+        dirs.push(dir);
+    }
+    for dir in dirs {
+        let _ = fs::remove_dir_all(dir);
+    }
+    Ok(())
 }

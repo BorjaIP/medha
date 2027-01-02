@@ -17,6 +17,7 @@ struct Task {
     description: Option<(usize, usize)>,
     in_description: bool,
     acceptance: Option<(usize, String)>,
+    has_check: bool,
     runs: usize,
     run_started: Option<(usize, String)>,
     run_ended: bool,
@@ -138,6 +139,7 @@ pub(super) fn scan_board(
                 description: None,
                 in_description: false,
                 acceptance: None,
+                has_check: false,
                 runs: 0,
                 run_started: None,
                 run_ended: false,
@@ -168,6 +170,8 @@ pub(super) fn scan_board(
                 }
             } else if let Some(text) = block_value(line, "Acceptance") {
                 current.acceptance = Some((number, text.to_owned()));
+            } else if block_value(line, "Check").is_some() {
+                current.has_check = true;
             } else if block_value(line, "Rejected").is_some() {
                 current.has_rejected = true;
             } else if block_value(line, "Optimizing").is_some() {

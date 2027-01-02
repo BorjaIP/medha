@@ -107,6 +107,14 @@ impl Scan {
             }
         }
         let slug = task.field("slug").unwrap_or("");
+        if task.field("status") == Some("review") && task.acceptance.is_some() && !task.has_check {
+            self.warn(
+                at,
+                format!(
+                    "review task {slug} has an **Acceptance:** and no **Check:** line; nobody can run the intent: medha acceptance <project> {slug} --check \"<line>\""
+                ),
+            );
+        }
         if task.field("status") == Some("review")
             && let Some((line, text)) = &task.acceptance
         {

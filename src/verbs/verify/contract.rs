@@ -19,7 +19,7 @@ pub(crate) fn approve_hint(project_dir: &Path) -> String {
 #[must_use]
 pub(crate) fn propose_hint(project_dir: &Path) -> String {
     format!(
-        "; medha acceptance {} --propose proposes one",
+        "; medha acceptance {} --propose proposes a checks section",
         folder_name(project_dir)
     )
 }
@@ -37,8 +37,26 @@ pub(crate) fn line_value(text: &str, key: &str) -> Option<String> {
 }
 
 #[must_use]
-pub(crate) fn hash(command: &str, source: &str) -> String {
-    sha256_hex(format!("{command}\n{source}").as_bytes())
+pub(crate) fn canonical(text: &str) -> String {
+    let items = crate::ledger::checks::project_lines(text);
+    if items.is_empty() {
+        let command = acceptance_command(text).unwrap_or_default();
+        return format!(
+            "{command}\n{}",
+            line_value(text, "source").unwrap_or_default()
+        );
+    }
+    crate::ledger::checks::canonical_join(items)
+}
+
+#[must_use]
+pub(crate) fn hash(canonical: &str) -> String {
+    sha256_hex(canonical.as_bytes())
+}
+
+#[must_use]
+pub(crate) fn short(canonical: &str) -> String {
+    hash(canonical).chars().take(12).collect()
 }
 
 #[must_use]
@@ -56,10 +74,8 @@ pub(crate) fn decide(text: &str) -> Option<Result<(), String>> {
             Err("its command was proposed by a machine and no person approved it".to_owned())
         });
     };
-    let command = acceptance_command(text).unwrap_or_default();
     let by = line_value(text, "approved-by").filter(|by| !by.is_empty());
-    let sound =
-        by.is_some() && approved == hash(&command, &line_value(text, "source").unwrap_or_default());
+    let sound = by.is_some() && approved == hash(&canonical(text));
     Some(if sound {
         Ok(())
     } else {
@@ -121,17 +137,31 @@ mod tests {
     use super::*;
 
     fn approved(command: &str, source: &str) -> String {
+        let text = format!("command: {command}\nsource: {source}\n");
         format!(
             "command: {command}\nsource: {source}\napproved-by: me · t · tty\napproved-sha256: {}\n",
-            hash(command, source)
+            hash(&canonical(&text))
         )
     }
 
     #[test]
     fn the_hash_binds_the_command_and_its_source() {
-        assert_eq!(hash("a", "b").len(), 64);
-        assert_ne!(hash("a", "b"), hash("a", "c"));
-        assert_ne!(hash("a", "b"), hash("a\nb", ""));
+        assert_eq!(hash("a").len(), 64);
+        assert_ne!(hash("a"), hash("b"));
+        assert_ne!(
+            canonical("command: a\nsource: b\n"),
+            canonical("command: a\nsource: c\n")
+        );
+    }
+
+    #[test]
+    fn an_approved_section_binds_every_line_and_an_edit_is_a_change() {
+        let text = "approved-by: me · t · tty\n\n## Checks\n- id: fmt · kind: command · run: cargo fmt\n- id: guide · kind: file-exists · path: docs/a.md\n";
+        let approved = format!("{text}approved-sha256: {}\n", hash(&canonical(text)));
+        assert_eq!(decide(&approved), Some(Ok(())));
+        assert!(approval_changed(
+            &approved.replace("cargo fmt", "cargo test")
+        ));
     }
 
     #[test]

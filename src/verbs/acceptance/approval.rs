@@ -9,8 +9,9 @@ use crate::config;
 use crate::error::MedhaError;
 use crate::ledger::Document;
 use crate::lock::{self, LockOptions};
-use crate::verbs::verify::contract::{PERSON, hash, source_of, with_fields};
-use crate::verbs::verify::detect::candidates;
+use crate::verbs::verify::contract::{PERSON, canonical, hash, line_value, source_of, with_fields};
+use crate::verbs::verify::detect::proposals;
+use crate::verbs::verify::{section, stacks};
 use crate::verbs::{
     VerbOutput, acceptance_command, folder_name, io_failure, read_snapshot, run_dir, stamp,
 };
@@ -59,6 +60,22 @@ fn current(verify_md: &Path) -> Result<String, MedhaError> {
     }
 }
 
+fn nothing(project: &str, also: &[&str]) -> String {
+    let found = if also.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "\n  also found: {} (no check: services stay out of v1)",
+            also.join(", ")
+        )
+    };
+    format!(
+        "nothing to propose for {project}: no CI run step in a test job and no Cargo.toml, \
+         package.json script, pyproject.toml tool, go.mod or Makefile target.{found}\n  \
+         A person types one: medha acceptance {project} --approve --command \"<cmd>\""
+    )
+}
+
 pub(super) fn propose(
     cli: &Cli,
     args: &AcceptanceArgs,
@@ -76,34 +93,50 @@ pub(super) fn propose(
             verify_md.display()
         )));
     }
-    let doc = Document::from_bytes(&read_snapshot(&project.file)?)?;
-    let found = candidates(&run_dir(&project.dir, &doc));
-    let Some(first) = found.first() else {
-        return Err(MedhaError::Usage(format!(
-            "nothing to propose for {}: no CI test job, Makefile test target, Cargo.toml, package.json test script or pytest config.\n  \
-             A person types one: medha acceptance {} --approve --command \"<cmd>\"",
-            project.name, project.name
+    if section::has(&text) && line_value(&text, "proposed-by").is_none() {
+        return Err(MedhaError::Conflict(format!(
+            "{} already has a checks section a person wrote: a proposal never replaces one",
+            verify_md.display()
         )));
-    };
+    }
+    let doc = Document::from_bytes(&read_snapshot(&project.file)?)?;
+    let dir = run_dir(&project.dir, &doc);
+    let found = proposals(&dir);
+    let also = stacks::uncheckable(&dir);
+    if found.is_empty() {
+        return Err(MedhaError::Usage(nothing(&project.name, &also)));
+    }
+    let mut sources: Vec<&str> = Vec::new();
+    for proposal in &found {
+        if !sources.contains(&proposal.source.as_str()) {
+            sources.push(&proposal.source);
+        }
+    }
     let by = format!("agent · {}", stamp(clock));
-    let fields = [
-        ("command", first.command.as_str()),
-        ("source", first.source.as_str()),
-        ("proposed-by", by.as_str()),
-    ];
-    write_atomic(&verify_md, with_fields(&text, &fields).as_bytes())?;
+    let body: Vec<String> = found
+        .iter()
+        .map(|proposal| section::line(&proposal.id, &proposal.command))
+        .collect();
+    let fields = with_fields(&text, &[("proposed-by", by.as_str())]);
+    write_atomic(&verify_md, section::with_section(&fields, &body).as_bytes())?;
+    let noun = if found.len() == 1 { "check" } else { "checks" };
     let mut out = format!(
-        "{}: proposed `{}` ({})\n",
-        project.name, first.command, first.source
+        "{}: proposed {} {noun} from {}\n",
+        project.name,
+        found.len(),
+        sources.join(", ")
     );
-    for other in &found[1..] {
+    for line in &body {
+        out.push_str(&format!("   {line}\n"));
+    }
+    if !also.is_empty() {
         out.push_str(&format!(
-            "   also found: `{}` ({})\n",
-            other.command, other.source
+            "   also found: {} (no check: services stay out of v1)\n",
+            also.join(", ")
         ));
     }
     out.push_str(&format!(
-        "nothing runs it until a person approves it: medha acceptance {} --approve\n",
+        "nothing runs them until a person approves them: medha acceptance {} --approve\n",
         project.name
     ));
     Ok(VerbOutput::new(out, String::new()))
@@ -127,6 +160,10 @@ pub(super) fn approve(
     let _guard = lock::acquire_with(&project.dir, &options, env)?;
     let verify_md = project.dir.join("verify.md");
     let text = current(&verify_md)?;
+    let section: Vec<String> = crate::ledger::checks::project_lines(&text)
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
     let (command, source) = match args.command.as_deref().map(str::trim) {
         Some(typed) => (typed.to_owned(), PERSON.to_owned()),
         None => (
@@ -134,17 +171,28 @@ pub(super) fn approve(
             source_of(&text),
         ),
     };
-    if command.is_empty() || command.contains(['\n', '\r']) {
+    if section.is_empty() && (command.is_empty() || command.contains(['\n', '\r'])) {
         return Err(MedhaError::Usage(format!(
             "no one-line command to approve in {}: run medha acceptance {} --propose, or give --command \"<cmd>\"",
             verify_md.display(),
             project.name
         )));
     }
-    print!(
-        "command: {command}\nsource: {source}\napprove it for {}? [y/N] ",
-        project.name
-    );
+    if section.is_empty() {
+        print!(
+            "command: {command}\nsource: {source}\napprove it for {}? [y/N] ",
+            project.name
+        );
+    } else {
+        print!(
+            "checks: {}\napprove them for {}? [y/N] ",
+            section.len(),
+            project.name
+        );
+        for item in &section {
+            println!("  {item}");
+        }
+    }
     let _ = std::io::stdout().flush();
     let mut answer = String::new();
     let read = std::io::stdin().lock().read_line(&mut answer);
@@ -154,16 +202,33 @@ pub(super) fn approve(
         ));
     }
     let by = format!("me · {} · tty", stamp(clock));
-    let sum = hash(&command, &source);
+    let mut staged = text;
+    if !command.is_empty() {
+        staged = with_fields(
+            &staged,
+            &[("command", command.as_str()), ("source", source.as_str())],
+        );
+    }
+    let sum = hash(&canonical(&staged));
     let fields = [
         ("command", command.as_str()),
         ("source", source.as_str()),
         ("approved-by", by.as_str()),
         ("approved-sha256", sum.as_str()),
     ];
-    write_atomic(&verify_md, with_fields(&text, &fields).as_bytes())?;
+    let written = if command.is_empty() {
+        with_fields(&staged, &fields[2..])
+    } else {
+        with_fields(&staged, &fields)
+    };
+    write_atomic(&verify_md, written.as_bytes())?;
+    let what = if command.is_empty() {
+        format!("{} checks", section.len())
+    } else {
+        format!("`{command}` ({source})")
+    };
     Ok(VerbOutput::new(
-        format!("{}: approved `{command}` ({source})\n", project.name),
+        format!("{}: approved {what}\n", project.name),
         String::new(),
     ))
 }

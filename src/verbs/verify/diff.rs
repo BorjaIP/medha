@@ -1,8 +1,6 @@
 use std::path::Path;
 
-use crate::verbs::git_output;
-
-const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbf2158";
+use crate::verbs::{EMPTY_TREE, git_output};
 
 pub(crate) fn glob_matches(glob: &[u8], path: &[u8]) -> bool {
     match glob.split_first() {
@@ -120,5 +118,33 @@ mod tests {
             "diff:+0/-1,1f"
         );
         assert_eq!(diff_token(""), "diff:+0/-0,0f");
+    }
+
+    #[test]
+    fn one_commit_and_no_origin_main_still_reads_the_root_commit()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)?
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("medha-diff-{}-{nanos}", std::process::id()));
+        std::fs::create_dir_all(&dir)?;
+        let git = |args: &[&str]| -> Result<(), Box<dyn std::error::Error>> {
+            let out = std::process::Command::new("git")
+                .args(["-c", "user.name=t", "-c", "user.email=t@t"])
+                .args(args)
+                .current_dir(&dir)
+                .env("GIT_CONFIG_GLOBAL", "/dev/null")
+                .output()?;
+            assert!(out.status.success(), "git {args:?}: {out:?}");
+            Ok(())
+        };
+        git(&["init", "-q"])?;
+        std::fs::write(dir.join("a.txt"), "one\n")?;
+        git(&["add", "-A"])?;
+        git(&["commit", "-q", "-m", "one"])?;
+        let (_sha, diff) = judged(&dir);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(diff.as_deref(), Some("diff:+1/-0,1f"));
+        Ok(())
     }
 }

@@ -5,10 +5,28 @@ pub(crate) fn without_receipt(run: &str) -> String {
                 || part.starts_with("sha:")
                 || part.starts_with("diff:")
                 || part.starts_with("confidence ")
+                || part.starts_with("checks:")
+                || part.starts_with("manual:")
                 || part.starts_with("boundary:"))
         })
         .collect::<Vec<_>>()
         .join(" · ")
+}
+
+pub(crate) fn with_confidence(run: &str, confidence: u8) -> String {
+    let mut parts: Vec<String> = run
+        .split(" · ")
+        .filter(|part| !part.starts_with("confidence "))
+        .map(str::to_owned)
+        .collect();
+    let at = parts
+        .iter()
+        .position(|part| part.starts_with("diff:"))
+        .map(|at| at + 1)
+        .or_else(|| parts.iter().position(|part| part.starts_with("boundary:")))
+        .unwrap_or(parts.len());
+    parts.insert(at, format!("confidence {confidence}"));
+    parts.join(" · ")
 }
 
 pub(crate) fn with_ended(run: &str, ended: &str) -> String {
@@ -41,12 +59,16 @@ pub(crate) fn receipt_of(
     diff: Option<&str>,
     confidence: u8,
     offending: &[String],
+    checks: Option<&str>,
 ) -> String {
     let mut receipt = format!(" · {sha_token}");
     if let Some(diff) = diff {
         receipt.push_str(&format!(" · {diff}"));
     }
     receipt.push_str(&format!(" · confidence {confidence}"));
+    if let Some(checks) = checks {
+        receipt.push_str(&format!(" · checks:{checks}"));
+    }
     if !offending.is_empty() {
         let boundary = offending
             .iter()
@@ -96,6 +118,25 @@ mod tests {
         assert!(!run_is_open(
             "started 2026-12-11 01:33 · ended 01:56 · outcome passed"
         ));
+    }
+
+    #[test]
+    fn the_confidence_is_rewritten_where_the_protocol_puts_it() {
+        assert_eq!(
+            with_confidence(
+                "verified 2026-12-10 09:12 · outcome passed · sha:s · diff:+1/-0,1f · confidence 65",
+                100
+            ),
+            "verified 2026-12-10 09:12 · outcome passed · sha:s · diff:+1/-0,1f · confidence 100"
+        );
+        assert_eq!(
+            with_confidence("outcome passed · confidence 65 · boundary: a.md", 40),
+            "outcome passed · confidence 40 · boundary: a.md"
+        );
+        assert_eq!(
+            with_confidence("outcome passed · sha:none", 75),
+            "outcome passed · sha:none · confidence 75"
+        );
     }
 
     #[test]

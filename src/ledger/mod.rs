@@ -1,3 +1,4 @@
+pub mod checks;
 pub mod document;
 pub mod error;
 pub mod line_index;

@@ -107,7 +107,7 @@ Parsing rule: extract tokens with `/\b(\w+)::(\S+)/g` from the checkbox line.
 
 ## 4. Blocks
 
-Blocks are indented by two spaces and follow the task line. Order: Title, Description, Acceptance, Scope, Run, Worktree, Trace. `**Worktree:**` is written by `medha start --worktree <path>` after `**Run:**`, `**Baseline:**` by `medha start` after it, and `**Budget:**` by the runner at the end of the block, as is `**Plan:**` by [the loop](#the-loop).
+Blocks are indented by two spaces and follow the task line. Order: Title, Description, Acceptance, Check, Scope, Run, Worktree, Trace. `**Worktree:**` is written by `medha start --worktree <path>` after `**Run:**`, `**Baseline:**` by `medha start` after it, and `**Budget:**` by the runner at the end of the block, as is `**Plan:**` by [the loop](#the-loop).
 
 A blank line does not close a task: a `**Field:**` below it is still that task's, until the next unindented line. One with no task above it is an error of `medha lint`.
 
@@ -115,6 +115,7 @@ A blank line does not close a task: a `**Field:**` below it is still that task's
   **Title:** <imperative string>
   **Description:** <free text>
   **Acceptance:** <definition of done>          (optional)
+  **Check:** id: <kebab> · kind: <command|file-exists|file-contains|manual> · …  (optional, backlog only)
   **Before you start:** ask up to five questions (optional)
   **Question:** <question> · answer: <answer>   (up to five, written by medha start --ask)
   **Scope:** src/score.rs, docs/*.md             (optional, comma-separated globs)
@@ -217,6 +218,31 @@ command that decides it, in backticks**:
 that passes it look the same in the receipt. `medha lint` warns per item that names no command,
 with the slug and the item number and never fails the file: a board written before this rule
 must not go red on the day it lands.
+
+### Check
+
+`**Acceptance:**` states intent; `**Check:**` states what decides it. One line per check, keys
+separated by ` · `, and the block sits after Acceptance:
+
+```
+**Check:** id: fmt · kind: command · run: cargo fmt --all --check · timeout: 120
+**Check:** id: guide · kind: file-exists · path: docs/guardrails.md
+**Check:** id: readme · kind: file-contains · path: README.md · text: Chakshu
+**Check:** id: changelog · kind: manual · required: no · title: El cambio está en CHANGELOG.md
+```
+
+`id` is required, kebab-case and unique within the task; `kind` is required and one of
+`command`, `file-exists`, `file-contains` or `manual`; `title`, `required` (`yes` by default) and
+`timeout` are optional, and `run`, `path` and `text` belong to their own kind. An unknown key, a
+missing one, a duplicate `id`, a non-kebab `id` or a value carrying ` · ` is refused. Evidence is
+fixed by the kind and never declared, because a declared evidence field is prose again.
+
+The lines are written while the task is in `backlog`, with `medha add --check "<line>"` or
+`medha acceptance <project> <slug> --check "<line>"`; past `backlog` both refuse with exit **3**.
+`medha start` freezes them: the `**Baseline:**` line gains `checks:<12 hex>` over the canonical
+`## Checks` of `verify.md` plus the task's lines, and `medha run` lists them in the brief under
+`## Checks`. `medha lint` warns, and never fails, when a task in `review` has an Acceptance and no
+Check.
 
 ### Run
 
@@ -524,37 +550,99 @@ A command can instead be **approved**, which binds it to a hash:
 command: bash tests/run.sh
 source: ci .github/workflows/tests.yml job suite
 approved-by: me · 2026-12-13 14:05 · tty
-approved-sha256: <sha256 of "command\nsource">
+approved-sha256: <sha256 of the canonical section, or of "command\nsource" when there is none>
 ```
 
-`medha acceptance <project> --propose` scans the repository (a CI job named `test`, `tests`,
-`suite` or `ci`, then a `Makefile` `test` or `check` target, `Cargo.toml`, a `package.json` `test`
-script, pytest config) and writes `command:`, `source:` and `proposed-by:`. A proposal is never
-run. `medha acceptance <project> --approve` prints the command and its source, asks for a `y` on
+`medha acceptance <project> --propose` derives a whole `## Checks` section and writes it with
+`proposed-by:`; nothing in it is an approval and nothing runs it. It reads the repository in
+`repo:`:
+
+- **CI first.** Every `run:` step of a job named `test`, `tests`, `suite`, `ci`, `lint`, `check`
+  or `rust` becomes one check, its `id` taken from the step `name:` when it has one. A step that
+  starts with `rustup`, `apt-get`, `sudo`, `mkdir`, `corepack` or a package manager's
+  `install`/`ci`, and a step that uses `${{ … }}`, is skipped as setup.
+- **Otherwise the manifests**, as one union. `Cargo.toml` gives `cargo fmt --all --check`,
+  `cargo clippy --all-targets -- -D warnings` and `cargo test --locked`. `package.json` gives
+  `<pm> run lint`, `<pm> run typecheck` and `<pm> run build` for the scripts it has, and
+  `<pm> test` for a `test` script, with `<pm>` taken from the lockfile or `npm`. `pyproject.toml`
+  gives `ruff check .` with `[tool.ruff]`, `mypy .` with `[tool.mypy]` and `python3 -m pytest`
+  with `tests/`, each prefixed `uv run` when `uv.lock` is there. `go.mod` gives
+  `test -z "$(gofmt -l .)"`, `go vet ./...` and `go test ./...`. A `Makefile` gives `make lint`,
+  `make test` and `make check` for the targets it has. Two checks that would share an `id` are
+  told apart by their stack (`cargo-test`, `make-test`). A `docker-compose.yml` is reported and
+  contributes no check, because services stay out of this version.
+
+The section is one line per check, and each line is segments separated by ` · `:
+
+```markdown
+## Checks
+- id: fmt · kind: command · run: cargo fmt --all --check · timeout: 120
+- id: guide · kind: file-exists · path: docs/guardrails.md
+- id: readme · kind: file-contains · path: README.md · text: Chakshu
+- id: changelog · kind: manual · required: no · title: El cambio está en CHANGELOG.md
+```
+
+| Key | Rule |
+|---|---|
+| `id` | required, kebab-case, unique |
+| `kind` | required: `command`, `file-exists`, `file-contains` or `manual` |
+| `title` | optional, the text a person reads |
+| `required` | `yes` (the default) or `no` |
+| `timeout` | seconds, `command` only, default `MEDHA_VERIFY_TIMEOUT` or 1800 |
+| `run` | `command` only, one line, the last segment |
+| `path` | `file-*` only, relative, no `..`, inside the checkout |
+| `text` | `file-contains` only, literal |
+
+An unknown key, a missing one, a duplicate `id` or a value containing ` · ` is a contract error. A
+proposal never overwrites a `command:` line or a section a person wrote, and a second proposal
+replaces only the one it wrote. `medha acceptance <project> <slug>` lists one line per check, and
+`--json` puts them in `checks`.
+
+`medha verify` runs every `command` check of the section, in written order, each with its own
+timeout (`timeout`, otherwise `MEDHA_VERIFY_TIMEOUT`, otherwise 1800 seconds), in the same checkout
+and environment the single command used. A `file-exists`, `file-contains` or `manual` check is
+parsed, reported as `skipped` with the reason, and never counted in `checks:` or reported as
+passed; the pull request that runs that kind makes it gate. A `verify.md` with only a `command:`
+line and no section is read as the single check `id: command`, so every project that was already
+there keeps working.
+
+`medha acceptance <project> --approve` prints the command and its source, asks for a `y` on
 a terminal, and writes the two `approved-` lines; `--approve --command "<cmd>"` replaces the
 command first and writes `source: person`. With no terminal on stdin it refuses with exit **18**.
-Once `approved-sha256:` is there, `medha verify` recomputes the hash and refuses a changed
-command with exit **18**, and `medha start` records `skipped · approval does not match the
-command`. A file with only `written-by:` keeps working as a legacy approval, and `medha lint`
-warns `legacy-approval`. A terminal stops a careless agent, not one that fakes a terminal.
+Once `approved-sha256:` is there, `medha verify` recomputes the hash over the canonical section —
+each item trimmed, joined by a newline — and refuses a changed one with exit **18**; a file with
+only a `command:` line is hashed over `command:` and `source:` exactly as before. `medha start`
+records `skipped · approval does not match the command`. A file with only `written-by:` keeps
+working as a legacy approval, and `medha lint` warns `legacy-approval`. A terminal stops a careless
+agent, not one that fakes a terminal.
 
 `medha add --verify <script>` sets `verify::<script>`. It does not replace the goal’s `stop:` command in `loop.md`. The script name is one word of letters, digits and `_ . / -` because the task line
 splits on spaces and a shell character could end the project command early (anything else is exit
-**2**). It adds to the project command and never replaces it: the script runs after the project command succeeds, and both must pass.
+**2**). It adds to the project command and never replaces it: the script runs as one more check
+after the section, and every required check must pass.
 
-The command runs in the project's `repo:` when the note declares one, otherwise in the project
-folder; the output is kept in `.verify/<slug>.log` and the sha256 of that output is printed
-with the verdict, so the next person can re-check a pass instead of trusting it.
+The checks run in the project's `repo:` when the note declares one, otherwise in the project
+folder. The output is kept in `.verify/<slug>.log`, one `--- check <id> ---` header per command,
+and the sha256 of the whole log is printed with the verdict, so the next person can re-check a pass
+instead of trusting it. `.verify/<slug>.json` holds one row per check: `id`, `kind`, `required`,
+`result` (`passed`, `failed` or `skipped`), `seconds`, and the evidence the kind fixes (the exit
+code and the sha256 of that check's log section).
 
 ```
 $ medha verify medha/atlas/project.md wire-it
-wire-it: passed in 41s (rc=0, log .verify/wire-it.log, sha 4f2a91c0d3e1)
+wire-it: passed in 41s (rc=0, checks 3/3, log .verify/wire-it.log, sha 4f2a91c0d3e1)
 ```
+
+A `**Baseline:**` written by `medha start` runs the section's `command` checks, red on the first
+one that fails, and freezes a `checks:<12 hex>` digest over the project section plus the task's
+`**Check:**` lines. `medha verify` recomputes it and refuses a project or a task whose checks
+changed after the claim with exit **18**; a person who means to change them runs
+`medha start <project> <slug> --resume`.
 
 The receipt is written into the task's `**Run:**`, replacing any previous verdict:
 
 ```markdown
-  **Run:** verified 2026-12-06 23:41 · outcome passed · sha:31167ee · diff:+61/-12,4f · confidence 95 · harness:codex
+  **Run:** verified 2026-12-06 23:41 · outcome passed · sha:31167ee · diff:+61/-12,4f · confidence 95 · checks:3/3 · harness:codex
 ```
 
 A verdict belongs to a commit, so the receipt names it. `sha:` is the short `HEAD` of the
@@ -563,20 +651,22 @@ repository the command ran in. `diff:+A/-D,Nf` is the size of the change against
 when the working tree held uncommitted changes. Verifying again replaces both tokens.
 Outside a git repository the receipt says `sha:none`, carries no `diff:`, and the exit
 status is the one the command earned. `confidence N` is written on every outcome, 0
-included, and always sits after `diff:` and before `boundary:`.
+included, and always sits after `diff:` and before `boundary:`. `checks:<passed>/<required>`
+counts the required checks that passed, so a run of three checks with one required failure reads
+`checks:2/3`.
 
 `medha init` writes `verify.md` for a new project with both the author and the command
-commented out, and the runner refuses a file with no `command:` line, so a project nobody
-has configured cannot look verified.
+commented out, and the runner refuses a file with no `command:` line and no `## Checks` item, so a
+project nobody has configured cannot look verified.
 
 | Exit | Meaning |
 |---|---|
-| 0 | The command passed; `outcome passed` is in the file. |
-| 5 | The command failed; `outcome failed` is in the file and the graph does not advance. |
+| 0 | Every required check passed; `outcome passed` is in the file. |
+| 5 | A required check failed or was skipped; `outcome failed` is in the file and the graph does not advance. |
 | 6 | The task is still `backlog`; verification is for work that exists. |
 | 3 | The task is already `done`. |
-| 2 | No `verify.md`, no `command:` line, or a bad invocation. |
-| 18 | The `command:` was not written by a person: `written-by: agent`, no `written-by:` line, or a value other than `me` or `agent`; or it was only proposed, or changed after its approval. `medha acceptance --approve` also exits 18 without a terminal. |
+| 2 | No `verify.md`, no `command:` line and no check, a line that does not parse, or a bad invocation. |
+| 18 | The contract was not written by a person: `written-by: agent`, no `written-by:` line, or a value other than `me` or `agent`; or it was only proposed, or the section changed after its approval, or the project plus task checks no longer match the digest the Baseline froze. `medha acceptance --approve` also exits 18 without a terminal. |
 
 ### Where the machine keeps what a run leaves behind
 
@@ -587,7 +677,7 @@ Two scopes, two places, one name each in `src/paths.rs`:
 | the machine | `${XDG_CONFIG_HOME:-~/.config}/medha/config.md` (`MEDHA_CONFIG`) | vault, `land.threshold`, `land.transport`, `land.allow_outside`, `vaults:` |
 | the machine | `${XDG_STATE_HOME:-~/.local/state}/medha/locks` (`MEDHA_LOCK_DIR`) | the vault lock |
 | the project | `<project>/.medha/` | `review.json`, `land.json`, `loop-log.md`, `plans/`, `findings-<N>.md` |
-| the project | `<project>/.verify/` | the acceptance command's output |
+| the project | `<project>/.verify/` | one log and one json per verify run |
 
 The project's state lives beside its note, not in the config directory, because it has to travel with
 the project and be auditable from another machine; the vault keeps it out of Git with
@@ -646,16 +736,20 @@ many times it appears, except the findings, which cost per finding.
 | D3 | the diff leaves `**Scope:**`, or insertions + deletions exceed 1000 | -20 |
 | D4 | the `**Trace:**` names no commit and no `PR ` | -10 |
 | D5 | the working tree was dirty (`diff:` ends in `+dirty`) | -10 |
+| D6 | the `**Baseline:**` is missing, `green`, `waived` or `skipped`: the pass proves nothing | -50 |
 
 A pass with one medium finding, 240 lines inside its scope, a traced commit and a clean tree
 scores 95; the same change at 1400 lines scores 75; a high and a medium at 80 lines scores
-exactly 80, which is where `land.threshold` starts.
+exactly 80, which is where `land.threshold` starts. A baseline that proves nothing caps the
+score at 50, so such a task never reaches the default `land.threshold` and goes to a person
+instead of landing: a green baseline is the case where the command passed before the change.
 
 The review is the JSON object [review-contract.md](review-contract.md) defines, read from
 `<run_dir>/.medha/review.json` beside the work, so the score never needs a forge. A malformed
 file counts as no review. The number is a **record, not an input**: `medha verify` writes it,
-and `medha queue --land` recomputes the same checklist before acting, so a hand-edited
-receipt cannot buy a landing.
+`medha review` stamps it again once its `**Trace:**` is written (the trace is one of the signals,
+and a review is what puts the trace there), and `medha queue --land` recomputes the same checklist
+before acting, so a hand-edited receipt cannot buy a landing.
 
 ### The baseline: the other half of the receipt
 

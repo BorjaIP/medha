@@ -50,7 +50,7 @@ pub use command::{
     CommandAuthor, acceptance_command, command_author, command_trust, command_trusted, run_dir,
 };
 pub use output::{VerbOutput, collapse, json_pretty, one_line, stamp, task_table};
-pub(crate) use process::{POLL, kill_tree, run_captured, shell};
+pub(crate) use process::{EMPTY_TREE, POLL, kill_tree, run_captured, shell};
 pub use process::{Ran, git_output, run_with_timeout};
 pub use tasks::{
     block_of, blocker_satisfied, field_of, header_of, next_attempt, outcome_in, outcome_of,

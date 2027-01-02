@@ -7,6 +7,7 @@ use crate::clock::Clock;
 use crate::error::MedhaError;
 use crate::ledger::{BlockKind, Document};
 use crate::verbs::verify::contract::propose_hint;
+use crate::verbs::verify::section;
 use crate::verbs::{
     VerbOutput, acceptance_command, block_of, io_failure, json_pretty, one_line, project_name,
     read_snapshot, resolve_target, run_dir,
@@ -57,6 +58,7 @@ fn check(slug: &str, baseline: &str, command: &str) -> Result<(), MedhaError> {
 }
 
 mod approval;
+pub(crate) mod checks;
 
 pub fn run(
     cli: &Cli,
@@ -64,6 +66,9 @@ pub fn run(
     clock: &dyn Clock,
     env: &dyn Fn(&str) -> Option<OsString>,
 ) -> Result<VerbOutput, MedhaError> {
+    if !args.check.is_empty() {
+        return checks::write(cli, args, env);
+    }
     if args.propose {
         return approval::propose(cli, args, clock, env);
     }
@@ -86,13 +91,16 @@ pub fn run(
         )));
     }
     let text = std::fs::read(&verify_md).map_err(|err| io_failure(&verify_md, &err))?;
-    let Some(command_line) = acceptance_command(&String::from_utf8_lossy(&text)) else {
+    let text = String::from_utf8_lossy(&text).into_owned();
+    let checks = section::parse(&text);
+    let command_line = acceptance_command(&text);
+    if command_line.is_none() && checks.is_empty() {
         return Err(MedhaError::Usage(format!(
             "{} has no 'command:' line{}",
             verify_md.display(),
             propose_hint(project_dir)
         )));
-    };
+    }
 
     let doc = Document::from_bytes(&read_snapshot(file)?)?;
     let task = doc.find_task(slug)?.ok_or_else(|| {
@@ -115,12 +123,26 @@ pub fn run(
             dir.display()
         )));
     }
-    check(slug, &baseline, &command_line)?;
+    if let Some(command) = &command_line {
+        check(slug, &baseline, command)?;
+    }
 
+    let checks_json: Vec<_> = checks
+        .iter()
+        .map(|item| {
+            json!({
+                "id": item.id,
+                "kind": item.kind,
+                "line": item.line,
+                "run": item.run,
+            })
+        })
+        .collect();
     let stdout = if cli.json {
         json_pretty(&json!({
             "baseline": baseline,
-            "command": command_line,
+            "checks": checks_json,
+            "command": command_line.clone().unwrap_or_default(),
             "path": file.display().to_string(),
             "project": project_name(&doc, project_dir),
             "run_dir": dir.display().to_string(),
@@ -128,10 +150,21 @@ pub fn run(
             "status": status,
         }))
     } else {
-        format!(
-            "{slug}: {command_line}\n   in {}\n   baseline: {baseline}\n",
+        let headline = match &command_line {
+            Some(command) => format!("{slug}: {command}"),
+            None => format!(
+                "{slug}: no 'command:' line; {} proposed check(s)",
+                checks.len()
+            ),
+        };
+        let mut out = format!(
+            "{headline}\n   in {}\n   baseline: {baseline}\n",
             dir.display()
-        )
+        );
+        for item in &checks {
+            out.push_str(&format!("   - {}\n", item.line));
+        }
+        out
     };
     Ok(VerbOutput::new(stdout, String::new()))
 }
