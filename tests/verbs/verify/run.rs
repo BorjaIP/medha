@@ -26,9 +26,10 @@ fn a_pass_is_stamped_logged_and_summarised() -> TestResult {
     );
     let text = read(&file)?;
     assert!(
-        text.contains(
-            "  **Run:** verified 2026-12-09 10:00 · ended 2026-12-09 10:00 · outcome passed · sha:none · confidence 65\n"
-        ),
+        text.contains("  **Title:** Wire it\n")
+            && text.contains(
+                "  **Run:** verified 2026-12-09 10:00 · ended 2026-12-09 10:00 · outcome passed · sha:none · confidence 65\n"
+            ),
         "{text}"
     );
     assert_eq!(
@@ -90,6 +91,7 @@ fn a_pass_records_the_end_of_the_run_so_the_bench_reports_hours() -> TestResult 
             "owner::agent status::in-progress priority::high type::feature slug::wire-it bench::wave variant::sonnet",
             &[
                 "**Title:** Wire it",
+                "**Baseline:** red · exit 1 · no-git · 2026-12-09 08:00 · `false`",
                 "**Run:** started 2026-12-09 08:00 · repo /r · branch main",
             ],
         ),

@@ -19,7 +19,7 @@ pub(crate) fn approve_hint(project_dir: &Path) -> String {
 #[must_use]
 pub(crate) fn propose_hint(project_dir: &Path) -> String {
     format!(
-        "; medha acceptance {} --propose proposes one",
+        "; medha acceptance {} --propose proposes a checks section",
         folder_name(project_dir)
     )
 }

@@ -189,6 +189,38 @@ fn an_acceptance_the_project_does_not_declare_is_a_usage_error() -> TestResult {
 }
 
 #[test]
+fn a_checks_section_is_listed_one_line_per_check_with_json_too() -> TestResult {
+    let scratch = Scratch::new("acceptance-checks")?;
+    let section = "proposed-by: agent · 2026-12-09 10:00\n\n## Checks\n- id: fmt · kind: command · run: cargo fmt --all --check\n- id: guide · kind: file-exists · path: docs/guardrails.md\n";
+    board(&scratch, &[], Some(section))?;
+    let out = scratch.run(&["acceptance", "x", "--project", "atlas", "--json"])?;
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let json: Value = serde_json::from_str(&out.stdout)?;
+    assert_eq!(json["command"], "");
+    assert_eq!(json["checks"].as_array().map(Vec::len), Some(2));
+    assert_eq!(json["checks"][0]["id"], "fmt");
+    assert_eq!(json["checks"][0]["run"], "cargo fmt --all --check");
+    assert_eq!(json["checks"][1]["kind"], "file-exists");
+
+    let out = scratch.run(&["acceptance", "x", "--project", "atlas"])?;
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert!(out.stdout.contains("2 proposed check(s)"), "{}", out.stdout);
+    assert!(
+        out.stdout
+            .contains("   - id: fmt · kind: command · run: cargo fmt --all --check\n"),
+        "{}",
+        out.stdout
+    );
+    assert!(
+        out.stdout
+            .contains("   - id: guide · kind: file-exists · path: docs/guardrails.md\n"),
+        "{}",
+        out.stdout
+    );
+    Ok(())
+}
+
+#[test]
 fn a_task_that_is_not_there_is_an_operational_failure() -> TestResult {
     let scratch = Scratch::new("acceptance-missing")?;
     board(&scratch, &[GREEN], Some("command: cargo test\n"))?;

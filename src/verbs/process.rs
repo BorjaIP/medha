@@ -105,6 +105,8 @@ pub(crate) fn kill_tree(child: &mut std::process::Child) {
     let _ = child.wait();
 }
 
+pub(crate) const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+
 #[must_use]
 pub fn git_output(repo: &Path, args: &[&str]) -> Option<String> {
     let output = Command::new("git")
@@ -121,4 +123,23 @@ pub fn git_output(repo: &Path, args: &[&str]) -> Option<String> {
             .trim_end_matches(['\r', '\n'])
             .to_owned()
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_empty_tree_is_the_one_git_hashes() -> Result<(), Box<dyn std::error::Error>> {
+        let out = Command::new("git")
+            .args(["hash-object", "-t", "tree", "/dev/null"])
+            .output()?;
+        assert!(out.status.success(), "git hash-object: {out:?}");
+        assert_eq!(
+            String::from_utf8_lossy(&out.stdout).trim(),
+            EMPTY_TREE,
+            "a 39-character hash makes git say 'Not a valid object name'"
+        );
+        Ok(())
+    }
 }
