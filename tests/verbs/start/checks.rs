@@ -67,6 +67,28 @@ fn a_start_freezes_the_checks_and_keeps_them_byte_for_byte() -> TestResult {
 }
 
 #[test]
+fn a_baseline_over_a_section_runs_its_commands_and_stops_red() -> TestResult {
+    let scratch = Scratch::new("start-checks-baseline")?;
+    let tasks = task(WIRED, &["**Title:** Wire it"]);
+    let file = scratch.project("atlas", &note("atlas", "", &tasks))?;
+    fs::write(
+        scratch.project_dir("atlas").join("verify.md"),
+        "written-by: me\n\n## Checks\n- id: one · kind: command · run: true\n\
+         - id: two · kind: command · run: exit 4\n\
+         - id: three · kind: command · run: true\n",
+    )?;
+    let out = scratch.run(&["start", "wire-it", "--project", "atlas"])?;
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let frozen = baseline(&read(&file)?);
+    assert!(
+        frozen.starts_with("**Baseline:** red · exit 4 · "),
+        "{frozen}"
+    );
+    assert!(frozen.contains(" · `3 checks` · checks:"), "{frozen}");
+    Ok(())
+}
+
+#[test]
 fn the_digest_follows_the_checks_and_nothing_else() -> TestResult {
     let scratch = Scratch::new("start-checks-digest")?;
     let mut seen = Vec::new();

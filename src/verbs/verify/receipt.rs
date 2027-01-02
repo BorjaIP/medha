@@ -5,6 +5,8 @@ pub(crate) fn without_receipt(run: &str) -> String {
                 || part.starts_with("sha:")
                 || part.starts_with("diff:")
                 || part.starts_with("confidence ")
+                || part.starts_with("checks:")
+                || part.starts_with("manual:")
                 || part.starts_with("boundary:"))
         })
         .collect::<Vec<_>>()
@@ -57,12 +59,16 @@ pub(crate) fn receipt_of(
     diff: Option<&str>,
     confidence: u8,
     offending: &[String],
+    checks: Option<&str>,
 ) -> String {
     let mut receipt = format!(" · {sha_token}");
     if let Some(diff) = diff {
         receipt.push_str(&format!(" · {diff}"));
     }
     receipt.push_str(&format!(" · confidence {confidence}"));
+    if let Some(checks) = checks {
+        receipt.push_str(&format!(" · checks:{checks}"));
+    }
     if !offending.is_empty() {
         let boundary = offending
             .iter()

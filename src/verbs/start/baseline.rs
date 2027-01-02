@@ -38,9 +38,10 @@ pub(crate) fn measure_baseline(
     let text = std::fs::read(&verify_md)
         .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
         .unwrap_or_default();
-    let Some(command_line) = acceptance_command(&text) else {
+    let commands = project_commands(&text);
+    if commands.is_empty() {
         return format!("skipped · no acceptance command · {now}");
-    };
+    }
     if command_trust(&text).is_err() {
         if approval_changed(&text) {
             return format!("skipped · approval does not match the command · {now}");
@@ -55,22 +56,47 @@ pub(crate) fn measure_baseline(
     let sha = git_output(&dir, &["rev-parse", "--short", "HEAD"])
         .filter(|sha| !sha.is_empty())
         .unwrap_or_else(|| "no-git".to_owned());
+    let label = if commands.len() == 1 {
+        commands[0].clone()
+    } else {
+        format!("{} checks", commands.len())
+    };
     if !quiet {
         stderr.push_str(&format!(
-            "medha: running the baseline of {slug} (up to {cap}s): {command_line}\n"
+            "medha: running the baseline of {slug} (up to {cap}s): {label}\n"
         ));
     }
-    let mut command = shell(&command_line);
-    command.current_dir(&dir);
-    match run_with_timeout(command, Duration::from_secs(cap), false) {
-        Ran::TimedOut => format!("skipped · command exceeded {cap}s · {now}"),
-        Ran::SpawnFailed => format!("skipped · cannot start the command · {now}"),
-        Ran::Exited { code, .. } => {
-            let colour = if code == 0 { "green" } else { "red" };
-            let shown = command_line.replace('`', "'");
-            format!("{colour} · exit {code} · {sha} · {now} · `{shown}`")
+    let mut code = 0;
+    for line in &commands {
+        let mut command = shell(line);
+        command.current_dir(&dir);
+        match run_with_timeout(command, Duration::from_secs(cap), false) {
+            Ran::TimedOut => return format!("skipped · command exceeded {cap}s · {now}"),
+            Ran::SpawnFailed => return format!("skipped · cannot start the command · {now}"),
+            Ran::Exited { code: ran, .. } => {
+                code = ran;
+                if ran != 0 {
+                    break;
+                }
+            }
         }
     }
+    let colour = if code == 0 { "green" } else { "red" };
+    let shown = label.replace('`', "'");
+    format!("{colour} · exit {code} · {sha} · {now} · `{shown}`")
+}
+
+fn project_commands(text: &str) -> Vec<String> {
+    if let Some(line) = acceptance_command(text) {
+        return vec![line];
+    }
+    let items = crate::ledger::checks::project_lines(text);
+    crate::ledger::checks::parse_all(&items)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|check| check.kind == crate::ledger::checks::Kind::Command)
+        .filter_map(|check| check.run)
+        .collect()
 }
 
 pub(crate) fn write_baseline(file: &Path, slug: &str, baseline: &str) -> Result<(), MedhaError> {

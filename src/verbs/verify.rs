@@ -1,16 +1,14 @@
 use std::ffi::OsString;
-use std::fs::File;
-use std::time::Instant;
 
 use serde_json::json;
 
 use crate::cli::{Cli, VerifyArgs};
 use crate::clock::Clock;
 use crate::error::MedhaError;
-use crate::lock::sha256_hex_32;
 use crate::verbs::{VerbOutput, git_output, io_failure, json_pretty, project_name};
 
 pub(crate) mod checkout;
+mod checks;
 mod ci;
 pub(crate) use ci::for_run;
 mod command;
@@ -24,7 +22,6 @@ pub(crate) mod section;
 pub(crate) mod stacks;
 mod trace;
 
-use command::{run_command, timeout_secs};
 pub(crate) use diff::glob_matches;
 use diff::{changed_files, judged};
 pub(super) use gate::valid_script;
@@ -41,7 +38,9 @@ pub fn run(
         slug,
         project_dir,
         verify_md,
-        command_line,
+        text,
+        merged,
+        script,
         touch,
         dir,
         branch_note,
@@ -49,36 +48,48 @@ pub fn run(
     } = gate::open(cli, args, env)?;
     let task = doc.require_task(&slug)?;
     let (file, slug, project_dir) = (&file, &slug, &project_dir);
+    let plan = checks::plan(&text, task, &merged, &script)?;
 
     if args.dry_run {
         let stdout = if cli.json {
             json_pretty(&json!({
-                "command": command_line,
+                "checks": checks::listing(&plan),
+                "command": plan.label,
                 "dry_run": true,
                 "run_dir": dir.display().to_string(),
                 "slug": slug,
             }))
+        } else if plan.legacy {
+            format!("would run in {}:\n  {}\n", dir.display(), plan.label)
         } else {
-            format!("would run in {}:\n  {command_line}\n", dir.display())
+            let mut out = format!("would run in {}:\n", dir.display());
+            for line in checks::listing(&plan) {
+                out.push_str(&format!("  {line}\n"));
+            }
+            out
         };
         return Ok(VerbOutput::new(stdout, String::new()));
     }
 
+    if let Some(frozen) = checks::drift(task, &plan.digest) {
+        return Err(MedhaError::Untrusted(format!(
+            "refusing to verify {slug}: its checks changed after it started (frozen {frozen}, now {}).\n  \
+             A person freezes them again with: medha start {} {slug} --resume",
+            plan.digest,
+            project_name(&doc, project_dir)
+        )));
+    }
+
     let verify_dir = project_dir.join(".verify");
     std::fs::create_dir_all(&verify_dir).map_err(|err| io_failure(&verify_dir, &err))?;
-    let scratch = verify_dir.join(format!(".{slug}.{}.tmp", std::process::id()));
-    let log = File::create(&scratch).map_err(|err| io_failure(&scratch, &err))?;
-    let started = Instant::now();
-    let ran = run_command(&command_line, &dir, log, timeout_secs(env));
-    let seconds = started.elapsed().as_secs();
-    let log_bytes = std::fs::read(&scratch).map_err(|err| io_failure(&scratch, &err));
-    let _ = std::fs::remove_file(&scratch);
-    let (mut rc, log_bytes) = (ran?, log_bytes?);
-    let digest: String = sha256_hex_32(&log_bytes).chars().take(12).collect();
+    let ran = checks::run(&plan, &dir, &verify_dir, slug, env)?;
+    let mut rc = ran.rc;
+    let held = checks::ok(&ran);
 
     let mut stderr = branch_note.unwrap_or_default();
+    stderr.push_str(&checks::skipped(&ran));
     let mut offending: Vec<String> = Vec::new();
-    if rc == 0 && !touch.is_empty() {
+    if held && !touch.is_empty() {
         if git_output(&dir, &["rev-parse", "--git-dir"]).is_none() {
             return Err(MedhaError::Usage(format!(
                 "{slug} declares touch:: but {} is not a git repository",
@@ -102,7 +113,11 @@ pub fn run(
             ));
         }
     }
-    let outcome = if rc == 0 { "passed" } else { "failed" };
+    let outcome = if held && offending.is_empty() {
+        "passed"
+    } else {
+        "failed"
+    };
     let (sha_token, diff) = judged(&dir);
     if diff.is_none() {
         stderr.push_str(&format!(
@@ -115,7 +130,14 @@ pub fn run(
         None => format!("outcome {outcome} · {sha_token}"),
     };
     let confidence = crate::score::of(&dir, &scored, task).value;
-    let receipt = receipt_of(&sha_token, diff.as_deref(), confidence, &offending);
+    let checks = checks::segment(&plan, &ran);
+    let receipt = receipt_of(
+        &sha_token,
+        diff.as_deref(),
+        confidence,
+        &offending,
+        checks.as_deref(),
+    );
 
     let doc = record::write(
         &record::Record {
@@ -124,12 +146,12 @@ pub fn run(
             verify_dir: &verify_dir,
             verify_md: &verify_md,
             slug,
-            command_line: &command_line,
+            label: &plan.label,
+            contract: &plan.contract,
             rc,
-            seconds,
-            log_bytes: &log_bytes,
+            seconds: ran.seconds,
             sha_token: &sha_token,
-            digest: &digest,
+            log: &ran,
             outcome,
             receipt: &receipt,
         },
@@ -138,19 +160,27 @@ pub fn run(
         env,
     )?;
 
-    if !log_bytes.is_empty() {
-        let text = String::from_utf8_lossy(&log_bytes);
+    if !ran.log.is_empty() {
+        let text = String::from_utf8_lossy(&ran.log);
         let lines: Vec<&str> = text.lines().collect();
-        stderr.push_str("--- last lines of the acceptance command ---\n");
+        let what = if plan.legacy {
+            "the acceptance command"
+        } else {
+            "the checks"
+        };
+        stderr.push_str(&format!("--- last lines of {what} ---\n"));
         for line in &lines[lines.len().saturating_sub(15)..] {
             stderr.push_str(line);
             stderr.push('\n');
         }
     }
+    let digest = &ran.digest;
     let stdout = if cli.json {
         json_pretty(&json!({
             "boundary_violations": offending,
+            "checks": checks::rows(&ran),
             "confidence": confidence,
+            "contract": plan.contract,
             "diff": diff,
             "dry_run": false,
             "exit_code": rc,
@@ -159,19 +189,24 @@ pub fn run(
             "outcome": outcome,
             "path": file.display().to_string(),
             "project": project_name(&doc, project_dir),
-            "seconds": seconds,
+            "seconds": ran.seconds,
             "sha": sha_token,
             "slug": slug,
         }))
     } else {
+        let tally = checks
+            .as_ref()
+            .map_or(String::new(), |counts| format!(", checks {counts}"));
         format!(
-            "{slug}: {outcome} in {seconds}s (rc={rc}, log .verify/{slug}.log, sha {digest})\n{slug}: judged {sha_token}{}\n",
+            "{slug}: {outcome} in {}s (rc={rc}{tally}, log .verify/{slug}.log, sha {digest})\n\
+             {slug}: judged {sha_token}{}\n",
+            ran.seconds,
             diff.as_ref().map_or(String::new(), |d| format!(" {d}"))
         )
     };
     Ok(VerbOutput {
         stdout,
         stderr,
-        exit_code: if rc == 0 { 0 } else { 5 },
+        exit_code: if outcome == "passed" { 0 } else { 5 },
     })
 }

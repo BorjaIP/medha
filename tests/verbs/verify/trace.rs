@@ -4,7 +4,7 @@ use crate::common::{Scratch, TestResult, read};
 
 use super::{board, running, verify};
 
-const PASS: &str = "- 2026-12-09 10:00 · wire-it · `echo hi` · cmd:CMD · rc 0 · 0s · sha:none · log:98ea6e4f216f · passed\n";
+const PASS: &str = "- 2026-12-09 10:00 · wire-it · `echo hi` · cmd:CMD · rc 0 · 0s · sha:none · log:LOGSHA · passed\n";
 
 fn runs_of(scratch: &Scratch) -> Result<String, Box<dyn std::error::Error>> {
     read(&scratch.project_dir("atlas").join("verify.md"))
@@ -21,9 +21,14 @@ fn a_run_appends_one_line_under_a_new_runs_heading() -> TestResult {
     let cmd = tail
         .split("cmd:")
         .nth(1)
-        .map(|rest| &rest[..8])
+        .map(|rest| &rest[..12])
         .ok_or("no cmd")?;
-    assert_eq!(tail, PASS.replace("CMD", cmd));
+    let log = tail
+        .split("log:")
+        .nth(1)
+        .map(|rest| &rest[..12])
+        .ok_or("no log")?;
+    assert_eq!(tail, PASS.replace("CMD", cmd).replace("LOGSHA", log));
     Ok(())
 }
 

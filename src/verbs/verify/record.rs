@@ -1,13 +1,16 @@
 use std::ffi::OsString;
 use std::path::Path;
 
+use serde_json::json;
+
 use crate::atomic::write_atomic;
 use crate::clock::Clock;
 use crate::error::MedhaError;
 use crate::ledger::{BlockKind, Document};
 use crate::lock::{self, LockOptions};
-use crate::verbs::{commit, read_snapshot, stamp};
+use crate::verbs::{commit, json_pretty, read_snapshot, stamp};
 
+use super::checks::{self, Outcome};
 use super::receipt::{with_ended, without_receipt};
 use super::trace::Run as TraceRun;
 
@@ -17,12 +20,12 @@ pub(super) struct Record<'a> {
     pub(super) verify_dir: &'a Path,
     pub(super) verify_md: &'a Path,
     pub(super) slug: &'a str,
-    pub(super) command_line: &'a str,
+    pub(super) label: &'a str,
+    pub(super) contract: &'a str,
     pub(super) rc: i32,
     pub(super) seconds: u64,
-    pub(super) log_bytes: &'a [u8],
     pub(super) sha_token: &'a str,
-    pub(super) digest: &'a str,
+    pub(super) log: &'a Outcome,
     pub(super) outcome: &'a str,
     pub(super) receipt: &'a str,
 }
@@ -39,30 +42,39 @@ pub(super) fn write(
         verify_dir,
         verify_md,
         slug,
-        command_line,
+        label,
+        contract,
         rc,
         seconds,
-        log_bytes,
         sha_token,
-        digest,
+        log,
         outcome,
         receipt,
     } = *record;
     let options = LockOptions::from_env(env, wait)?;
     let _guard = lock::acquire_with(project_dir, &options, env)?;
-    let log_path = verify_dir.join(format!("{slug}.log"));
-    write_atomic(&log_path, log_bytes)?;
+    write_atomic(&verify_dir.join(format!("{slug}.log")), &log.log)?;
+    write_atomic(
+        &verify_dir.join(format!("{slug}.json")),
+        json_pretty(&json!({
+            "checks": checks::rows(log),
+            "contract": contract,
+            "slug": slug,
+        }))
+        .as_bytes(),
+    )?;
     let ended = stamp(clock);
     super::trace::append(
         verify_md,
         &TraceRun {
             ts: &ended,
             slug,
-            command: command_line,
+            label,
+            contract,
             rc,
             seconds,
             sha_token,
-            digest,
+            digest: &log.digest,
             outcome,
         },
     )?;

@@ -22,7 +22,7 @@ fn a_crlf_bom_board_keeps_its_bytes() -> TestResult {
     assert!(after.contains("  **Title:** Wire it\r\n"), "{after:?}");
     assert!(
         after.contains(
-            "  **Run:** verified 2026-12-09 10:00 · ended 2026-12-09 10:00 · outcome passed · sha:none · confidence 65\r\n"
+            "  **Run:** verified 2026-12-09 10:00 · ended 2026-12-09 10:00 · outcome passed · sha:none · confidence 65 · checks:1/1\r\n"
         ),
         "{after:?}"
     );

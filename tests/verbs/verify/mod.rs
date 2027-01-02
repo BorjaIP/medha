@@ -5,6 +5,7 @@ use crate::common::{Out, Scratch, note, task};
 
 mod bytes;
 mod checkout;
+mod checks;
 mod refusals;
 mod run;
 mod trace;

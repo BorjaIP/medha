@@ -16,7 +16,9 @@ pub(super) struct Gate {
     pub(super) slug: String,
     pub(super) project_dir: PathBuf,
     pub(super) verify_md: PathBuf,
-    pub(super) command_line: String,
+    pub(super) text: String,
+    pub(super) merged: String,
+    pub(super) script: String,
     pub(super) touch: String,
     pub(super) dir: PathBuf,
     pub(super) branch_note: Option<String>,
@@ -51,14 +53,16 @@ pub(super) fn open(
         )));
     }
     let text = std::fs::read(&verify_md).map_err(|err| io_failure(&verify_md, &err))?;
-    let text = String::from_utf8_lossy(&text);
-    let Some(command_line) = acceptance_command(&text) else {
+    let text = String::from_utf8_lossy(&text).into_owned();
+    let section = crate::ledger::checks::project_lines(&text);
+    if acceptance_command(&text).is_none() && section.is_empty() {
         return Err(MedhaError::Usage(format!(
-            "{} has no 'command:' line{}",
+            "{} has no 'command:' line and no '## Checks' item{}",
             verify_md.display(),
             propose_hint(&project_dir)
         )));
-    };
+    }
+    let command_line = acceptance_command(&text).unwrap_or_default();
     if let Err(why) = command_trust(&text) {
         return Err(MedhaError::Untrusted(format!(
             "refusing to verify {slug}: {why}.\n  \
@@ -103,14 +107,19 @@ pub(super) fn open(
         Some(_) => {}
     }
     let touch = field_of(task, "touch").to_owned();
-    let command_line = match field_of(task, "verify") {
-        "" => command_line,
-        extra if valid_script(extra) => format!("({command_line}) && ({extra})"),
+    let script = match field_of(task, "verify") {
+        "" => String::new(),
+        extra if valid_script(extra) => extra.to_owned(),
         extra => {
             return Err(MedhaError::Usage(format!(
                 "verify:: must be one word naming a script (letters, digits and _ . / -): {extra}"
             )));
         }
+    };
+    let merged = match (command_line.is_empty(), script.is_empty()) {
+        (true, _) => script.clone(),
+        (false, true) => command_line.clone(),
+        (false, false) => format!("({command_line}) && ({script})"),
     };
     let dir = checkout_of(task, run_dir(&project_dir, &doc), env)?;
     if !dir.is_dir() {
@@ -127,7 +136,9 @@ pub(super) fn open(
         slug,
         project_dir,
         verify_md,
-        command_line,
+        text,
+        merged,
+        script,
         touch,
         dir,
         branch_note,

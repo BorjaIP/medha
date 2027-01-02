@@ -9,7 +9,7 @@ use crate::config;
 use crate::error::MedhaError;
 use crate::ledger::Document;
 use crate::lock::{self, LockOptions};
-use crate::verbs::verify::contract::{PERSON, hash, line_value, source_of, with_fields};
+use crate::verbs::verify::contract::{PERSON, canonical, hash, line_value, source_of, with_fields};
 use crate::verbs::verify::detect::proposals;
 use crate::verbs::verify::{section, stacks};
 use crate::verbs::{
@@ -160,6 +160,10 @@ pub(super) fn approve(
     let _guard = lock::acquire_with(&project.dir, &options, env)?;
     let verify_md = project.dir.join("verify.md");
     let text = current(&verify_md)?;
+    let section: Vec<String> = crate::ledger::checks::project_lines(&text)
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
     let (command, source) = match args.command.as_deref().map(str::trim) {
         Some(typed) => (typed.to_owned(), PERSON.to_owned()),
         None => (
@@ -167,17 +171,28 @@ pub(super) fn approve(
             source_of(&text),
         ),
     };
-    if command.is_empty() || command.contains(['\n', '\r']) {
+    if section.is_empty() && (command.is_empty() || command.contains(['\n', '\r'])) {
         return Err(MedhaError::Usage(format!(
             "no one-line command to approve in {}: run medha acceptance {} --propose, or give --command \"<cmd>\"",
             verify_md.display(),
             project.name
         )));
     }
-    print!(
-        "command: {command}\nsource: {source}\napprove it for {}? [y/N] ",
-        project.name
-    );
+    if section.is_empty() {
+        print!(
+            "command: {command}\nsource: {source}\napprove it for {}? [y/N] ",
+            project.name
+        );
+    } else {
+        print!(
+            "checks: {}\napprove them for {}? [y/N] ",
+            section.len(),
+            project.name
+        );
+        for item in &section {
+            println!("  {item}");
+        }
+    }
     let _ = std::io::stdout().flush();
     let mut answer = String::new();
     let read = std::io::stdin().lock().read_line(&mut answer);
@@ -187,16 +202,33 @@ pub(super) fn approve(
         ));
     }
     let by = format!("me · {} · tty", stamp(clock));
-    let sum = hash(&command, &source);
+    let mut staged = text;
+    if !command.is_empty() {
+        staged = with_fields(
+            &staged,
+            &[("command", command.as_str()), ("source", source.as_str())],
+        );
+    }
+    let sum = hash(&canonical(&staged));
     let fields = [
         ("command", command.as_str()),
         ("source", source.as_str()),
         ("approved-by", by.as_str()),
         ("approved-sha256", sum.as_str()),
     ];
-    write_atomic(&verify_md, with_fields(&text, &fields).as_bytes())?;
+    let written = if command.is_empty() {
+        with_fields(&staged, &fields[2..])
+    } else {
+        with_fields(&staged, &fields)
+    };
+    write_atomic(&verify_md, written.as_bytes())?;
+    let what = if command.is_empty() {
+        format!("{} checks", section.len())
+    } else {
+        format!("`{command}` ({source})")
+    };
     Ok(VerbOutput::new(
-        format!("{}: approved `{command}` ({source})\n", project.name),
+        format!("{}: approved {what}\n", project.name),
         String::new(),
     ))
 }

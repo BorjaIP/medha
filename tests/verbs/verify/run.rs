@@ -13,14 +13,16 @@ fn a_pass_is_stamped_logged_and_summarised() -> TestResult {
     let out = verify(&scratch, &[])?;
     assert_eq!(out.code, 0, "{}", out.stderr);
     assert!(
-        out.stdout.starts_with("wire-it: passed in 0s (rc=0, log .verify/wire-it.log, sha 98ea6e4f216f)\nwire-it: judged sha:none\n"),
+        out.stdout
+            .starts_with("wire-it: passed in 0s (rc=0, checks 1/1, log .verify/wire-it.log, sha ")
+            && out.stdout.contains(")\nwire-it: judged sha:none\n"),
         "{}",
         out.stdout
     );
     assert!(out.stderr.contains("stamping sha:none"), "{}", out.stderr);
     assert!(
         out.stderr
-            .contains("--- last lines of the acceptance command ---\nhi\n"),
+            .contains("--- last lines of the acceptance command ---\n--- check command ---\nhi\n"),
         "{}",
         out.stderr
     );
@@ -28,7 +30,7 @@ fn a_pass_is_stamped_logged_and_summarised() -> TestResult {
     assert!(
         text.contains("  **Title:** Wire it\n")
             && text.contains(
-                "  **Run:** verified 2026-12-09 10:00 · ended 2026-12-09 10:00 · outcome passed · sha:none · confidence 65\n"
+                "  **Run:** verified 2026-12-09 10:00 · ended 2026-12-09 10:00 · outcome passed · sha:none · confidence 65 · checks:1/1\n"
             ),
         "{text}"
     );
@@ -39,10 +41,18 @@ fn a_pass_is_stamped_logged_and_summarised() -> TestResult {
                 .join(".verify")
                 .join("wire-it.log")
         )?,
-        "hi\n"
+        "--- check command ---\nhi\n"
     );
     let tmp: Vec<_> = fs::read_dir(scratch.project_dir("atlas").join(".verify"))?.collect();
-    assert_eq!(tmp.len(), 1, "a scratch file was left behind: {tmp:?}");
+    assert_eq!(tmp.len(), 2, "a scratch file was left behind: {tmp:?}");
+    let rows: Value = serde_json::from_str(&read(
+        &scratch
+            .project_dir("atlas")
+            .join(".verify")
+            .join("wire-it.json"),
+    )?)?;
+    assert_eq!(rows["checks"][0]["id"], "command");
+    assert_eq!(rows["checks"][0]["evidence"]["rc"], 0);
     Ok(())
 }
 
@@ -73,7 +83,7 @@ fn a_failure_exits_5_and_still_prints_the_receipt() -> TestResult {
     let text = read(&file)?;
     assert!(
         text.contains(
-            "**Run:** started 2026-12-01 09:00 · ended 2026-12-09 10:00 · outcome failed · sha:none · confidence 0\n"
+            "**Run:** started 2026-12-01 09:00 · ended 2026-12-09 10:00 · outcome failed · sha:none · confidence 0 · checks:0/1\n"
         ),
         "{text}"
     );

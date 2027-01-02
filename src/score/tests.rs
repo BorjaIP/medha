@@ -236,7 +236,8 @@ fn a_second_verify_replaces_the_confidence() {
             "sha:31167ee",
             Some("diff:+61/-12,4f"),
             95,
-            &["tests/run.sh".to_owned()]
+            &["tests/run.sh".to_owned()],
+            None
         )
     );
     assert_eq!(rebuilt.matches("confidence ").count(), 1, "{rebuilt}");

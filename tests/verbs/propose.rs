@@ -36,9 +36,10 @@ fn a_proposal_writes_a_whole_section_and_never_approves_or_runs_it() -> TestResu
         out.stdout
     );
     let out = scratch.run(&["verify", "wire-it", "--project", "atlas"])?;
-    assert_eq!(out.code, 2, "{}", out.stderr);
+    assert_eq!(out.code, 18, "{}", out.stderr);
     assert!(
-        out.stderr.contains("has no 'command:' line"),
+        out.stderr
+            .contains("proposed by a machine and no person approved it"),
         "{}",
         out.stderr
     );
@@ -61,7 +62,7 @@ fn a_proposal_beside_a_persons_declaration_is_still_only_a_proposal() -> TestRes
     );
     assert!(text.contains("## Checks\n"), "{text}");
     let out = scratch.run(&["verify", "wire-it", "--project", "atlas"])?;
-    assert_eq!(out.code, 2, "{}", out.stderr);
+    assert_eq!(out.code, 18, "{}", out.stderr);
     Ok(())
 }
 
