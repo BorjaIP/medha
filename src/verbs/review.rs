@@ -1,5 +1,4 @@
-use std::ffi::OsString;
-use std::path::Path;
+use std::{ffi::OsString, path::Path};
 
 use serde_json::json;
 
@@ -21,6 +20,7 @@ use crate::verbs::{
 
 pub(crate) mod ci;
 mod foreign;
+mod stamp;
 mod taste;
 
 pub use foreign::foreign_sha;
@@ -258,8 +258,8 @@ pub fn run(
         };
         doc.upsert_block(slug, BlockKind::Trace, &value)?;
     }
+    stamp::after_trace(&mut doc, slug, judged_in.as_deref())?;
     commit(file, doc.render_bytes(), Some(&before))?;
-
     let stdout = if cli.json {
         let asked: Vec<_> = asked
             .iter()

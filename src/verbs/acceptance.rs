@@ -57,6 +57,7 @@ fn check(slug: &str, baseline: &str, command: &str) -> Result<(), MedhaError> {
 }
 
 mod approval;
+pub(crate) mod checks;
 
 pub fn run(
     cli: &Cli,
@@ -64,6 +65,9 @@ pub fn run(
     clock: &dyn Clock,
     env: &dyn Fn(&str) -> Option<OsString>,
 ) -> Result<VerbOutput, MedhaError> {
+    if !args.check.is_empty() {
+        return checks::write(cli, args, env);
+    }
     if args.propose {
         return approval::propose(cli, args, clock, env);
     }

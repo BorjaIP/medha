@@ -72,6 +72,42 @@ fn fake_gh(dir: &Path, view: &str) -> Result<PathBuf, Box<dyn std::error::Error>
 }
 
 #[test]
+fn a_task_is_scored_in_the_checkout_its_run_names() -> TestResult {
+    let scratch = Scratch::new("queue-land-checkout")?;
+    let (repo, base, _head) = repo_with_remote(&scratch)?;
+    policy(&scratch, "land.transport: none\n")?;
+    git(&repo, &["worktree", "add", "-q", "../wt", &base])?;
+    let wt = scratch.root.join("wt");
+    board(
+        &scratch,
+        &format!("repo: {}\n", repo.display()),
+        &review(
+            "ready",
+            &[
+                "**Title:** ready",
+                "**Scope:** src/**",
+                &format!(
+                    "**Run:** verified 2026-12-09 10:00 · outcome passed · sha:{base} · diff:+1/-0,1f · checkout:{}",
+                    wt.display()
+                ),
+                &format!("**Trace:** commit {base}"),
+            ],
+        ),
+    )?;
+    review_json(&wt, &base, "pass", &["medium"])?;
+
+    let out = scratch.run(&["queue", "--land", "atlas", "ready"])?;
+    assert_eq!(out.code, 0, "{}\n{}", out.stdout, out.stderr);
+    assert!(
+        out.stdout
+            .contains("ready: confidence 95 · transport none left it in review"),
+        "{}",
+        out.stdout
+    );
+    Ok(())
+}
+
+#[test]
 fn a_score_below_the_threshold_is_refused_with_the_signals_that_cost_it() -> TestResult {
     let scratch = Scratch::new("queue-land-low")?;
     let (repo, _, head) = repo_with_remote(&scratch)?;

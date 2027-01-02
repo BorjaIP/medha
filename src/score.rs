@@ -5,9 +5,8 @@ use serde_json::Value;
 use crate::ledger::{BlockKind, TaskBlock};
 use crate::verbs::done::{hexes_of, sha_of, verdict_is_stale};
 use crate::verbs::verify::glob_matches;
-use crate::verbs::{git_output, outcome_in};
+use crate::verbs::{EMPTY_TREE, git_output, outcome_in};
 
-const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbf2158";
 const MAX_LINES: u64 = 1000;
 const FULL_SHA: usize = 40;
 
@@ -225,6 +224,15 @@ pub fn assess(dir: &Path, run: &str, task: &TaskBlock) -> (Score, Vec<String>) {
     if dirty {
         total -= 10;
         notes.push("working tree dirty -10".to_owned());
+    }
+    let baseline = task
+        .block(&BlockKind::Baseline)
+        .map_or("", |block| block.value.as_str());
+    if !baseline.starts_with("red · ") {
+        total -= 50;
+        let said = baseline.split(" · ").next().unwrap_or_default();
+        let said = if said.is_empty() { "missing" } else { said };
+        notes.push(format!("**Baseline:** {said} proves nothing -50"));
     }
 
     let value = total.clamp(0, 100) as u8;

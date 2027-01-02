@@ -107,7 +107,7 @@ Parsing rule: extract tokens with `/\b(\w+)::(\S+)/g` from the checkbox line.
 
 ## 4. Blocks
 
-Blocks are indented by two spaces and follow the task line. Order: Title, Description, Acceptance, Scope, Run, Worktree, Trace. `**Worktree:**` is written by `medha start --worktree <path>` after `**Run:**`, `**Baseline:**` by `medha start` after it, and `**Budget:**` by the runner at the end of the block, as is `**Plan:**` by [the loop](#the-loop).
+Blocks are indented by two spaces and follow the task line. Order: Title, Description, Acceptance, Check, Scope, Run, Worktree, Trace. `**Worktree:**` is written by `medha start --worktree <path>` after `**Run:**`, `**Baseline:**` by `medha start` after it, and `**Budget:**` by the runner at the end of the block, as is `**Plan:**` by [the loop](#the-loop).
 
 A blank line does not close a task: a `**Field:**` below it is still that task's, until the next unindented line. One with no task above it is an error of `medha lint`.
 
@@ -115,6 +115,7 @@ A blank line does not close a task: a `**Field:**` below it is still that task's
   **Title:** <imperative string>
   **Description:** <free text>
   **Acceptance:** <definition of done>          (optional)
+  **Check:** id: <kebab> · kind: <command|file-exists|file-contains|manual> · …  (optional, backlog only)
   **Before you start:** ask up to five questions (optional)
   **Question:** <question> · answer: <answer>   (up to five, written by medha start --ask)
   **Scope:** src/score.rs, docs/*.md             (optional, comma-separated globs)
@@ -217,6 +218,31 @@ command that decides it, in backticks**:
 that passes it look the same in the receipt. `medha lint` warns per item that names no command,
 with the slug and the item number and never fails the file: a board written before this rule
 must not go red on the day it lands.
+
+### Check
+
+`**Acceptance:**` states intent; `**Check:**` states what decides it. One line per check, keys
+separated by ` · `, and the block sits after Acceptance:
+
+```
+**Check:** id: fmt · kind: command · run: cargo fmt --all --check · timeout: 120
+**Check:** id: guide · kind: file-exists · path: docs/guardrails.md
+**Check:** id: readme · kind: file-contains · path: README.md · text: Chakshu
+**Check:** id: changelog · kind: manual · required: no · title: El cambio está en CHANGELOG.md
+```
+
+`id` is required, kebab-case and unique within the task; `kind` is required and one of
+`command`, `file-exists`, `file-contains` or `manual`; `title`, `required` (`yes` by default) and
+`timeout` are optional, and `run`, `path` and `text` belong to their own kind. An unknown key, a
+missing one, a duplicate `id`, a non-kebab `id` or a value carrying ` · ` is refused. Evidence is
+fixed by the kind and never declared, because a declared evidence field is prose again.
+
+The lines are written while the task is in `backlog`, with `medha add --check "<line>"` or
+`medha acceptance <project> <slug> --check "<line>"`; past `backlog` both refuse with exit **3**.
+`medha start` freezes them: the `**Baseline:**` line gains `checks:<12 hex>` over the canonical
+`## Checks` of `verify.md` plus the task's lines, and `medha run` lists them in the brief under
+`## Checks`. `medha lint` warns, and never fails, when a task in `review` has an Acceptance and no
+Check.
 
 ### Run
 
@@ -646,16 +672,20 @@ many times it appears, except the findings, which cost per finding.
 | D3 | the diff leaves `**Scope:**`, or insertions + deletions exceed 1000 | -20 |
 | D4 | the `**Trace:**` names no commit and no `PR ` | -10 |
 | D5 | the working tree was dirty (`diff:` ends in `+dirty`) | -10 |
+| D6 | the `**Baseline:**` is missing, `green`, `waived` or `skipped`: the pass proves nothing | -50 |
 
 A pass with one medium finding, 240 lines inside its scope, a traced commit and a clean tree
 scores 95; the same change at 1400 lines scores 75; a high and a medium at 80 lines scores
-exactly 80, which is where `land.threshold` starts.
+exactly 80, which is where `land.threshold` starts. A baseline that proves nothing caps the
+score at 50, so such a task never reaches the default `land.threshold` and goes to a person
+instead of landing: a green baseline is the case where the command passed before the change.
 
 The review is the JSON object [review-contract.md](review-contract.md) defines, read from
 `<run_dir>/.medha/review.json` beside the work, so the score never needs a forge. A malformed
 file counts as no review. The number is a **record, not an input**: `medha verify` writes it,
-and `medha queue --land` recomputes the same checklist before acting, so a hand-edited
-receipt cannot buy a landing.
+`medha review` stamps it again once its `**Trace:**` is written (the trace is one of the signals,
+and a review is what puts the trace there), and `medha queue --land` recomputes the same checklist
+before acting, so a hand-edited receipt cannot buy a landing.
 
 ### The baseline: the other half of the receipt
 
