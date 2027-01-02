@@ -10,6 +10,7 @@ use crate::ledger::{BlockKind, Document, TaskBlock};
 use crate::score;
 use crate::verbs::done::landing_refusals;
 use crate::verbs::one_line;
+use crate::verbs::verify::checkout::checkout_of;
 use crate::verbs::{VerbOutput, dir_of, find_project_in_vault, read_snapshot, run_dir};
 
 use super::accept::accept;
@@ -211,7 +212,8 @@ pub(super) fn land(
         let run = task
             .last_block(&BlockKind::Run)
             .map_or("", |block| block.value.as_str());
-        let (score, notes) = score::assess(&work, run, task);
+        let judged = checkout_of(task, work.clone(), ctx.env)?;
+        let (score, notes) = score::assess(&judged, run, task);
         if score.value < policy.threshold {
             let why = if notes.is_empty() {
                 String::new()

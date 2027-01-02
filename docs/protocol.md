@@ -646,16 +646,20 @@ many times it appears, except the findings, which cost per finding.
 | D3 | the diff leaves `**Scope:**`, or insertions + deletions exceed 1000 | -20 |
 | D4 | the `**Trace:**` names no commit and no `PR ` | -10 |
 | D5 | the working tree was dirty (`diff:` ends in `+dirty`) | -10 |
+| D6 | the `**Baseline:**` is missing, `green`, `waived` or `skipped`: the pass proves nothing | -50 |
 
 A pass with one medium finding, 240 lines inside its scope, a traced commit and a clean tree
 scores 95; the same change at 1400 lines scores 75; a high and a medium at 80 lines scores
-exactly 80, which is where `land.threshold` starts.
+exactly 80, which is where `land.threshold` starts. A baseline that proves nothing caps the
+score at 50, so such a task never reaches the default `land.threshold` and goes to a person
+instead of landing: a green baseline is the case where the command passed before the change.
 
 The review is the JSON object [review-contract.md](review-contract.md) defines, read from
 `<run_dir>/.medha/review.json` beside the work, so the score never needs a forge. A malformed
 file counts as no review. The number is a **record, not an input**: `medha verify` writes it,
-and `medha queue --land` recomputes the same checklist before acting, so a hand-edited
-receipt cannot buy a landing.
+`medha review` stamps it again once its `**Trace:**` is written (the trace is one of the signals,
+and a review is what puts the trace there), and `medha queue --land` recomputes the same checklist
+before acting, so a hand-edited receipt cannot buy a landing.
 
 ### The baseline: the other half of the receipt
 
