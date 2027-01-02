@@ -4,6 +4,8 @@ use std::process::Command;
 
 use crate::common::{Scratch, TestResult, collect, note, read, task};
 
+mod checks;
+
 const WIRED: &str = "owner::agent status::backlog priority::high type::feature slug::wire-it";
 
 fn repository(dir: &Path) -> Result<(), Box<dyn std::error::Error>> {

@@ -107,7 +107,7 @@ Parsing rule: extract tokens with `/\b(\w+)::(\S+)/g` from the checkbox line.
 
 ## 4. Blocks
 
-Blocks are indented by two spaces and follow the task line. Order: Title, Description, Acceptance, Scope, Run, Worktree, Trace. `**Worktree:**` is written by `medha start --worktree <path>` after `**Run:**`, `**Baseline:**` by `medha start` after it, and `**Budget:**` by the runner at the end of the block, as is `**Plan:**` by [the loop](#the-loop).
+Blocks are indented by two spaces and follow the task line. Order: Title, Description, Acceptance, Check, Scope, Run, Worktree, Trace. `**Worktree:**` is written by `medha start --worktree <path>` after `**Run:**`, `**Baseline:**` by `medha start` after it, and `**Budget:**` by the runner at the end of the block, as is `**Plan:**` by [the loop](#the-loop).
 
 A blank line does not close a task: a `**Field:**` below it is still that task's, until the next unindented line. One with no task above it is an error of `medha lint`.
 
@@ -115,6 +115,7 @@ A blank line does not close a task: a `**Field:**` below it is still that task's
   **Title:** <imperative string>
   **Description:** <free text>
   **Acceptance:** <definition of done>          (optional)
+  **Check:** id: <kebab> · kind: <command|file-exists|file-contains|manual> · …  (optional, backlog only)
   **Before you start:** ask up to five questions (optional)
   **Question:** <question> · answer: <answer>   (up to five, written by medha start --ask)
   **Scope:** src/score.rs, docs/*.md             (optional, comma-separated globs)
@@ -217,6 +218,31 @@ command that decides it, in backticks**:
 that passes it look the same in the receipt. `medha lint` warns per item that names no command,
 with the slug and the item number and never fails the file: a board written before this rule
 must not go red on the day it lands.
+
+### Check
+
+`**Acceptance:**` states intent; `**Check:**` states what decides it. One line per check, keys
+separated by ` · `, and the block sits after Acceptance:
+
+```
+**Check:** id: fmt · kind: command · run: cargo fmt --all --check · timeout: 120
+**Check:** id: guide · kind: file-exists · path: docs/guardrails.md
+**Check:** id: readme · kind: file-contains · path: README.md · text: Chakshu
+**Check:** id: changelog · kind: manual · required: no · title: El cambio está en CHANGELOG.md
+```
+
+`id` is required, kebab-case and unique within the task; `kind` is required and one of
+`command`, `file-exists`, `file-contains` or `manual`; `title`, `required` (`yes` by default) and
+`timeout` are optional, and `run`, `path` and `text` belong to their own kind. An unknown key, a
+missing one, a duplicate `id`, a non-kebab `id` or a value carrying ` · ` is refused. Evidence is
+fixed by the kind and never declared, because a declared evidence field is prose again.
+
+The lines are written while the task is in `backlog`, with `medha add --check "<line>"` or
+`medha acceptance <project> <slug> --check "<line>"`; past `backlog` both refuse with exit **3**.
+`medha start` freezes them: the `**Baseline:**` line gains `checks:<12 hex>` over the canonical
+`## Checks` of `verify.md` plus the task's lines, and `medha run` lists them in the brief under
+`## Checks`. `medha lint` warns, and never fails, when a task in `review` has an Acceptance and no
+Check.
 
 ### Run
 

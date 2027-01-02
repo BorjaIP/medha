@@ -99,6 +99,13 @@ pub struct AddArgs {
     #[arg(help = "Do nothing when the same task is already there")]
     #[arg(long = "if-absent")]
     pub if_absent: bool,
+    #[arg(
+        long = "check",
+        value_name = "LINE",
+        allow_hyphen_values = true,
+        help = "A **Check:** line (id: fmt · kind: command · run: cargo fmt); repeatable, backlog only"
+    )]
+    pub check: Vec<String>,
     #[arg(help = "The in-progress task this one was found while working on")]
     #[arg(long = "discovered-by", value_name = "SLUG")]
     pub discovered_by: Option<String>,

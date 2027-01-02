@@ -3,7 +3,7 @@ use std::path::Path;
 
 use crate::budget::budget_of_line;
 use crate::error::MedhaError;
-use crate::ledger::{BlockKind, Document};
+use crate::ledger::{BlockKind, Document, checks};
 use crate::lock::{self, LockOptions, VaultLockGuard};
 use crate::text_safety::safe_text;
 use crate::verbs::{
@@ -97,6 +97,7 @@ pub(crate) fn begin(
     }
 
     let task = doc.require_task(slug)?;
+    let freeze = checks::segment(project_dir, task);
     let caps = budget_of_line(header_of(doc, task))
         .map_err(|err| MedhaError::Contract(format!("task '{slug}': {err}")))?
         .unwrap_or_default();
@@ -209,6 +210,7 @@ pub(crate) fn begin(
                 .map_or_else(|| run_dir(project_dir, doc), Path::to_path_buf);
             measure_baseline(slug, project_dir, &dir, now, env, &mut stderr, quiet)
         };
+        let baseline = format!("{baseline}{freeze}");
         let written = if waiver.is_some() {
             write_baseline(file, slug, &baseline)
         } else {

@@ -4,6 +4,8 @@ use serde_json::Value;
 
 use crate::common::{Scratch, TestResult, note, task};
 
+mod checks;
+
 fn dry_run(
     scratch: &Scratch,
     verify_md: &str,

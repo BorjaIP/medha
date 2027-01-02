@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::cli::PrArgs;
-use crate::ledger::{BlockKind, Document, TaskBlock};
+use crate::ledger::{BlockKind, Document, TaskBlock, checks};
 use crate::verbs::VerbOutput;
 
 use super::fault::{Fail, fail};
@@ -31,6 +31,13 @@ pub(super) struct Brief {
     intent: String,
     constraints: Vec<String>,
     pub(super) acceptance: String,
+    checks: Vec<String>,
+}
+
+fn project_dir(ctx: &Ctx) -> Option<PathBuf> {
+    let vault = crate::config::resolve_vault(ctx.cli.vault.as_deref(), ctx.env).ok()?;
+    let file = crate::verbs::find_project_in_vault(&vault, &ctx.args.project).ok()?;
+    Some(crate::verbs::dir_of(&file))
 }
 
 impl Brief {
@@ -54,7 +61,19 @@ impl Brief {
             intent: verbatim(BlockKind::Description),
             constraints,
             acceptance: verbatim(BlockKind::Acceptance),
+            checks: checks::task_lines(task)
+                .into_iter()
+                .map(str::to_owned)
+                .collect(),
         }
+    }
+
+    fn checks(&self, ctx: &Ctx) -> Vec<String> {
+        let mut listed: Vec<String> = project_dir(ctx)
+            .map(|dir| checks::project_checks(&dir))
+            .unwrap_or_default();
+        listed.extend(self.checks.iter().cloned());
+        listed
     }
 }
 
@@ -74,6 +93,13 @@ impl Pick {
             }
         }
         text.push_str(&format!("\n\n## Acceptance\n\n{}", self.brief.acceptance));
+        let listed = self.brief.checks(ctx);
+        if !listed.is_empty() {
+            text.push_str("\n\n## Checks\n");
+            for line in listed {
+                text.push_str(&format!("\n- {line}"));
+            }
+        }
         text
     }
 }

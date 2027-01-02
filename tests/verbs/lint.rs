@@ -188,3 +188,69 @@ fn usage_and_unreadable_files() -> TestResult {
     );
     Ok(())
 }
+
+#[test]
+fn a_review_task_with_an_acceptance_and_no_check_warns() -> TestResult {
+    let scratch = Scratch::new("lint-check-warn")?;
+    let blocks = [
+        "**Title:** One",
+        "**Acceptance:** 1. `bash tests/run.sh` exits 0.",
+        "**Baseline:** waived · docs only · 2026-12-09 09:00",
+        "**Trace:** commit abc1234",
+    ];
+    let (code, out) = lint(
+        &scratch,
+        &task(
+            "owner::agent status::review priority::high type::feature slug::one",
+            &blocks,
+        ),
+    )?;
+    assert_eq!(code, 0, "{out}");
+    assert!(
+        out.contains("review task one has an **Acceptance:** and no **Check:** line"),
+        "{out}"
+    );
+    assert!(
+        out.contains("medha acceptance <project> one --check"),
+        "{out}"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_review_task_with_a_check_is_silent() -> TestResult {
+    let scratch = Scratch::new("lint-check-quiet")?;
+    let blocks = [
+        "**Title:** One",
+        "**Acceptance:** 1. `bash tests/run.sh` exits 0.",
+        "**Check:** id: suite · kind: command · run: bash tests/run.sh",
+        "**Baseline:** waived · docs only · 2026-12-09 09:00",
+        "**Trace:** commit abc1234",
+    ];
+    let (code, out) = lint(
+        &scratch,
+        &task(
+            "owner::agent status::review priority::high type::feature slug::one",
+            &blocks,
+        ),
+    )?;
+    assert_eq!((code, out.as_str()), (0, ""));
+    Ok(())
+}
+
+#[test]
+fn a_backlog_task_with_no_check_is_not_warned_about() -> TestResult {
+    let scratch = Scratch::new("lint-check-backlog")?;
+    let (code, out) = lint(
+        &scratch,
+        &task(
+            GOOD,
+            &[
+                "**Title:** One",
+                "**Acceptance:** 1. `bash tests/run.sh` exits 0.",
+            ],
+        ),
+    )?;
+    assert_eq!((code, out.as_str()), (0, ""));
+    Ok(())
+}
