@@ -20,6 +20,8 @@ mod diff;
 mod gate;
 mod receipt;
 mod record;
+pub(crate) mod section;
+pub(crate) mod stacks;
 mod trace;
 
 use command::{run_command, timeout_secs};

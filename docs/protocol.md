@@ -527,10 +527,53 @@ approved-by: me · 2026-12-13 14:05 · tty
 approved-sha256: <sha256 of "command\nsource">
 ```
 
-`medha acceptance <project> --propose` scans the repository (a CI job named `test`, `tests`,
-`suite` or `ci`, then a `Makefile` `test` or `check` target, `Cargo.toml`, a `package.json` `test`
-script, pytest config) and writes `command:`, `source:` and `proposed-by:`. A proposal is never
-run. `medha acceptance <project> --approve` prints the command and its source, asks for a `y` on
+`medha acceptance <project> --propose` derives a whole `## Checks` section and writes it with
+`proposed-by:`; nothing in it is an approval and nothing runs it. It reads the repository in
+`repo:`:
+
+- **CI first.** Every `run:` step of a job named `test`, `tests`, `suite`, `ci`, `lint`, `check`
+  or `rust` becomes one check, its `id` taken from the step `name:` when it has one. A step that
+  starts with `rustup`, `apt-get`, `sudo`, `mkdir`, `corepack` or a package manager's
+  `install`/`ci`, and a step that uses `${{ … }}`, is skipped as setup.
+- **Otherwise the manifests**, as one union. `Cargo.toml` gives `cargo fmt --all --check`,
+  `cargo clippy --all-targets -- -D warnings` and `cargo test --locked`. `package.json` gives
+  `<pm> run lint`, `<pm> run typecheck` and `<pm> run build` for the scripts it has, and
+  `<pm> test` for a `test` script, with `<pm>` taken from the lockfile or `npm`. `pyproject.toml`
+  gives `ruff check .` with `[tool.ruff]`, `mypy .` with `[tool.mypy]` and `python3 -m pytest`
+  with `tests/`, each prefixed `uv run` when `uv.lock` is there. `go.mod` gives
+  `test -z "$(gofmt -l .)"`, `go vet ./...` and `go test ./...`. A `Makefile` gives `make lint`,
+  `make test` and `make check` for the targets it has. Two checks that would share an `id` are
+  told apart by their stack (`cargo-test`, `make-test`). A `docker-compose.yml` is reported and
+  contributes no check, because services stay out of this version.
+
+The section is one line per check, and each line is segments separated by ` · `:
+
+```markdown
+## Checks
+- id: fmt · kind: command · run: cargo fmt --all --check · timeout: 120
+- id: guide · kind: file-exists · path: docs/guardrails.md
+- id: readme · kind: file-contains · path: README.md · text: Chakshu
+- id: changelog · kind: manual · required: no · title: El cambio está en CHANGELOG.md
+```
+
+| Key | Rule |
+|---|---|
+| `id` | required, kebab-case, unique |
+| `kind` | required: `command`, `file-exists`, `file-contains` or `manual` |
+| `title` | optional, the text a person reads |
+| `required` | `yes` (the default) or `no` |
+| `timeout` | seconds, `command` only, default `MEDHA_VERIFY_TIMEOUT` or 1800 |
+| `run` | `command` only, one line, the last segment |
+| `path` | `file-*` only, relative, no `..`, inside the checkout |
+| `text` | `file-contains` only, literal |
+
+An unknown key, a missing one, a duplicate `id` or a value containing ` · ` is a contract error. A
+proposal never overwrites a `command:` line or a section a person wrote, and a second proposal
+replaces only the one it wrote. `medha acceptance <project> <slug>` lists one line per check, and
+`--json` puts them in `checks`. In this version `medha verify` still runs only the legacy
+`command:`; the section becomes the thing it runs once a person approves it.
+
+`medha acceptance <project> --approve` prints the command and its source, asks for a `y` on
 a terminal, and writes the two `approved-` lines; `--approve --command "<cmd>"` replaces the
 command first and writes `source: person`. With no terminal on stdin it refuses with exit **18**.
 Once `approved-sha256:` is there, `medha verify` recomputes the hash and refuses a changed
